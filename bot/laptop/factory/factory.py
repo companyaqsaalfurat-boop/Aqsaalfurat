@@ -90,6 +90,15 @@ def save_json(path, data):
     os.replace(tmp, path)
 
 
+def spec_phrase(spec):
+    """«طبقاً للمواصفة...»: لام الجر تندمج ويه «ال» (لـ + المواصفة = للمواصفة)."""
+    if not spec:
+        return ''
+    if spec.startswith('ال'):
+        return ' طبقاً لل' + spec[2:]
+    return ' طبقاً لـ' + spec
+
+
 def num(v, what):
     if v is None or str(v).strip() == '':
         return None
@@ -334,7 +343,7 @@ class Builder:
             'issued_phrase': (' الصادرة في ' + fmt_date(job.get('issued'))) if s(job.get('issued')) else '',
             'verb_tech': 'تنفيذ الأعمال' if self.works else 'تجهيز المواد',
             'verb_tech_noun': 'تنفيذ الأعمال' if self.works else 'تجهيز المواد',
-            'spec_phrase': (' طبقاً لـ' + s(job.get('spec'))) if s(job.get('spec')) else '',
+            'spec_phrase': spec_phrase(s(job.get('spec'))),
             'place': self.place or '..........', 'days': self.days or '....',
             'warranty': self.warranty or '....', 'validity': self.validity or '....',
             'total': money(self.total), 'total_words': tafqit(self.total),
@@ -680,7 +689,8 @@ class Builder:
             limit = self.closing or dt.date.today()
             if not path:
                 out.append({'name': want, 'status': 'nofile'})
-                self.remaining.append(want + ' (الملف مو موجود: %s)' % rec['file'])
+                self.remaining.append(want + ((' (الملف مو موجود: %s)' % rec['file']) if rec['file']
+                                              else ' (مسجل بمستمسكات.xlsx بس بدون مسار ملف)'))
             elif rec['expiry'] and rec['expiry'] < limit:
                 out.append({'name': want, 'status': 'expired', 'expiry': rec['expiry']})
                 self.remaining.append('%s منتهي (%s) — يحتاج تجديد' % (want, rec['expiry']))
