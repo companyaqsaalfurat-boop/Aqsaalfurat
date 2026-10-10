@@ -134,7 +134,7 @@ function Safe-Name($name, $fallback) {
 function Fetch-File($c) {
   $name = Safe-Name $c.name 'ملف'
   $tmp = Join-Path $env:TEMP ('aqsa-' + $c.file + [IO.Path]::GetExtension($name))
-  Invoke-WebRequest -Uri "$base/office/file?id=$($c.file)" -Headers $headers -OutFile $tmp -TimeoutSec 120 -UseBasicParsing
+  Invoke-WebRequest -Uri "$base/office/file?id=$($c.file)" -Headers $headers -OutFile $tmp -TimeoutSec 1800 -UseBasicParsing
   return $tmp
 }
 

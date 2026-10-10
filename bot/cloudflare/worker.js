@@ -8,7 +8,9 @@
  *   GET  /office         صفحة المكتب (من office.html)
  *   POST /office/cmd     أمر من المكتب، ينرسل رسالة لصاحب البوت بتلغرام
  *   GET  /office/api     حالة اللابتوب + آخر الأوامر والنتائج (هيدر X-Office-Pin)
- *   POST /office/upload  ملف للطباعة (printfile) أو طلب مناقصة xlsx (tender) من الموقع
+ *   POST /office/upload  ملف للطباعة (printfile) أو طلب مناقصة xlsx (tender) من الموقع (صغير، base64)
+ *   POST /office/part    ?id=f..&n=0..  قطعة من ملف كبير (بايتات خام، لحد 20 ميغا للقطعة)
+ *   POST /office/commit  {cmd, name, id, parts, size}  يكمّل الملف المقطّع ويحطه بالطابور (لحد 150 ميغا)
  *   GET  /office/data    ?what=tenders|requests  من جدول البوت (يحتاج API_KEY بالوسيط، للقراءة بس)
  *   الرمز الغلط 10 مرات من نفس الجهاز يقفل الدخول ربع ساعة.
  *
@@ -56,7 +58,10 @@
 const OFFICE_HTML = '/*OFFICE_HTML*/';
 
 const FEED_MAX = 30;
-const UPLOAD_MAX = 15 * 1024 * 1024; // نفس حد البوت (KV حده 25 ميغا)
+const UPLOAD_MAX = 15 * 1024 * 1024; // رفع base64 بطلب واحد (نفس حد البوت)
+const BIG_MAX = 150 * 1024 * 1024;    // الملف المقطّع من الموقع
+const PART_MAX = 20 * 1024 * 1024;    // KV حده 25 ميغا للقيمة
+const PART_COUNT = Math.ceil(BIG_MAX / PART_MAX);
 const BAD_PIN_LIMIT = 10;
 
 const OFFICE_CMDS = {
@@ -104,12 +109,14 @@ export default {
     if (url.pathname === '/office/cmd') return officeCommand(request, env);
     if (url.pathname === '/office/api') return officeApi(request, env);
     if (url.pathname === '/office/upload') return officeUpload(request, env);
+    if (url.pathname === '/office/part') return officePart(request, env, url);
+    if (url.pathname === '/office/commit') return officeCommit(request, env);
     if (url.pathname === '/office/data') return officeData(request, env, url);
     if (url.pathname === '/office/poll') return officePoll(request, env, url);
     if (url.pathname === '/office/done') return officeDone(request, env);
     if (url.pathname === '/office/status') return officeStatus(request, env);
     if (url.pathname === '/office/push') return officePush(request, env);
-    if (url.pathname === '/office/file') return officeFile(request, env, url);
+    if (url.pathname === '/office/file') return officeFile(request, env, url, ctx);
     if (url.pathname.startsWith('/pc/')) return pcRoute(request, env, url);
     if (request.method !== 'POST') {
       return new Response('Aqsa bot relay is running', { status: 200 });
@@ -290,10 +297,28 @@ async function officePush(request, env) {
   return json({ ok: true, seen, now: Date.now() });
 }
 
-async function officeFile(request, env, url) {
+async function officeFile(request, env, url, ctx) {
   if (!pinOk(request, env)) return new Response('forbidden', { status: 403 });
   const key = url.searchParams.get('id') || '';
   if (!/^f[a-z0-9]+$/.test(key) || !env.OFFICE_KV) return new Response('bad id', { status: 400 });
+  // ملف كبير مقطّع: نرجّع القطع ورا بعض بنفس الرد بدون ما نحمّله كله بالذاكرة
+  const meta = await env.OFFICE_KV.get('m:' + key, { type: 'json' });
+  if (meta) {
+    const stream = typeof FixedLengthStream === 'function' ? new FixedLengthStream(meta.size) : new TransformStream();
+    const pump = (async () => {
+      const w = stream.writable.getWriter();
+      try {
+        for (let i = 0; i < meta.parts; i++) {
+          const b = await env.OFFICE_KV.get(key + '.' + i, { type: 'arrayBuffer' });
+          if (!b) throw new Error('part ' + i + ' gone');
+          await w.write(new Uint8Array(b));
+        }
+        await w.close();
+      } catch (e) { await w.abort(e); }
+    })();
+    if (ctx) ctx.waitUntil(pump);
+    return new Response(stream.readable, { headers: { 'Content-Type': 'application/octet-stream' } });
+  }
   const bytes = await env.OFFICE_KV.get(key, { type: 'arrayBuffer' });
   if (!bytes) return new Response('gone', { status: 404 });
   // ما نمسحه هنا: إذا انقطع التنزيل اللابتوب يعيد. ينمسح وحده بعد FILE_TTL
@@ -408,6 +433,49 @@ async function officeUpload(request, env) {
   await enqueue(env, cmd);
   await addFeed(env, 'cmd', '🌐 ' + OFFICE_CMDS[data.cmd] + ': ' + name);
   await tellOwner(env, '🖥️ الموقع\n' + OFFICE_CMDS[data.cmd] + ': ' + name);
+  const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
+  return json({ ok: true, seen, now: Date.now() });
+}
+
+/** قطعة من ملف كبير. المعرّف يسويه الموقع (f + حروف صغيرة وأرقام). */
+async function officePart(request, env, url) {
+  if (request.method !== 'POST') return new Response('method', { status: 405 });
+  const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
+  if (gate) return gate;
+  if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  const id = url.searchParams.get('id') || '';
+  const n = Number(url.searchParams.get('n'));
+  if (!/^f[a-z0-9]{8,24}$/.test(id) || !Number.isInteger(n) || n < 0 || n >= PART_COUNT) return json({ ok: false, error: 'bad part' }, 400);
+  const bytes = await request.arrayBuffer();
+  if (!bytes.byteLength || bytes.byteLength > PART_MAX) return json({ ok: false, error: 'bad size' }, 413);
+  await env.OFFICE_KV.put(id + '.' + n, bytes, { expirationTtl: FILE_TTL });
+  return json({ ok: true });
+}
+
+/** كل القطع وصلت: نتأكد منها ونحط الملف بطابور اللابتوب. */
+async function officeCommit(request, env) {
+  if (request.method !== 'POST') return new Response('method', { status: 405 });
+  const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
+  if (gate) return gate;
+  if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  let data;
+  try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+  if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
+  const id = String(data.id || ''), parts = Number(data.parts), size = Number(data.size);
+  if (!/^f[a-z0-9]{8,24}$/.test(id) || !Number.isInteger(parts) || parts < 1 || parts > PART_COUNT) return json({ ok: false, error: 'bad id' }, 400);
+  if (!(size > 0) || size > BIG_MAX) return json({ ok: false, error: 'too big' }, 413);
+  const name = String(data.name || 'ملف').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
+  if (data.cmd === 'tender' && !/\.(xlsx|json)$/i.test(name)) return json({ ok: false, error: 'xlsx only' }, 400);
+  // نتأكد كل القطع موجودة (list ما يقرأ المحتوى)
+  const listed = await env.OFFICE_KV.list({ prefix: id + '.' });
+  const have = new Set(listed.keys.map(k => k.name));
+  for (let i = 0; i < parts; i++) if (!have.has(id + '.' + i)) return json({ ok: false, error: 'missing part ' + i }, 409);
+  await env.OFFICE_KV.put('m:' + id, JSON.stringify({ parts, size }), { expirationTtl: FILE_TTL });
+  const cmd = { cmd: data.cmd, text: '', chat: '', name, file: id };
+  await enqueue(env, cmd);
+  const mb = (size / 1048576).toFixed(1);
+  await addFeed(env, 'cmd', '🌐 ' + OFFICE_CMDS[data.cmd] + ': ' + name + ' (' + mb + ' ميغا)');
+  await tellOwner(env, '🖥️ الموقع\n' + OFFICE_CMDS[data.cmd] + ': ' + name + ' (' + mb + ' ميغا)');
   const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
   return json({ ok: true, seen, now: Date.now() });
 }
