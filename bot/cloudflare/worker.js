@@ -5,8 +5,12 @@
  * ونحوّل نفس الرسالة لسكربت Apps Script بالخلفية.
  *
  * وبنفس الوسيط المكتب الافتراضي:
- *   GET  /office      صفحة المكتب (من office.html)
- *   POST /office/cmd  أمر من المكتب، ينرسل رسالة لصاحب البوت بتلغرام
+ *   GET  /office         صفحة المكتب (من office.html)
+ *   POST /office/cmd     أمر من المكتب، ينرسل رسالة لصاحب البوت بتلغرام
+ *   GET  /office/api     حالة اللابتوب + آخر الأوامر والنتائج (هيدر X-Office-Pin)
+ *   POST /office/upload  ملف للطباعة (printfile) أو طلب مناقصة xlsx (tender) من الموقع
+ *   GET  /office/data    ?what=tenders|requests  من جدول البوت (يحتاج API_KEY بالوسيط، للقراءة بس)
+ *   الرمز الغلط 10 مرات من نفس الجهاز يقفل الدخول ربع ساعة.
  *
  * متغيرات الـ Worker (Settings → Variables and Secrets):
  *   GAS_URL     رابط الـ Web app مال Apps Script (ينتهي بـ /exec)
@@ -15,6 +19,7 @@
  *   OWNER_ID    رقم صاحب البوت بتلغرام — للمكتب بس
  *   OFFICE_PIN  رمز يكتبه حارث بالمكتب أول مرة (نوعه Secret) — للمكتب بس
  *   OFFICE_KV   ربط KV namespace (Bindings) — طابور أوامر برنامج اللابتوب
+ *   API_KEY     (اختياري، Secret) نفس API_KEY بـ Script Properties — حتى الموقع يعرض المناقصات والطلبات
  *
  * Cron Trigger (Settings → Triggers → Cron Triggers): كل 5 دقايق (اختار Every 5 minutes)
  *   كل 5 دقايق يفحص: إذا اللابتوب ما دز نبضة 10 دقايق، رسالة «🔴 انقطع» لصاحب البوت (مرة وحدة)،
@@ -50,14 +55,22 @@
  */
 const OFFICE_HTML = '/*OFFICE_HTML*/';
 
+const FEED_MAX = 30;
+const UPLOAD_MAX = 15 * 1024 * 1024; // نفس حد البوت (KV حده 25 ميغا)
+const BAD_PIN_LIMIT = 10;
+
 const OFFICE_CMDS = {
   print: '🖨️ اطبع صفحة تجربة',
+  printfile: '🖨️ اطبع ملف',
+  tender: '📦 مناقصة جديدة',
   shutdown: '⏻ طفّي اللابتوب',
   restart: '🔄 إعادة تشغيل اللابتوب',
   wake: '💡 شغّل اللابتوب',
   sleep: '🌙 نوّم اللابتوب',
   lock: '🔒 اقفل الشاشة',
-  text: '✍️ أمر مكتوب'
+  text: '✍️ أمر مكتوب',
+  docs: '⏰ فحص المستمسكات',
+  status: '💻 تقرير حالة اللابتوب'
 };
 
 // أوامر يكدر البوت يدزها للابتوب
@@ -89,6 +102,9 @@ export default {
       });
     }
     if (url.pathname === '/office/cmd') return officeCommand(request, env);
+    if (url.pathname === '/office/api') return officeApi(request, env);
+    if (url.pathname === '/office/upload') return officeUpload(request, env);
+    if (url.pathname === '/office/data') return officeData(request, env, url);
     if (url.pathname === '/office/poll') return officePoll(request, env, url);
     if (url.pathname === '/office/done') return officeDone(request, env);
     if (url.pathname === '/office/status') return officeStatus(request, env);
@@ -148,9 +164,8 @@ async function officeCommand(request, env) {
   if (!env.OFFICE_PIN || !env.TG_TOKEN || !env.OWNER_ID) return new Response('office not configured', { status: 503 });
   let data;
   try { data = await request.json(); } catch (e) { return new Response('bad json', { status: 400 }); }
-  if (!data || typeof data.pin !== 'string' || data.pin !== env.OFFICE_PIN) {
-    return new Response('forbidden', { status: 403 });
-  }
+  const gate = await pinGate(request, env, data && data.pin);
+  if (gate) return gate;
   const title = OFFICE_CMDS[data.cmd];
   if (!title) return new Response('unknown command', { status: 400 });
   const extra = typeof data.text === 'string' && data.cmd === 'text' ? '\n' + data.text.slice(0, 300) : '';
@@ -158,8 +173,9 @@ async function officeCommand(request, env) {
   // الأمر يروح لطابور اللابتوب (إذا KV مربوط) ورسالة تلغرام بنفس الوقت
   if (env.OFFICE_KV && data.cmd !== 'wake') {
     await enqueue(env, { cmd: data.cmd, text: data.cmd === 'text' ? String(data.text || '').slice(0, 300) : '' });
+    await addFeed(env, 'cmd', '🌐 ' + title + (extra ? ':' + extra.replace('\n', ' ') : ''));
   }
-  const ok = await tellOwner(env, '🖥️ المكتب الافتراضي\n' + title + extra + '\n🕒 ' + time);
+  const ok = await tellOwner(env, '🖥️ الموقع\n' + title + extra + '\n🕒 ' + time);
   return new Response(ok ? 'ok' : 'telegram error', { status: ok ? 200 : 502 });
 }
 
@@ -269,6 +285,7 @@ async function officePush(request, env) {
     await env.OFFICE_KV.put(cmd.file, bytes, { expirationTtl: FILE_TTL });
   }
   await enqueue(env, cmd);
+  await addFeed(env, 'cmd', '🤖 ' + (OFFICE_CMDS[cmd.cmd] || cmd.cmd) + (cmd.name ? ': ' + cmd.name : ''));
   const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
   return json({ ok: true, seen, now: Date.now() });
 }
@@ -321,6 +338,7 @@ async function officeDone(request, env) {
     await env.OFFICE_KV.put('pp:' + tk, JSON.stringify({ path: data.print.slice(0, 500), chats }), { expirationTtl: 14 * DAY });
     markup = { inline_keyboard: [[{ text: '🖨️ اطبع الحزمة', callback_data: 'pcpr:' + tk }]] };
   }
+  if (env.OFFICE_KV) await addFeed(env, 'done', text);
   if (toChat) await tellChat(env, chat, '💻 ' + text, markup);
   const ok = await tellOwner(env, '💻 اللابتوب\n' + text, markup);
   return new Response(ok ? 'ok' : 'telegram error', { status: ok ? 200 : 502 });
@@ -330,6 +348,108 @@ async function officeStatus(request, env) {
   if (!pinOk(request, env) && !botOk(request, env)) return new Response('forbidden', { status: 403 });
   const seen = env.OFFICE_KV ? Number((await env.OFFICE_KV.get('seen')) || 0) : 0;
   return json({ seen, now: Date.now(), kv: !!env.OFFICE_KV });
+}
+
+// ---------------------------------------------------------------- الموقع
+
+/** يتأكد من رمز المكتب. 10 محاولات غلط من نفس الـ IP خلال ربع ساعة تقفل الدخول. يرجّع null إذا تمام. */
+async function pinGate(request, env, pin) {
+  if (!env.OFFICE_PIN) return new Response('office not configured', { status: 503 });
+  const ip = request.headers.get('CF-Connecting-IP') || 'x';
+  const kv = env.OFFICE_KV;
+  const bad = kv ? Number((await kv.get('bad:' + ip)) || 0) : 0;
+  if (bad >= BAD_PIN_LIMIT) return new Response('locked', { status: 429 });
+  if (typeof pin === 'string' && pin === env.OFFICE_PIN) return null;
+  if (kv) await kv.put('bad:' + ip, String(bad + 1), { expirationTtl: 900 });
+  if (bad + 1 === BAD_PIN_LIMIT) await tellOwner(env, '⚠️ أحد كتب رمز المكتب غلط ' + BAD_PIN_LIMIT + ' مرات (IP ' + ip + '). انقفل الدخول ربع ساعة.');
+  return new Response('forbidden', { status: 403 });
+}
+
+/** سجل الموقع: آخر الأوامر (cmd) ونتايج اللابتوب (done). */
+async function addFeed(env, kind, text) {
+  const feed = JSON.parse((await env.OFFICE_KV.get('feed')) || '[]');
+  feed.unshift({ k: kind, t: Date.now(), x: String(text).slice(0, 600) });
+  await env.OFFICE_KV.put('feed', JSON.stringify(feed.slice(0, FEED_MAX)));
+}
+
+async function officeApi(request, env) {
+  const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
+  if (gate) return gate;
+  const kv = env.OFFICE_KV;
+  const [seen, queue, feed] = kv
+    ? await Promise.all([kv.get('seen'), kv.get('queue'), kv.get('feed')])
+    : [0, '[]', '[]'];
+  return json({ ok: true, now: Date.now(), kv: !!kv, data: !!(env.API_KEY && env.GAS_URL),
+    seen: Number(seen || 0), queued: JSON.parse(queue || '[]').length, feed: JSON.parse(feed || '[]') });
+}
+
+/** ملف من الموقع: printfile (أي ملف للطباعة) أو tender (طلب مناقصة xlsx). */
+async function officeUpload(request, env) {
+  if (request.method !== 'POST') return new Response('method', { status: 405 });
+  const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
+  if (gate) return gate;
+  if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  let data;
+  try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+  if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
+  const name = String(data.name || 'ملف').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
+  if (data.cmd === 'tender' && !/\.(xlsx|json)$/i.test(name)) return json({ ok: false, error: 'xlsx only' }, 400);
+  if (typeof data.b64 !== 'string' || !data.b64) return json({ ok: false, error: 'no file' }, 400);
+  let bytes;
+  try {
+    const bin = atob(data.b64);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } catch (e) { return json({ ok: false, error: 'bad file' }, 400); }
+  if (bytes.length > UPLOAD_MAX) return json({ ok: false, error: 'too big' }, 413);
+  const cmd = { cmd: data.cmd, text: '', chat: '', name };
+  cmd.file = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  await env.OFFICE_KV.put(cmd.file, bytes, { expirationTtl: FILE_TTL });
+  await enqueue(env, cmd);
+  await addFeed(env, 'cmd', '🌐 ' + OFFICE_CMDS[data.cmd] + ': ' + name);
+  await tellOwner(env, '🖥️ الموقع\n' + OFFICE_CMDS[data.cmd] + ': ' + name);
+  const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
+  return json({ ok: true, seen, now: Date.now() });
+}
+
+const DATA_TTL = 120; // ثانيتين دقيقة: Apps Script بطيء، فنخزن النتيجة شوية
+
+/** قراءة بس من جدول البوت. ما نرجّع معرّفات تلغرام ولا مجلدات الدرايف. */
+async function officeData(request, env, url) {
+  const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
+  if (gate) return gate;
+  if (!env.API_KEY || !env.GAS_URL) return json({ ok: false, error: 'API_KEY not set' }, 503);
+  const what = url.searchParams.get('what');
+  if (what !== 'tenders' && what !== 'requests') return json({ ok: false, error: 'bad what' }, 400);
+  const cacheKey = new Request('https://office.cache/' + what);
+  const cache = caches.default;
+  if (url.searchParams.get('fresh') !== '1') {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+  const payload = what === 'tenders' ? { action: 'tenders_list' } : { action: 'list', status: '' };
+  payload.api_key = env.API_KEY;
+  let body;
+  try {
+    // Apps Script يرد بتحويل 302 لصفحة النتيجة؛ fetch يتبعه ويحوّله GET
+    const res = await fetch(env.GAS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    body = JSON.parse(await res.text());
+  } catch (e) {
+    return json({ ok: false, error: 'apps script unreachable' }, 502);
+  }
+  if (!body || !body.ok) return json({ ok: false, error: String((body && body.error) || 'apps script error') }, 502);
+  let items;
+  if (what === 'tenders') {
+    items = (body.tenders || []).map(t => ({ key: t.key, title: t.title, entity: t.entity, number: t.number, gov: t.gov,
+      category: t.category, cost: t.cost, closing: t.closing, link: t.link, fit: t.fit, notes: t.notes, status: t.status, added: t.added }));
+  } else {
+    items = (body.requests || []).slice(-60).reverse().map(r => ({ id: r.id, created: r.created, type: r.type, requester: r.requester,
+      company: r.company, number: r.number, entity: r.entity, notes: String(r.notes || '').slice(0, 400), status: r.status, updated: r.updated }));
+  }
+  const out = json({ ok: true, at: Date.now(), items });
+  out.headers.set('Cache-Control', 'max-age=' + DATA_TTL);
+  await cache.put(cacheKey, out.clone());
+  return out;
 }
 
 // ---------------------------------------------------------------- إيد Claude

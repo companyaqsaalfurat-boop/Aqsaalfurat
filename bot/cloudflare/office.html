@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d2124">
+<meta name="robots" content="noindex,nofollow">
 <title>مكتب أقصى الفرات</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d2124'/%3E%3Cpath d='M12 38a20 20 0 0 1 40 0z' fill='%23e9a23b'/%3E%3Cpath d='M6 44c14-6 24 4 52-2v6c-28 6-38-4-52 2z' fill='%2346b3e6'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;700&display=swap">
@@ -11,115 +14,385 @@
 *{box-sizing:border-box}
 body{margin:0}
 [hidden]{display:none!important}
-/* Layout: the office fills the stage; a control sheet sits on the right (RTL start). Light look that matches the real office: white, charcoal, walnut and gold. Single theme by choice. */
+/* لوحة مكتب أقصى الفرات: فحم وذهب وجوز مثل المكتب الحقيقي. فاتح وغامق حسب الجهاز. */
 :root{
   --bg:#eef0f2; --surface:#ffffff; --raised:#f4f5f6; --line:#dcdfe3;
-  --fg:#1d2124; --muted:#5f6870;
-  --gold:#a8792a; --gold-soft:#f3e7cf; --walnut:#5a3524; --ink:#1d2124;
-  --ok:#23845a; --info:#2c6fae; --off:#b8443a;
+  --fg:#1d2124; --muted:#5f6870; --ink:#1d2124; --on-ink:#e9c77e;
+  --gold:#a8792a; --gold-soft:#f6ecd8;
+  --ok:#23845a; --ok-soft:#e3f3ea; --warn:#a86a12; --warn-soft:#fbf0dc; --bad:#b8443a; --bad-soft:#f9e5e2; --info:#2c6fae; --info-soft:#e4eef8;
   --display:"Readex Pro","IBM Plex Sans Arabic",Tahoma,sans-serif;
   --body:"IBM Plex Sans Arabic",Tahoma,"Segoe UI",sans-serif;
+  --nav-h:64px;
   color-scheme:light;
 }
-html,body{height:100%}
-body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:14px;line-height:1.6}
-.app{display:grid;grid-template-columns:minmax(290px,350px) 1fr;grid-template-rows:auto 1fr;grid-template-areas:"bar bar" "panel stage";height:100%}
-.bar{grid-area:bar;display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:12px 20px;background:var(--ink);color:#fff}
-.bar h1{margin:0;font-family:var(--display);font-size:20px;font-weight:700;color:#e9c77e}
-.bar small{color:#c9cdd1}
-.mode{font-size:12px;font-weight:600;color:var(--ink);background:#e9c77e;border-radius:4px;padding:1px 8px}
-.clock{margin-inline-start:auto;color:#c9cdd1;font-variant-numeric:tabular-nums}
-.stage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden;background:#dfe2e5}
-#c{display:block;width:100%;height:100%;touch-action:none}
-.spot{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;font:inherit;font-size:12px;font-weight:600;color:#fff;background:rgba(29,33,36,.82);border:1px solid rgba(233,199,126,.7);border-radius:999px;padding:3px 10px 3px 8px;cursor:pointer;white-space:nowrap}
-.spot::before{content:"";width:8px;height:8px;border-radius:50%;background:#e9c77e;animation:ping 1.8s infinite}
-.spot.on{background:#e9c77e;color:var(--ink)}
-.spot.on::before{background:var(--ink)}
-@keyframes ping{0%{box-shadow:0 0 0 0 rgba(233,199,126,.8)}70%{box-shadow:0 0 0 9px rgba(233,199,126,0)}100%{box-shadow:0 0 0 0 rgba(233,199,126,0)}}
-.hint{position:absolute;inset-block-end:12px;inset-inline-end:12px;font-size:12px;color:#fff;background:rgba(29,33,36,.75);padding:6px 10px;border-radius:6px;pointer-events:none}
-.tools{position:absolute;inset-block-start:12px;inset-inline-start:12px;display:flex;gap:8px;flex-wrap:wrap}
-.tool{font:inherit;font-size:13px;font-weight:600;color:#fff;background:rgba(29,33,36,.82);border:1px solid rgba(233,199,126,.6);border-radius:999px;padding:7px 13px;cursor:pointer;display:flex;align-items:center;gap:6px}
-.tool:hover{background:rgba(29,33,36,.95)}
-.tool.on{background:#e9c77e;color:var(--ink);border-color:#e9c77e}
-.tool:focus-visible{outline:2px solid #e9c77e;outline-offset:2px}
-.tool[hidden]{display:none}
-.panel{grid-area:panel;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:16px;border-inline-end:1px solid var(--line)}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
-.eyebrow{font-size:12px;color:var(--gold);font-weight:600;letter-spacing:.04em}
-.card h2{margin:0;font-family:var(--display);font-size:21px;font-weight:700;text-wrap:balance}
-.card p{margin:0;color:var(--muted)}
-.state{display:flex;align-items:center;gap:8px;font-weight:600}
-.state i{width:9px;height:9px;border-radius:50%;background:var(--ok)}
-.state.off i{background:var(--off)} .state.busy i{background:var(--info)}
-.actions{display:flex;flex-wrap:wrap;gap:8px}
-.btn{font:inherit;font-weight:600;border-radius:6px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:var(--raised);color:var(--fg);text-decoration:none;display:inline-block}
-.btn.primary{background:var(--ink);border-color:var(--ink);color:#e9c77e}
-.btn:hover{filter:brightness(.96)}
-.btn.primary:hover{filter:brightness(1.25)}
-.btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
-.btn:focus-visible,.spot:focus-visible,input:focus-visible,.pick:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.ask{display:flex;gap:8px}
-.ask input{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--fg);background:#fff;border:1px solid var(--line);border-radius:6px;padding:7px 10px}
-.picks{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.pick{width:100%;text-align:start;font:inherit;color:var(--fg);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:10px;cursor:pointer}
-.pick:hover{border-color:var(--gold)}
-.pick b{display:block;font-family:var(--display);font-weight:500}
-.pick span{font-size:12px;color:var(--muted)}
-.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
-.log li{display:grid;grid-template-columns:1fr auto;gap:10px}
-.log time{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
-.sec{margin:0;font-size:12px;color:var(--muted);font-weight:600}
-.note{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin:0}
-dl.facts{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}
-dl.facts dt{color:var(--muted)} dl.facts dd{margin:0;font-weight:500}
-@media (max-width:760px){
-  .app{grid-template-columns:1fr;grid-template-rows:auto 60vh auto;grid-template-areas:"bar" "stage" "panel";height:auto}
-  .app{grid-template-rows:auto 60svh auto}
-  .panel{overflow:visible;border:0}
-  .bar{padding:12px 16px}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#121416; --surface:#1b1e21; --raised:#23272b; --line:#30353a;
+    --fg:#eceef0; --muted:#9aa3ab; --gold:#e0b45e; --gold-soft:#2e2717;
+    --ok:#4cc38a; --ok-soft:#173026; --warn:#e3a646; --warn-soft:#33270f; --bad:#ef7a6e; --bad-soft:#3a1d1a; --info:#6aa8e6; --info-soft:#172a3d;
+    color-scheme:dark;
+  }
 }
-@media (prefers-reduced-motion:reduce){.spot::before{animation:none}}
+:root[data-theme="dark"]{
+  --bg:#121416; --surface:#1b1e21; --raised:#23272b; --line:#30353a;
+  --fg:#eceef0; --muted:#9aa3ab; --gold:#e0b45e; --gold-soft:#2e2717;
+  --ok:#4cc38a; --ok-soft:#173026; --warn:#e3a646; --warn-soft:#33270f; --bad:#ef7a6e; --bad-soft:#3a1d1a; --info:#6aa8e6; --info-soft:#172a3d;
+  color-scheme:dark;
+}
+html,body{min-height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.6;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--gold)}
+
+/* ---------- top bar ---------- */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:var(--ink);color:#fff}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand svg{flex:none}
+.brand b{display:block;font-family:var(--display);font-size:18px;line-height:1.2;color:var(--on-ink)}
+.brand small{display:block;font-size:12px;color:#b9bfc5}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:rgba(255,255,255,.08);color:#e7eaed;white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:#8a9198}
+.pill.on i{background:#4cc38a;box-shadow:0 0 0 3px rgba(76,195,138,.25)}
+.pill.off i{background:#ef7a6e}
+.top .sp{margin-inline-start:auto}
+.clock{color:#c9cdd1;font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+.iconbtn{background:none;border:1px solid rgba(255,255,255,.18);color:#e7eaed;border-radius:8px;width:34px;height:34px;display:grid;place-items:center;cursor:pointer;flex:none}
+.iconbtn:hover{background:rgba(255,255,255,.08)}
+
+/* ---------- nav ---------- */
+.nav{display:flex;gap:4px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:58px;z-index:15;overflow-x:auto}
+.nav button{position:relative;display:flex;align-items:center;gap:6px;border:0;background:none;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--muted);font-weight:600;white-space:nowrap}
+.nav button[aria-current="page"]{background:var(--gold-soft);color:var(--fg)}
+.nav button:hover{color:var(--fg)}
+.nav .ic{font-size:17px;line-height:1}
+.nav .badge{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;display:inline-grid;place-items:center}
+
+/* ---------- layout ---------- */
+main{max-width:1180px;margin:0 auto;padding:16px 16px 32px}
+.view{display:flex;flex-direction:column;gap:16px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(12,1fr)}
+.span-12{grid-column:span 12}.span-8{grid-column:span 8}.span-7{grid-column:span 7}.span-6{grid-column:span 6}.span-5{grid-column:span 5}.span-4{grid-column:span 4}
+@media (max-width:900px){.span-8,.span-7,.span-6,.span-5,.span-4{grid-column:span 12}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card-h h2,.card-h h3{margin:0;font-family:var(--display);font-weight:700}
+.card-h h2{font-size:20px}.card-h h3{font-size:16px}
+.card-h .sp{margin-inline-start:auto}
+.eyebrow{font-size:12px;color:var(--gold);font-weight:600;letter-spacing:.02em}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+p{margin:0}
+
+/* hero status */
+.hero{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.dot{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:22px;flex:none;background:var(--raised)}
+.dot.on{background:var(--ok-soft)}.dot.off{background:var(--bad-soft)}
+.hero h2{margin:0;font-family:var(--display);font-size:22px}
+.hero .meta{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media (max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;text-align:start}
+.stat:hover{border-color:var(--gold)}
+.stat b{display:block;font-family:var(--display);font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--muted)}
+.stat.warn b{color:var(--warn)}.stat.bad b{color:var(--bad)}
+
+/* quick actions */
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (max-width:520px){.quick{grid-template-columns:repeat(2,1fr)}}
+.qa{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--raised);cursor:pointer;text-decoration:none;color:var(--fg)}
+.qa:hover{border-color:var(--gold)}
+.qa .ic{font-size:22px;line-height:1.2}
+.qa b{font-weight:600}
+.qa span{font-size:12px;color:var(--muted)}
+
+/* buttons */
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font-weight:600;border-radius:8px;padding:9px 14px;cursor:pointer;border:1px solid var(--line);background:var(--raised);color:var(--fg);text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+:root[data-theme="dark"] .btn.primary{background:var(--gold);border-color:var(--gold);color:#1d2124}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.primary{background:var(--gold);border-color:var(--gold);color:#1d2124}}
+.btn.danger{color:var(--bad)}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn:hover{filter:brightness(.96)}
+.btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.row{display:flex;gap:8px}
+.row input{flex:1;min-width:0}
+input[type=text],input[type=search],input[type=password]{font-size:16px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+
+/* drop zone */
+.drop{border:2px dashed var(--line);border-radius:12px;padding:20px;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--raised)}
+.drop.over{border-color:var(--gold);background:var(--gold-soft)}
+.drop .ic{font-size:30px}
+.uplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.uplist li{display:flex;gap:8px;align-items:center}
+.uplist li span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* feed */
+.feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.feed li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:9px 0;border-top:1px solid var(--line);align-items:start}
+.feed li:first-child{border-top:0}
+.feed .k{font-size:11px;font-weight:600;border-radius:5px;padding:1px 7px;background:var(--info-soft);color:var(--info);white-space:nowrap;margin-top:2px}
+.feed .k.done{background:var(--ok-soft);color:var(--ok)}
+.feed .x{white-space:pre-wrap;word-break:break-word;font-size:14px}
+.feed time{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.empty{color:var(--muted);font-size:14px;padding:8px 0}
+
+/* chips & filters */
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:13px;font-weight:600;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.toolbar input[type=search]{flex:1;min-width:180px}
+label.tog{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer}
+
+/* item cards (tenders, requests) */
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+@media (max-width:400px){.items{grid-template-columns:1fr}}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.item h4{margin:0;font-family:var(--display);font-weight:500;font-size:16px;line-height:1.45}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:12px;border-radius:5px;padding:1px 8px;background:var(--raised);color:var(--muted);border:1px solid var(--line)}
+.tag.gold{background:var(--gold-soft);color:var(--gold);border-color:transparent;font-weight:600}
+.tag.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent;font-weight:600}
+.tag.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent;font-weight:600}
+.tag.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent;font-weight:600}
+.tag.info{background:var(--info-soft);color:var(--info);border-color:transparent;font-weight:600}
+dl.kv{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px}
+dl.kv dt{color:var(--muted)}dl.kv dd{margin:0;word-break:break-word}
+.note{font-size:13px;color:var(--muted);white-space:pre-wrap;word-break:break-word}
+.closing{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px;margin-top:auto}
+.list-soon{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.list-soon li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.list-soon li:first-child{border-top:0}
+.list-soon li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* gate */
+.gate{max-width:420px;margin:8vh auto 0;text-align:center}
+.gate .card{align-items:stretch;text-align:start}
+
+/* 3D */
+.stage{position:relative;height:min(72vh,720px);min-height:380px;border-radius:12px;overflow:hidden;background:#dfe2e5;border:1px solid var(--line)}
+#c{display:block;width:100%;height:100%;touch-action:none}
+.spot{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#fff;background:rgba(29,33,36,.82);border:1px solid rgba(233,199,126,.7);border-radius:999px;padding:3px 10px 3px 8px;cursor:pointer;white-space:nowrap}
+.spot::before{content:"";width:8px;height:8px;border-radius:50%;background:#e9c77e;animation:ping 1.8s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(233,199,126,.8)}70%{box-shadow:0 0 0 9px rgba(233,199,126,0)}100%{box-shadow:0 0 0 0 rgba(233,199,126,0)}}
+.hint{position:absolute;inset-block-end:12px;inset-inline-end:12px;font-size:12px;color:#fff;background:rgba(29,33,36,.75);padding:6px 10px;border-radius:6px;pointer-events:none;max-width:calc(100% - 24px)}
+.tools{position:absolute;inset-block-start:12px;inset-inline-start:12px;display:flex;gap:8px;flex-wrap:wrap}
+.tool{font-size:13px;font-weight:600;color:#fff;background:rgba(29,33,36,.82);border:1px solid rgba(233,199,126,.6);border-radius:999px;padding:7px 13px;cursor:pointer}
+.tool.on{background:#e9c77e;color:#1d2124;border-color:#e9c77e}
+.loading3d{position:absolute;inset:0;display:grid;place-items:center;color:#5f6870;font-weight:600}
+
+/* toast & dialog */
+.toasts{position:fixed;inset-inline:0;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:8px;z-index:50;pointer-events:none;padding:0 16px}
+.toast{background:var(--ink);color:#fff;border-radius:10px;padding:10px 16px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.2);max-width:520px;animation:up .2s ease-out}
+.toast.bad{background:var(--bad)}
+@keyframes up{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--fg);padding:20px;max-width:min(420px,calc(100vw - 32px));width:100%}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h3{margin:0 0 8px;font-family:var(--display)}
+dialog .actions{margin-top:16px;justify-content:flex-end}
+
+.skeleton{height:14px;border-radius:6px;background:linear-gradient(90deg,var(--raised),var(--line),var(--raised));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{from{background-position:200% 0}to{background-position:-200% 0}}
+
+/* phone: tabs go to the bottom */
+@media (max-width:760px){
+  .top{padding:10px 16px}
+  .brand small,.clock{display:none}
+  .nav{position:fixed;top:auto;bottom:0;inset-inline:0;border-top:1px solid var(--line);border-bottom:0;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom));gap:0}
+  .nav button{flex-direction:column;gap:2px;padding:4px 6px;font-size:11px;flex:1}
+  .nav .ic{font-size:20px}
+  .nav .badge{position:absolute;top:0;inset-inline-end:calc(50% - 24px)}
+  main{padding-bottom:calc(var(--nav-h) + 24px + env(safe-area-inset-bottom))}
+  .toasts{bottom:calc(var(--nav-h) + 16px + env(safe-area-inset-bottom))}
+  .stage{height:62svh}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
-<div class="app">
-  <header class="bar">
-    <h1>مكتب أقصى الفرات</h1><small>كركوك</small><span class="mode" id="mode">تجربة</span>
-    <span class="clock" id="hdr-clock"></span>
-  </header>
-  <aside class="panel">
-    <section class="card" id="sheet" aria-live="polite"></section>
-    <section class="card">
-      <h3 class="sec">سجل الأوامر</h3>
-      <ul class="log" id="log"></ul>
-    </section>
-    <p class="note" id="note"></p>
-  </aside>
-  <main class="stage" id="stage">
-    <canvas id="c" aria-label="المكتب ثلاثي الأبعاد"></canvas>
-    <div id="spots"></div>
-    <div class="tools">
-      <button class="tool" id="t-walk" type="button">🚶 تجول 360</button>
-      <button class="tool" id="t-next" type="button" hidden>➡️ المحطة الجاية</button>
-      <button class="tool" id="t-exit" type="button" hidden>⤴️ رجوع للنظرة العامة</button>
-    </div>
-    <div class="hint" id="hint">اسحب حتى تتلفت بالمكتب · اضغط على أي شي مأشر</div>
-  </main>
-</div>
+<header class="top">
+  <div class="brand">
+    <svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#2a2e32"/><path d="M12 38a20 20 0 0 1 40 0z" fill="#e9a23b"/><path d="M38 24h12v14H38z" fill="#c9762f"/><path d="M6 44c14-6 24 4 52-2v6c-28 6-38-4-52 2z" fill="#46b3e6"/></svg>
+    <div><b>مكتب أقصى الفرات</b><small>للمقاولات والتجارة العامة · كركوك</small></div>
+  </div>
+  <span class="pill" id="pill"><i></i><span id="pill-t">…</span></span>
+  <span class="sp"></span>
+  <span class="clock" id="clock"></span>
+  <button class="iconbtn" id="theme" type="button" aria-label="غيّر الألوان" title="فاتح / غامق">🌓</button>
+</header>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<nav class="nav" id="nav" aria-label="أقسام المكتب">
+  <button type="button" data-view="home"><span class="ic">🏠</span>الرئيسية</button>
+  <button type="button" data-view="laptop"><span class="ic">💻</span>اللابتوب</button>
+  <button type="button" data-view="tenders"><span class="ic">📊</span>المناقصات</button>
+  <button type="button" data-view="requests"><span class="ic">📥</span>الطلبات<span class="badge" id="b-req" hidden></span></button>
+  <button type="button" data-view="office3d"><span class="ic">🧊</span>المكتب 3D</button>
+</nav>
+
+<main>
+  <!-- الدخول -->
+  <section class="view gate" id="v-gate" hidden>
+    <div class="card">
+      <span class="eyebrow">الدخول</span>
+      <div class="card-h"><h2>اكتب رمز المكتب</h2></div>
+      <p class="muted small">نفس الرمز اللي بـ OFFICE_PIN بإعدادات الوسيط. ينحفظ بهذا الجهاز بس.</p>
+      <form class="row" id="pinf"><input id="pin" type="password" autocomplete="current-password" aria-label="رمز المكتب" required><button class="btn primary">ادخل</button></form>
+      <p class="small" id="pin-msg" role="alert"></p>
+    </div>
+  </section>
+
+  <!-- الرئيسية -->
+  <section class="view" id="v-home" hidden>
+    <div class="card">
+      <div class="hero">
+        <div class="dot" id="h-dot">💻</div>
+        <div style="flex:1;min-width:200px">
+          <span class="eyebrow" id="h-greet">أهلاً</span>
+          <h2 id="h-state">…</h2>
+          <div class="meta"><span id="h-seen"></span><span id="h-queue"></span></div>
+        </div>
+        <button class="btn" type="button" data-cmd="status">💻 تقرير الحالة</button>
+      </div>
+    </div>
+
+    <div class="stats" id="stats">
+      <button class="stat" type="button" data-go="tenders"><b id="s-open">–</b><span>مناقصة مفتوحة</span></button>
+      <button class="stat warn" type="button" data-go="tenders" data-soon="1"><b id="s-soon">–</b><span>تغلق خلال 7 أيام</span></button>
+      <button class="stat bad" type="button" data-go="requests" data-st="جديد"><b id="s-new">–</b><span>طلب جديد</span></button>
+      <button class="stat" type="button" data-go="requests" data-st="قيد العمل"><b id="s-work">–</b><span>قيد العمل</span></button>
+    </div>
+    <p class="small muted" id="data-off" hidden>حتى تطلع المناقصات والطلبات هنا: بإعدادات الوسيط (Cloudflare) ضيف متغير Secret اسمه <b>API_KEY</b> بنفس قيمة API_KEY اللي بـ Script Properties.</p>
+
+    <div class="grid">
+      <section class="card span-7">
+        <div class="card-h"><h3>شغلات سريعة</h3></div>
+        <div class="quick">
+          <button class="qa" type="button" data-pick="printfile"><span class="ic">🖨️</span><b>اطبع ملف</b><span>PDF أو Word أو صورة</span></button>
+          <button class="qa" type="button" data-pick="tender"><span class="ic">📦</span><b>مناقصة جديدة</b><span>دز طلب مناقصة xlsx</span></button>
+          <button class="qa" type="button" data-cmd="docs"><span class="ic">⏰</span><b>المستمسكات</b><span>شنو ينتهي قريباً</span></button>
+          <button class="qa" type="button" data-cmd="text"><span class="ic">✍️</span><b>رسالة للشاشة</b><span>تطلع على اللابتوب</span></button>
+          <button class="qa" type="button" data-cmd="print"><span class="ic">📄</span><b>صفحة تجربة</b><span>تأكد الطابعة شغّالة</span></button>
+          <a class="qa" id="qa-archive" target="_blank" rel="noopener"><span class="ic">🗂️</span><b>الأرشيف</b><span>يفتح بالدرايف</span></a>
+        </div>
+      </section>
+      <section class="card span-5">
+        <div class="card-h"><h3>تغلق قريباً</h3><span class="sp"></span><button class="btn sm" type="button" data-go="tenders">كلها</button></div>
+        <ul class="list-soon" id="soon"><li><div class="skeleton" style="flex:1"></div></li></ul>
+      </section>
+      <section class="card span-12">
+        <div class="card-h"><h3>آخر الأحداث</h3><span class="sp"></span><span class="small muted">الأوامر ونتايج اللابتوب</span></div>
+        <ul class="feed" id="feed-home"></ul>
+      </section>
+    </div>
+  </section>
+
+  <!-- اللابتوب -->
+  <section class="view" id="v-laptop" hidden>
+    <div class="grid">
+      <section class="card span-6">
+        <div class="card-h"><h2>الطباعة</h2></div>
+        <label class="drop" id="drop-print">
+          <span class="ic">🖨️</span><b>دوس هنا أو اسحب الملفات</b><span class="small muted">PDF، Word، Excel، صور · لحد 15 ميغا للملف</span>
+          <input type="file" id="f-print" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.txt">
+        </label>
+        <ul class="uplist" id="up-print"></ul>
+        <div class="actions"><button class="btn" type="button" data-cmd="print">📄 صفحة تجربة</button></div>
+      </section>
+      <section class="card span-6">
+        <div class="card-h"><h2>مصنع المناقصات</h2></div>
+        <p class="muted small">عبّي «طلب مناقصة.xlsx» (الشركة، الجهة، رقم الدعوة، المواد بالأسعار) ودزه. المصنع باللابتوب يبني الحزمة ويحفظها بالأرشيف، والخلاصة توصلك هنا وبالبوت.</p>
+        <label class="drop" id="drop-tender">
+          <span class="ic">📦</span><b>دز طلب المناقصة</b><span class="small muted">ملف xlsx</span>
+          <input type="file" id="f-tender" hidden accept=".xlsx,.json">
+        </label>
+        <ul class="uplist" id="up-tender"></ul>
+        <div class="actions"><button class="btn" type="button" data-cmd="docs">⏰ فحص المستمسكات</button></div>
+      </section>
+      <section class="card span-12">
+        <div class="card-h"><h2>التحكم باللابتوب</h2><span class="sp"></span><span class="pill" id="pill2" style="background:var(--raised);color:var(--fg)"><i></i><span></span></span></div>
+        <form class="row" id="askf"><input type="text" id="ask" maxlength="300" placeholder="رسالة تطلع على شاشة اللابتوب" aria-label="رسالة للابتوب"><button class="btn primary">أرسل</button></form>
+        <div class="actions">
+          <button class="btn" type="button" data-cmd="status">💻 تقرير الحالة</button>
+          <button class="btn" type="button" data-cmd="lock">🔒 اقفل الشاشة</button>
+          <button class="btn" type="button" data-cmd="sleep">🌙 نوّم</button>
+          <button class="btn" type="button" data-cmd="restart">🔄 إعادة تشغيل</button>
+          <button class="btn danger" type="button" data-cmd="shutdown">⏻ طفّي</button>
+        </div>
+        <p class="small muted">كل أمر يوصل لصاحب البوت بتلغرام بنفس الوقت. إذا اللابتوب مطفي أو نايم، الأمر ينتظر وينفذ أول ما يشتغل.</p>
+      </section>
+      <section class="card span-12">
+        <div class="card-h"><h3>سجل اللابتوب</h3><span class="sp"></span><button class="btn sm" type="button" id="feed-refresh">🔄 تحديث</button></div>
+        <ul class="feed" id="feed-laptop"></ul>
+      </section>
+    </div>
+  </section>
+
+  <!-- المناقصات -->
+  <section class="view" id="v-tenders" hidden>
+    <div class="card">
+      <div class="card-h"><h2>المناقصات</h2><span class="sp"></span><span class="small muted" id="t-at"></span><button class="btn sm" type="button" data-refresh="tenders">🔄</button></div>
+      <div class="toolbar">
+        <input type="search" id="t-q" placeholder="دوّر بالعنوان أو الجهة أو الرقم" aria-label="بحث بالمناقصات">
+        <label class="tog"><input type="checkbox" id="t-open" checked> المفتوحة بس</label>
+        <label class="tog"><input type="checkbox" id="t-soon"> تغلق خلال 7 أيام</label>
+      </div>
+      <div class="chips" id="t-gov"></div>
+    </div>
+    <div class="items" id="t-list"></div>
+  </section>
+
+  <!-- الطلبات -->
+  <section class="view" id="v-requests" hidden>
+    <div class="card">
+      <div class="card-h"><h2>طلبات البوت</h2><span class="sp"></span><span class="small muted" id="r-at"></span><button class="btn sm" type="button" data-refresh="requests">🔄</button></div>
+      <div class="toolbar"><input type="search" id="r-q" placeholder="دوّر بالرقم أو الاسم أو النص" aria-label="بحث بالطلبات"></div>
+      <div class="chips" id="r-st"></div>
+    </div>
+    <div class="items" id="r-list"></div>
+  </section>
+
+  <!-- المكتب 3D -->
+  <section class="view" id="v-office3d" hidden>
+    <div class="stage" id="stage">
+      <canvas id="c" aria-label="المكتب ثلاثي الأبعاد"></canvas>
+      <div id="spots"></div>
+      <div class="tools">
+        <button class="tool" id="t-walk" type="button">🚶 تجول 360</button>
+        <button class="tool" id="t-next" type="button" hidden>➡️ المحطة الجاية</button>
+        <button class="tool" id="t-lights" type="button">💡 الإضاءة</button>
+      </div>
+      <div class="hint" id="hint">اسحب حتى تتلفت · اضغط على أي شي مأشر</div>
+      <div class="loading3d" id="loading3d">دا يحمّل المكتب…</div>
+    </div>
+    <p class="small muted">اضغط على اللابتوب أو الطابعة حتى تروح لأوامرها، وعلى الشاشة حتى تشوف المناقصات.</p>
+  </section>
+</main>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<dialog id="dlg"><h3 id="dlg-t"></h3><p class="muted" id="dlg-p"></p><form method="dialog" class="actions"><button class="btn" value="no">لا</button><button class="btn primary" value="yes" id="dlg-ok">نعم</button></form></dialog>
+
 <script>
 (function(){
 "use strict";
-const fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+const $ = id => document.getElementById(id);
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-// on the Cloudflare relay the page lives at /office and can reach the bot; anywhere else it is a demo
+const fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+// على الوسيط الصفحة تكون بـ /office وتكدر تحچي ويه البوت؛ بأي مكان ثاني تشتغل تجربة ببيانات وهمية
 const LIVE = location.pathname.indexOf("/office") === 0;
 const ARCHIVE = "https://drive.google.com/drive/folders/18ypIMmqpsXTlMFNFN0LtX64V0ipAUXSY";
 const NAME = "أقصى الفرات", SUB = "للمقاولات والتجارة العامة";
-const $ = id => document.getElementById(id);
+const ONLINE_MS = 6*60000; // اللابتوب يدز نبضة كل 3 دقايق
+const MAX_FILE = 15*1024*1024;
+const OPEN_ST = ["ما تهمنا","اعتذرنا","منتهية","محالة لنا"];
 
+// ---------- helpers ----------
+function store(k, v){ try { if (v === undefined) return localStorage.getItem(k) || ""; if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch(e) { return ""; } }
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 function kirkukNow(){
   const parts = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Baghdad",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).formatToParts(new Date());
   const g = t => +parts.find(p => p.type === t).value;
@@ -128,7 +401,335 @@ function kirkukNow(){
 const pad2 = n => String(n).padStart(2,"0");
 const hm = t => pad2(t.h)+":"+pad2(t.m);
 const today = () => new Intl.DateTimeFormat("ar-IQ-u-nu-latn",{timeZone:"Asia/Baghdad",weekday:"long",day:"numeric",month:"long"}).format(new Date());
+const baghdadDate = d => new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Baghdad"}).format(d||new Date()); // YYYY-MM-DD
+function ago(ms){
+  const m = Math.round((Date.now()-ms)/60000);
+  if (m < 1) return "هسة";
+  if (m < 60) return "قبل " + m + " دقيقة";
+  const h = Math.round(m/60); if (h < 24) return "قبل " + h + " ساعة";
+  return new Intl.DateTimeFormat("ar-IQ-u-nu-latn",{timeZone:"Asia/Baghdad",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(ms));
+}
+/** كم يوم باقي على تاريخ الغلق (YYYY-MM-DD أو نص بيه تاريخ). null إذا ما ينفهم. */
+function daysLeft(s){
+  const m = String(s||"").match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/) || String(s||"").match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+  if (!m) return null;
+  const [y,mo,d] = m[1].length === 4 ? [m[1],m[2],m[3]] : [m[3],m[2],m[1]];
+  const t = Date.UTC(+y, +mo-1, +d), n = baghdadDate().split("-");
+  return Math.round((t - Date.UTC(+n[0], +n[1]-1, +n[2])) / 86400000);
+}
+function leftTag(n){
+  if (n === null) return "";
+  if (n < 0) return `<span class="tag">انتهت</span>`;
+  if (n === 0) return `<span class="tag bad">تغلق اليوم</span>`;
+  if (n <= 3) return `<span class="tag bad">باقي ${n} ${n===1?"يوم":"أيام"}</span>`;
+  if (n <= 7) return `<span class="tag warn">باقي ${n} أيام</span>`;
+  return `<span class="tag">باقي ${n} يوم</span>`;
+}
+function toast(text, bad){ const t = document.createElement("div"); t.className = "toast" + (bad?" bad":""); t.textContent = text; $("toasts").appendChild(t); setTimeout(()=>t.remove(), 3800); }
+function ask(title, body, ok){
+  const d = $("dlg"); $("dlg-t").textContent = title; $("dlg-p").textContent = body||""; $("dlg-ok").textContent = ok||"نعم";
+  return new Promise(res => { d.returnValue = ""; d.onclose = () => res(d.returnValue === "yes"); d.showModal(); });
+}
 
+// ---------- theme ----------
+function applyTheme(){ const t = store("aqsa-theme"); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
+$("theme").addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  store("aqsa-theme", dark ? "light" : "dark"); applyTheme();
+});
+applyTheme();
+
+// ---------- API ----------
+const PIN_KEY = "aqsa-office-pin";
+const getPin = () => store(PIN_KEY);
+class Locked extends Error {}
+class NoPin extends Error {}
+async function api(path, opts){
+  const pin = getPin(); if (!pin) throw new NoPin();
+  opts = opts || {};
+  opts.headers = Object.assign({"X-Office-Pin": pin}, opts.headers||{});
+  const r = await fetch(path, opts);
+  if (r.status === 403) { store(PIN_KEY, ""); showGate("الرمز غلط أو تغيّر. اكتبه مرة ثانية."); throw new NoPin(); }
+  if (r.status === 429) { showGate("انقفل الدخول ربع ساعة بسبب محاولات غلط كثيرة."); throw new Locked(); }
+  let body = null; try { body = await r.json(); } catch(e) {}
+  if (!r.ok) { const e = new Error((body && body.error) || ("HTTP " + r.status)); e.status = r.status; throw e; }
+  return body;
+}
+
+// ---------- state ----------
+const S = {view:"home", status:null, tenders:null, tendersAt:0, requests:null, requestsAt:0, dataOn:true,
+  tGov:"الكل", rSt:"الكل"};
+
+// ---------- demo data (خارج الوسيط) ----------
+const DEMO = (() => {
+  const d = n => baghdadDate(new Date(Date.now()+n*864e5));
+  return {
+    status: {ok:true, now:Date.now(), kv:true, data:true, seen:Date.now()-90e3, queued:0, feed:[
+      {k:"done", t:Date.now()-5*60e3, x:"🖨️ انطبعت صفحة التجربة"},
+      {k:"cmd", t:Date.now()-6*60e3, x:"🌐 🖨️ اطبع صفحة تجربة"},
+      {k:"done", t:Date.now()-50*60e3, x:"⏰ المستمسكات: هوية الغرفة تنتهي بعد 21 يوم"},
+      {k:"cmd", t:Date.now()-52*60e3, x:"🤖 ⏰ فحص المستمسكات"}]},
+    tenders: [
+      {key:"1", title:"تأهيل طريق ريفي في ناحية الملتقى", entity:"مديرية طرق وجسور كركوك", number:"12/2026", gov:"كركوك", category:"إنشائي", cost:"450,000,000", closing:d(2), link:"https://itp.iq", fit:"مؤهل (درجة خامسة)", notes:"زيارة موقع إلزامية", status:"جديدة"},
+      {key:"2", title:"بناء مدرسة 12 صف", entity:"مديرية تربية الأنبار", number:"7/2026", gov:"الأنبار", category:"إنشائي", cost:"1,200,000,000", closing:d(6), link:"", fit:"تحقق من سقف الكلفة", notes:"", status:"جديدة"},
+      {key:"3", title:"تجهيز محولات توزيع", entity:"الشركة العامة لتوزيع كهرباء الشمال", number:"LMD-16/2026", gov:"كركوك", category:"تجهيز", cost:"", closing:d(11), link:"", fit:"", notes:"تخويل مصنع مطلوب", status:"جديدة"},
+      {key:"4", title:"صيانة مجاري حي الأندلس", entity:"بلدية الموصل", number:"33/2026", gov:"نينوى", category:"إنشائي", cost:"300,000,000", closing:d(19), link:"", fit:"مؤهل", notes:"", status:"جديدة"}],
+    requests: [
+      {id:"R261010-002", created:"2026-10-10 11:20", type:"طلب", requester:"حارث", company:"أقصى الفرات", number:"", entity:"", notes:"سويلي كتاب تمديد كفالة 18478", status:"جديد"},
+      {id:"R261010-001", created:"2026-10-10 09:02", type:"اعتذار", requester:"حارث", company:"أنباء سبأ", number:"16", entity:"كهرباء الشمال", notes:"", status:"قيد العمل"},
+      {id:"R261009-004", created:"2026-10-09 15:40", type:"طلب", requester:"المدير", company:"أقصى الفرات", number:"12/2026", entity:"طرق وجسور كركوك", notes:"حزمة مناقصة بسعر +20%", status:"بانتظار موافقة المدير"}]
+  };
+})();
+
+// ---------- views ----------
+const VIEWS = ["home","laptop","tenders","requests","office3d"];
+function go(v, opts){
+  if (!VIEWS.includes(v)) v = "home";
+  S.view = v;
+  VIEWS.forEach(x => $("v-"+x).hidden = x !== v);
+  $("v-gate").hidden = true;
+  document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.view === v ? "page" : "false"));
+  if (location.hash !== "#"+v) history.replaceState(null, "", "#"+v);
+  if (v === "tenders" || v === "home") loadData("tenders");
+  if (v === "requests" || v === "home") loadData("requests");
+  if (v === "office3d") start3D();
+  if (window.__office3d) window.__office3d.active(v === "office3d");
+  if (opts && opts.top !== false) window.scrollTo({top:0});
+}
+function showGate(msg){
+  VIEWS.forEach(x => $("v-"+x).hidden = true);
+  $("v-gate").hidden = false; $("pin-msg").textContent = msg || ""; $("pin").value = "";
+  setTimeout(()=>$("pin").focus(), 50);
+}
+$("nav").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (b) go(b.dataset.view); });
+$("pinf").addEventListener("submit", async e => {
+  e.preventDefault();
+  const v = $("pin").value.trim(); if (!v) return;
+  store(PIN_KEY, v);
+  try { await refreshStatus(); toast("أهلاً، انربط هذا الجهاز ✓"); go(location.hash.slice(1) || "home"); } catch(err) { if (!(err instanceof NoPin) && !(err instanceof Locked)) { $("pin-msg").textContent = "ما وصل للوسيط، تأكد من النت."; } }
+});
+
+// ---------- status & feed ----------
+async function refreshStatus(){
+  if (!LIVE) { S.status = DEMO.status; renderStatus(); return; }
+  S.status = await api("/office/api");
+  S.dataOn = !!S.status.data;
+  renderStatus();
+}
+function laptopState(){
+  const s = S.status; if (!s) return {cls:"", text:"…", sub:""};
+  if (!s.kv) return {cls:"off", text:"طابور اللابتوب مو مربوط", sub:"اربط OFFICE_KV بإعدادات الوسيط"};
+  if (!s.seen) return {cls:"", text:"برنامج اللابتوب ما اتصل بعد", sub:""};
+  const on = s.now - s.seen <= ONLINE_MS;
+  return on ? {cls:"on", text:"اللابتوب شغّال ومتصل", sub:"آخر نبضة " + ago(s.seen + (Date.now()-s.now))}
+            : {cls:"off", text:"اللابتوب مطفي أو نايم", sub:"آخر اتصال " + ago(s.seen + (Date.now()-s.now))};
+}
+function renderStatus(){
+  const st = laptopState(), s = S.status || {};
+  for (const id of ["pill","pill2"]) { const p = $(id); p.classList.remove("on","off"); if (st.cls) p.classList.add(st.cls); }
+  $("pill-t").textContent = st.cls === "on" ? "متصل" : st.cls === "off" ? "مو متصل" : "…";
+  $("pill2").querySelector("span").textContent = st.text;
+  $("h-dot").className = "dot " + st.cls; $("h-state").textContent = st.text; $("h-seen").textContent = st.sub;
+  $("h-queue").textContent = s.queued ? `⏳ ${s.queued} أمر ينتظر اللابتوب` : "";
+  $("data-off").hidden = S.dataOn;
+  const feed = s.feed || [];
+  const html = feed.length ? feed.map(f => `<li><span class="k ${f.k==="done"?"done":""}">${f.k==="done"?"اللابتوب":"أمر"}</span><span class="x">${esc(f.x)}</span><time>${esc(ago(f.t + (Date.now()-(s.now||Date.now()))))}</time></li>`).join("")
+    : `<li class="empty">ماكو أحداث بعد. أي أمر تدزه من هنا أو من البوت يطلع هنا ويه نتيجته.</li>`;
+  $("feed-laptop").innerHTML = html;
+  $("feed-home").innerHTML = feed.length ? feed.slice(0,6).map(f => `<li><span class="k ${f.k==="done"?"done":""}">${f.k==="done"?"اللابتوب":"أمر"}</span><span class="x">${esc(f.x)}</span><time>${esc(ago(f.t + (Date.now()-(s.now||Date.now()))))}</time></li>`).join("") : html;
+  if (window.__office3d) window.__office3d.status(st);
+}
+$("feed-refresh").addEventListener("click", () => refreshStatus().then(()=>toast("انحدّث ✓")).catch(()=>{}));
+
+// ---------- commands ----------
+const CMD_LABEL = {print:"صفحة تجربة", status:"تقرير الحالة", docs:"فحص المستمسكات", lock:"اقفل الشاشة", sleep:"نوّم", restart:"إعادة تشغيل", shutdown:"طفّي", text:"رسالة للشاشة"};
+async function sendCmd(cmd, text){
+  if (cmd === "shutdown" && !(await ask("أكيد تطفي اللابتوب؟", "بعدها ما يشتغل إلا واحد يدوس زر التشغيل. «نوّم» أحسن.", "طفّي"))) return;
+  if (cmd === "restart" && !(await ask("أكيد تعيد تشغيل اللابتوب؟", "أي ملف مو محفوظ ممكن يروح.", "أعد التشغيل"))) return;
+  if (window.__office3d) window.__office3d.cmd(cmd);
+  if (!LIVE) { toast("تجربة: «" + CMD_LABEL[cmd] + "» ما انرسل فعلاً"); return; }
+  try {
+    const r = await fetch("/office/cmd", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({pin:getPin(), cmd, text:text||""})});
+    if (r.status === 403) { store(PIN_KEY, ""); showGate("الرمز غلط أو تغيّر."); return; }
+    if (r.status === 429) { showGate("انقفل الدخول ربع ساعة."); return; }
+    if (!r.ok) throw new Error(r.status);
+    const on = laptopState().cls === "on";
+    toast("📤 انرسل: " + CMD_LABEL[cmd] + (on ? "" : " · ينتظر اللابتوب"));
+    refreshStatus().catch(()=>{}); setTimeout(()=>refreshStatus().catch(()=>{}), 8000);
+  } catch(e) { toast("ما وصل، تأكد من النت", true); }
+}
+document.addEventListener("click", e => {
+  const c = e.target.closest("[data-cmd]");
+  if (c) {
+    if (c.dataset.cmd === "text") { go("laptop"); setTimeout(()=>$("ask").focus(), 60); return; }
+    sendCmd(c.dataset.cmd); return;
+  }
+  const g = e.target.closest("[data-go]");
+  if (g) {
+    if (g.dataset.soon) { $("t-soon").checked = true; }
+    if (g.dataset.st) { S.rSt = g.dataset.st; }
+    go(g.dataset.go); return;
+  }
+  const p = e.target.closest("[data-pick]");
+  if (p) { $(p.dataset.pick === "tender" ? "f-tender" : "f-print").click(); return; }
+  const rf = e.target.closest("[data-refresh]");
+  if (rf) { loadData(rf.dataset.refresh, true); return; }
+});
+$("askf").addEventListener("submit", e => { e.preventDefault(); const v = $("ask").value.trim(); if (!v) return; sendCmd("text", v.slice(0,300)); $("ask").value = ""; });
+
+// ---------- uploads ----------
+function readB64(file){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(file); }); }
+async function upload(cmd, files){
+  const list = $(cmd === "tender" ? "up-tender" : "up-print");
+  if (S.view !== "laptop") go("laptop");
+  for (const f of files) {
+    const li = document.createElement("li"); li.innerHTML = `<span>${esc(f.name)}</span><span class="tag">يرفع…</span>`; list.prepend(li);
+    const tag = li.lastChild;
+    const fail = t => { tag.className = "tag bad"; tag.textContent = t; };
+    if (f.size > MAX_FILE) { fail("أكبر من 15 ميغا"); continue; }
+    if (cmd === "tender" && !/\.(xlsx|json)$/i.test(f.name)) { fail("لازم xlsx"); continue; }
+    if (window.__office3d && cmd === "printfile") window.__office3d.cmd("print");
+    if (!LIVE) { tag.className = "tag ok"; tag.textContent = "تجربة ✓"; continue; }
+    try {
+      const b64 = await readB64(f);
+      await api("/office/upload", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({cmd, name:f.name, b64})});
+      tag.className = "tag ok"; tag.textContent = cmd === "tender" ? "انرسل للمصنع ✓" : "انرسل للطابعة ✓";
+    } catch(e) { if (e instanceof NoPin || e instanceof Locked) return; fail(e.status === 413 ? "كبير" : "ما انرسل"); }
+  }
+  refreshStatus().catch(()=>{});
+}
+function wireDrop(zoneId, inputId, cmd){
+  const z = $(zoneId), inp = $(inputId);
+  inp.addEventListener("change", () => { if (inp.files.length) upload(cmd, [...inp.files]); inp.value = ""; });
+  ["dragenter","dragover"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.add("over"); }));
+  ["dragleave","drop"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.remove("over"); }));
+  z.addEventListener("drop", e => { const fs = [...(e.dataTransfer.files||[])]; if (fs.length) upload(cmd, cmd === "tender" ? fs.slice(0,1) : fs); });
+}
+wireDrop("drop-print","f-print","printfile");
+wireDrop("drop-tender","f-tender","tender");
+$("qa-archive").href = ARCHIVE;
+
+// ---------- data (tenders / requests) ----------
+const loading = {};
+async function loadData(what, fresh){
+  const fresher = what === "tenders" ? S.tendersAt : S.requestsAt;
+  if (!fresh && fresher && Date.now() - fresher < 120000) return;
+  if (loading[what]) return; loading[what] = true;
+  try {
+    let items;
+    if (!LIVE) items = DEMO[what];
+    else {
+      if (!S.dataOn) { renderData(); return; }
+      const r = await api("/office/data?what=" + what + (fresh ? "&fresh=1" : ""));
+      items = r.items || [];
+    }
+    S[what] = items; S[what+"At"] = Date.now();
+    if (fresh) toast("انحدّث ✓");
+  } catch(e) {
+    if (e instanceof NoPin || e instanceof Locked) return;
+    if (e.status === 503) S.dataOn = false;
+    else toast("ما كدرت أجيب " + (what === "tenders" ? "المناقصات" : "الطلبات"), true);
+  } finally { loading[what] = false; renderData(); }
+}
+function openTenders(){ return (S.tenders||[]).filter(t => !OPEN_ST.includes(t.status) && (daysLeft(t.closing) === null || daysLeft(t.closing) >= 0)); }
+function sortTenders(a){
+  return a.slice().sort((x,y) => {
+    const kx = x.gov === "كركوك" ? 0 : 1, ky = y.gov === "كركوك" ? 0 : 1;
+    const dx = daysLeft(x.closing), dy = daysLeft(y.closing);
+    return (dx === null ? 999 : dx) - (dy === null ? 999 : dy) || kx - ky;
+  });
+}
+function renderData(){
+  // stats
+  const open = openTenders(), soon = open.filter(t => { const n = daysLeft(t.closing); return n !== null && n <= 7; });
+  const reqs = S.requests || [];
+  $("s-open").textContent = S.tenders ? open.length : "–";
+  $("s-soon").textContent = S.tenders ? soon.length : "–";
+  $("s-new").textContent = S.requests ? reqs.filter(r => r.status === "جديد").length : "–";
+  $("s-work").textContent = S.requests ? reqs.filter(r => r.status === "قيد العمل").length : "–";
+  const nNew = reqs.filter(r => r.status === "جديد").length;
+  $("b-req").hidden = !nNew; $("b-req").textContent = nNew;
+  $("data-off").hidden = S.dataOn;
+  // soon list
+  const top = sortTenders(open).slice(0,5);
+  $("soon").innerHTML = !S.dataOn ? `<li class="empty">تحتاج API_KEY بالوسيط.</li>` : !S.tenders ? `<li><div class="skeleton" style="flex:1"></div></li>` :
+    top.length ? top.map(t => `<li><span title="${esc(t.title)}">${esc(t.title||t.entity)}</span><span class="tag">${esc(t.gov)}</span>${leftTag(daysLeft(t.closing))}</li>`).join("") : `<li class="empty">ماكو مناقصات مفتوحة.</li>`;
+  renderTenders(); renderRequests();
+  if (window.__office3d) window.__office3d.tenders(open.length, soon.length, top);
+}
+function renderTenders(){
+  const box = $("t-list");
+  if (!S.dataOn) { box.innerHTML = `<div class="card span-12"><p class="muted">حتى تطلع المناقصات هنا ضيف <b>API_KEY</b> كمتغير Secret بالوسيط (نفس قيمة API_KEY بـ Script Properties).</p></div>`; return; }
+  if (!S.tenders) { box.innerHTML = `<div class="item"><div class="skeleton"></div><div class="skeleton" style="width:60%"></div></div>`.repeat(3); return; }
+  $("t-at").textContent = S.tendersAt ? "انحدّث " + ago(S.tendersAt) : "";
+  const base = $("t-open").checked ? openTenders() : S.tenders;
+  const govs = ["الكل", ...new Set(base.map(t => t.gov).filter(Boolean))];
+  if (!govs.includes(S.tGov)) S.tGov = "الكل";
+  $("t-gov").innerHTML = govs.map(g => `<button type="button" class="chip" data-gov="${esc(g)}" aria-pressed="${g===S.tGov}">${esc(g)} <span class="muted">${g==="الكل"?base.length:base.filter(t=>t.gov===g).length}</span></button>`).join("");
+  const q = $("t-q").value.trim();
+  let rows = base.filter(t => S.tGov === "الكل" || t.gov === S.tGov);
+  if ($("t-soon").checked) rows = rows.filter(t => { const n = daysLeft(t.closing); return n !== null && n >= 0 && n <= 7; });
+  if (q) rows = rows.filter(t => [t.title,t.entity,t.number,t.notes,t.category].join(" ").includes(q));
+  rows = sortTenders(rows);
+  box.innerHTML = rows.length ? rows.map(t => {
+    const fitCls = /غير|لا /.test(t.fit||"") ? "bad" : /مؤهل/.test(t.fit||"") ? "ok" : "info";
+    return `<article class="item">
+      <div class="tags"><span class="tag gold">${esc(t.gov||"—")}</span>${t.category?`<span class="tag">${esc(t.category)}</span>`:""}${t.fit?`<span class="tag ${fitCls}">${esc(t.fit)}</span>`:""}${t.status && t.status!=="جديدة"?`<span class="tag">${esc(t.status)}</span>`:""}</div>
+      <h4>${esc(t.title||"بدون عنوان")}</h4>
+      <dl class="kv"><dt>الجهة</dt><dd>${esc(t.entity||"—")}</dd>${t.number?`<dt>الرقم</dt><dd>${esc(t.number)}</dd>`:""}${t.cost?`<dt>الكلفة</dt><dd>${esc(t.cost)}</dd>`:""}</dl>
+      ${t.notes?`<p class="note">${esc(t.notes)}</p>`:""}
+      <div class="closing"><span class="small">الغلق: <b>${esc(t.closing||"—")}</b></span>${leftTag(daysLeft(t.closing))}${/^https?:\/\//.test(t.link||"")?`<a class="btn sm" href="${esc(t.link)}" target="_blank" rel="noopener">الإعلان ↗</a>`:""}</div>
+    </article>`;
+  }).join("") : `<div class="card"><p class="muted">ماكو مناقصات بهذا الفلتر.</p></div>`;
+}
+$("t-gov").addEventListener("click", e => { const c = e.target.closest("[data-gov]"); if (c) { S.tGov = c.dataset.gov; renderTenders(); } });
+["t-q","t-open","t-soon"].forEach(id => $(id).addEventListener("input", renderTenders));
+
+const ST_CLS = {"جديد":"bad","قيد العمل":"info","جاهز":"ok","بانتظار موافقة المدير":"warn","موافق عليه":"ok","مطبوع":"ok","مرجّع للتعديل":"warn","ملغي":""};
+function renderRequests(){
+  const box = $("r-list");
+  if (!S.dataOn) { box.innerHTML = `<div class="card"><p class="muted">حتى تطلع الطلبات هنا ضيف <b>API_KEY</b> كمتغير Secret بالوسيط.</p></div>`; return; }
+  if (!S.requests) { box.innerHTML = `<div class="item"><div class="skeleton"></div><div class="skeleton" style="width:60%"></div></div>`.repeat(3); return; }
+  $("r-at").textContent = S.requestsAt ? "انحدّث " + ago(S.requestsAt) : "";
+  const all = S.requests;
+  const sts = ["الكل", ...new Set(all.map(r => r.status).filter(Boolean))];
+  if (!sts.includes(S.rSt)) S.rSt = "الكل";
+  $("r-st").innerHTML = sts.map(s => `<button type="button" class="chip" data-st="${esc(s)}" aria-pressed="${s===S.rSt}">${esc(s)} <span class="muted">${s==="الكل"?all.length:all.filter(r=>r.status===s).length}</span></button>`).join("");
+  const q = $("r-q").value.trim();
+  let rows = all.filter(r => S.rSt === "الكل" || r.status === S.rSt);
+  if (q) rows = rows.filter(r => [r.id,r.requester,r.company,r.number,r.entity,r.notes,r.type].join(" ").includes(q));
+  box.innerHTML = rows.length ? rows.map(r => `<article class="item">
+      <div class="tags"><span class="tag ${ST_CLS[r.status]||""}">${esc(r.status||"—")}</span><span class="tag">${esc(r.type||"طلب")}</span><span class="tag" dir="ltr">${esc(r.id)}</span></div>
+      <h4>${esc([r.company, r.number && ("رقم " + r.number), r.entity].filter(Boolean).join(" · ") || (r.notes||"").slice(0,80) || "طلب")}</h4>
+      ${r.notes?`<p class="note">${esc(r.notes)}</p>`:""}
+      <div class="closing"><span class="small muted">من ${esc(r.requester||"—")}</span><span class="small muted">${esc(String(r.created||"").replace("T"," ").slice(0,16))}</span></div>
+    </article>`).join("") : `<div class="card"><p class="muted">ماكو طلبات بهذا الفلتر.</p></div>`;
+}
+$("r-st").addEventListener("click", e => { const c = e.target.closest("[data-st]"); if (c) { S.rSt = c.dataset.st; renderRequests(); } });
+$("r-q").addEventListener("input", renderRequests);
+
+// ---------- clock & polling ----------
+function greet(){ const h = kirkukNow().h; return h < 12 ? "صباح الخير" : h < 18 ? "مساء الخير" : "مساء النور"; }
+function tickClock(){ const t = kirkukNow(); $("clock").textContent = "كركوك " + hm(t) + " · " + today(); $("h-greet").textContent = greet() + " · " + today(); }
+setInterval(tickClock, 15000); tickClock();
+function poll(){ if (document.hidden || !$("v-gate").hidden) return; refreshStatus().catch(()=>{}); }
+setInterval(poll, 20000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); if (S.view === "home" || S.view === "tenders") loadData("tenders"); if (S.view === "home" || S.view === "requests") loadData("requests"); } });
+
+// ---------- 3D office (يتحمّل بس لمّا تفتحه) ----------
+let started3D = false;
+function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+async function start3D(){
+  if (started3D) return; started3D = true;
+  try {
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js");
+    await loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js");
+  } catch(e) { $("loading3d").textContent = "ما تحمّل المكتب 3D، تأكد من النت."; started3D = false; return; }
+  $("loading3d").hidden = true;
+  build3D();
+  renderStatus(); renderData();
+}
+function build3D(){
 // ---------- renderer ----------
 const canvas = $("c"), stage = $("stage");
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
@@ -397,39 +998,70 @@ function setLights(on){
   scene.background.set(on ? 0xdfe2e5 : 0x1a1c1f);
 }
 
-// ---------- hotspots ----------
+
+// ---------- live screens: laptop shows its real state, the TV shows the tenders ----------
+let laptopLine = {cls:"", text:""};
+let tvData = {open:0, soon:0, top:[]};
+screenTex.userData.draw = (c,w,h)=>{
+  if (screenState.mode === "off") { c.fillStyle="#040404"; c.fillRect(0,0,w,h); return; }
+  c.fillStyle="#eaf2fb"; c.fillRect(0,0,w,h); c.fillStyle="#1d5fa8"; c.fillRect(0,0,w,46);
+  c.direction="rtl"; c.textAlign="center";
+  c.fillStyle="#fff"; c.font='600 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText("برنامج المكتب · أقصى الفرات", w/2, 31);
+  if (screenState.mode === "home") {
+    c.fillStyle="#1d2124"; c.font='700 48px "Readex Pro", Tahoma'; c.fillText(hm(kirkukNow()), w/2, 170);
+    c.fillStyle = laptopLine.cls === "on" ? "#23845a" : laptopLine.cls === "off" ? "#b8443a" : "#5f6870";
+    c.font='600 26px "IBM Plex Sans Arabic", Tahoma'; c.fillText(laptopLine.text || "…", w/2, 225);
+    c.fillStyle="#c9d9ea"; for (let i=0;i<3;i++) c.fillRect(80, 275+i*30, w-160-(i%2)*80, 14);
+  } else {
+    c.fillStyle="#1d2124"; c.font='600 34px "IBM Plex Sans Arabic", Tahoma'; c.fillText(screenState.text, w/2, 200);
+    if (screenState.mode === "busy") { const p = (performance.now()/900)%1; c.fillStyle="#c9d9ea"; c.fillRect(w*.2,250,w*.6,12); c.fillStyle="#1d5fa8"; c.fillRect(w*.2,250,w*.6*p,12); }
+  }
+};
+tvTex.userData.draw = (c,w,h)=>{
+  const g = c.createLinearGradient(0,0,0,h); g.addColorStop(0,"#163f73"); g.addColorStop(1,"#0d2747"); c.fillStyle=g; c.fillRect(0,0,w,h);
+  c.direction="rtl"; c.textAlign="right";
+  c.fillStyle="#e9c77e"; c.font='700 40px "Readex Pro", Tahoma'; c.fillText(NAME, w-40, 70);
+  c.fillStyle="#cfe0f0"; c.font='500 26px "IBM Plex Sans Arabic", Tahoma'; c.fillText(today(), w-40, 112);
+  c.textAlign="left"; c.fillStyle="#ffffff"; c.font='700 100px "Readex Pro", Tahoma'; c.fillText(hm(kirkukNow()), 40, 130);
+  c.textAlign="right"; c.fillStyle="#9fc0e2"; c.font='600 28px "IBM Plex Sans Arabic", Tahoma';
+  c.fillText(`مناقصات مفتوحة: ${tvData.open} · تغلق خلال أسبوع: ${tvData.soon}`, w-40, 200);
+  tvData.top.slice(0,5).forEach((t,i)=>{
+    c.fillStyle="rgba(255,255,255,.10)"; c.fillRect(40, 228+i*42, w-80, 34);
+    c.fillStyle="#e9c77e"; c.font='600 20px "IBM Plex Sans Arabic", Tahoma'; c.textAlign="right"; c.fillText(String(t.gov||""), w-56, 252+i*42);
+    c.fillStyle="#ffffff"; c.font='500 20px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String(t.title||t.entity||"").slice(0,38), w-170, 252+i*42);
+    c.textAlign="left"; c.fillStyle="#cfe0f0"; c.fillText(String(t.closing||""), 56, 252+i*42);
+  });
+};
+redraw(screenTex); redraw(tvTex);
+
+// ---------- hotspots: كل نقطة تودّي للقسم الحقيقي ----------
 const HOT = {
-  laptop:{name:"اللابتوب", sub:"أوامر وتشغيل", at:new THREE.Vector3(.45,1.12,-2.42), obj:laptop},
-  printer:{name:"الطابعة", sub:"طباعة", at:new THREE.Vector3(1.6,1.0,-2.4), obj:printer},
-  tv:{name:"الشاشة", sub:"الوقت والنشرة", at:new THREE.Vector3(3.9,2.2,-.7), obj:tv},
-  logo:{name:"الشركة", sub:"معلومات", at:new THREE.Vector3(0,2.45,-3.4), obj:marble},
-  projects:{name:"المشاريع", sub:"الأرشيف", at:new THREE.Vector3(-3.9,2.25,-.6), obj:posters},
-  lights:{name:"الإضاءة", sub:"شغّل وطفّي", at:new THREE.Vector3(-1.1,2.85,.4), obj:leds[1]}
+  laptop:{name:"اللابتوب", at:new THREE.Vector3(.45,1.12,-2.42), obj:laptop, act:()=>go("laptop")},
+  printer:{name:"الطابعة", at:new THREE.Vector3(1.6,1.0,-2.4), obj:printer, act:()=>{ go("laptop"); }},
+  tv:{name:"المناقصات", at:new THREE.Vector3(3.9,2.2,-.7), obj:tv, act:()=>go("tenders")},
+  logo:{name:"الرئيسية", at:new THREE.Vector3(0,2.45,-3.4), obj:marble, act:()=>go("home")},
+  projects:{name:"الأرشيف", at:new THREE.Vector3(-3.9,2.25,-.6), obj:posters, act:()=>window.open(ARCHIVE, "_blank", "noopener")},
+  lights:{name:"الإضاءة", at:new THREE.Vector3(-1.1,2.85,.4), obj:leds[1], act:()=>setLights(!lightsOn)}
 };
 const spotsEl = $("spots");
 Object.entries(HOT).forEach(([k,h])=>{
   const b = document.createElement("button"); b.type = "button"; b.className = "spot"; b.textContent = h.name;
-  b.addEventListener("click", ()=>open(k)); spotsEl.appendChild(b); h.el = b;
+  b.addEventListener("click", h.act); spotsEl.appendChild(b); h.el = b;
   h.obj.traverse(o => { o.userData.hot = k; });
 });
 const pickables = []; Object.values(HOT).forEach(h => h.obj.traverse(o => { if (o.isMesh) pickables.push(o); }));
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
 function pick(e){ const r = canvas.getBoundingClientRect(); ptr.set(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1); ray.setFromCamera(ptr,camera); const hit = ray.intersectObjects(pickables,false)[0]; return hit ? hit.object.userData.hot : null; }
 canvas.addEventListener("pointerdown", e => down = {x:e.clientX,y:e.clientY});
-canvas.addEventListener("pointerup", e => { if (!down) return; const mv = Math.hypot(e.clientX-down.x,e.clientY-down.y); down = null; if (!walking && mv < 6) { const k = pick(e); if (k) open(k); } });
+canvas.addEventListener("pointerup", e => { if (!down) return; const mv = Math.hypot(e.clientX-down.x,e.clientY-down.y); down = null; if (!walking && mv < 6) { const k = pick(e); if (k) HOT[k].act(); } });
 canvas.addEventListener("pointermove", e => { if (e.pointerType === "mouse" && !down) canvas.style.cursor = walking ? "grab" : (pick(e) ? "pointer" : "grab"); });
+$("t-lights").addEventListener("click", ()=>{ setLights(!lightsOn); $("t-lights").classList.toggle("on", !lightsOn); });
 
 let tween = null;
-const VIEWS = {
-  laptop:[[.75,1.35,-1.45],[.4,.9,-2.4]], printer:[[1.85,1.35,-1.5],[1.55,.75,-2.4]],
-  tv:[[1.6,1.65,-.4],[3.95,1.7,-.7]], logo:[[0,1.6,-.6],[0,1.55,-3.45]],
-  projects:[[-1.6,1.7,-.2],[-3.95,1.7,-.6]], lights:[[0,1.3,2.4],[-.6,2.6,-.5]], home:[[.6,1.7,3.2],[0,1.05,-2]]
-};
 function glideTo(pos, tgt, dur){ tween = {t0:performance.now(), dur:reduced?1:(dur||900), fp:camera.position.clone(), ft:controls.target.clone(), tp:pos.clone(), tt:tgt.clone()}; }
-function glide(k){ const v = VIEWS[k]; if (!v) return; glideTo(new THREE.Vector3(...v[0]), new THREE.Vector3(...v[1])); }
+const HOME_VIEW = [[.6,1.7,3.2],[0,1.05,-2]];
 
 // ---------- walk / 360 tour ----------
-// محطات وقوف جوّا الغرفة، كل وحدة: مكان الوقوف + نحو وين تتلفت أول ما توصل. ارتفاع النظر 1.55م
 const EYE = 1.55;
 const STANDS = [
   {name:"قدام مكتب المدير", pos:[0,EYE,-0.6],  look:[0,1.4,-3.2]},
@@ -439,172 +1071,46 @@ const STANDS = [
   {name:"جنب الأرشيف",      pos:[-2.6,EYE,-0.2],look:[-3.7,1.7,-0.6]}
 ];
 let walking = false, standIx = 0;
-const PIVOT = 0.45; // بُعد نقطة الدوران قدام محطة الوقوف، حتى تتلفت بمكانك
-function applyLimits(obj){ Object.assign(controls, obj); }
+const PIVOT = 0.45;
 function gotoStand(i){
   standIx = (i + STANDS.length) % STANDS.length;
   const s = STANDS[standIx];
   const pos = new THREE.Vector3(...s.pos), look = new THREE.Vector3(...s.look);
-  // نقطة الدوران قريبة قدام الوقفة باتجاه النظر (مو عند الجدار)، حتى OrbitControls ما يشد الكاميرا
   const pivot = pos.clone().add(look.clone().sub(pos).normalize().multiplyScalar(PIVOT));
   glideTo(pos, pivot, 1100);
-  $("hint").textContent = "📍 " + s.name + " · اسحب حتى تتلفت 360° · «المحطة الجاية» حتى تنتقل";
+  $("hint").textContent = "📍 " + s.name + " · اسحب حتى تتلفت 360°";
 }
 function setWalk(on){
   walking = on;
-  $("t-walk").classList.toggle("on", on);
-  $("t-next").hidden = !on; $("t-exit").hidden = !on;
-  Object.values(HOT).forEach(h => h.el.hidden = on); // نخفي النقاط وقت التجول
-  if (on){ applyLimits(LIMITS_WALK); gotoStand(0); }
-  else {
-    applyLimits(LIMITS_OVERVIEW);
-    glide("home");
-    $("hint").textContent = "اسحب حتى تتلفت بالمكتب · اضغط على أي شي مأشر";
-  }
+  $("t-walk").classList.toggle("on", on); $("t-walk").textContent = on ? "⤴️ النظرة العامة" : "🚶 تجول 360";
+  $("t-next").hidden = !on;
+  Object.values(HOT).forEach(h => h.el.hidden = on);
+  if (on){ Object.assign(controls, LIMITS_WALK); gotoStand(0); }
+  else { Object.assign(controls, LIMITS_OVERVIEW); glideTo(new THREE.Vector3(...HOME_VIEW[0]), new THREE.Vector3(...HOME_VIEW[1])); $("hint").textContent = "اسحب حتى تتلفت · اضغط على أي شي مأشر"; }
 }
 $("t-walk").addEventListener("click", ()=> setWalk(!walking));
 $("t-next").addEventListener("click", ()=> gotoStand(standIx + 1));
-$("t-exit").addEventListener("click", ()=> setWalk(false));
 
-// ---------- bot link ----------
-const PIN_KEY = "aqsa-office-pin";
-function getPin(){ try { return localStorage.getItem(PIN_KEY) || ""; } catch(e) { return ""; } }
-function setPin(v){ try { if (v) localStorage.setItem(PIN_KEY, v); else localStorage.removeItem(PIN_KEY); } catch(e) {} renderMode(); }
-function renderMode(){
-  $("mode").textContent = !LIVE ? "تجربة" : getPin() ? "مربوط بالبوت" : "غير مربوط";
-  $("note").textContent = LIVE ? "كل أمر من اللابتوب أو الطابعة يوصل للبوت ولبرنامج المكتب على اللابتوب." : "هاي نسخة تجربة. النسخة المربوطة بالبوت تنفتح من رابط الوسيط /office.";
-}
-let afterPin = null;
-let real = {text: LIVE ? "اربط بالبوت حتى تشوف إذا اللابتوب الحقيقي متصل." : "نسخة تجربة: الأوامر تتمثل بالصفحة بس."};
-async function send(cmd, label){
-  if (!LIVE) return false;
-  const pin = getPin();
-  if (!pin) { afterPin = current; current = "pin"; renderSheet(); return false; }
-  try {
-    const r = await fetch("/office/cmd", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({pin, cmd, text:label})});
-    if (r.status === 403) { setPin(""); addLog("الرمز غلط، اكتبه مرة ثانية"); afterPin = current; current = "pin"; renderSheet(); return false; }
-    if (!r.ok) throw new Error(r.status);
-    addLog("وصل للبوت ✓"); return true;
-  } catch(e) { addLog("ما وصل للبوت، تأكد من النت"); return false; }
-}
-async function checkReal(){
-  const pin = getPin(); if (!LIVE || !pin) return;
-  try {
-    const r = await fetch("/office/status", {headers:{"X-Office-Pin":pin}});
-    if (!r.ok) return;
-    const d = await r.json();
-    const mins = d.seen ? Math.round((d.now - d.seen)/60000) : null;
-    real.text = !d.kv ? "طابور اللابتوب مو مربوط بعد (OFFICE_KV)." :
-      mins === null ? "برنامج اللابتوب ما اتصل بعد." :
-      mins <= 5 ? "اللابتوب الحقيقي متصل ✓" : `اللابتوب الحقيقي مو متصل (آخر مرة قبل ${mins} دقيقة).`;
-    if (current === "laptop") renderSheet();
-  } catch(e) {}
-}
-
-// ---------- panel ----------
-let current = null, laptopOn = true, busy = false;
-const log = [];
-function addLog(text){ log.unshift({text, at:hm(kirkukNow())}); if (log.length > 12) log.pop(); renderLog(); }
-function renderLog(){ $("log").innerHTML = log.length ? log.map(l=>`<li><span>${l.text}</span><time>${l.at}</time></li>`).join("") : `<li><span style="color:var(--muted)">ماكو أوامر بعد</span></li>`; }
-function esc(s){ return s.replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch])); }
-
-const SHEETS = {
-  pin: () => `
-    <span class="eyebrow">الربط بالبوت</span>
-    <h2>اكتب رمز المكتب</h2>
-    <p>نفس الرمز اللي حطيته بـ OFFICE_PIN بإعدادات Cloudflare. ينحفظ بهذا الجهاز بس.</p>
-    <form class="ask" id="pinf"><input id="pin" type="password" autocomplete="current-password" aria-label="رمز المكتب"><button class="btn primary">احفظ</button></form>
-    ${getPin() ? `<button class="btn" data-act="unpin" type="button">افصل هذا الجهاز</button>` : ""}`,
-  home: () => `
-    <span class="eyebrow">أهلاً حارث</span>
-    <h2>مكتب ${NAME}</h2>
-    ${LIVE && !getPin() ? `<button class="btn primary" data-open="pin" type="button">اربط بالبوت</button>` : ""}
-    <p>اضغط على اللابتوب حتى تعطيه أمر، أو على الطابعة حتى تطبع. كل شي مأشر بنقطة ذهبية.</p>
-    <ul class="picks">${Object.entries(HOT).map(([k,h])=>`<li><button type="button" class="pick" data-open="${k}"><b>${h.name}</b><span>${h.sub}</span></button></li>`).join("")}</ul>`,
-  laptop: () => `
-    <span class="eyebrow">اللابتوب</span>
-    <h2>لابتوب المكتب</h2>
-    <p>${real.text}</p>
-    <div class="state ${busy?"busy":laptopOn?"":"off"}"><i></i>${busy?"دا ينفّذ…":laptopOn?"شغّال، ينتظر أمرك":"مطفي"}</div>
-    <div class="actions">
-      ${laptopOn ? `<button class="btn primary" data-act="print" ${busy?"disabled":""}>اطبع صفحة تجربة</button>
-      <button class="btn" data-act="restart" ${busy?"disabled":""}>إعادة تشغيل</button>
-      <button class="btn" data-act="sleep" ${busy?"disabled":""}>نوّم</button>
-      <button class="btn" data-act="lock" ${busy?"disabled":""}>اقفل الشاشة</button>
-      <button class="btn" data-act="off" ${busy?"disabled":""}>طفّي</button>` : `<button class="btn primary" data-act="on">شغّل اللابتوب</button>`}
-    </div>
-    <form class="ask" id="askf"><input id="ask" placeholder="اكتب رسالة تطلع على الشاشة" ${laptopOn&&!busy?"":"disabled"} aria-label="رسالة للابتوب"><button class="btn" ${laptopOn&&!busy?"":"disabled"}>أرسل</button></form>`,
-  printer: () => `
-    <span class="eyebrow">الطابعة</span>
-    <h2>طابعة المكتب</h2>
-    <div class="state ${busy?"busy":laptopOn?"":"off"}"><i></i>${busy?"دا تطبع…":laptopOn?"جاهزة":"اللابتوب مطفي، شغّله أول"}</div>
-    <p>أي ملف تحطه بمجلد «للطباعة» على اللابتوب ينطبع وحده.</p>
-    <div class="actions"><button class="btn primary" data-act="print" ${busy||!laptopOn?"disabled":""}>اطبع صفحة تجربة</button></div>`,
-  tv: () => `
-    <span class="eyebrow">الشاشة</span>
-    <h2>${hm(kirkukNow())} بتوقيت كركوك</h2>
-    <p>${today()}. نشرة المناقصات للمحافظات الخمس توصل على البوت كل صبح.</p>`,
-  logo: () => `
-    <span class="eyebrow">الشركة</span>
-    <h2>شركة ${NAME} ${SUB}</h2>
-    <dl class="facts"><dt>المدينة</dt><dd>كركوك</dd><dt>المدير المفوض</dt><dd>حسين حمود عبد</dd><dt>التصنيف</dt><dd>مقاولات، درجة خامسة</dd></dl>`,
-  projects: () => `
-    <span class="eyebrow">المشاريع</span>
-    <h2>أرشيف الشركة</h2>
-    <p>ملفات المناقصات والمشاريع بمجلد الأرشيف بالدرايف. ينفتح بصفحة جديدة.</p>
-    <div class="actions"><a class="btn primary" href="${ARCHIVE}" target="_blank" rel="noopener">افتح الأرشيف</a></div>`,
-  lights: () => `
-    <span class="eyebrow">الإضاءة</span>
-    <h2>إضاءة السقف</h2>
-    <div class="state ${lightsOn?"":"off"}"><i></i>${lightsOn?"شغّالة":"مطفية"}</div>
-    <div class="actions"><button class="btn primary" data-act="lights">${lightsOn?"طفّي الإضاءة":"شغّل الإضاءة"}</button></div>`
-};
-function renderSheet(){ $("sheet").innerHTML = SHEETS[current||"home"](); Object.values(HOT).forEach(h=>h.el.classList.toggle("on", h === HOT[current])); }
-function open(k){ current = k; renderSheet(); glide(k); }
-
+// ---------- reactions to real commands ----------
 function setScreen(mode, text){ screenState = {mode, text:text||""}; redraw(screenTex); }
-function runPrint(label){ busy = true; renderSheet(); setScreen("busy","جاري الطباعة…"); ledM.color.set(0x2c6fae); addLog(label); printAnim = {t0:performance.now()+700, dur:reduced?10:2200}; paper.visible = false; }
-function finishPrint(){ busy = false; setScreen("done","انطبعت ✓"); ledM.color.set(0x2fbf71); addLog("انطبعت بالمكتب الافتراضي"); renderSheet(); setTimeout(()=>{ if (!busy && laptopOn) setScreen("home"); }, 2500); }
+function printOnce(){ setScreen("busy","جاري الطباعة…"); ledM.color.set(0x2c6fae); printAnim = {t0:performance.now()+500, dur:reduced?10:2200}; paper.visible = false; }
+const CMD_SCREEN = {lock:"🔒 الشاشة مقفولة", sleep:"🌙 نايم", restart:"🔄 إعادة تشغيل…", shutdown:"⏻ دا ينطفي…", status:"💻 تقرير الحالة…", docs:"⏰ فحص المستمسكات…", text:"📩 رسالة وصلت"};
 
-$("sheet").addEventListener("click", e => {
-  const o = e.target.closest("[data-open]"); if (o) { open(o.dataset.open); return; }
-  const a = e.target.closest("[data-act]"); if (!a || a.disabled) return;
-  const act = a.dataset.act;
-  if (act === "unpin") { setPin(""); addLog("انفصل هذا الجهاز"); current = null; renderSheet(); return; }
-  if (act === "print") { runPrint("اطبع صفحة تجربة"); send("print", "اطبع صفحة تجربة"); }
-  if (act === "sleep" || act === "lock") { const lbl = act === "sleep" ? "نوّم اللابتوب" : "اقفل الشاشة"; addLog(lbl); send(act, lbl); }
-  if (act === "lights") { setLights(!lightsOn); addLog(lightsOn ? "شغّل الإضاءة" : "طفّي الإضاءة"); renderSheet(); }
-  if (act === "off") { busy = true; renderSheet(); setScreen("busy","دا يطفي…"); addLog("طفّي اللابتوب"); send("shutdown", "طفّي اللابتوب");
-    setTimeout(()=>{ busy = false; laptopOn = false; setScreen("off"); ledM.color.set(0x333333); renderSheet(); }, reduced?10:1600); }
-  if (act === "on") { laptopOn = true; setScreen("home"); ledM.color.set(0x2fbf71); addLog("شغّل اللابتوب"); send("wake", "شغّل اللابتوب"); renderSheet(); }
-  if (act === "restart") { busy = true; renderSheet(); setScreen("busy","إعادة تشغيل…"); addLog("إعادة تشغيل"); send("restart", "إعادة تشغيل");
-    setTimeout(()=>setScreen("off"), reduced?5:1200); setTimeout(()=>{ busy = false; setScreen("home"); renderSheet(); }, reduced?10:2600); }
-});
-$("sheet").addEventListener("submit", e => {
-  e.preventDefault();
-  if (e.target.id === "pinf") { const v = $("pin").value.trim(); if (!v) return; setPin(v); addLog("انحفظ الرمز"); current = afterPin && afterPin !== "pin" ? afterPin : null; afterPin = null; renderSheet(); checkReal(); return; }
-  if (e.target.id !== "askf") return;
-  const v = $("ask").value.trim(); if (!v) return;
-  send("text", v.slice(0,300));
-  busy = true; renderSheet(); setScreen("busy","دا يرسل…"); addLog(esc(v));
-  setTimeout(()=>{ busy = false; setScreen("done","وصلت الرسالة ✓"); renderSheet(); setTimeout(()=>{ if (!busy && laptopOn) setScreen("home"); }, 2500); }, reduced?10:1500);
-});
-
-// ---------- loop ----------
+// ---------- loop (يشتغل بس وكت القسم مفتوح) ----------
 function resize(){ const w = stage.clientWidth, h = stage.clientHeight; if (!w||!h) return; renderer.setSize(w,h,false); camera.aspect = w/h; camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(stage); resize();
 const v3 = new THREE.Vector3();
-let lastSec = -1, lastMin = -1;
+let lastMin = -1, running = false;
 function tick(now){
+  if (!running) return;
   if (tween) { const k = Math.min(1,(now-tween.t0)/tween.dur), e = k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
     camera.position.lerpVectors(tween.fp,tween.tp,e); controls.target.lerpVectors(tween.ft,tween.tt,e); if (k>=1) tween = null; }
   if (printAnim) { const k = (now-printAnim.t0)/printAnim.dur;
     if (k >= 0) { paper.visible = true; const e = Math.min(1,k); paper.position.set(0,.08,.03+.27*e); paper.rotation.x = -.05*e; }
-    if (k >= 1) { printAnim = null; finishPrint(); } }
+    if (k >= 1) { printAnim = null; ledM.color.set(0x2fbf71); setScreen("done","انرسلت للطابعة ✓"); setTimeout(()=>setScreen("home"), 2500); } }
   if (screenState.mode === "busy") redraw(screenTex);
   const t = kirkukNow();
-  if (t.s !== lastSec) { lastSec = t.s; $("hdr-clock").textContent = "كركوك " + hm(t);
-    if (t.m !== lastMin) { lastMin = t.m; redraw(tvTex); if (screenState.mode === "home") redraw(screenTex); } }
+  if (t.m !== lastMin) { lastMin = t.m; redraw(tvTex); if (screenState.mode === "home") redraw(screenTex); }
   controls.update();
   renderer.render(scene,camera);
   const r = canvas.getBoundingClientRect();
@@ -613,8 +1119,22 @@ function tick(now){
   requestAnimationFrame(tick);
 }
 fontsReady.then(()=>{ redraw(screenTex); redraw(tvTex); });
-renderMode(); renderSheet(); renderLog(); checkReal(); setInterval(checkReal, 30000);
-requestAnimationFrame(tick);
+
+window.__office3d = {
+  active(on){ if (on && !running) { running = true; resize(); requestAnimationFrame(tick); } else if (!on) running = false; },
+  status(st){ laptopLine = st; if (screenState.mode === "home") redraw(screenTex); },
+  tenders(open, soon, top){ tvData = {open, soon, top}; redraw(tvTex); },
+  cmd(c){ if (c === "print") return printOnce(); const s = CMD_SCREEN[c]; if (s) { setScreen("done", s); setTimeout(()=>setScreen("home"), 3000); } }
+};
+window.__office3d.active(S.view === "office3d");
+}
+
+// ---------- start ----------
+if (LIVE && !getPin()) showGate();
+else {
+  go(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home");
+  refreshStatus().catch(()=>{});
+}
 })();
 </script>
 </body>
