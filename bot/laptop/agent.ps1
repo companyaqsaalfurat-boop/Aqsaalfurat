@@ -15,6 +15,12 @@
 $ErrorActionPreference = 'Continue'
 $dir = Join-Path $env:APPDATA 'AqsaOffice'
 $cfg = Get-Content (Join-Path $dir 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+# مجلد مؤقت بمسار كامل. مستخدم مثل «SK.4.2» يخلي TEMP مختصر (C:\Users\SK4~1.2\...) وأوامر الملفات تتوه بيه.
+# نحطه بـ TEMP وTMP حتى Python والبرامج اللي يشغّلها البرنامج تستعمله هم.
+$tmpDir = Join-Path $dir 'tmp'
+New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+$env:TEMP = $tmpDir
+$env:TMP = $tmpDir
 $base = $cfg.worker.TrimEnd('/')
 $headers = @{ 'X-Office-Pin' = $cfg.pin }
 $printDir = $cfg.printFolder
@@ -579,6 +585,7 @@ function Laptop-Status {
     agentSince = $started.ToString('yyyy-MM-dd HH:mm')
     disks = @($disks)
     battery = $(if ($bat) { "$($bat.EstimatedChargeRemaining)%" } else { 'ماكو (كهرباء)' })
+    charger = $(if ("$([System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus)" -eq 'Online') { 'مركّب' } else { 'مفصول' })
     defaultPrinter = $def; word = $wordOk; python = [bool]$python
     googleDrive = [bool](Get-Process -Name GoogleDriveFS -ErrorAction SilentlyContinue)
     printFolderWaiting = @(Get-ChildItem -Path $printDir -File -ErrorAction SilentlyContinue).Count
@@ -589,7 +596,7 @@ function Laptop-Status {
 function Status-Text {
   $s = Laptop-Status
   $d = ($s.disks | ForEach-Object { "$($_.drive): $($_.freeGB) GB" }) -join '، '
-  $t = "💻 حالة اللابتوب ($($s.computer)) — برنامج المكتب $($s.version)`n• شغّال من: $($s.upSince)`n• البطارية: $($s.battery)`n• المساحة الفارغة: $d"
+  $t = "💻 حالة اللابتوب ($($s.computer)) — برنامج المكتب $($s.version)`n• شغّال من: $($s.upSince)`n• البطارية: $($s.battery) (الشاحن $($s.charger))`n• المساحة الفارغة: $d"
   $t += "`n• الطابعة الافتراضية: $($s.defaultPrinter)"
   $t += "`n• Word: " + $(if ($s.word) { '✓' } else { '✗' }) + '  • Python (المصنع): ' + $(if ($s.python) { '✓' } else { '✗' }) + '  • Google Drive: ' + $(if ($s.googleDrive) { '✓ شغّال' } else { '✗ مطفي' })
   if ($s.printFolderWaiting) { $t += "`n• ملفات تنتظر الطباعة: $($s.printFolderWaiting)" }
@@ -671,11 +678,87 @@ function Watch-PrintFolder {
     }
 }
 
+# ------------------------------------------------------------------- الطاقة
+# حتى يبقى «عن بعد» يشتغل: ما ينام وهو على الشاحن، وينبّه إذا انفصل الشاحن أو البطارية نزلت أو صحى من نوم.
+# على البطارية ما نمنع النوم (حتى ما تخلص البطارية)، بس ننبّه.
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -Namespace Aqsa -Name Power -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+public static extern uint SetThreadExecutionState(uint esFlags);
+'@
+$ES_CONTINUOUS = [uint32]'0x80000000'
+$ES_SYSTEM_REQUIRED = [uint32]'0x00000001'
+
+# مرة وحدة بكل تشغيل: على الشاحن ما ينام ولا يسبت، وسد الغطاء ما يسوي شي
+function Set-PowerPolicy {
+  $cmds = @(
+    @('/change', 'standby-timeout-ac', '0'),
+    @('/change', 'hibernate-timeout-ac', '0'),
+    @('/setacvalueindex', 'SCHEME_CURRENT', 'SUB_BUTTONS', 'LIDACTION', '0'),
+    @('/setactive', 'SCHEME_CURRENT')
+  )
+  $failed = @()
+  foreach ($a in $cmds) {
+    & powercfg.exe @a 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { $failed += ($a -join ' ') }
+  }
+  $flag = Join-Path $dir 'power-set.json'
+  if (-not $failed.Count -and -not (Test-Path -LiteralPath $flag)) {
+    @{ at = (Get-Date).ToString('yyyy-MM-dd HH:mm') } | ConvertTo-Json | Set-Content -LiteralPath $flag -Encoding UTF8
+    Report '⚙️ ضبطت الطاقة: اللابتوب ما ينام ولا ينطفي وحده وهو على الشاحن، وسد الغطاء ما يطفيه. على البطارية يبقى عادي.'
+  }
+  if ($failed.Count) { Log ('powercfg failed: ' + ($failed -join ' | ')) }
+}
+
+$power = @{ line = ''; low = $false; critical = $false; lastLoop = Get-Date }
+# رسائل الطاقة تنتظر لحد ما يرجع الإنترنت (بعد الصحوة ياخذ ثواني)
+$outbox = New-Object System.Collections.ArrayList
+function Report-Later($text) { [void]$outbox.Add($text) }
+function Flush-Outbox {
+  while ($outbox.Count) {
+    try { Post-Json '/office/done' @{ text = $outbox[0]; chat = ''; print = '' } | Out-Null; $outbox.RemoveAt(0) }
+    catch { return }
+  }
+}
+function Watch-Power {
+  $now = Get-Date
+  $gap = ($now - $power.lastLoop).TotalSeconds
+  # الحلقة تدور كل 5 ثواني؛ فجوة أكثر من دقيقتين = كان نايم
+  if ($gap -gt 120) {
+    Report-Later ('☀️ اللابتوب صحى. كان نايم من {0:HH:mm} لحد {1:HH:mm} ({2} دقيقة)' -f $power.lastLoop, $now, [int]($gap / 60))
+  }
+  $power.lastLoop = $now
+  $st = [System.Windows.Forms.SystemInformation]::PowerStatus
+  $line = "$($st.PowerLineStatus)"
+  $pct = [int]($st.BatteryLifePercent * 100)
+  $hasBattery = "$($st.BatteryChargeStatus)" -notmatch 'NoSystemBattery'
+  if ($line -eq 'Online') {
+    [Aqsa.Power]::SetThreadExecutionState($ES_CONTINUOUS -bor $ES_SYSTEM_REQUIRED) | Out-Null
+  } else {
+    [Aqsa.Power]::SetThreadExecutionState($ES_CONTINUOUS) | Out-Null
+  }
+  if ($power.line -and $line -ne $power.line -and $hasBattery) {
+    if ($line -eq 'Offline') { Report-Later "🔌 انفصل الشاحن! اللابتوب على البطارية ($pct%). على البطارية ممكن ينام وتنقطع الأوامر." }
+    elseif ($line -eq 'Online') { Report-Later "🔌 رجع الشاحن ($pct%)." }
+  }
+  $power.line = $line
+  if ($line -eq 'Offline' -and $hasBattery) {
+    if ($pct -le 10 -and -not $power.critical) { $power.critical = $true; Report-Later "🪫 البطارية $pct% بس! ركّب الشاحن هسه وإلا ينطفي." }
+    elseif ($pct -le 20 -and -not $power.low) { $power.low = $true; Report-Later "🔋 البطارية $pct% وما مشحون. ركّب الشاحن." }
+  } else {
+    $power.low = $false; $power.critical = $false
+  }
+}
+
 Log 'agent started'
 Report "💻 اللابتوب اشتغل وبرنامج المكتب متصل (نسخة $version)"
+try { Set-PowerPolicy } catch { Log "power policy: $_" }
 $lastBeat = [datetime]::MinValue
 $confirmed = $false
 while ($true) {
+  try { Watch-Power } catch { Log "power: $_" }
+  Flush-Outbox
   $beat = ((Get-Date) - $lastBeat).TotalMinutes -ge 3
   $uri = "$base/office/poll"
   if ($beat) { $uri += '?beat=1' }
@@ -695,5 +778,7 @@ while ($true) {
   Watch-PrintFolder
   Watch-Jobs
   Daily-Docs
+  # بعد ما تخلص الأوامر (حتى الطويلة مثل بناء مناقصة ما تنحسب نوم)
+  $power.lastLoop = Get-Date
   Start-Sleep -Seconds 5
 }

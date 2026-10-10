@@ -16,6 +16,10 @@
  *   OFFICE_PIN  رمز يكتبه حارث بالمكتب أول مرة (نوعه Secret) — للمكتب بس
  *   OFFICE_KV   ربط KV namespace (Bindings) — طابور أوامر برنامج اللابتوب
  *
+ * Cron Trigger (Settings → Triggers → Cron Triggers): كل 5 دقايق (اختار Every 5 minutes)
+ *   كل 5 دقايق يفحص: إذا اللابتوب ما دز نبضة 10 دقايق، رسالة «🔴 انقطع» لصاحب البوت (مرة وحدة)،
+ *   ولما يرجع يدز نبضة، رسالة «🟢 رجع».
+ *
  * برنامج اللابتوب (bot/laptop) يسأل كل كم ثانية:
  *   GET  /office/poll    يرجّع الأوامر الجديدة ويفرّغ الطابور (هيدر X-Office-Pin)
  *   POST /office/done    نتيجة أمر، تنرسل لصاحب البوت بتلغرام
@@ -118,8 +122,26 @@ export default {
       redirect: 'manual'
     }));
     return new Response('ok', { status: 200 });
+  },
+
+  // Cron Trigger (Settings → Triggers → Cron: */5 * * * *): ينبّه صاحب البوت إذا اللابتوب انقطع
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(checkLaptop(env));
   }
 };
+
+const OFFLINE_AFTER = 10 * 60 * 1000; // النبضة كل 3 دقايق، فـ 10 دقايق بدون نبضة = انقطع
+
+/** اللابتوب سكت أكثر من 10 دقايق: رسالة وحدة بس (والرجوع ينبّه بـ officePoll). */
+async function checkLaptop(env) {
+  if (!env.OFFICE_KV) return;
+  const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
+  if (!seen || Date.now() - seen < OFFLINE_AFTER) return;
+  if (await env.OFFICE_KV.get('offline')) return;
+  await env.OFFICE_KV.put('offline', String(seen));
+  const when = new Date(seen).toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' });
+  await tellOwner(env, '🔴 اللابتوب انقطع (آخر اتصال ' + when + ').\nيا مطفي، يا نايم، يا الإنترنت مقطوع، يا الشاحن مفصول.\nالأوامر تنتظر وتتنفذ أول ما يرجع.');
+}
 
 async function officeCommand(request, env) {
   if (request.method !== 'POST') return new Response('method', { status: 405 });
@@ -270,7 +292,16 @@ async function officePoll(request, env, url) {
   const raw = await env.OFFICE_KV.get('queue');
   const cmds = JSON.parse(raw || '[]');
   if (cmds.length) await env.OFFICE_KV.put('queue', '[]');
-  if (url.searchParams.get('beat') === '1') await env.OFFICE_KV.put('seen', String(Date.now()));
+  if (url.searchParams.get('beat') === '1') {
+    await env.OFFICE_KV.put('seen', String(Date.now()));
+    // كان منقطع ورجع: نبلّغ مرة وحدة (كتابة KV بس وقت التغيير)
+    const off = await env.OFFICE_KV.get('offline');
+    if (off) {
+      await env.OFFICE_KV.delete('offline');
+      const mins = Math.round((Date.now() - Number(off)) / 60000);
+      await tellOwner(env, '🟢 اللابتوب رجع متصل بعد انقطاع ' + mins + ' دقيقة.');
+    }
+  }
   return json({ cmds });
 }
 
