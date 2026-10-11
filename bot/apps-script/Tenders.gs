@@ -209,8 +209,10 @@ function handleItpButton_(user, action, id, message) {
       t.number ? 'رقم ' + t.number : '', t.gov, t.cost ? 'الكلفة التخمينية ' + t.cost : '', t.doc ? 'سعر الوثيقة ' + t.doc : '',
       'الغلق ' + t.close, t.pdf ? 'الإعلان ' + t.pdf : ''].filter(Boolean).join(' — ') +
       ' — حللها (الأهلية والسيولة والعمل المماثل والفلوس والشروط) ودز الحكم للمدير. لا تبني الحزمة.';
-    const state = { flow: 'ask', step: 0, data: { text: text, ref: itpLink_(t) }, files: [] };
-    done[id] = submit_(user, state).id;
+    const state = { flow: 'ask', step: 0, data: { text: text, ref: itpLink_(t), eval: true }, files: [] };
+    const req = submit_(user, state);
+    if (!req) return;
+    done[id] = req.id;
     const keys = Object.keys(done);
     if (keys.length > 150) keys.slice(0, keys.length - 150).forEach(function (k) { delete done[k]; });
     setProp_('ITP_EVAL', JSON.stringify(done));
