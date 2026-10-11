@@ -20,7 +20,8 @@
  *   TG_SECRET   نفس قيمة TG_SECRET بـ Script Properties (نوعه Secret)
  *   TG_TOKEN    رمز البوت، نفس TELEGRAM_TOKEN (نوعه Secret) — للمكتب بس
  *   OWNER_ID    رقم صاحب البوت بتلغرام — للمكتب بس
- *   OFFICE_PIN  رمز يكتبه حارث بالمكتب أول مرة (نوعه Secret) — للمكتب بس
+ *   OFFICE_PIN  رمز يكتبه حارث بالمكتب أول مرة (نوعه Secret) — للمكتب بس. صاحب الرمز يشوف كلشي
+ *   MANAGER_PIN (اختياري، Secret) رمز ثاني للمدير: نفس الموقع بس بدون مصنع المناقصات
  *   OFFICE_KV   ربط KV namespace (Bindings) — طابور أوامر برنامج اللابتوب
  *   API_KEY     (اختياري، Secret) نفس API_KEY بـ Script Properties — حتى الموقع يعرض المناقصات والطلبات
  *
@@ -387,6 +388,20 @@ async function officeStatus(request, env) {
 
 // ---------------------------------------------------------------- الموقع
 
+/** صاحب الرمز: 'owner' (OFFICE_PIN، حارث) أو 'manager' (MANAGER_PIN، بدون مصنع المناقصات) أو null. */
+function pinRole(env, pin) {
+  if (typeof pin !== 'string' || !pin) return null;
+  if (env.OFFICE_PIN && pin === env.OFFICE_PIN) return 'owner';
+  if (env.MANAGER_PIN && pin === env.MANAGER_PIN) return 'manager';
+  return null;
+}
+
+/** المصنع لحارث بس: أي رمز غير OFFICE_PIN ينرفض. */
+function factoryDenied(request, env, cmd) {
+  if (cmd !== 'tender' || pinRole(env, request.headers.get('X-Office-Pin')) === 'owner') return null;
+  return json({ ok: false, error: 'owner only' }, 403);
+}
+
 /** يتأكد من رمز المكتب. 10 محاولات غلط من نفس الـ IP خلال ربع ساعة تقفل الدخول. يرجّع null إذا تمام. */
 async function pinGate(request, env, pin) {
   if (!env.OFFICE_PIN) return new Response('office not configured', { status: 503 });
@@ -394,7 +409,7 @@ async function pinGate(request, env, pin) {
   const kv = env.OFFICE_KV;
   const bad = kv ? Number((await kv.get('bad:' + ip)) || 0) : 0;
   if (bad >= BAD_PIN_LIMIT) return new Response('locked', { status: 429 });
-  if (typeof pin === 'string' && pin === env.OFFICE_PIN) return null;
+  if (pinRole(env, pin)) return null;
   if (kv) await kv.put('bad:' + ip, String(bad + 1), { expirationTtl: 900 });
   if (bad + 1 === BAD_PIN_LIMIT) await tellOwner(env, '⚠️ أحد كتب رمز المكتب غلط ' + BAD_PIN_LIMIT + ' مرات (IP ' + ip + '). انقفل الدخول ربع ساعة.');
   return new Response('forbidden', { status: 403 });
@@ -414,7 +429,7 @@ async function officeApi(request, env) {
   const [seen, queue, feed] = kv
     ? await Promise.all([kv.get('seen'), kv.get('queue'), kv.get('feed')])
     : [0, '[]', '[]'];
-  return json({ ok: true, now: Date.now(), kv: !!kv, data: !!(env.API_KEY && env.GAS_URL),
+  return json({ ok: true, now: Date.now(), kv: !!kv, data: !!(env.API_KEY && env.GAS_URL), role: pinRole(env, request.headers.get('X-Office-Pin')),
     seen: Number(seen || 0), queued: JSON.parse(queue || '[]').length, feed: JSON.parse(feed || '[]') });
 }
 
@@ -427,6 +442,8 @@ async function officeUpload(request, env) {
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
+  const denied = factoryDenied(request, env, data.cmd);
+  if (denied) return denied;
   const name = String(data.name || 'ملف').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
   if (data.cmd === 'tender' && !/\.(xlsx|json)$/i.test(name)) return json({ ok: false, error: 'xlsx only' }, 400);
   if (typeof data.b64 !== 'string' || !data.b64) return json({ ok: false, error: 'no file' }, 400);
@@ -471,6 +488,8 @@ async function officeCommit(request, env) {
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
+  const denied = factoryDenied(request, env, data.cmd);
+  if (denied) return denied;
   const id = String(data.id || ''), parts = Number(data.parts), size = Number(data.size);
   if (!/^f[a-z0-9]{8,24}$/.test(id) || !Number.isInteger(parts) || parts < 1 || parts > PART_COUNT) return json({ ok: false, error: 'bad id' }, 400);
   if (!(size > 0) || size > BIG_MAX) return json({ ok: false, error: 'too big' }, 413);

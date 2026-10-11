@@ -1258,9 +1258,10 @@ function itpCard_(t) {
   return lines.join('\n');
 }
 
-function itpButtons_(t) {
-  return [[btn_('🔎 قيّمها: ندخل لو لا؟', 'ti:eval:' + t.id)],
-    [btn_('📑 جهّز إلها حزمة', 'ti:prep:' + t.id), btn_('🚫 ما تهمنا', 'ti:skip:' + t.id)]];
+function itpButtons_(t, user) {
+  const second = [btn_('🚫 ما تهمنا', 'ti:skip:' + t.id)];
+  if (user && isOwner_(user.id)) second.unshift(btn_('📑 جهّز إلها حزمة', 'ti:prep:' + t.id));
+  return [[btn_('🔎 قيّمها: ندخل لو لا؟', 'ti:eval:' + t.id)], second];
 }
 
 function siteButton_() {
@@ -1294,6 +1295,7 @@ function handleItpButton_(user, action, id, message) {
     return edit_(user.chatId, message.message_id, '🚫 انشالت من قائمة البوت: ما تهمنا');
   }
   if (action === 'prep') {
+    if (!isOwner_(user.id)) return send_(user.chatId, '⛔ تجهيز الحزم لحارث بس. تكدر تدوس «🔎 قيّمها» حتى ينقيّم.');
     const res = itpTenders_();
     const t = res.ok ? res.items.filter(function (x) { return x.id === id; })[0] : null;
     if (!t) return send_(user.chatId, 'المناقصة ما لكيتها (يمكن انغلقت).');
@@ -1349,7 +1351,7 @@ function showTenders_(user) {
   if (res.ok) {
     const items = res.items;
     send_(user.chatId, itpBriefText_(items));
-    items.slice(0, 10).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t)); });
+    items.slice(0, 10).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t, user)); });
     const site = siteButton_();
     if (items.length > 10 && site) send_(user.chatId, 'عرضت أول 10 من ' + items.length + '. الباقي بالموقع:', [site]);
     return showMenu_(user.chatId, '📊 ' + items.length + ' مناقصة مفتوحة بالمحافظات الخمس.');
@@ -1392,6 +1394,7 @@ function handleTenderButton_(user, action, key, message) {
     return edit_(user.chatId, message.message_id, '🚫 ' + escapeHtml_(t.title) + '\n(انشالت من القائمة: ما تهمنا)');
   }
   if (action === 'prep') {
+    if (!isOwner_(user.id)) return send_(user.chatId, '⛔ تجهيز الحزم لحارث بس.');
     setTenderStatus_(key, 'قيد الدراسة');
     return startFlow_(user, 'ask', {
       base: 'جهّز حزمة مناقصة: ' + [t.title, t.entity, t.number ? 'رقم ' + t.number : '', t.closing ? 'الغلق ' + t.closing : '']
@@ -1515,7 +1518,7 @@ function handleOwnerCommand_(user, text) {
  *   📄 نموذج الطلب      يرسل نموذج الطلب الفارغ (من مجلد «مصنع المناقصات» بالدرايف)
  *   ⏰ المستمسكات       المستمسكات اللي تنتهي خلال 45 يوم
  *
- * المسموح: صاحب البوت والمدير (isManager_).
+ * المسموح: صاحب البوت والمدير (isManager_). بناء المناقصات (📦 والنموذج) لصاحب البوت بس.
  */
 
 const OFFICE_BUTTONS = {
@@ -1566,13 +1569,13 @@ function laptopLine_(st) {
 function showOffice_(user) {
   if (!isManager_(user.id)) return showMenu_(user.chatId, '⛔ المكتب للمدير بس.');
   const st = workerCall_('/office/status');
-  const kb = [[btn_('📦 مناقصة جديدة', 'off:tender'), btn_('📄 نموذج الطلب', 'off:form')],
-    [btn_('📄 اطبع ملف', 'off:file'), btn_('⏰ المستمسكات', 'off:docs')],
-    [btn_('💻 حالة اللابتوب', 'off:status')]]
+  const kb = (isOwner_(user.id) ? [[btn_('📦 مناقصة جديدة', 'off:tender'), btn_('📄 نموذج الطلب', 'off:form')]] : [])
+    .concat([[btn_('📄 اطبع ملف', 'off:file'), btn_('⏰ المستمسكات', 'off:docs')],
+    [btn_('💻 حالة اللابتوب', 'off:status')]])
     .concat(rows_(Object.keys(OFFICE_BUTTONS).map(function (k) { return btn_(OFFICE_BUTTONS[k], 'off:' + k); }), 2));
   kb.push([btn_('🔄 تحديث', 'menu:office'), btn_('🏠 القائمة', 'off:home')]);
   send_(user.chatId, '🖥️ <b>المكتب</b>\n' + laptopLine_(st) +
-    '\n\n• مناقصة: خذ «نموذج الطلب»، عبّيه، ودزه بـ«مناقصة جديدة». الحزمة تجهز بالأرشيف خلال دقايق.' +
+    (isOwner_(user.id) ? '\n\n• مناقصة: خذ «نموذج الطلب»، عبّيه، ودزه بـ«مناقصة جديدة». الحزمة تجهز بالأرشيف خلال دقايق.' : '\n') +
     '\n• اطبع أي ملف: دوس «اطبع ملف» ودزه، أو دوس 🖨️ تحت أي ملف بالأرشيف.\n• الطلبات الجاهزة تنطبع لمّا توافق عليها.', kb);
 }
 
@@ -1584,6 +1587,7 @@ function handleOfficeButton_(user, action) {
     return send_(user.chatId, '📄 دزلي الملف (PDF أو Word أو صورة) وينطبع بالمكتب.\nتكدر تدز أكثر من ملف. من تخلص دوس /start',
       [[btn_('❌ إلغاء', 'off:home')]]);
   }
+  if ((action === 'tender' || action === 'form') && !isOwner_(user.id)) return send_(user.chatId, '⛔ بناء المناقصات لحارث بس.');
   if (action === 'tender') {
     setState_(user.chatId, { flow: 'tender', step: 0, data: {}, files: [] });
     return send_(user.chatId, '📦 دزلي «طلب مناقصة.xlsx» معبّى (الشركة، الجهة، رقم الدعوة، والمواد بالأسعار).\n' +
@@ -1668,6 +1672,7 @@ function handleOfficeInput_(user, state, msg) {
     return pushOffice_(user, { cmd: 'text', text: text.slice(0, 300) }, '✍️ ' + text.slice(0, 60));
   }
   if (state.flow === 'tender') {
+    if (!isOwner_(user.id)) { clearState_(user.chatId); return send_(user.chatId, '⛔ بناء المناقصات لحارث بس.'); }
     const doc = msg.document;
     if (!doc || !/\.(xlsx|json)$/i.test(doc.file_name || '')) {
       return send_(user.chatId, '📦 دز ملف الطلب (xlsx)، أو دوس إلغاء.', [[btn_('❌ إلغاء', 'off:home')]]);
@@ -1698,7 +1703,7 @@ function printRequestOnLaptop_(user, req) {
 
 /** نموذج «طلب مناقصة.xlsx» الفارغ من مجلد «مصنع المناقصات» بالدرايف (يسويه برنامج اللابتوب). */
 function sendJobForm_(user) {
-  if (!isManager_(user.id)) return;
+  if (!isOwner_(user.id)) return;
   const it = DriveApp.getFilesByName('طلب مناقصة.xlsx');
   while (it.hasNext()) {
     const f = it.next();

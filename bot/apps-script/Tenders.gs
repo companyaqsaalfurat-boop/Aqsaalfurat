@@ -186,9 +186,10 @@ function itpCard_(t) {
   return lines.join('\n');
 }
 
-function itpButtons_(t) {
-  return [[btn_('🔎 قيّمها: ندخل لو لا؟', 'ti:eval:' + t.id)],
-    [btn_('📑 جهّز إلها حزمة', 'ti:prep:' + t.id), btn_('🚫 ما تهمنا', 'ti:skip:' + t.id)]];
+function itpButtons_(t, user) {
+  const second = [btn_('🚫 ما تهمنا', 'ti:skip:' + t.id)];
+  if (user && isOwner_(user.id)) second.unshift(btn_('📑 جهّز إلها حزمة', 'ti:prep:' + t.id));
+  return [[btn_('🔎 قيّمها: ندخل لو لا؟', 'ti:eval:' + t.id)], second];
 }
 
 function siteButton_() {
@@ -222,6 +223,7 @@ function handleItpButton_(user, action, id, message) {
     return edit_(user.chatId, message.message_id, '🚫 انشالت من قائمة البوت: ما تهمنا');
   }
   if (action === 'prep') {
+    if (!isOwner_(user.id)) return send_(user.chatId, '⛔ تجهيز الحزم لحارث بس. تكدر تدوس «🔎 قيّمها» حتى ينقيّم.');
     const res = itpTenders_();
     const t = res.ok ? res.items.filter(function (x) { return x.id === id; })[0] : null;
     if (!t) return send_(user.chatId, 'المناقصة ما لكيتها (يمكن انغلقت).');
@@ -277,7 +279,7 @@ function showTenders_(user) {
   if (res.ok) {
     const items = res.items;
     send_(user.chatId, itpBriefText_(items));
-    items.slice(0, 10).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t)); });
+    items.slice(0, 10).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t, user)); });
     const site = siteButton_();
     if (items.length > 10 && site) send_(user.chatId, 'عرضت أول 10 من ' + items.length + '. الباقي بالموقع:', [site]);
     return showMenu_(user.chatId, '📊 ' + items.length + ' مناقصة مفتوحة بالمحافظات الخمس.');
@@ -320,6 +322,7 @@ function handleTenderButton_(user, action, key, message) {
     return edit_(user.chatId, message.message_id, '🚫 ' + escapeHtml_(t.title) + '\n(انشالت من القائمة: ما تهمنا)');
   }
   if (action === 'prep') {
+    if (!isOwner_(user.id)) return send_(user.chatId, '⛔ تجهيز الحزم لحارث بس.');
     setTenderStatus_(key, 'قيد الدراسة');
     return startFlow_(user, 'ask', {
       base: 'جهّز حزمة مناقصة: ' + [t.title, t.entity, t.number ? 'رقم ' + t.number : '', t.closing ? 'الغلق ' + t.closing : '']

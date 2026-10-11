@@ -273,7 +273,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
         <div class="card-h"><h3>شغلات سريعة</h3></div>
         <div class="quick">
           <button class="qa" type="button" data-pick="printfile"><span class="ic">🖨️</span><b>اطبع ملف</b><span>PDF أو Word أو صورة</span></button>
-          <button class="qa" type="button" data-pick="tender"><span class="ic">📦</span><b>مناقصة جديدة</b><span>دز طلب مناقصة xlsx</span></button>
+          <button class="qa" type="button" data-pick="tender" id="qa-tender"><span class="ic">📦</span><b>مناقصة جديدة</b><span>دز طلب مناقصة xlsx</span></button>
           <button class="qa" type="button" data-cmd="docs"><span class="ic">⏰</span><b>المستمسكات</b><span>شنو ينتهي قريباً</span></button>
           <button class="qa" type="button" data-cmd="text"><span class="ic">✍️</span><b>رسالة للشاشة</b><span>تطلع على اللابتوب</span></button>
           <button class="qa" type="button" data-cmd="print"><span class="ic">📄</span><b>صفحة تجربة</b><span>تأكد الطابعة شغّالة</span></button>
@@ -303,7 +303,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
         <ul class="uplist" id="up-print"></ul>
         <div class="actions"><button class="btn" type="button" data-cmd="print">📄 صفحة تجربة</button></div>
       </section>
-      <section class="card span-6">
+      <section class="card span-6" id="factory-card">
         <div class="card-h"><h2>مصنع المناقصات</h2></div>
         <p class="muted small">عبّي «طلب مناقصة.xlsx» (الشركة، الجهة، رقم الدعوة، المواد بالأسعار) ودزه. المصنع باللابتوب يبني الحزمة ويحفظها بالأرشيف، والخلاصة توصلك هنا وبالبوت.</p>
         <label class="drop" id="drop-tender">
@@ -536,6 +536,9 @@ async function refreshStatus(){
   if (!LIVE) { S.status = DEMO.status; renderStatus(); return; }
   S.status = await api("/office/api");
   S.dataOn = !!S.status.data;
+  // المدير (MANAGER_PIN) ما يشوف مصنع المناقصات
+  const owner = S.status.role !== "manager";
+  $("factory-card").hidden = !owner; $("qa-tender").hidden = !owner;
   renderStatus();
 }
 function laptopState(){
