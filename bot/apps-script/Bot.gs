@@ -465,6 +465,7 @@ function submit_(user, state) {
     if (id !== mgr) send_(id, note);
     state.files.forEach(function (fid) { sendDriveFile_(id, fid, req.id); });
   });
+  return req;
 }
 
 function saveReceipt_(user, state) {

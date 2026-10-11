@@ -187,7 +187,8 @@ function itpCard_(t) {
 }
 
 function itpButtons_(t) {
-  return [[btn_('📑 جهّز إلها حزمة', 'ti:prep:' + t.id), btn_('🚫 ما تهمنا', 'ti:skip:' + t.id)]];
+  return [[btn_('🔎 قيّمها: ندخل لو لا؟', 'ti:eval:' + t.id)],
+    [btn_('📑 جهّز إلها حزمة', 'ti:prep:' + t.id), btn_('🚫 ما تهمنا', 'ti:skip:' + t.id)]];
 }
 
 function siteButton_() {
@@ -195,8 +196,25 @@ function siteButton_() {
   return base ? [{ text: '🌐 كل المناقصات بالموقع', url: base + '/office#tenders' }] : null;
 }
 
-/** «📑 جهّز» يبدي طلب (هنا بس يشتغل Claude، لمّا أحد يطلب)، و«🚫» يشيلها من قائمة البوت. */
+/** «🔎 قيّمها» و«📑 جهّز» يبدون طلب (هنا بس يشتغل Claude، لمّا أحد يطلب)، و«🚫» يشيلها من قائمة البوت. */
 function handleItpButton_(user, action, id, message) {
+  if (action === 'eval') {
+    const done = JSON.parse(prop_('ITP_EVAL') || '{}');
+    if (done[id]) return send_(user.chatId, 'ℹ️ هاي المناقصة انطلب تقييمها قبل بالطلب <b>' + escapeHtml_(done[id]) + '</b>. النتيجة توصل للمدير.');
+    const res = itpTenders_();
+    const t = res.ok ? res.items.filter(function (x) { return x.id === id; })[0] : null;
+    if (!t) return send_(user.chatId, 'المناقصة ما لكيتها (يمكن انغلقت).');
+    const text = '🔎 تقييم مناقصة (ندخل لو لا): ' + [t.title, t.entity + (t.ministry ? ' / ' + t.ministry : ''),
+      t.number ? 'رقم ' + t.number : '', t.gov, t.cost ? 'الكلفة التخمينية ' + t.cost : '', t.doc ? 'سعر الوثيقة ' + t.doc : '',
+      'الغلق ' + t.close, t.pdf ? 'الإعلان ' + t.pdf : ''].filter(Boolean).join(' — ') +
+      ' — حللها (الأهلية والسيولة والعمل المماثل والفلوس والشروط) ودز الحكم للمدير. لا تبني الحزمة.';
+    const state = { flow: 'ask', step: 0, data: { text: text, ref: itpLink_(t) }, files: [] };
+    done[id] = submit_(user, state).id;
+    const keys = Object.keys(done);
+    if (keys.length > 150) keys.slice(0, keys.length - 150).forEach(function (k) { delete done[k]; });
+    setProp_('ITP_EVAL', JSON.stringify(done));
+    return;
+  }
   if (action === 'skip') {
     const skip = JSON.parse(prop_('ITP_SKIP') || '[]');
     if (skip.indexOf(id) < 0) skip.unshift(id);
