@@ -42,6 +42,7 @@ JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,go
 
 ## وضع 2026-10-11 (آخر شي)
 - آخر ملفين دزيتهن لحارث: worker.js (رابط المنصة الصحيح itp.iq/BUSINESS/tenders/<id>، زر ⏏ خروج، MANAGER_PIN للمناقصات بس، اللابتوب لحارث) وCode.gs (نفس الرابط). تأكد بأول جلسة إذا لصقهن: الوسيط بـ `workers_get_worker_code` (دوّر على `BUSINESS/tenders`)، والبوت بقراءة مشروع Apps Script من الدرايف (Drive search بـ mimeType script، ثم download بـ application/vnd.google-apps.script+json).
+- الموقع (2026-10-11 بالليل): كله داخل المكتب 3D لحارث (body.o3d): الغرفة تملي الشاشة، والأقسام لوحات `.view.panel` تنفتح من أشياء الغرفة أو أزرار `#dock`، و«رجوع للمكتب»/Esc يسدها. المدير يبقى على المناقصات بس. ينتظر حارث يلصق worker.js.
 - رابط صفحة المناقصة بالمنصة: `https://itp.iq/BUSINESS/tenders/<tenderId>` (مو /tenders/). مهمة الطلبات الساعية متحدّثة بيه.
 - حارث سأل عن الحچي ويا Claude من اللابتوب: الجواب تطبيق Claude لسطح المكتب. ما انضاف لقائمة التنصيب عن بعد بعد.
 - Code.gs المنشور = آخر نسخة بالفرع (قائمة المدير المختصرة، مناقصات من الوسيط، قيّمها، النشرة الصباحية). متحقق منه بقراءة المشروع من الدرايف.
