@@ -211,6 +211,28 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
   .toasts{bottom:calc(var(--nav-h) + 16px + env(safe-area-inset-bottom))}
   .stage{height:62svh}
 }
+/* ---------- كل الموقع داخل المكتب 3D (لحارث): الغرفة هي الشاشة، والأقسام لوحات فوكها ---------- */
+body.o3d .nav{display:none}
+body.o3d main{max-width:none;padding:0}
+body.o3d #v-office3d{position:fixed;inset:var(--top-h,58px) 0 0 0;z-index:1;gap:0}
+body.o3d #v-office3d > p{display:none}
+body.o3d .stage{height:100%;min-height:0;border-radius:0;border:0}
+body.o3d .view.panel{position:fixed;z-index:12;top:calc(var(--top-h,58px) + 12px);bottom:12px;inset-inline-end:12px;width:min(820px,calc(100% - 24px));overflow:auto;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:0 16px 16px;box-shadow:0 18px 50px rgba(0,0,0,.35);animation:panelIn .18s ease-out}
+@keyframes panelIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.panel-bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;margin:0 -16px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+.panel-bar b{font-family:var(--display);font-size:16px}
+.panel-bar .sp{flex:1}
+.dock{position:absolute;inset-block-end:12px;inset-inline-start:12px;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 24px)}
+.dock .tool{position:relative}
+.dock .badge{position:absolute;top:-6px;inset-inline-end:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;display:grid;place-items:center}
+body.o3d .hint{inset-block-end:auto;inset-block-start:56px}
+@media (max-width:760px){
+  body.o3d .view.panel{top:var(--top-h,58px);bottom:0;inset-inline:0;width:auto;border-radius:0;border:0}
+  body.o3d .toasts{bottom:calc(16px + env(safe-area-inset-bottom))}
+  body.o3d main{padding-bottom:0}
+  .dock .tool{padding:8px 11px}
+}
+body:not(.o3d) .dock, body:not(.o3d) .panel-bar{display:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -248,7 +270,8 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
   </section>
 
   <!-- الرئيسية -->
-  <section class="view" id="v-home" hidden>
+  <section class="view panel" id="v-home" hidden>
+    <div class="panel-bar"><b>🏠 الرئيسية</b><span class="sp"></span><button class="btn" type="button" data-close>↩ رجوع للمكتب</button></div>
     <div class="card" id="hero-card">
       <div class="hero">
         <div class="dot" id="h-dot">💻</div>
@@ -293,7 +316,8 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
   </section>
 
   <!-- اللابتوب -->
-  <section class="view" id="v-laptop" hidden>
+  <section class="view panel" id="v-laptop" hidden>
+    <div class="panel-bar"><b>💻 اللابتوب والطباعة</b><span class="sp"></span><button class="btn" type="button" data-close>↩ رجوع للمكتب</button></div>
     <div class="grid">
       <section class="card span-6">
         <div class="card-h"><h2>الطباعة</h2></div>
@@ -334,7 +358,8 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
   </section>
 
   <!-- المناقصات -->
-  <section class="view" id="v-tenders" hidden>
+  <section class="view panel" id="v-tenders" hidden>
+    <div class="panel-bar"><b>📊 المناقصات</b><span class="sp"></span><button class="btn" type="button" data-close>↩ رجوع للمكتب</button></div>
     <div class="card">
       <div class="card-h"><h2>المناقصات</h2><span class="sp"></span><span class="small muted" id="t-at"></span><button class="btn sm" type="button" id="t-refresh">🔄</button></div>
       <div class="chips" id="t-src" role="group" aria-label="المصدر">
@@ -354,7 +379,8 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
   </section>
 
   <!-- الطلبات -->
-  <section class="view" id="v-requests" hidden>
+  <section class="view panel" id="v-requests" hidden>
+    <div class="panel-bar"><b>📥 الطلبات</b><span class="sp"></span><button class="btn" type="button" data-close>↩ رجوع للمكتب</button></div>
     <div class="card">
       <div class="card-h"><h2>طلبات البوت</h2><span class="sp"></span><span class="small muted" id="r-at"></span><button class="btn sm" type="button" data-refresh="requests">🔄</button></div>
       <div class="toolbar"><input type="search" id="r-q" placeholder="دوّر بالرقم أو الاسم أو النص" aria-label="بحث بالطلبات"></div>
@@ -372,6 +398,12 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
         <button class="tool" id="t-walk" type="button">🚶 تجول 360</button>
         <button class="tool" id="t-next" type="button" hidden>➡️ المحطة الجاية</button>
         <button class="tool" id="t-lights" type="button">💡 الإضاءة</button>
+      </div>
+      <div class="dock" id="dock" aria-label="أقسام المكتب">
+        <button class="tool" type="button" data-view="home">🏠 الرئيسية</button>
+        <button class="tool" type="button" data-view="laptop">💻 اللابتوب والطباعة</button>
+        <button class="tool" type="button" data-view="tenders">📊 المناقصات</button>
+        <button class="tool" type="button" data-view="requests">📥 الطلبات<span class="badge" id="b-req2" hidden></span></button>
       </div>
       <div class="hint" id="hint">اسحب حتى تتلفت · اضغط على أي شي مأشر</div>
       <div class="loading3d" id="loading3d">دا يحمّل المكتب…</div>
@@ -466,7 +498,7 @@ async function api(path, opts){
 }
 
 // ---------- state ----------
-const S = {view:"home", status:null, tenders:null, tendersAt:0, requests:null, requestsAt:0, dataOn:true,
+const S = {view:"office3d", status:null, tenders:null, tendersAt:0, requests:null, requestsAt:0, dataOn:true,
   tGov:"الكل", rSt:"الكل", itp:null, itpAt:0, itpSync:0, itpOpen:0, tSrc:"itp"};
 const ITP_GOVS = ["كركوك","نينوى","صلاح الدين","الأنبار","بغداد"];
 const GOV_ORDER = g => { const i = ITP_GOVS.indexOf(g); return i < 0 ? 9 : i; };
@@ -508,21 +540,29 @@ const DEMO = (() => {
 // ---------- views ----------
 const VIEWS = ["home","laptop","tenders","requests","office3d"];
 function go(v, opts){
-  if (!VIEWS.includes(v)) v = "home";
+  if (!VIEWS.includes(v)) v = "office3d";
   if (S.owner === false) v = "tenders";
   S.view = v;
-  VIEWS.forEach(x => $("v-"+x).hidden = x !== v);
+  // لحارث: المكتب 3D دائماً بالخلفية، والقسم ينفتح لوحة فوكه
+  const in3d = S.owner !== false;
+  document.body.classList.toggle("o3d", in3d);
+  VIEWS.forEach(x => $("v-"+x).hidden = !(x === v || (in3d && x === "office3d")));
   $("v-gate").hidden = true;
   document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.view === v ? "page" : "false"));
   if (location.hash !== "#"+v) history.replaceState(null, "", "#"+v);
-  if (v === "tenders" || v === "home") { loadItp(); if (v === "home" || S.tSrc === "sheet") loadData("tenders"); }
-  if ((v === "requests" || v === "home") && S.owner !== false) loadData("requests");
-  if (v === "office3d") start3D();
-  if (window.__office3d) window.__office3d.active(v === "office3d");
+  // الغرفة نفسها تعرض المناقصات والطلبات (التلفزيون والشاشة)، فتحتاج البيانات هم
+  const room = v === "office3d" || v === "home";
+  if (v === "tenders" || room) { loadItp(); if (room || S.tSrc === "sheet") loadData("tenders"); }
+  if ((v === "requests" || room) && S.owner !== false) loadData("requests");
+  if (in3d) start3D();
+  // بالموبايل اللوحة تغطي الغرفة، فنوكّف الرسم حتى ما ياكل البطارية
+  if (window.__office3d) window.__office3d.active(in3d && (v === "office3d" || innerWidth > 760));
+  if (in3d && v !== "office3d") $("v-"+v).scrollTop = 0;
   if (opts && opts.top !== false) window.scrollTo({top:0});
 }
 function showGate(msg){
   VIEWS.forEach(x => $("v-"+x).hidden = true);
+  document.body.classList.remove("o3d");
   $("logout").hidden = true;
   $("v-gate").hidden = false; $("pin-msg").textContent = msg || ""; $("pin").value = "";
   setTimeout(()=>$("pin").focus(), 50);
@@ -535,11 +575,17 @@ $("logout").addEventListener("click", async () => {
   showGate("طلعت. اكتب الرمز حتى تدخل.");
 });
 $("nav").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (b) go(b.dataset.view); });
+$("dock").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (b) go(b.dataset.view); });
+document.addEventListener("click", e => { if (e.target.closest("[data-close]")) go("office3d"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("o3d") && S.view !== "office3d" && !$("dlg").open) go("office3d"); });
+// ارتفاع الشريط الفوكاني، حتى المكتب واللوحات يبدون تحته
+function topH(){ document.documentElement.style.setProperty("--top-h", document.querySelector(".top").offsetHeight + "px"); }
+addEventListener("resize", topH); topH();
 $("pinf").addEventListener("submit", async e => {
   e.preventDefault();
   const v = $("pin").value.trim(); if (!v) return;
   store(PIN_KEY, v);
-  try { await refreshStatus(); toast("أهلاً، انربط هذا الجهاز ✓"); go(location.hash.slice(1) || "home"); } catch(err) { if (!(err instanceof NoPin) && !(err instanceof Locked)) { $("pin-msg").textContent = "ما وصل للوسيط، تأكد من النت."; } }
+  try { await refreshStatus(); toast("أهلاً، انربط هذا الجهاز ✓"); go(location.hash.slice(1) || "office3d"); } catch(err) { if (!(err instanceof NoPin) && !(err instanceof Locked)) { $("pin-msg").textContent = "ما وصل للوسيط، تأكد من النت."; } }
 });
 
 // ---------- status & feed ----------
@@ -719,6 +765,7 @@ function renderData(){
   $("s-work").textContent = S.requests ? reqs.filter(r => r.status === "قيد العمل").length : "–";
   const nNew = reqs.filter(r => r.status === "جديد").length;
   $("b-req").hidden = !nNew; $("b-req").textContent = nNew;
+  $("b-req2").hidden = !nNew; $("b-req2").textContent = nNew;
   $("data-off").hidden = S.dataOn;
   // soon list
   const top = sortTenders(open).slice(0,5);
@@ -809,7 +856,7 @@ function tickClock(){ const t = kirkukNow(); $("clock").textContent = "كركو�
 setInterval(tickClock, 15000); tickClock();
 function poll(){ if (document.hidden || !$("v-gate").hidden) return; refreshStatus().catch(()=>{}); }
 setInterval(poll, 20000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); if (S.view === "home" || S.view === "tenders") { loadItp(); loadData("tenders"); } if (S.view === "home" || S.view === "requests") loadData("requests"); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); if (S.view !== "requests" && S.view !== "laptop") { loadItp(); loadData("tenders"); } if (S.owner !== false && S.view !== "tenders" && S.view !== "laptop") loadData("requests"); } });
 
 // ---------- 3D office (يتحمّل بس لمّا تفتحه) ----------
 let started3D = false;
@@ -1134,6 +1181,7 @@ const HOT = {
   laptop:{name:"اللابتوب", at:new THREE.Vector3(.45,1.12,-2.42), obj:laptop, act:()=>go("laptop")},
   printer:{name:"الطابعة", at:new THREE.Vector3(1.6,1.0,-2.4), obj:printer, act:()=>{ go("laptop"); }},
   tv:{name:"المناقصات", at:new THREE.Vector3(3.9,2.2,-.7), obj:tv, act:()=>go("tenders")},
+  tray:{name:"الطلبات", at:new THREE.Vector3(-.55,1.0,-2.45), obj:tray, act:()=>go("requests")},
   logo:{name:"الرئيسية", at:new THREE.Vector3(0,2.45,-3.4), obj:marble, act:()=>go("home")},
   projects:{name:"الأرشيف", at:new THREE.Vector3(-3.9,2.25,-.6), obj:posters, act:()=>window.open(ARCHIVE, "_blank", "noopener")},
   lights:{name:"الإضاءة", at:new THREE.Vector3(-1.1,2.85,.4), obj:leds[1], act:()=>setLights(!lightsOn)}
@@ -1221,14 +1269,14 @@ window.__office3d = {
   tenders(open, soon, top){ tvData = {open, soon, top}; redraw(tvTex); },
   cmd(c){ if (c === "print") return printOnce(); const s = CMD_SCREEN[c]; if (s) { setScreen("done", s); setTimeout(()=>setScreen("home"), 3000); } }
 };
-window.__office3d.active(S.view === "office3d");
+window.__office3d.active(document.body.classList.contains("o3d") && (S.view === "office3d" || innerWidth > 760));
 }
 
 // ---------- start ----------
 if (LIVE && !getPin()) showGate();
 else {
   // الحالة أول (تعرّفنا إذا الرمز للمدير) وبعدين القسم
-  const want = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
+  const want = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "office3d";
   refreshStatus().catch(()=>{}).finally(() => go(S.owner === false ? "tenders" : want));
 }
 })();
