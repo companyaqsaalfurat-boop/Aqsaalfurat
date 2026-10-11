@@ -8,7 +8,7 @@
  *   GET  /office         صفحة المكتب (من office.html)
  *   POST /office/cmd     أمر من المكتب، ينرسل رسالة لصاحب البوت بتلغرام
  *   GET  /office/api     حالة اللابتوب + آخر الأوامر والنتائج (هيدر X-Office-Pin)
- *   POST /office/upload  ملف للطباعة (printfile) أو طلب مناقصة xlsx (tender) من الموقع (صغير، base64)
+ *   POST /office/upload  ملف للطباعة (printfile) من الموقع (صغير، base64). المناقصات (tender) من البوت بس
  *   POST /office/part    ?id=f..&n=0..  قطعة من ملف كبير (بايتات خام، لحد 20 ميغا للقطعة)
  *   POST /office/commit  {cmd, name, id, parts, size}  يكمّل الملف المقطّع ويحطه بالطابور (لحد 150 ميغا)
  *   GET  /office/data    ?what=tenders|requests  من جدول البوت (يحتاج API_KEY بالوسيط، للقراءة بس)
@@ -426,7 +426,8 @@ async function officeUpload(request, env) {
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
-  if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
+  // الموقع يطبع بس؛ بناء المناقصات (tender) من البوت للمدير
+  if (!data || data.cmd !== 'printfile') return json({ ok: false, error: 'print only' }, 400);
   const name = String(data.name || 'ملف').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
   if (data.cmd === 'tender' && !/\.(xlsx|json)$/i.test(name)) return json({ ok: false, error: 'xlsx only' }, 400);
   if (typeof data.b64 !== 'string' || !data.b64) return json({ ok: false, error: 'no file' }, 400);
@@ -470,7 +471,8 @@ async function officeCommit(request, env) {
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
-  if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
+  // الموقع يطبع بس؛ بناء المناقصات (tender) من البوت للمدير
+  if (!data || data.cmd !== 'printfile') return json({ ok: false, error: 'print only' }, 400);
   const id = String(data.id || ''), parts = Number(data.parts), size = Number(data.size);
   if (!/^f[a-z0-9]{8,24}$/.test(id) || !Number.isInteger(parts) || parts < 1 || parts > PART_COUNT) return json({ ok: false, error: 'bad id' }, 400);
   if (!(size > 0) || size > BIG_MAX) return json({ ok: false, error: 'too big' }, 413);
