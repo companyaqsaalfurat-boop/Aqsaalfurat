@@ -192,7 +192,7 @@ function showTenderQuery_(user, q, text) {
   send_(user.chatId, '📊 <b>' + items.length + ' مناقصة مفتوحة</b> (' + escapeHtml_(what) + ')' + (items.length > 10 ? '، هاي أقرب 10 غلقاً:' : ':'));
   items.slice(0, 10).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t, user)); });
   const site = siteButton_();
-  if (items.length > 10 && site && isOwner_(user.id)) send_(user.chatId, 'الباقي بالموقع:', [site]);
+  if (items.length > 10 && site) send_(user.chatId, 'الباقي بالموقع:', [site]);
   if (!isOwner_(user.id)) watchLog_(user, '📊 ' + escapeHtml_(text));
   showMenu_(user.chatId, 'تكدر تدوس «🔎 قيّمها» تحت أي مناقصة حتى ينقيّم: ندخل لو لا.');
 }

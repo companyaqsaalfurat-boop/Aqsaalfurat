@@ -456,7 +456,8 @@ async function api(path, opts){
   opts = opts || {};
   opts.headers = Object.assign({"X-Office-Pin": pin}, opts.headers||{});
   const r = await fetch(path, opts);
-  if (r.status === 403) { store(PIN_KEY, ""); showGate("الرمز غلط أو تغيّر. اكتبه مرة ثانية."); throw new NoPin(); }
+  // 403 «owner only» = الرمز صح بس الشغلة مو إله (رمز المدير)، فما نمسح الرمز
+  if (r.status === 403 && !(r.headers.get("Content-Type")||"").includes("json")) { store(PIN_KEY, ""); showGate("الرمز غلط أو تغيّر. اكتبه مرة ثانية."); throw new NoPin(); }
   if (r.status === 429) { showGate("انقفل الدخول ربع ساعة بسبب محاولات غلط كثيرة."); throw new Locked(); }
   let body = null; try { body = await r.json(); } catch(e) {}
   if (!r.ok) { const e = new Error((body && body.error) || ("HTTP " + r.status)); e.status = r.status; throw e; }
@@ -507,14 +508,14 @@ const DEMO = (() => {
 const VIEWS = ["home","laptop","tenders","requests","office3d"];
 function go(v, opts){
   if (!VIEWS.includes(v)) v = "home";
-  if (S.owner === false && (v === "laptop" || v === "office3d")) v = "home";
+  if (S.owner === false) v = "tenders";
   S.view = v;
   VIEWS.forEach(x => $("v-"+x).hidden = x !== v);
   $("v-gate").hidden = true;
   document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.view === v ? "page" : "false"));
   if (location.hash !== "#"+v) history.replaceState(null, "", "#"+v);
   if (v === "tenders" || v === "home") { loadItp(); if (v === "home" || S.tSrc === "sheet") loadData("tenders"); }
-  if (v === "requests" || v === "home") loadData("requests");
+  if ((v === "requests" || v === "home") && S.owner !== false) loadData("requests");
   if (v === "office3d") start3D();
   if (window.__office3d) window.__office3d.active(v === "office3d");
   if (opts && opts.top !== false) window.scrollTo({top:0});
@@ -537,11 +538,11 @@ async function refreshStatus(){
   if (!LIVE) { S.status = DEMO.status; renderStatus(); return; }
   S.status = await api("/office/api");
   S.dataOn = !!S.status.data;
-  // المدير (MANAGER_PIN) يشوف المناقصات والطلبات بس: اللابتوب والمصنع والمكتب 3D لحارث
+  // المدير (MANAGER_PIN) يشوف المناقصات بس، والباقي لحارث
   const owner = S.status.role !== "manager";
   S.owner = owner;
-  document.querySelectorAll('[data-view="laptop"],[data-view="office3d"],#quick-card,#hero-card,#feed-card,#pill').forEach(el => el.hidden = !owner);
-  if (!owner && (S.view === "laptop" || S.view === "office3d")) go("home");
+  document.querySelectorAll('#nav,#pill').forEach(el => el.hidden = !owner);
+  if (!owner && S.view !== "tenders") go("tenders");
   renderStatus();
 }
 function laptopState(){
@@ -666,6 +667,7 @@ async function loadData(what, fresh){
   } catch(e) {
     if (e instanceof NoPin || e instanceof Locked) return;
     if (e.status === 503) S.dataOn = false;
+    else if (e.status === 403) {}
     else toast("ما كدرت أجيب " + (what === "tenders" ? "المناقصات" : "الطلبات"), true);
   } finally { loading[what] = false; renderData(); }
 }
@@ -1215,8 +1217,9 @@ window.__office3d.active(S.view === "office3d");
 // ---------- start ----------
 if (LIVE && !getPin()) showGate();
 else {
-  go(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home");
-  refreshStatus().catch(()=>{});
+  // الحالة أول (تعرّفنا إذا الرمز للمدير) وبعدين القسم
+  const want = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
+  refreshStatus().catch(()=>{}).finally(() => go(S.owner === false ? "tenders" : want));
 }
 })();
 </script>

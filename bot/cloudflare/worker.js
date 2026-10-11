@@ -21,7 +21,7 @@
  *   TG_TOKEN    رمز البوت، نفس TELEGRAM_TOKEN (نوعه Secret) — للمكتب بس
  *   OWNER_ID    رقم صاحب البوت بتلغرام — للمكتب بس
  *   OFFICE_PIN  رمز يكتبه حارث بالمكتب أول مرة (نوعه Secret) — للمكتب بس. صاحب الرمز يشوف كلشي
- *   MANAGER_PIN (اختياري، Secret) رمز ثاني للمدير: يشوف المناقصات والطلبات بس، بدون اللابتوب ومصنع المناقصات
+ *   MANAGER_PIN (اختياري، Secret) رمز ثاني للمدير: يشوف المناقصات بس (المنصة والمنتقاة)، ولا شي غيرها
  *   OFFICE_KV   ربط KV namespace (Bindings) — طابور أوامر برنامج اللابتوب
  *   API_KEY     (اختياري، Secret) نفس API_KEY بـ Script Properties — حتى الموقع يعرض المناقصات والطلبات
  *
@@ -427,6 +427,9 @@ async function officeApi(request, env) {
   const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
   if (gate) return gate;
   const kv = env.OFFICE_KV;
+  const role = pinRole(env, request.headers.get('X-Office-Pin'));
+  // المدير يشوف المناقصات بس: ما نرجّعله حالة اللابتوب ولا سجله
+  if (role === 'manager') return json({ ok: true, now: Date.now(), kv: !!kv, data: !!(env.API_KEY && env.GAS_URL), role, seen: 0, queued: 0, feed: [] });
   const [seen, queue, feed] = kv
     ? await Promise.all([kv.get('seen'), kv.get('queue'), kv.get('feed')])
     : [0, '[]', '[]'];
@@ -638,6 +641,7 @@ async function officeData(request, env, url) {
   const what = url.searchParams.get('what');
   if (what === 'itp') return itpData(env, url.searchParams.get('fresh') === '1');
   if (what !== 'tenders' && what !== 'requests') return json({ ok: false, error: 'bad what' }, 400);
+  if (what === 'requests' && pinRole(env, request.headers.get('X-Office-Pin')) !== 'owner') return json({ ok: false, error: 'owner only' }, 403);
   if (!env.API_KEY || !env.GAS_URL) return json({ ok: false, error: 'API_KEY not set' }, 503);
   const cacheKey = new Request('https://office.cache/' + what);
   const cache = caches.default;
