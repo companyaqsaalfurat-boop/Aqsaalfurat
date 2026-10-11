@@ -277,6 +277,69 @@ body.locked .cross{display:block}
 .start b{color:#e9c77e;font-size:18px}
 .act{position:absolute;inset-inline-start:18px;inset-block-end:150px;width:74px;height:74px;border-radius:50%;border:2px solid #e9c77e;background:rgba(29,33,36,.75);color:#fff;font-size:28px;display:none;touch-action:none}
 @media (pointer:coarse){.act.on{display:block}}
+/* ---------- الكمبيوتر داخل الموقع ---------- */
+.pc{position:fixed;z-index:30;top:calc(var(--top-h,58px) + 2.5vh);bottom:2.5vh;inset-inline:3vw;background:#0d0e10;border:14px solid #0d0e10;border-bottom-width:24px;border-radius:12px;box-shadow:0 0 0 2px #2a2c30,0 30px 90px rgba(0,0,0,.65);animation:panelIn .2s ease-out}
+.pc::after{content:"";position:absolute;bottom:-17px;left:50%;width:7px;height:7px;margin-left:-3px;border-radius:50%;background:#2fbf71;box-shadow:0 0 6px #2fbf71}
+@media (max-width:760px){.pc{top:var(--top-h,58px);bottom:0;inset-inline:0;border-width:0;border-radius:0}.pc::after{display:none}}
+.pc-screen{position:relative;width:100%;height:100%;overflow:hidden;border-radius:2px;background:radial-gradient(1200px 600px at 70% 20%,#2c6db3,#123a6b 55%,#0b2140);color:#1d2124;font-size:14px}
+.pc-screen::before{content:"أقصى الفرات";position:absolute;inset-inline-end:40px;bottom:70px;font-family:var(--display);font-size:clamp(28px,5vw,64px);font-weight:700;color:rgba(233,199,126,.22);pointer-events:none}
+.pc-desk{position:absolute;inset:14px 14px 56px;display:grid;grid-template-columns:repeat(auto-fill,88px);grid-auto-rows:96px;gap:8px;align-content:start}
+.pc-ico{border:0;background:none;color:#fff;font:inherit;font-size:12.5px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;border-radius:8px;cursor:pointer;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.pc-ico span{font-size:34px;line-height:1;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
+.pc-ico:hover,.pc-ico:focus-visible{background:rgba(255,255,255,.14)}
+.pc-bar{position:absolute;inset-inline:0;bottom:0;height:46px;display:flex;align-items:center;gap:8px;padding:0 10px;background:rgba(14,18,24,.88);backdrop-filter:blur(8px);color:#fff}
+.pc-start{width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,#f39a2b,#e8452c 45%,#46b3e6 55%,#1f5fae)}
+.pc-name{font-weight:700;font-size:13px;color:#e9c77e;white-space:nowrap}
+.pc-tasks{flex:1;display:flex;gap:6px;overflow-x:auto;min-width:0}
+.pc-tasks button{border:0;font:inherit;font-size:12.5px;color:#fff;background:rgba(255,255,255,.08);border-radius:6px;padding:6px 10px;cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent}
+.pc-tasks button.on{background:rgba(255,255,255,.18);border-bottom-color:#4aa3ff}
+.pc-clock{font-weight:700;font-size:13px;white-space:nowrap}
+.pc-off{border:0;font:inherit;font-weight:700;font-size:12.5px;color:#1d2124;background:#e9c77e;border-radius:6px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.pc-wins{position:absolute;inset:0 0 46px;pointer-events:none}
+.win{position:absolute;pointer-events:auto;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);border-radius:9px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.25);min-width:280px;min-height:180px}
+.win.max{inset:0!important;width:auto!important;height:auto!important;border-radius:0}
+.win[hidden]{display:none}
+.win-t{display:flex;align-items:center;gap:8px;height:38px;flex:none;padding:0 6px 0 12px;background:#1f2328;color:#fff;cursor:move;user-select:none;touch-action:none}
+.win-t b{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win-t button{border:0;width:34px;height:28px;border-radius:5px;background:none;color:#fff;font-size:15px;cursor:pointer}
+.win-t button:hover{background:rgba(255,255,255,.14)}
+.win-t button.x:hover{background:#c42b1c}
+.win-b{flex:1;overflow:auto;min-height:0}
+.win-b > .view.panel.inwin{position:static;inset:auto;width:auto;height:auto;box-shadow:none;border:0;border-radius:0;animation:none;overflow:visible;padding:4px 14px 16px;background:none}
+.win-b > .view.panel.inwin > .panel-bar{display:none}
+@media (max-width:760px){.win{inset:0!important;width:auto!important;height:auto!important;border-radius:0}}
+/* المتصفح */
+.br{display:flex;flex-direction:column;height:100%}
+.br-bar{display:flex;gap:6px;align-items:center;padding:6px;background:var(--surface);border-bottom:1px solid var(--line)}
+.br-bar button,.br-bar a{border:1px solid var(--line);background:var(--raised);color:var(--fg);border-radius:6px;min-width:34px;height:32px;display:grid;place-items:center;cursor:pointer;font:inherit;text-decoration:none;padding:0 8px;white-space:nowrap}
+.br-bar input{flex:1;min-width:0;height:32px;direction:ltr;text-align:left;border-radius:16px;padding:0 12px}
+.br iframe{flex:1;width:100%;border:0;background:#fff}
+.br-note{font-size:12px;padding:4px 10px;background:#fff7e0;color:#6b5414;border-bottom:1px solid #ecd9a6}
+/* مستكشف الأرشيف */
+.ex{display:flex;height:100%;background:var(--surface)}
+.ex-side{width:210px;flex:none;border-inline-end:1px solid var(--line);overflow:auto;padding:8px;background:var(--raised)}
+.ex-side button{display:block;width:100%;text-align:start;border:0;background:none;font:inherit;font-size:13px;padding:6px 8px;border-radius:6px;cursor:pointer;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex-side button:hover,.ex-side button.on{background:var(--gold-soft)}
+.ex-main{flex:1;display:flex;flex-direction:column;min-width:0}
+.ex-bar{display:flex;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line)}
+.ex-bar button{border:1px solid var(--line);background:var(--raised);color:var(--fg);border-radius:6px;width:34px;height:32px;cursor:pointer;font:inherit}
+.ex-path{flex:1;min-width:0;display:flex;gap:2px;align-items:center;overflow-x:auto;white-space:nowrap;border:1px solid var(--line);border-radius:6px;height:32px;padding:0 6px;background:var(--bg);font-size:13px}
+.ex-path button{border:0;background:none;font:inherit;cursor:pointer;color:var(--fg);padding:2px 4px;border-radius:4px}
+.ex-path button:hover{background:var(--gold-soft)}
+.ex-bar input{width:180px;height:32px}
+.ex-grid{flex:1;overflow:auto;padding:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));grid-auto-rows:min-content;gap:6px;align-content:start}
+.ex-it{border:0;background:none;font:inherit;color:var(--fg);display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;border-radius:6px;cursor:pointer;font-size:12px;text-align:center;word-break:break-word}
+.ex-it:hover,.ex-it:focus-visible{background:var(--gold-soft)}
+.ex-it i{width:52px;height:42px;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;color:#fff;border-radius:4px}
+.ex-it i.fd{background:linear-gradient(#f6d77a,#e9b949);border-radius:3px 8px 4px 4px;box-shadow:inset 0 6px 0 rgba(255,255,255,.35)}
+.ex-st{padding:4px 10px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
+@media (max-width:760px){.ex-side{display:none}.ex-bar input{width:110px}}
+.fv{display:flex;flex-direction:column;height:100%;background:#2b2e33}
+.fv-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;color:#fff}
+.fv-bar .sp{flex:1}
+.fv-body{flex:1;background:#fff;overflow:auto;display:grid;place-items:center}
+.fv-body iframe{width:100%;height:100%;border:0}
+.fv-body img{max-width:100%}
 body:not(.o3d) .dock, body:not(.o3d) .panel-bar{display:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
@@ -479,6 +542,21 @@ body:not(.o3d) .dock, body:not(.o3d) .panel-bar{display:none}
   </section>
 </main>
 
+<!-- الكمبيوتر: سطح مكتب ونوافذ داخل الموقع -->
+<div class="pc" id="pc" hidden>
+  <div class="pc-screen" id="pc-screen">
+    <div class="pc-desk" id="pc-desk"></div>
+    <div class="pc-wins" id="pc-wins"></div>
+    <div class="pc-bar">
+      <span class="pc-start" aria-hidden="true"></span>
+      <span class="pc-name" id="pc-name"></span>
+      <div class="pc-tasks" id="pc-tasks"></div>
+      <span class="pc-clock" id="pc-clock"></span>
+      <button class="pc-off" id="pc-off" type="button" title="سد الكمبيوتر">⏻ قوم</button>
+    </div>
+  </div>
+</div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <dialog id="dlg"><h3 id="dlg-t"></h3><p class="muted" id="dlg-p"></p><form method="dialog" class="actions"><button class="btn" value="no">لا</button><button class="btn primary" value="yes" id="dlg-ok">نعم</button></form></dialog>
 
@@ -607,6 +685,7 @@ const DEMO = (() => {
 // ---------- views ----------
 const VIEWS = ["home","laptop","tenders","requests","archive","office3d"];
 function go(v, opts){
+  if (PC.open) closePc();
   if (!VIEWS.includes(v)) v = "office3d";
   if (S.owner === false) v = "tenders";
   S.view = v;
@@ -646,7 +725,7 @@ $("logout").addEventListener("click", async () => {
 $("nav").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (b) go(b.dataset.view); });
 $("dock").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (b) go(b.dataset.view); });
 document.addEventListener("click", e => { if (e.target.closest("[data-close]")) go("office3d"); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("o3d") && S.view !== "office3d" && !$("dlg").open) go("office3d"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("dlg").open && (PC.open || (document.body.classList.contains("o3d") && S.view !== "office3d"))) { if (PC.open && S.owner === false) closePc(); else go("office3d"); } });
 // ارتفاع الشريط الفوكاني، حتى المكتب واللوحات يبدون تحته
 function topH(){ document.documentElement.style.setProperty("--top-h", document.querySelector(".top").offsetHeight + "px"); }
 addEventListener("resize", topH); topH();
@@ -715,7 +794,7 @@ async function sendCmd(cmd, text){
 document.addEventListener("click", e => {
   const c = e.target.closest("[data-cmd]");
   if (c) {
-    if (c.dataset.cmd === "text") { go("laptop"); setTimeout(()=>$("ask").focus(), 60); return; }
+    if (c.dataset.cmd === "text") { show("laptop"); setTimeout(()=>$("ask").focus(), 60); return; }
     sendCmd(c.dataset.cmd); return;
   }
   const g = e.target.closest("[data-go]");
@@ -749,6 +828,20 @@ function fileKind(m, n){
 }
 const kb = n => n > 1048576 ? (n/1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n/1024)) + " KB";
 async function openArchive(){ if (!A.data) loadArchive(A.folder); }
+/** مجلد من الأرشيف (مشترك بين الخزانة والمستكشف)، ينحفظ بالذاكرة. */
+async function archiveLs(id, fresh){
+  id = id || "";
+  if (A.cache[id] && !fresh) return A.cache[id];
+  const d = !LIVE ? (DEMO_ARCHIVE[id] || {folder:{id,name:"مجلد"}, path:[{id:"",name:"أرشيف الشركة"},{id,name:"مجلد"}], folders:[], files:[]})
+    : await api("/office/archive?folder=" + encodeURIComponent(id) + (fresh ? "&fresh=1" : ""));
+  A.cache[id] = d; return d;
+}
+/** يطلّع ملف من الأرشيف: {blob, preview}. */
+async function archiveFile(id){
+  const r = await fetch("/office/archive/file?id=" + encodeURIComponent(id), {headers:{"X-Office-Pin":getPin()}});
+  if (!r.ok) { let j = {}; try { j = await r.json(); } catch(_) {} throw Object.assign(new Error(j.error || r.status), {status:r.status}); }
+  return {blob: await r.blob(), preview: r.headers.get("X-Preview") === "1"};
+}
 async function loadArchive(id, fresh){
   A.folder = id || "";
   $("a-msg").textContent = "";
@@ -757,9 +850,8 @@ async function loadArchive(id, fresh){
   $("a-folders").innerHTML = `<div class="skeleton" style="height:70px"></div><div class="skeleton" style="height:70px"></div><div class="skeleton" style="height:70px"></div>`;
   $("a-files").innerHTML = "";
   try {
-    const d = !LIVE ? (DEMO_ARCHIVE[A.folder] || {folder:{id:A.folder,name:"مجلد"}, path:[{id:"",name:"أرشيف الشركة"},{id:A.folder,name:"مجلد"}], folders:[], files:[]})
-      : await api("/office/archive?folder=" + encodeURIComponent(A.folder) + (fresh ? "&fresh=1" : ""));
-    A.cache[A.folder] = d; A.data = d; renderArchive();
+    const d = await archiveLs(A.folder, fresh);
+    A.data = d; renderArchive();
   } catch(e) {
     if (e instanceof NoPin || e instanceof Locked) return;
     $("a-folders").innerHTML = "";
@@ -793,13 +885,11 @@ async function openFile(id){
   $("a-view").scrollIntoView({block:"start", behavior: reduced ? "auto" : "smooth"});
   if (!LIVE) { $("a-vbody").innerHTML = `<p class="muted">بالتجربة ماكو ملفات حقيقية. على الموقع الحقيقي الملف يطلع هنا.</p>`; return; }
   try {
-    const r = await fetch("/office/archive/file?id=" + encodeURIComponent(id), {headers:{"X-Office-Pin":getPin()}});
-    if (!r.ok) { let j = {}; try { j = await r.json(); } catch(_) {} throw Object.assign(new Error(j.error || r.status), {status:r.status}); }
-    const blob = await r.blob();
+    const got = await archiveFile(id), blob = got.blob;
     A.file = {name:f.name, blob};
     A.blobUrl = URL.createObjectURL(blob);
     const type = blob.type || "";
-    if (r.headers.get("X-Preview") === "1" && type === "application/pdf") $("a-vbody").innerHTML = `<iframe title="${esc(f.name)}" src="${A.blobUrl}#view=FitH"></iframe>`;
+    if (got.preview && type === "application/pdf") $("a-vbody").innerHTML = `<iframe title="${esc(f.name)}" src="${A.blobUrl}#view=FitH"></iframe>`;
     else if (/^image\//.test(type)) $("a-vbody").innerHTML = `<img alt="${esc(f.name)}" src="${A.blobUrl}">`;
     else $("a-vbody").innerHTML = `<div style="padding:24px;text-align:center"><p>هذا الملف ما ينعرض بالمتصفح.</p><p><a class="btn primary" href="${A.blobUrl}" download="${esc(f.name)}">⬇ نزّله</a></p></div>`;
   } catch(e) {
@@ -813,10 +903,184 @@ $("a-print").addEventListener("click", () => {
   upload("printfile", [new File([A.file.blob], name, {type:A.file.blob.type})]);
 });
 
+// ---------- الكمبيوتر: سطح مكتب ونوافذ (المناقصات، الطلبات، الأرشيف، المتصفح...) ----------
+const PC = {open:false, z:10, wins:{}, home:{}, ret:null};
+const APPS = {
+  tenders:{title:"المناقصات", icon:"📊", section:"v-tenders"},
+  browser:{title:"المتصفح", icon:"🌐"},
+  explorer:{title:"الأرشيف — Google Drive", icon:"🗂️"},
+  requests:{title:"الطلبات", icon:"📥", section:"v-requests"},
+  laptop:{title:"لابتوب الشركة والطباعة", icon:"🖨️", section:"v-laptop"},
+  home:{title:"لوحة المكتب", icon:"🏠", section:"v-home"}
+};
+const appOk = k => S.owner !== false || k === "browser";
+function show(v){ if (PC.open && APPS[v]) pcApp(v); else go(v); }
+function pcClock(){ if (PC.open) $("pc-clock").textContent = hm(kirkukNow()); }
+setInterval(pcClock, 15000);
+/** يشغّل الكمبيوتر بسطح مكتب، ويفتح برنامج. name = اسم الجهاز (كمبيوتر المهندس، لابتوب المدير...). */
+function openPc(app, name, url){
+  if (!PC.open) {
+    PC.open = true; PC.ret = S.view; S.view = "pc";
+    if (window.__office3d && window.__office3d.room) { window.__office3d.room("pc"); window.__office3d.active(innerWidth > 760); }
+    $("pc").hidden = false; $("pc-name").textContent = name || "الكمبيوتر";
+    $("pc-desk").innerHTML = Object.entries(APPS).filter(([k]) => appOk(k) && k !== "viewer").map(([k,a]) => `<button class="pc-ico" type="button" data-app="${k}"><span>${a.icon}</span>${esc(a.title.split(" — ")[0])}</button>`).join("");
+    pcClock();
+  }
+  if (app) pcApp(app, url);
+}
+function closePc(){
+  if (!PC.open) return;
+  Object.keys(PC.wins).forEach(k => closeWin(k));
+  PC.open = false; $("pc").hidden = true; $("pc-tasks").innerHTML = "";
+  if (S.view === "pc") S.view = PC.ret && PC.ret !== "pc" ? PC.ret : "office3d";
+  if (S.owner === false) { S.view = "tenders"; return; }
+}
+$("pc-off").addEventListener("click", () => { if (S.owner === false) closePc(); else go("office3d"); });
+$("pc-desk").addEventListener("click", e => { const b = e.target.closest("[data-app]"); if (b) pcApp(b.dataset.app); });
+function loadFor(k){
+  if (k === "tenders") { loadItp(); if (S.tSrc === "sheet") loadData("tenders"); }
+  if (k === "home") { loadItp(); loadData("tenders"); loadData("requests"); }
+  if (k === "requests") loadData("requests");
+}
+/** يفتح برنامج بنافذة (أو يقدّمه إذا مفتوح). */
+function pcApp(k, url){
+  if (!APPS[k] || !appOk(k)) return;
+  const have = PC.wins[k];
+  if (have) { have.el.hidden = false; focusWin(k); if (k === "browser" && url) brGo(url); return; }
+  const a = APPS[k];
+  const el = document.createElement("div"); el.className = "win"; el.dataset.k = k;
+  el.innerHTML = `<div class="win-t"><b>${a.icon} ${esc(a.title)}</b><button type="button" data-w="min" title="صغّر">–</button><button type="button" data-w="max" title="كبّر">▢</button><button class="x" type="button" data-w="close" title="سد">✕</button></div><div class="win-b"></div>`;
+  const body = el.lastChild;
+  const n = Object.keys(PC.wins).length, box = $("pc-wins").getBoundingClientRect();
+  const w = Math.min(980, box.width - 40), h = Math.min(640, box.height - 30);
+  Object.assign(el.style, {width:w+"px", height:h+"px", left:(20 + n*28)+"px", top:(12 + n*24)+"px"});
+  if (a.section) {
+    const sec = $(a.section);
+    PC.home[k] = {parent:sec.parentNode, next:sec.nextSibling};
+    sec.classList.add("inwin"); sec.hidden = false; body.appendChild(sec); loadFor(k);
+  } else if (k === "browser") body.appendChild(buildBrowser());
+  else if (k === "explorer") body.appendChild(buildExplorer());
+  else if (k === "viewer") body.appendChild(url);
+  $("pc-wins").appendChild(el);
+  const tb = document.createElement("button"); tb.type = "button"; tb.textContent = a.icon + " " + a.title.split(" — ")[0]; tb.addEventListener("click", () => { const W = PC.wins[k]; if (!W) return; if (!W.el.hidden && W.el.style.zIndex == PC.z) W.el.hidden = true; else { W.el.hidden = false; focusWin(k); } markTasks(); });
+  $("pc-tasks").appendChild(tb);
+  PC.wins[k] = {el, tb};
+  el.addEventListener("pointerdown", () => focusWin(k), true);
+  el.querySelector(".win-t").addEventListener("click", e => { const b = e.target.closest("[data-w]"); if (!b) return;
+    if (b.dataset.w === "close") closeWin(k); else if (b.dataset.w === "min") { el.hidden = true; markTasks(); } else el.classList.toggle("max"); });
+  el.querySelector(".win-t").addEventListener("dblclick", e => { if (!e.target.closest("button")) el.classList.toggle("max"); });
+  dragWin(el);
+  if (box.width < 760 || k === "browser" || k === "viewer") el.classList.add("max");
+  focusWin(k);
+  if (k === "browser" && url) brGo(url);
+}
+function focusWin(k){ const W = PC.wins[k]; if (!W) return; W.el.style.zIndex = ++PC.z; markTasks(); }
+function markTasks(){ Object.values(PC.wins).forEach(W => W.tb.classList.toggle("on", !W.el.hidden && W.el.style.zIndex == PC.z)); }
+function closeWin(k){
+  const W = PC.wins[k]; if (!W) return;
+  const a = APPS[k];
+  if (a && a.section && PC.home[k]) { const sec = $(a.section); sec.classList.remove("inwin"); sec.hidden = true; PC.home[k].parent.insertBefore(sec, PC.home[k].next); delete PC.home[k]; }
+  if (k === "viewer" && FV.url) { URL.revokeObjectURL(FV.url); FV.url = ""; }
+  W.el.remove(); W.tb.remove(); delete PC.wins[k]; markTasks();
+}
+function dragWin(el){
+  const t = el.querySelector(".win-t"); let d = null;
+  t.addEventListener("pointerdown", e => { if (e.target.closest("button") || el.classList.contains("max")) return; d = {x:e.clientX, y:e.clientY, l:el.offsetLeft, t:el.offsetTop}; t.setPointerCapture(e.pointerId); });
+  t.addEventListener("pointermove", e => { if (!d) return; const box = $("pc-wins");
+    el.style.left = Math.max(-el.offsetWidth+120, Math.min(box.clientWidth-120, d.l + e.clientX - d.x)) + "px";
+    el.style.top = Math.max(0, Math.min(box.clientHeight-38, d.t + e.clientY - d.y)) + "px"; });
+  const end = () => { d = null; }; t.addEventListener("pointerup", end); t.addEventListener("pointercancel", end);
+}
+
+// المتصفح: الصفحات (مثل صفحة المناقصة بالمنصة) تنفتح داخل الموقع
+const BR = {stack:[], i:-1};
+function buildBrowser(){
+  const wrap = document.createElement("div"); wrap.className = "br";
+  wrap.innerHTML = `<div class="br-bar"><button type="button" data-b="back" title="رجوع">→</button><button type="button" data-b="fwd" title="كدام">←</button><button type="button" data-b="reload" title="تحديث">⟳</button><form id="br-f" style="display:contents"><input id="br-url" type="url" inputmode="url" aria-label="العنوان" placeholder="https://itp.iq"></form><a id="br-out" target="_blank" rel="noopener" title="افتحه برّه الموقع">↗ برّه</a></div><div class="br-note" id="br-note" hidden></div><iframe id="br-frame" title="المتصفح" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"></iframe>`;
+  wrap.querySelector(".br-bar").addEventListener("click", e => { const b = e.target.closest("[data-b]"); if (!b) return;
+    if (b.dataset.b === "back" && BR.i > 0) { BR.i--; brLoad(BR.stack[BR.i]); }
+    if (b.dataset.b === "fwd" && BR.i < BR.stack.length-1) { BR.i++; brLoad(BR.stack[BR.i]); }
+    if (b.dataset.b === "reload" && BR.i >= 0) brLoad(BR.stack[BR.i]); });
+  wrap.querySelector("#br-f").addEventListener("submit", e => { e.preventDefault(); let u = wrap.querySelector("#br-url").value.trim(); if (!u) return; if (!/^https?:\/\//i.test(u)) u = "https://" + u; brGo(u); });
+  setTimeout(() => { if (BR.i < 0) brGo("https://itp.iq/"); else if (!$("br-frame").src) brLoad(BR.stack[BR.i]); }, 0);
+  return wrap;
+}
+const noFrame = u => /^https:\/\/([\w-]+\.)*(google\.com|gmail\.com|telegram\.org|t\.me)\//i.test(u);
+function brGo(u){ BR.stack = BR.stack.slice(0, BR.i+1); BR.stack.push(u); BR.i = BR.stack.length-1; brLoad(u); }
+function brLoad(u){
+  const f = $("br-frame"); if (!f) return;
+  $("br-url").value = u; $("br-out").href = u;
+  const note = $("br-note");
+  if (noFrame(u)) { note.hidden = false; note.textContent = "هذا الموقع ما يقبل ينفتح داخل صفحة ثانية. دوس «↗ برّه»."; f.removeAttribute("src"); return; }
+  note.hidden = true; f.src = u;
+}
+
+// مستكشف الأرشيف (الدرايف) بشكل الكمبيوتر
+const EX = {id:"", q:""};
+function buildExplorer(){
+  const wrap = document.createElement("div"); wrap.className = "ex";
+  wrap.innerHTML = `<div class="ex-side" id="ex-side"><button type="button" data-ex="">🗂️ أرشيف الشركة</button></div><div class="ex-main"><div class="ex-bar"><button type="button" id="ex-up" title="فوك">↑</button><button type="button" id="ex-re" title="تحديث">⟳</button><div class="ex-path" id="ex-path"></div><input type="search" id="ex-q" placeholder="دوّر هنا" aria-label="دوّر بهذا المجلد"></div><div class="ex-grid" id="ex-grid"></div><div class="ex-st" id="ex-st"></div></div>`;
+  wrap.addEventListener("click", e => { const b = e.target.closest("[data-ex]"); if (b) { exGo(b.dataset.ex); return; } const f = e.target.closest("[data-exf]"); if (f) exOpen(f.dataset.exf); });
+  wrap.querySelector("#ex-up").addEventListener("click", () => { const p = (EX.d && EX.d.path) || []; if (p.length > 1) exGo(p.length > 2 ? p[p.length-2].id : ""); });
+  wrap.querySelector("#ex-re").addEventListener("click", () => exGo(EX.id, true));
+  wrap.querySelector("#ex-q").addEventListener("input", e => { EX.q = e.target.value.trim().toLowerCase(); exRender(); });
+  setTimeout(() => { exGo(EX.id); archiveLs("").then(d => { const side = $("ex-side"); if (side) side.innerHTML = `<button type="button" data-ex="">🗂️ أرشيف الشركة</button>` + (d.folders||[]).map(f => `<button type="button" data-ex="${esc(f.id)}" title="${esc(f.name)}">📁 ${esc(f.name)}</button>`).join(""); }).catch(()=>{}); }, 0);
+  return wrap;
+}
+async function exGo(id, fresh){
+  EX.id = id || ""; EX.q = ""; if ($("ex-q")) $("ex-q").value = "";
+  $("ex-grid").innerHTML = `<div class="skeleton" style="height:60px"></div>`; $("ex-st").textContent = "دا يفتح…";
+  try { EX.d = await archiveLs(EX.id, fresh); exRender(); }
+  catch(e) { if (e instanceof NoPin || e instanceof Locked) return; $("ex-grid").innerHTML = ""; $("ex-st").textContent = e.status === 503 ? "الأرشيف يحتاج API_KEY بالوسيط." : "ما وصل للأرشيف هسه."; }
+}
+function exRender(){
+  const d = EX.d; if (!d || !$("ex-grid")) return;
+  const m = x => !EX.q || String(x.name).toLowerCase().includes(EX.q);
+  $("ex-path").innerHTML = (d.path||[]).map((p,i) => `<button type="button" data-ex="${esc(i ? p.id : "")}">${esc(p.name)}</button>`).join("<span>‹</span>");
+  document.querySelectorAll("#ex-side [data-ex]").forEach(b => b.classList.toggle("on", b.dataset.ex === EX.id || (d.path||[]).some((p,i) => i && p.id === b.dataset.ex)));
+  const fo = (d.folders||[]).filter(m), fi = (d.files||[]).filter(m);
+  $("ex-grid").innerHTML = fo.map(f => `<button class="ex-it" type="button" data-ex="${esc(f.id)}"><i class="fd"></i>${esc(f.name)}</button>`).join("")
+    + fi.map(f => { const [t,c] = fileKind(f.mime, f.name); return `<button class="ex-it" type="button" data-exf="${esc(f.id)}" title="${esc(f.name)} · ${esc(f.updated||"")} · ${kb(f.size||0)}"><i style="background:${c}">${t}</i>${esc(f.name)}</button>`; }).join("");
+  $("ex-st").textContent = `${fo.length} مجلد · ${fi.length} ملف` + (EX.q ? " (بالبحث)" : "");
+}
+// عارض الملفات (نافذة لحالها، تنطبع منها)
+const FV = {url:"", file:null};
+APPS.viewer = {title:"عارض الملفات", icon:"📄"};
+async function exOpen(id){
+  const f = ((EX.d && EX.d.files) || []).find(x => x.id === id); if (!f) return;
+  if (PC.wins.viewer) closeWin("viewer");
+  const box = document.createElement("div"); box.className = "fv";
+  box.innerHTML = `<div class="fv-bar"><b>${esc(f.name)}</b><span class="sp"></span><button class="btn sm" type="button" data-fv="print">🖨️ اطبعه بالمكتب</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(f.url || ("https://drive.google.com/file/d/" + id + "/view"))}">↗ بالدرايف</a></div><div class="fv-body"><p class="muted">دا يفتح الملف…</p></div>`;
+  APPS.viewer.title = f.name;
+  pcApp("viewer", box);
+  const body = box.querySelector(".fv-body");
+  box.querySelector("[data-fv=print]").addEventListener("click", () => {
+    if (!FV.file) { toast("انتظر الملف يفتح أول", true); return; }
+    let name = FV.file.name; if (FV.file.blob.type === "application/pdf" && !/\.pdf$/i.test(name)) name += ".pdf";
+    upload("printfile", [new File([FV.file.blob], name, {type:FV.file.blob.type})]);
+  });
+  if (!LIVE) { body.innerHTML = `<p class="muted" style="padding:20px">بالتجربة ماكو ملفات حقيقية. على الموقع الحقيقي الملف ينفتح هنا.</p>`; return; }
+  try {
+    const got = await archiveFile(id), blob = got.blob, type = blob.type || "";
+    FV.file = {name:f.name, blob}; FV.url = URL.createObjectURL(blob);
+    if (got.preview && type === "application/pdf") body.innerHTML = `<iframe title="${esc(f.name)}" src="${FV.url}#view=FitH"></iframe>`;
+    else if (/^image\//.test(type)) body.innerHTML = `<img alt="${esc(f.name)}" src="${FV.url}">`;
+    else body.innerHTML = `<div style="padding:24px;text-align:center"><p>هذا الملف ما ينعرض بالمتصفح.</p><p><a class="btn primary" href="${FV.url}" download="${esc(f.name)}">⬇ نزّله</a></p></div>`;
+  } catch(e) { body.innerHTML = `<p style="padding:20px">${e.status === 413 ? "الملف كبير، افتحه بالدرايف." : "ما انفتح الملف هسه."}</p>`; }
+}
+// أي رابط برّه الموقع (صفحة المنصة، الإعلان PDF...) ينفتح بمتصفح الكمبيوتر بدل ما يطلعك
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[href]"); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || a.hasAttribute("download")) return;
+  if (a.id === "br-out" || a.closest(".fv-bar") || a.id === "a-drive") return;
+  const u = a.href; if (!/^https?:\/\//i.test(u) || u.startsWith(location.origin) || noFrame(u)) return;
+  e.preventDefault();
+  openPc("browser", PC.open ? "" : "المتصفح", u);
+}, true);
+
 // ---------- uploads ----------
 async function upload(cmd, files){
   const list = $(cmd === "tender" ? "up-tender" : "up-print");
-  if (S.view !== "laptop") go("laptop");
+  if (PC.open) pcApp("laptop"); else if (S.view !== "laptop") go("laptop");
   for (const f of files) {
     const li = document.createElement("li"); li.innerHTML = `<span>${esc(f.name)}</span><span class="tag">يرفع…</span>`; list.prepend(li);
     const tag = li.lastChild;
@@ -1522,14 +1786,14 @@ function tryMove(dx,dz){
 // ---------- places: walk up, sit down, open ----------
 const SEAT_EYE = 1.2;
 const SPOTS = {
-  manager:{name:"مكتب المدير", icon:"🏠", view:"home", verb:"اكعد على كرسي المدير", at:[0,1.0,DZ+.1], ly:.2, obj:desk,
+  manager:{name:"لابتوب المدير", icon:"🗂️", view:"home", pc:"explorer", pcName:"لابتوب المدير · الأرشيف", verb:"اكعد وافتح لابتوب المدير", at:[0,1.0,DZ+.1], ly:.2, obj:desk,
     stand:[0,-1.85], seat:{via:[[1.35,DZ+.75],[1.35,DZ-.62]], x:0, z:DZ-.62, look:[.05,.93,DZ-.1]}},
-  laptop:{name:"اللابتوب", icon:"💻", view:"laptop", verb:"شغّل اللابتوب", at:[-.62,1.0,DZ+.05], ly:.15, obj:laptop, stand:[-.6,-2.35]},
+  laptop:{name:"لابتوب الشركة", icon:"💻", view:"laptop", pc:"laptop", pcName:"لابتوب الشركة · HP", verb:"افتح اللابتوب", at:[-.62,1.0,DZ+.05], ly:.15, obj:laptop, stand:[-.6,-2.35]},
   printer:{name:"الطابعة", icon:"🖨️", view:"laptop", verb:"اطبع شي", at:[-1.05,.95,DZ-.55], ly:.2, obj:printer, stand:[-1.2,-2.3]},
   tv:{name:"شاشة المناقصات", icon:"📺", view:"tenders", verb:"افتح المناقصات", at:[ROOM.x-.05,1.78,-1.15], ly:.8, obj:tv, stand:[-.75,-1.15]},
-  engineer:{name:"كمبيوتر المهندس", icon:"🖥️", view:"tenders", verb:"اكعد على الكمبيوتر", at:[ED.x+.14,1.2,ED.z], ly:.32, obj:eng,
+  engineer:{name:"كمبيوتر المهندس", icon:"🖥️", view:"tenders", pc:"tenders", pcName:"كمبيوتر المهندس", verb:"اكعد على الكمبيوتر", at:[ED.x+.14,1.2,ED.z], ly:.32, obj:eng,
     stand:[-.75,1.25], seat:{via:[[-.95,2.4],[-2.3,2.4]], x:ED.x-.55, z:ED.z, look:[ED.x+.14,1.2,ED.z]}},
-  reception:{name:"مكتب الطلبات", icon:"📥", view:"requests", verb:"اكعد على مكتب الطلبات", at:[RD.x-.12,1.15,RD.z+.2], ly:.32, obj:rec,
+  reception:{name:"مكتب الطلبات", icon:"📥", view:"requests", pc:"requests", pcName:"كمبيوتر الطلبات", verb:"اكعد على مكتب الطلبات", at:[RD.x-.12,1.15,RD.z+.2], ly:.32, obj:rec,
     stand:[.85,1.6], seat:{via:[[.9,2.75],[2.35,2.75]], x:RD.x+.52, z:RD.z+.2, look:[RD.x-.12,1.15,RD.z+.2]}},
   archive:{name:"خزانة الأرشيف", icon:"🗂️", view:"archive", verb:"افتح الجرّار", at:[CAB.x+.3,1.12,CAB.z], ly:.4, obj:cab, stand:[-1.05,CAB.z], look:[CAB.x+.4,1.0,CAB.z], drawer:true},
   lights:{name:"الإضاءة", icon:"💡", act:()=>setLights(!lightsOn), verb:"شغّل/طفّي الضو", at:[-.85,1.25,ROOM.zf-.02], ly:.2, obj:sw, stand:[-.85,3.9]}
@@ -1583,6 +1847,7 @@ function goSpot(k){
 function openSpot(k){
   const h = SPOTS[k];
   if (h.act) { h.act(); return; }
+  if (h.pc) { setTimeout(() => openPc(h.pc, h.pcName), 60); return; }
   if (h.drawer) setDrawer(true);
   setTimeout(() => go(h.view), h.drawer ? 450 : 60);
 }
