@@ -261,7 +261,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
     </div>
 
     <div class="stats" id="stats">
-      <button class="stat" type="button" data-go="tenders"><b id="s-open">–</b><span>مناقصة مفتوحة</span></button>
+      <button class="stat" type="button" data-go="tenders"><b id="s-open">–</b><span>مناقصة مفتوحة بالمحافظات الخمس</span></button>
       <button class="stat warn" type="button" data-go="tenders" data-soon="1"><b id="s-soon">–</b><span>تغلق خلال 7 أيام</span></button>
       <button class="stat bad" type="button" data-go="requests" data-st="جديد"><b id="s-new">–</b><span>طلب جديد</span></button>
       <button class="stat" type="button" data-go="requests" data-st="قيد العمل"><b id="s-work">–</b><span>قيد العمل</span></button>
@@ -335,11 +335,17 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
   <!-- المناقصات -->
   <section class="view" id="v-tenders" hidden>
     <div class="card">
-      <div class="card-h"><h2>المناقصات</h2><span class="sp"></span><span class="small muted" id="t-at"></span><button class="btn sm" type="button" data-refresh="tenders">🔄</button></div>
+      <div class="card-h"><h2>المناقصات</h2><span class="sp"></span><span class="small muted" id="t-at"></span><button class="btn sm" type="button" id="t-refresh">🔄</button></div>
+      <div class="chips" id="t-src" role="group" aria-label="المصدر">
+        <button type="button" class="chip" data-src="itp" aria-pressed="true">📡 المنصة مباشرة</button>
+        <button type="button" class="chip" data-src="sheet" aria-pressed="false">⭐ المنتقاة (النشرة)</button>
+      </div>
+      <p class="small muted" id="t-src-note"></p>
       <div class="toolbar">
         <input type="search" id="t-q" placeholder="دوّر بالعنوان أو الجهة أو الرقم" aria-label="بحث بالمناقصات">
         <label class="tog"><input type="checkbox" id="t-open" checked> المفتوحة بس</label>
         <label class="tog"><input type="checkbox" id="t-soon"> تغلق خلال 7 أيام</label>
+        <label class="tog"><input type="checkbox" id="t-build"> أشغال وإنشائي بس</label>
       </div>
       <div class="chips" id="t-gov"></div>
     </div>
@@ -459,7 +465,16 @@ async function api(path, opts){
 
 // ---------- state ----------
 const S = {view:"home", status:null, tenders:null, tendersAt:0, requests:null, requestsAt:0, dataOn:true,
-  tGov:"الكل", rSt:"الكل"};
+  tGov:"الكل", rSt:"الكل", itp:null, itpAt:0, itpSync:0, itpOpen:0, tSrc:"itp"};
+const ITP_GOVS = ["كركوك","نينوى","صلاح الدين","الأنبار","بغداد"];
+const GOV_ORDER = g => { const i = ITP_GOVS.indexOf(g); return i < 0 ? 9 : i; };
+const money = v => { const n = Number(String(v||"").replace(/[^\d.]/g,"")); return n ? n.toLocaleString("en-US") : String(v||""); };
+/** مناقصة المنصة بنفس شكل مناقصات النشرة حتى ينعرضن بنفس الكروت. */
+function fromItp(x){
+  return {key:x.id, src:"itp", title:x.title, entity:x.entity, ministry:x.ministry, number:x.number, gov:x.gov, category:x.subject, type:x.type,
+    cost:x.cost ? money(x.cost) + (x.cur && x.cur !== "IQD" ? " " + x.cur : "") : "", doc:x.doc ? money(x.doc) : "", closing:x.close, publish:x.publish,
+    link:"https://itp.iq/tenders/" + x.id, pdf:x.pdf, place:x.place, tags:x.tags||[], ext:x.ext, rep:x.rep, status:""};
+}
 
 // ---------- demo data (خارج الوسيط) ----------
 const DEMO = (() => {
@@ -475,6 +490,12 @@ const DEMO = (() => {
       {key:"2", title:"بناء مدرسة 12 صف", entity:"مديرية تربية الأنبار", number:"7/2026", gov:"الأنبار", category:"إنشائي", cost:"1,200,000,000", closing:d(6), link:"", fit:"تحقق من سقف الكلفة", notes:"", status:"جديدة"},
       {key:"3", title:"تجهيز محولات توزيع", entity:"الشركة العامة لتوزيع كهرباء الشمال", number:"LMD-16/2026", gov:"كركوك", category:"تجهيز", cost:"", closing:d(11), link:"", fit:"", notes:"تخويل مصنع مطلوب", status:"جديدة"},
       {key:"4", title:"صيانة مجاري حي الأندلس", entity:"بلدية الموصل", number:"33/2026", gov:"نينوى", category:"إنشائي", cost:"300,000,000", closing:d(19), link:"", fit:"مؤهل", notes:"", status:"جديدة"}],
+    itp: {at:Date.now()-12*60e3, open:187, items:[
+      {id:"d1", title:"تأهيل شارع المعارض في كركوك", entity:"مديرية بلديات كركوك", ministry:"وزارة الإعمار والإسكان", number:"14/2026", gov:"كركوك", subject:"اشغال", type:"المناقصة العامة", cost:"640000000", cur:"IQD", doc:"150000", close:d(4)+" 12:00", publish:d(-6), place:"مديرية بلديات كركوك", tags:["مشاريع الطرق والجسور"], pdf:"", ext:0, rep:0},
+      {id:"d2", title:"SPARE BALL VALVES FOR GAS INLET STATION", entity:"شركة غاز الشمال", ministry:"وزارة النفط", number:"G-77/2026", gov:"كركوك", subject:"تجهيز", type:"المناقصة العامة", cost:"", cur:"IQD", doc:"100000", close:d(9)+" 12:00", publish:d(-3), place:"مقر شركة غاز الشمال", tags:[], pdf:"", ext:1, rep:0},
+      {id:"d3", title:"عمل توسعة مدخل الجامعة (باب الزراعة) جامعة الموصل", entity:"جامعة الموصل", ministry:"وزارة التعليم العالي والبحث العلمي", number:"2/2026", gov:"نينوى", subject:"اشغال", type:"المناقصة العامة", cost:"317896000", cur:"IQD", doc:"200000", close:d(15)+" 12:00", publish:d(-1), place:"رئاسة جامعة الموصل", tags:["مشاريع الابنية والمنشأت"], pdf:"", ext:0, rep:0},
+      {id:"d4", title:"تأهيل طرق شارع 20 المرحلة الثانية", entity:"محافظة الانبار - قسم العقود", ministry:"", number:"9/2026", gov:"الأنبار", subject:"اشغال", type:"المناقصة العامة", cost:"1250000000", cur:"IQD", doc:"250000", close:d(2)+" 12:00", publish:d(-10), place:"ديوان محافظة الانبار", tags:[], pdf:"", ext:0, rep:1},
+      {id:"d5", title:"مناقصة عامة لتجهيز الأدوية", entity:"الشركة العامة لتسويق الادوية (كيماديا)", ministry:"وزارة الصحة", number:"31/2026", gov:"مركزي", subject:"تجهيز", type:"المناقصة العامة", cost:"", cur:"IQD", doc:"", close:d(20)+" 12:00", publish:d(-2), place:"", tags:[], pdf:"", ext:0, rep:0}]},
     requests: [
       {id:"R261010-002", created:"2026-10-10 11:20", type:"طلب", requester:"حارث", company:"أقصى الفرات", number:"", entity:"", notes:"سويلي كتاب تمديد كفالة 18478", status:"جديد"},
       {id:"R261010-001", created:"2026-10-10 09:02", type:"اعتذار", requester:"حارث", company:"أنباء سبأ", number:"16", entity:"كهرباء الشمال", notes:"", status:"قيد العمل"},
@@ -491,7 +512,7 @@ function go(v, opts){
   $("v-gate").hidden = true;
   document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.view === v ? "page" : "false"));
   if (location.hash !== "#"+v) history.replaceState(null, "", "#"+v);
-  if (v === "tenders" || v === "home") loadData("tenders");
+  if (v === "tenders" || v === "home") { loadItp(); if (v === "home" || S.tSrc === "sheet") loadData("tenders"); }
   if (v === "requests" || v === "home") loadData("requests");
   if (v === "office3d") start3D();
   if (window.__office3d) window.__office3d.active(v === "office3d");
@@ -622,6 +643,7 @@ $("qa-archive").href = ARCHIVE;
 // ---------- data (tenders / requests) ----------
 const loading = {};
 async function loadData(what, fresh){
+  if (what === "itp") return loadItp(fresh);
   const fresher = what === "tenders" ? S.tendersAt : S.requestsAt;
   if (!fresh && fresher && Date.now() - fresher < 120000) return;
   if (loading[what]) return; loading[what] = true;
@@ -641,20 +663,40 @@ async function loadData(what, fresh){
     else toast("ما كدرت أجيب " + (what === "tenders" ? "المناقصات" : "الطلبات"), true);
   } finally { loading[what] = false; renderData(); }
 }
+async function loadItp(fresh){
+  if (!fresh && S.itpAt && Date.now() - S.itpAt < 120000) return;
+  if (loading.itp) return; loading.itp = true;
+  try {
+    const r = LIVE ? await api("/office/data?what=itp" + (fresh ? "&fresh=1" : "")) : DEMO.itp;
+    S.itp = (r.items || []).map(fromItp); S.itpSync = r.at || 0; S.itpOpen = r.open || 0; S.itpAt = Date.now();
+    if (fresh) toast("انحدّثت من المنصة ✓");
+  } catch(e) {
+    if (e instanceof NoPin || e instanceof Locked) return;
+    if (!S.itp) S.itp = false;
+    if (fresh) toast("ما كدرت أوصل للمنصة", true);
+  } finally { loading.itp = false; renderData(); }
+}
+/** مناقصات الصفحة الرئيسية: من المنصة (المحافظات الخمس) إذا موجودة، وإلا النشرة. */
+function homeTenders(){
+  if (S.itp) return S.itp.filter(t => ITP_GOVS.includes(t.gov) && (daysLeft(t.closing) === null || daysLeft(t.closing) >= 0));
+  return openTenders();
+}
 function openTenders(){ return (S.tenders||[]).filter(t => !OPEN_ST.includes(t.status) && (daysLeft(t.closing) === null || daysLeft(t.closing) >= 0)); }
 function sortTenders(a){
   return a.slice().sort((x,y) => {
     const kx = x.gov === "كركوك" ? 0 : 1, ky = y.gov === "كركوك" ? 0 : 1;
+    if (x.closing && y.closing && x.closing.slice(0,10) === y.closing.slice(0,10)) return kx - ky;
     const dx = daysLeft(x.closing), dy = daysLeft(y.closing);
     return (dx === null ? 999 : dx) - (dy === null ? 999 : dy) || kx - ky;
   });
 }
 function renderData(){
   // stats
-  const open = openTenders(), soon = open.filter(t => { const n = daysLeft(t.closing); return n !== null && n <= 7; });
+  const open = homeTenders(), soon = open.filter(t => { const n = daysLeft(t.closing); return n !== null && n <= 7; });
+  const haveT = !!(S.itp || S.tenders);
   const reqs = S.requests || [];
-  $("s-open").textContent = S.tenders ? open.length : "–";
-  $("s-soon").textContent = S.tenders ? soon.length : "–";
+  $("s-open").textContent = haveT ? open.length : "–";
+  $("s-soon").textContent = haveT ? soon.length : "–";
   $("s-new").textContent = S.requests ? reqs.filter(r => r.status === "جديد").length : "–";
   $("s-work").textContent = S.requests ? reqs.filter(r => r.status === "قيد العمل").length : "–";
   const nNew = reqs.filter(r => r.status === "جديد").length;
@@ -662,26 +704,48 @@ function renderData(){
   $("data-off").hidden = S.dataOn;
   // soon list
   const top = sortTenders(open).slice(0,5);
-  $("soon").innerHTML = !S.dataOn ? `<li class="empty">تحتاج API_KEY بالوسيط.</li>` : !S.tenders ? `<li><div class="skeleton" style="flex:1"></div></li>` :
+  $("soon").innerHTML = !haveT && S.itp === false && !S.dataOn ? `<li class="empty">ماكو مصدر مناقصات بعد.</li>` : !haveT ? `<li><div class="skeleton" style="flex:1"></div></li>` :
     top.length ? top.map(t => `<li><span title="${esc(t.title)}">${esc(t.title||t.entity)}</span><span class="tag">${esc(t.gov)}</span>${leftTag(daysLeft(t.closing))}</li>`).join("") : `<li class="empty">ماكو مناقصات مفتوحة.</li>`;
   renderTenders(); renderRequests();
   if (window.__office3d) window.__office3d.tenders(open.length, soon.length, top);
 }
 function renderTenders(){
-  const box = $("t-list");
-  if (!S.dataOn) { box.innerHTML = `<div class="card span-12"><p class="muted">حتى تطلع المناقصات هنا ضيف <b>API_KEY</b> كمتغير Secret بالوسيط (نفس قيمة API_KEY بـ Script Properties).</p></div>`; return; }
-  if (!S.tenders) { box.innerHTML = `<div class="item"><div class="skeleton"></div><div class="skeleton" style="width:60%"></div></div>`.repeat(3); return; }
-  $("t-at").textContent = S.tendersAt ? "انحدّث " + ago(S.tendersAt) : "";
-  const base = $("t-open").checked ? openTenders() : S.tenders;
-  const govs = ["الكل", ...new Set(base.map(t => t.gov).filter(Boolean))];
+  const box = $("t-list"), itp = S.tSrc === "itp";
+  document.querySelectorAll("#t-src [data-src]").forEach(b => b.setAttribute("aria-pressed", b.dataset.src === S.tSrc));
+  $("t-open").closest("label").hidden = itp;
+  $("t-src-note").textContent = itp ? (S.itp ? `كل المناقصات المفتوحة بمنصة الإعلانات الموحدة (itp.iq) للمحافظات الخمس، ويه «مركزي» للوزارات والشركات العامة اللي ما محددة محافظتها. تتحدّث وحدها كل نص ساعة${S.itpSync ? " · آخر سحب " + ago(S.itpSync) : ""}${S.itpOpen ? " · بالمنصة كلها " + S.itpOpen + " مفتوحة" : ""}.` : "")
+    : "المناقصات اللي Claude ينتقيها بالنشرة الصباحية، ويه تقييم الأهلية.";
+  if (itp && S.itp === false) { box.innerHTML = `<div class="card"><p class="muted">ما كدرت أجيب مناقصات المنصة. إذا الوسيط جديد، السحب الأول يصير خلال دقايق؛ دوس 🔄.</p></div>`; return; }
+  if (!itp && !S.dataOn) { box.innerHTML = `<div class="card"><p class="muted">حتى تطلع النشرة هنا ضيف <b>API_KEY</b> كمتغير Secret بالوسيط (نفس قيمة API_KEY بـ Script Properties).</p></div>`; return; }
+  const src = itp ? S.itp : S.tenders;
+  if (!src) { box.innerHTML = `<div class="item"><div class="skeleton"></div><div class="skeleton" style="width:60%"></div></div>`.repeat(3); return; }
+  $("t-at").textContent = (itp ? S.itpAt : S.tendersAt) ? "انحدّث " + ago(itp ? S.itpAt : S.tendersAt) : "";
+  const base = itp ? src.filter(t => daysLeft(t.closing) === null || daysLeft(t.closing) >= 0) : $("t-open").checked ? openTenders() : src;
+  const govs = ["الكل", ...[...new Set(base.map(t => t.gov).filter(Boolean))].sort((a,b) => GOV_ORDER(a) - GOV_ORDER(b))];
   if (!govs.includes(S.tGov)) S.tGov = "الكل";
   $("t-gov").innerHTML = govs.map(g => `<button type="button" class="chip" data-gov="${esc(g)}" aria-pressed="${g===S.tGov}">${esc(g)} <span class="muted">${g==="الكل"?base.length:base.filter(t=>t.gov===g).length}</span></button>`).join("");
   const q = $("t-q").value.trim();
   let rows = base.filter(t => S.tGov === "الكل" || t.gov === S.tGov);
   if ($("t-soon").checked) rows = rows.filter(t => { const n = daysLeft(t.closing); return n !== null && n >= 0 && n <= 7; });
-  if (q) rows = rows.filter(t => [t.title,t.entity,t.number,t.notes,t.category].join(" ").includes(q));
+  if ($("t-build").checked) rows = rows.filter(t => /اشغال|أشغال|انشا|إنشا|ابنية|أبنية|طرق|مباني|بناء|تأهيل|تاهيل|مجاري|ماء/.test([t.category,t.title,(t.tags||[]).join(" ")].join(" ")));
+  if (q) { const nq = q.toLowerCase(); rows = rows.filter(t => [t.title,t.entity,t.ministry,t.number,t.notes,t.category,t.place].join(" ").toLowerCase().includes(nq)); }
   rows = sortTenders(rows);
-  box.innerHTML = rows.length ? rows.map(t => {
+  const MAXR = 120;
+  const more = rows.length > MAXR ? `<div class="card"><p class="muted">تطلع أول ${MAXR} من ${rows.length}. ضيّق البحث أو اختار محافظة.</p></div>` : "";
+  box.innerHTML = rows.length ? rows.slice(0, MAXR).map(t => t.src === "itp" ? itpCard(t) : sheetCard(t)).join("") + more : `<div class="card"><p class="muted">ماكو مناقصات بهذا الفلتر.</p></div>`;
+}
+function itpCard(t){
+  const n = daysLeft(t.closing);
+  return `<article class="item">
+      <div class="tags"><span class="tag gold">${esc(t.gov)}</span>${t.category?`<span class="tag">${esc(t.category)}</span>`:""}${t.type && t.type !== "المناقصة العامة"?`<span class="tag">${esc(t.type)}</span>`:""}${t.ext?`<span class="tag warn">ممدّدة ${t.ext}</span>`:""}${t.rep?`<span class="tag info">إعادة إعلان</span>`:""}</div>
+      <h4>${esc(t.title||"بدون عنوان")}</h4>
+      <dl class="kv"><dt>الجهة</dt><dd>${esc(t.entity||"—")}${t.ministry?` <span class="muted">· ${esc(t.ministry)}</span>`:""}</dd>${t.number?`<dt>الرقم</dt><dd>${esc(t.number)}</dd>`:""}${t.cost?`<dt>الكلفة التخمينية</dt><dd>${esc(t.cost)}</dd>`:""}${t.doc?`<dt>سعر الوثيقة</dt><dd>${esc(t.doc)}</dd>`:""}${t.publish?`<dt>النشر</dt><dd>${esc(t.publish)}</dd>`:""}</dl>
+      ${t.place?`<p class="note">📍 ${esc(t.place)}</p>`:""}
+      <div class="closing"><span class="small">الغلق: <b>${esc(t.closing||"—")}</b></span>${leftTag(n)}</div>
+      <div class="actions"><a class="btn sm primary" href="${esc(t.link)}" target="_blank" rel="noopener">صفحة المنصة ↗</a>${/^https:\/\//.test(t.pdf||"")?`<a class="btn sm" href="${esc(t.pdf)}" target="_blank" rel="noopener">📄 الإعلان PDF</a>`:""}</div>
+    </article>`;
+}
+function sheetCard(t){
     const fitCls = /غير|لا /.test(t.fit||"") ? "bad" : /مؤهل/.test(t.fit||"") ? "ok" : "info";
     return `<article class="item">
       <div class="tags"><span class="tag gold">${esc(t.gov||"—")}</span>${t.category?`<span class="tag">${esc(t.category)}</span>`:""}${t.fit?`<span class="tag ${fitCls}">${esc(t.fit)}</span>`:""}${t.status && t.status!=="جديدة"?`<span class="tag">${esc(t.status)}</span>`:""}</div>
@@ -690,10 +754,13 @@ function renderTenders(){
       ${t.notes?`<p class="note">${esc(t.notes)}</p>`:""}
       <div class="closing"><span class="small">الغلق: <b>${esc(t.closing||"—")}</b></span>${leftTag(daysLeft(t.closing))}${/^https?:\/\//.test(t.link||"")?`<a class="btn sm" href="${esc(t.link)}" target="_blank" rel="noopener">الإعلان ↗</a>`:""}</div>
     </article>`;
-  }).join("") : `<div class="card"><p class="muted">ماكو مناقصات بهذا الفلتر.</p></div>`;
 }
 $("t-gov").addEventListener("click", e => { const c = e.target.closest("[data-gov]"); if (c) { S.tGov = c.dataset.gov; renderTenders(); } });
-["t-q","t-open","t-soon"].forEach(id => $(id).addEventListener("input", renderTenders));
+["t-q","t-open","t-soon","t-build"].forEach(id => $(id).addEventListener("input", renderTenders));
+$("t-src").addEventListener("click", e => { const c = e.target.closest("[data-src]"); if (!c) return; S.tSrc = c.dataset.src; S.tGov = "الكل"; store("aqsa-tsrc", S.tSrc);
+  if (S.tSrc === "sheet") loadData("tenders"); else loadItp(); renderTenders(); });
+$("t-refresh").addEventListener("click", () => S.tSrc === "itp" ? loadItp(true) : loadData("tenders", true));
+S.tSrc = store("aqsa-tsrc") === "sheet" ? "sheet" : "itp";
 
 const ST_CLS = {"جديد":"bad","قيد العمل":"info","جاهز":"ok","بانتظار موافقة المدير":"warn","موافق عليه":"ok","مطبوع":"ok","مرجّع للتعديل":"warn","ملغي":""};
 function renderRequests(){
@@ -724,7 +791,7 @@ function tickClock(){ const t = kirkukNow(); $("clock").textContent = "كركو�
 setInterval(tickClock, 15000); tickClock();
 function poll(){ if (document.hidden || !$("v-gate").hidden) return; refreshStatus().catch(()=>{}); }
 setInterval(poll, 20000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); if (S.view === "home" || S.view === "tenders") loadData("tenders"); if (S.view === "home" || S.view === "requests") loadData("requests"); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); if (S.view === "home" || S.view === "tenders") { loadItp(); loadData("tenders"); } if (S.view === "home" || S.view === "requests") loadData("requests"); } });
 
 // ---------- 3D office (يتحمّل بس لمّا تفتحه) ----------
 let started3D = false;
