@@ -237,6 +237,46 @@ body.o3d .hint{inset-block-end:auto;inset-block-start:56px}
 @media (pointer:coarse){.joy{display:block} body.o3d .dock{inset-block-end:auto;inset-block-start:56px} body.o3d .hint{inset-block-start:auto;inset-block-end:150px}}
 .near{position:absolute;left:50%;transform:translateX(-50%);inset-block-end:76px;font:inherit;font-size:15px;font-weight:700;color:#1d2124;background:#e9c77e;border:0;border-radius:999px;padding:10px 18px;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
 @media (pointer:coarse){.near{inset-block-end:150px}}
+/* خزانة الأرشيف: جرّار مفتوح بيه اضبارات معلّكة، والملفات أوراق */
+.drawer{background:linear-gradient(#cfd3d7,#b9bec3);border:1px solid #9aa0a6;border-radius:10px;padding:14px;box-shadow:inset 0 10px 24px rgba(0,0,0,.18);margin-top:12px}
+.drawer-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.drawer-top input{flex:1;min-width:160px}
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:13px;font-weight:600}
+.crumbs button{border:0;background:#fff8e6;border:1px solid #d9c38f;border-radius:6px;padding:4px 9px;cursor:pointer;color:#5a4416;font:inherit}
+.crumbs span{color:#555}
+.hangers{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px 10px}
+.folder{position:relative;border:0;cursor:pointer;text-align:start;font:inherit;color:#3d2f12;background:linear-gradient(#f3dfa8,#e7cc85);border-radius:3px 3px 6px 6px;padding:26px 10px 12px;min-height:78px;box-shadow:0 3px 0 #c9ad66,0 6px 12px rgba(0,0,0,.18);transition:transform .15s}
+.folder::before{content:"";position:absolute;top:-10px;inset-inline-start:10px;width:58%;height:14px;background:#efd99c;border-radius:5px 5px 0 0;box-shadow:inset 0 -1px 0 #d6bb76}
+.folder::after{content:"";position:absolute;top:6px;inset-inline:6px;height:3px;background:#555a60;border-radius:2px;opacity:.55}
+.folder b{display:block;font-size:13.5px;line-height:1.35;word-break:break-word}
+.folder:hover,.folder:focus-visible{transform:translateY(-6px)}
+.papers{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:16px}
+.paper{position:relative;border:0;cursor:pointer;font:inherit;text-align:start;background:#fff;color:#1d2124;min-height:150px;padding:12px 10px 10px;border-radius:2px;box-shadow:0 1px 2px rgba(0,0,0,.2),0 8px 18px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:6px;transition:transform .15s}
+.paper::after{content:"";position:absolute;top:0;inset-inline-end:0;border-width:0 0 18px 18px;border-style:solid;border-color:transparent transparent #e4e4e4 #f6f6f6}
+.paper .ty{font-size:11px;font-weight:700;color:#fff;border-radius:4px;padding:2px 6px;align-self:flex-start}
+.paper b{font-size:13px;line-height:1.4;word-break:break-word;flex:1}
+.paper small{color:#6b7177;font-size:11px}
+.paper:hover,.paper:focus-visible{transform:translateY(-4px) rotate(-.6deg)}
+.viewer{position:sticky;top:52px;margin-top:12px;background:#2b2e33;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:10px;min-height:70vh}
+.viewer-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:#fff}
+.viewer-bar b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:50%}
+.viewer-bar .sp{flex:1}
+.viewer-body{flex:1;background:#fff;border-radius:4px;overflow:auto;display:grid;place-items:center;min-height:60vh}
+.viewer-body iframe{width:100%;height:100%;min-height:68vh;border:0}
+.viewer-body img{max-width:100%;height:auto}
+/* كاعد على الكرسي: القسم يطلع بشاشة الكمبيوتر */
+@media (min-width:761px){
+  body.seated .view.panel{top:calc(var(--top-h,58px) + 4vh);bottom:4vh;inset-inline:6vw;width:auto;border:16px solid #0d0e10;border-bottom-width:22px;border-radius:10px;box-shadow:0 0 0 2px #2a2c30,0 30px 90px rgba(0,0,0,.65)}
+}
+.cross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:rgba(255,255,255,.95);box-shadow:0 0 0 2px rgba(0,0,0,.35);pointer-events:none;display:none}
+.cross.hot{width:14px;height:14px;margin:-7px 0 0 -7px;background:#e9c77e}
+body.locked .cross{display:block}
+.tools,.dock{z-index:3}
+.start{z-index:2;position:absolute;inset:0;display:grid;place-items:center;background:rgba(15,17,19,.45);color:#fff;font-weight:700;text-align:center;cursor:pointer;padding:16px}
+.start div{background:rgba(29,33,36,.9);border:1px solid rgba(233,199,126,.7);border-radius:14px;padding:18px 22px;max-width:420px;line-height:1.9}
+.start b{color:#e9c77e;font-size:18px}
+.act{position:absolute;inset-inline-start:18px;inset-block-end:150px;width:74px;height:74px;border-radius:50%;border:2px solid #e9c77e;background:rgba(29,33,36,.75);color:#fff;font-size:28px;display:none;touch-action:none}
+@media (pointer:coarse){.act.on{display:block}}
 body:not(.o3d) .dock, body:not(.o3d) .panel-bar{display:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
@@ -394,6 +434,27 @@ body:not(.o3d) .dock, body:not(.o3d) .panel-bar{display:none}
     <div class="items" id="r-list"></div>
   </section>
 
+  <!-- الأرشيف: خزانة الملفات (Drive) -->
+  <section class="view panel" id="v-archive" hidden>
+    <div class="panel-bar"><b>🗂️ خزانة الأرشيف</b><span class="sp"></span><button class="btn" type="button" data-close>↩ سد الجرّار</button></div>
+    <div class="drawer">
+      <div class="drawer-top">
+        <nav class="crumbs" id="a-path" aria-label="مكانك بالأرشيف"></nav>
+        <input type="search" id="a-q" placeholder="دوّر بهذا المجلد" aria-label="دوّر بهذا المجلد">
+      </div>
+      <div class="hangers" id="a-folders"></div>
+      <div class="papers" id="a-files"></div>
+      <p class="small muted" id="a-msg"></p>
+    </div>
+    <div class="viewer" id="a-view" hidden>
+      <div class="viewer-bar"><b id="a-vname"></b><span class="sp"></span>
+        <button class="btn" type="button" id="a-print">🖨️ اطبعه بالمكتب</button>
+        <a class="btn" id="a-drive" target="_blank" rel="noopener">↗ بالدرايف</a>
+        <button class="btn primary" type="button" id="a-vclose">✕ رجّعه للإضبارة</button></div>
+      <div class="viewer-body" id="a-vbody"></div>
+    </div>
+  </section>
+
   <!-- المكتب 3D -->
   <section class="view" id="v-office3d" hidden>
     <div class="stage" id="stage">
@@ -409,6 +470,7 @@ body:not(.o3d) .dock, body:not(.o3d) .panel-bar{display:none}
         <button class="tool" type="button" data-view="laptop">💻 اللابتوب والطباعة</button>
         <button class="tool" type="button" data-view="tenders">📊 المناقصات</button>
         <button class="tool" type="button" data-view="requests">📥 الطلبات<span class="badge" id="b-req2" hidden></span></button>
+        <button class="tool" type="button" data-view="archive">🗂️ الأرشيف</button>
       </div>
       <div class="hint" id="hint">اسحب حتى تتلفت · اضغط على أي شي مأشر</div>
       <div class="loading3d" id="loading3d">دا يحمّل المكتب…</div>
@@ -543,7 +605,7 @@ const DEMO = (() => {
 })();
 
 // ---------- views ----------
-const VIEWS = ["home","laptop","tenders","requests","office3d"];
+const VIEWS = ["home","laptop","tenders","requests","archive","office3d"];
 function go(v, opts){
   if (!VIEWS.includes(v)) v = "office3d";
   if (S.owner === false) v = "tenders";
@@ -560,6 +622,8 @@ function go(v, opts){
   if (v === "tenders" || room) { loadItp(); if (room || S.tSrc === "sheet") loadData("tenders"); }
   if ((v === "requests" || room) && S.owner !== false) loadData("requests");
   if (in3d) start3D();
+  if (v === "archive") openArchive();
+  if (window.__office3d && window.__office3d.room) window.__office3d.room(v);
   // بالموبايل اللوحة تغطي الغرفة، فنوكّف الرسم حتى ما ياكل البطارية
   if (window.__office3d) window.__office3d.active(in3d && (v === "office3d" || innerWidth > 760));
   if (in3d && v !== "office3d") $("v-"+v).scrollTop = 0;
@@ -666,6 +730,88 @@ document.addEventListener("click", e => {
   if (rf) { loadData(rf.dataset.refresh, true); return; }
 });
 $("askf").addEventListener("submit", e => { e.preventDefault(); const v = $("ask").value.trim(); if (!v) return; sendCmd("text", v.slice(0,300)); $("ask").value = ""; });
+
+// ---------- خزانة الأرشيف (Drive عن طريق الوسيط والبوت، بدون Claude) ----------
+const A = {folder:"", data:null, cache:{}, blobUrl:"", file:null};
+const DEMO_ARCHIVE = {
+  "": {folder:{id:"root",name:"أرشيف الشركة"}, path:[{id:"",name:"أرشيف الشركة"}], folders:[{id:"d1",name:"01 وثائق الشركة الثابتة"},{id:"d2",name:"02 المناقصات 2026"},{id:"d3",name:"03 الكتب الصادرة"},{id:"d4",name:"04 الكفالات"},{id:"d5",name:"05 العقود"}], files:[{id:"x1",name:"دليل الأرشيف.pdf",mime:"application/pdf",size:120000,updated:"2026-10-01"}]},
+  "d1": {folder:{id:"d1",name:"01 وثائق الشركة الثابتة"}, path:[{id:"",name:"أرشيف الشركة"},{id:"d1",name:"01 وثائق الشركة الثابتة"}], folders:[], files:[{id:"x2",name:"شهادة التأسيس.pdf",mime:"application/pdf",size:820000,updated:"2026-09-12"},{id:"x3",name:"هوية التصنيف درجة خامسة.jpg",mime:"image/jpeg",size:340000,updated:"2026-08-30"},{id:"x4",name:"CV الشركة.docx",mime:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",size:90000,updated:"2026-10-05"},{id:"x5",name:"الأعمال المماثلة.xlsx",mime:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",size:44000,updated:"2026-10-02"}]}
+};
+function fileKind(m, n){
+  n = String(n||"").toLowerCase();
+  if (m === "application/pdf" || n.endsWith(".pdf")) return ["PDF","#b8443a"];
+  if (/^image\//.test(m)) return ["صورة","#7a4fb0"];
+  if (/word|document/.test(m) || /\.docx?$/.test(n)) return ["Word","#2b5fb4"];
+  if (/sheet|excel/.test(m) || /\.xlsx?$/.test(n)) return ["Excel","#23845a"];
+  if (/presentation|powerpoint/.test(m)) return ["عرض","#c66a1d"];
+  if (/zip|rar|compressed/.test(m)) return ["مضغوط","#555"];
+  return ["ملف","#6b7177"];
+}
+const kb = n => n > 1048576 ? (n/1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n/1024)) + " KB";
+async function openArchive(){ if (!A.data) loadArchive(A.folder); }
+async function loadArchive(id, fresh){
+  A.folder = id || "";
+  $("a-msg").textContent = "";
+  $("a-q").value = "";
+  if (A.cache[A.folder] && !fresh) { A.data = A.cache[A.folder]; renderArchive(); return; }
+  $("a-folders").innerHTML = `<div class="skeleton" style="height:70px"></div><div class="skeleton" style="height:70px"></div><div class="skeleton" style="height:70px"></div>`;
+  $("a-files").innerHTML = "";
+  try {
+    const d = !LIVE ? (DEMO_ARCHIVE[A.folder] || {folder:{id:A.folder,name:"مجلد"}, path:[{id:"",name:"أرشيف الشركة"},{id:A.folder,name:"مجلد"}], folders:[], files:[]})
+      : await api("/office/archive?folder=" + encodeURIComponent(A.folder) + (fresh ? "&fresh=1" : ""));
+    A.cache[A.folder] = d; A.data = d; renderArchive();
+  } catch(e) {
+    if (e instanceof NoPin || e instanceof Locked) return;
+    $("a-folders").innerHTML = "";
+    $("a-msg").textContent = e.status === 503 ? "الأرشيف يحتاج API_KEY بإعدادات الوسيط." : "ما وصل للأرشيف هسه. جرّب بعد شوية (" + (e.message||"") + ")";
+  }
+}
+function renderArchive(){
+  const d = A.data; if (!d) return;
+  const q = $("a-q").value.trim().toLowerCase();
+  const m = x => !q || String(x.name).toLowerCase().includes(q);
+  $("a-path").innerHTML = (d.path||[]).map((p,i,arr) => i === arr.length-1 ? `<span>📂 ${esc(p.name)}</span>` : `<button type="button" data-af="${esc(i ? p.id : "")}">${esc(p.name)}</button><span>‹</span>`).join("");
+  const folders = (d.folders||[]).filter(m), files = (d.files||[]).filter(m);
+  $("a-folders").innerHTML = folders.map(f => `<button class="folder" type="button" data-af="${esc(f.id)}"><b>${esc(f.name)}</b></button>`).join("");
+  $("a-files").innerHTML = files.map(f => { const [t,c] = fileKind(f.mime, f.name); return `<button class="paper" type="button" data-afile="${esc(f.id)}"><span class="ty" style="background:${c}">${t}</span><b>${esc(f.name)}</b><small>${esc(f.updated||"")} · ${kb(f.size||0)}</small></button>`; }).join("");
+  if (!folders.length && !files.length) $("a-msg").textContent = q ? "ماكو شي بهذا الاسم بهذا المجلد." : "هذي الإضبارة فارغة.";
+  else $("a-msg").textContent = "";
+}
+$("a-q").addEventListener("input", renderArchive);
+$("v-archive").addEventListener("click", e => {
+  const f = e.target.closest("[data-af]"); if (f) { closeViewer(); loadArchive(f.dataset.af); return; }
+  const p = e.target.closest("[data-afile]"); if (p) openFile(p.dataset.afile);
+});
+function closeViewer(){ $("a-view").hidden = true; $("a-vbody").innerHTML = ""; if (A.blobUrl) { URL.revokeObjectURL(A.blobUrl); A.blobUrl = ""; } A.file = null; }
+$("a-vclose").addEventListener("click", closeViewer);
+async function openFile(id){
+  const f = (A.data.files||[]).find(x => x.id === id); if (!f) return;
+  closeViewer();
+  $("a-view").hidden = false; $("a-vname").textContent = f.name;
+  $("a-drive").href = f.url || ("https://drive.google.com/file/d/" + id + "/view");
+  $("a-vbody").innerHTML = `<p class="muted">دا يطلّع الملف من الإضبارة…</p>`;
+  $("a-view").scrollIntoView({block:"start", behavior: reduced ? "auto" : "smooth"});
+  if (!LIVE) { $("a-vbody").innerHTML = `<p class="muted">بالتجربة ماكو ملفات حقيقية. على الموقع الحقيقي الملف يطلع هنا.</p>`; return; }
+  try {
+    const r = await fetch("/office/archive/file?id=" + encodeURIComponent(id), {headers:{"X-Office-Pin":getPin()}});
+    if (!r.ok) { let j = {}; try { j = await r.json(); } catch(_) {} throw Object.assign(new Error(j.error || r.status), {status:r.status}); }
+    const blob = await r.blob();
+    A.file = {name:f.name, blob};
+    A.blobUrl = URL.createObjectURL(blob);
+    const type = blob.type || "";
+    if (r.headers.get("X-Preview") === "1" && type === "application/pdf") $("a-vbody").innerHTML = `<iframe title="${esc(f.name)}" src="${A.blobUrl}#view=FitH"></iframe>`;
+    else if (/^image\//.test(type)) $("a-vbody").innerHTML = `<img alt="${esc(f.name)}" src="${A.blobUrl}">`;
+    else $("a-vbody").innerHTML = `<div style="padding:24px;text-align:center"><p>هذا الملف ما ينعرض بالمتصفح.</p><p><a class="btn primary" href="${A.blobUrl}" download="${esc(f.name)}">⬇ نزّله</a></p></div>`;
+  } catch(e) {
+    $("a-vbody").innerHTML = `<div style="padding:24px;text-align:center"><p>${e.status === 413 ? "الملف كبير، افتحه بالدرايف." : "ما طلع الملف هسه."}</p></div>`;
+  }
+}
+$("a-print").addEventListener("click", () => {
+  if (!A.file) { toast("انتظر الملف يطلع أول", true); return; }
+  let name = A.file.name;
+  if (A.file.blob.type === "application/pdf" && !/\.pdf$/i.test(name)) name += ".pdf";
+  upload("printfile", [new File([A.file.blob], name, {type:A.file.blob.type})]);
+});
 
 // ---------- uploads ----------
 async function upload(cmd, files){
@@ -777,7 +923,7 @@ function renderData(){
   $("soon").innerHTML = !haveT && S.itp === false && !S.dataOn ? `<li class="empty">ماكو مصدر مناقصات بعد.</li>` : !haveT ? `<li><div class="skeleton" style="flex:1"></div></li>` :
     top.length ? top.map(t => `<li><span title="${esc(t.title)}">${esc(t.title||t.entity)}</span><span class="tag">${esc(t.gov)}</span>${leftTag(daysLeft(t.closing))}</li>`).join("") : `<li class="empty">ماكو مناقصات مفتوحة.</li>`;
   renderTenders(); renderRequests();
-  if (window.__office3d) { window.__office3d.tenders(open.length, soon.length, sortTenders(open).slice(0,25)); window.__office3d.requests(nNew); }
+  if (window.__office3d) { window.__office3d.tenders(open.length, soon.length, sortTenders(open).slice(0,25)); window.__office3d.requests(nNew, reqs.slice(0,7)); }
 }
 function renderTenders(){
   const box = $("t-list"), itp = S.tSrc === "itp";
@@ -1046,6 +1192,8 @@ box(.34,.018,.24,mat(0x2a2b2e,{roughness:.45}),0,.009,0,lenovo);
 const lh = new THREE.Group(); lh.position.set(0,.018,-.12); lh.rotation.x = -.32; lenovo.add(lh); box(.34,.23,.01,mat(0x2a2b2e,{roughness:.45}),0,.115,0,lh);
 const lenovoTex = canvasTex(256,64,(c,w,h)=>{ c.fillStyle="#2a2b2e"; c.fillRect(0,0,w,h); c.fillStyle="#9a9ca0"; c.font="600 30px Arial"; c.textAlign="center"; c.fillText("Lenovo", w/2, 42); });
 const ll = new THREE.Mesh(new THREE.PlaneGeometry(.12,.03), new THREE.MeshBasicMaterial({map:lenovoTex})); ll.position.set(0,.06,-.006); ll.rotation.y = Math.PI; lh.add(ll);
+const homeTex = canvasTex(768,480,null);
+const lenScreen = new THREE.Mesh(new THREE.PlaneGeometry(.32,.2), new THREE.MeshBasicMaterial({map:homeTex, toneMapped:false})); lenScreen.position.set(0,.115,.0056); lh.add(lenScreen);
 
 // ---------- the office laptop (HP, runs the office program; shows its real state) ----------
 const laptop = group(-.62,.785,DZ+.08,.35);
@@ -1201,51 +1349,107 @@ const tvGlow = new THREE.PointLight(0x6aa8ff,.25,2.2); tvGlow.position.set(ROOM.
 
 // ---------- engineer's desk (front left): tenders work happens here ----------
 const ED = {x:-1.75, z:1.25};
-const eng = group(ED.x,0,ED.z,Math.PI/2);  // its front (black panel) faces into the room
+// a small "screen" texture helper: a desktop with one app window (title + rows)
+function appScreen(c,w,h,title,rows,accent){
+  const g = c.createLinearGradient(0,0,w,h); g.addColorStop(0,"#1b4d8c"); g.addColorStop(1,"#0f2d55"); c.fillStyle=g; c.fillRect(0,0,w,h);
+  c.fillStyle="rgba(0,0,0,.55)"; c.fillRect(0,h-34,w,34);
+  c.fillStyle="#fff"; c.font=`600 18px ${AR}`; c.textAlign="left"; c.fillText(hm(kirkukNow()), 14, h-11);
+  c.fillStyle="#4aa3ff"; c.fillRect(w-40,h-28,22,22);
+  const x0=26, y0=22, ww=w-52, hh=h-80;
+  c.fillStyle="#f4f6f9"; c.fillRect(x0,y0,ww,hh); c.fillStyle=accent||"#1d5fa8"; c.fillRect(x0,y0,ww,40);
+  c.direction="rtl"; c.textAlign="right"; c.fillStyle="#fff"; c.font=`700 22px ${AR}`; c.fillText(title, x0+ww-14, y0+28);
+  c.textAlign="left"; c.fillText("—  ☐  ✕", x0+12, y0+28);
+  if (!rows.length) { c.textAlign="center"; c.fillStyle="#5f6870"; c.font=`600 22px ${AR}`; c.fillText("دا يحمّل…", x0+ww/2, y0+hh/2); return; }
+  rows.slice(0,7).forEach((r,i)=>{ const y = y0+52+i*((hh-60)/7);
+    c.fillStyle = i%2 ? "#ffffff" : "#e9eef5"; c.fillRect(x0+8, y, ww-16, (hh-60)/7-4);
+    c.textAlign="right"; c.fillStyle="#1d2124"; c.font=`600 18px ${AR}`; c.fillText(String(r[0]||"").slice(0,44), x0+ww-18, y+24);
+    c.textAlign="left"; c.fillStyle=r[2]||"#5f6870"; c.font=`600 16px ${AR}`; c.fillText(String(r[1]||""), x0+18, y+24); });
+}
+const eng = group(ED.x,0,ED.z,Math.PI/2);  // its front (black panel) faces into the room; the engineer sits on the wall side
 box(1.6,.04,.72,white,0,.76,0,eng); box(1.62,.02,.74,black,0,.73,0,eng);
 box(1.5,.6,.03,black,0,.42,.33,eng); box(.32,.6,.03,mat(0x3b3d42),.55,.42,.345,eng);
 for (const s of [-1,1]) box(.05,.72,.66,white,s*.77,.36,0,eng);
-wireTray(-.35,.78,.02,0,3,eng);
-wireTray(.15,.78,-.05,.5,1,eng);
+wireTray(-.62,.78,.06,0,3,eng);
 const docTex = canvasTex(256,362,(c,w,h)=>{ c.fillStyle="#fcfcf8"; c.fillRect(0,0,w,h); drawLogo(c,w/2,44,.17); c.direction="rtl"; c.textAlign="center"; c.fillStyle="#1d4f91"; c.font=`700 16px ${DISP}`; c.fillText("عرض فني — مناقصة", w/2, 84); c.fillStyle="#777"; for (let i=0;i<12;i++) c.fillRect(24, 104+i*18, w-48-(i%3)*30, 5); });
 fontsReady.then(()=>redraw(docTex));
 const docs = new THREE.Mesh(new THREE.BoxGeometry(.21,.004,.297), [paperM,paperM,new THREE.MeshStandardMaterial({map:docTex, roughness:.9}),paperM,paperM,paperM]);
-docs.position.set(.45,.785,.08); docs.rotation.y = -.2; eng.add(docs);
-const stapler = box(.16,.05,.04,black,.62,.805,-.2,eng); stapler.rotation.y = .4;
-box(.08,.06,.08,mat(0x62c4a8),.3,.81,-.22,eng);
-cyl(.02,.03,.12,goldM,-.7,.84,-.2,eng);
-box(.12,.07,.09,black,-.65,.81,.12,eng);
-// engineer's chair (white with wooden arms)
+docs.position.set(.5,.785,-.02); docs.rotation.y = -.25; eng.add(docs);
+const stapler = box(.16,.05,.04,black,.66,.805,.24,eng); stapler.rotation.y = .4;
+box(.08,.06,.08,mat(0x62c4a8),.42,.81,.24,eng);
+cyl(.02,.03,.12,goldM,-.72,.84,-.26,eng);
+// the engineer's desktop computer: big monitor, keyboard, mouse, tower
+const deskTex = canvasTex(1024,576,null);
+deskTex.userData.draw = (c,w,h)=> appScreen(c,w,h,"المناقصات — منصة الإعلانات الموحدة", (tvData.top||[]).map(t => { const n = daysLeft(t.closing); return [(t.gov ? t.gov+" · " : "") + (t.title||""), n === null ? "" : n <= 0 ? "تغلق اليوم" : "باقي "+n+" يوم", n !== null && n <= 3 ? "#b8443a" : "#23845a"]; }), "#1d5fa8");
+function monitor(parent, x, y, z, ry, wd, tex){
+  const g = new THREE.Group(); g.position.set(x,y,z); g.rotation.y = ry; parent.add(g);
+  const hd = wd*9/16, frameM = mat(0x111214,{roughness:.35});
+  box(.24,.012,.18,frameM,0,.006,0,g); box(.05,.26,.03,frameM,0,.14,-.04,g);
+  box(wd+.03,hd+.03,.025,frameM,0,.27+hd/2,0,g);
+  const sc = new THREE.Mesh(new THREE.PlaneGeometry(wd,hd), new THREE.MeshBasicMaterial({map:tex, toneMapped:false})); sc.position.set(0,.27+hd/2,.0135); g.add(sc);
+  return g;
+}
+const engMon = monitor(eng, 0, .78, .14, Math.PI, .68, deskTex);
+box(.44,.02,.14,mat(0x1a1b1e,{roughness:.5}),0,.79,-.16,eng);
+box(.06,.02,.1,mat(0x1a1b1e,{roughness:.4}),.32,.79,-.16,eng);
+const tower = group(0,0,0); scene.remove(tower); tower.position.set(.55,0,.05); eng.add(tower);
+box(.2,.45,.42,mat(0x16171a,{roughness:.4}),0,.225,0,tower);
+box(.005,.3,.01,new THREE.MeshBasicMaterial({color:0x3aa0ff, toneMapped:false}),-.1,.25,.2,tower);
+// engineer's chair (white with wooden arms), facing the monitor
 const ec = group(ED.x-.62,0,ED.z,Math.PI/2);
 box(.5,.1,.48,leather,0,.5,0,ec); box(.5,.6,.1,leather,0,.88,-.22,ec);
 for (const s of [-1,1]) { box(.05,.03,.38,mat(0xb07a45,{roughness:.4}),s*.29,.68,0,ec); box(.02,.18,.02,chrome,s*.29,.58,.12,ec); }
 cyl(.025,.025,.36,chrome,0,.26,0,ec);
 for (let i=0;i<5;i++){ const a = i*Math.PI*2/5; const leg = box(.28,.025,.035,chrome,Math.cos(a)*.13,.05,Math.sin(a)*.13,ec); leg.rotation.y = -a; }
 
-// ---------- reception desk (front right): requests tray ----------
+// ---------- reception desk (front right): requests tray and its own monitor ----------
 const RD = {x:1.8, z:1.6};
 const rec = group(RD.x,0,RD.z,-Math.PI/2);
 box(1.4,.04,.7,white,0,.76,0,rec); box(1.42,.02,.72,black,0,.73,0,rec);
 box(1.3,.6,.03,black,0,.42,.32,rec);
 for (const s of [-1,1]) box(.05,.72,.64,white,s*.67,.36,0,rec);
-wireTray(-.3,.78,0,0,2,rec);
+wireTray(-.45,.78,0,0,2,rec);
 const reqBadgeTex = canvasTex(256,128,null);
-let reqCount = 0;
+let reqCount = 0, reqList = [];
 reqBadgeTex.userData.draw = (c,w,h)=>{ c.clearRect(0,0,w,h); c.fillStyle = reqCount ? "#b8443a" : "#2f6b4f"; c.beginPath(); c.roundRect ? c.roundRect(4,4,w-8,h-8,24) : c.rect(4,4,w-8,h-8); c.fill(); c.fillStyle="#fff"; c.direction="rtl"; c.textAlign="center"; c.font=`700 44px ${AR}`; c.fillText(reqCount ? reqCount+" طلب جديد" : "ماكو جديد", w/2, 82); };
 redraw(reqBadgeTex);
 const reqSign = new THREE.Mesh(new THREE.PlaneGeometry(.3,.15), new THREE.MeshBasicMaterial({map:reqBadgeTex, transparent:true, toneMapped:false}));
-reqSign.position.set(-.3,1.08,0); rec.add(reqSign);
-box(.15,.05,.04,black,.4,.805,-.15,rec).rotation.y = -.3;
+reqSign.position.set(-.45,1.08,0); rec.add(reqSign);
+const recTex = canvasTex(1024,576,null);
+recTex.userData.draw = (c,w,h)=> appScreen(c,w,h,"طابور بوت أقصى الفرات — الطلبات", reqList.map(r => [(r.id||"")+" · "+(r.notes||r.type||""), r.status||"", r.status === "جديد" ? "#b8443a" : "#5f6870"]), "#2f6b4f");
+const recMon = monitor(rec, .2, .78, .12, Math.PI, .56, recTex);
+box(.4,.02,.13,mat(0x1a1b1e,{roughness:.5}),.2,.79,-.15,rec);
 const rc = group(RD.x+.6,0,RD.z,-Math.PI/2);
 box(.5,.1,.48,leather,0,.5,0,rc); box(.5,.6,.1,leather,0,.88,-.22,rc); cyl(.025,.025,.36,chrome,0,.26,0,rc);
+for (let i=0;i<5;i++){ const a = i*Math.PI*2/5; const leg = box(.28,.025,.035,chrome,Math.cos(a)*.13,.05,Math.sin(a)*.13,rc); leg.rotation.y = -a; }
 
-// ---------- archive cabinet by the entrance ----------
-const cab = group(-ROOM.x+.27,0,3.3,Math.PI/2);
-box(.9,1.2,.45,white,0,.6,0,cab); box(.9,.02,.46,black,0,1.21,0,cab);
-[0x1d4f91,0xb8443a,0x2f6b4f,0xc9953e,0x1d4f91,0x555].forEach((col,i)=> box(.07,.32,.25,mat(col,{roughness:.6}),-.32+i*.11,1.38,0,cab));
-const cabTex = canvasTex(256,64,(c,w,h)=>{ c.fillStyle="#1e2023"; c.fillRect(0,0,w,h); c.fillStyle="#e9c77e"; c.direction="rtl"; c.textAlign="center"; c.font=`700 34px ${AR}`; c.fillText("الأرشيف", w/2, 44); });
-fontsReady.then(()=>redraw(cabTex));
-const cabLabel = new THREE.Mesh(new THREE.PlaneGeometry(.3,.075), new THREE.MeshBasicMaterial({map:cabTex})); cabLabel.position.set(0,.95,.228); cab.add(cabLabel);
+// ---------- archive: a four-drawer filing cabinet; the top drawer slides out full of hanging folders ----------
+const CAB = {x:-ROOM.x+.32, z:3.3};
+const cab = group(CAB.x,0,CAB.z,Math.PI/2);   // front faces into the room (+x)
+const metal = mat(0xc4c8cc,{roughness:.38,metalness:.55}), metalDark = mat(0x9ea3a8,{roughness:.4,metalness:.55});
+box(.5,1.34,.62,metal,0,.67,0,cab); box(.52,.02,.64,metalDark,0,1.345,0,cab);
+const drawerNames = ["وثائق الشركة","المناقصات","الصادر والوارد","العقود والكفالات"];
+const drawers = [];
+drawerNames.forEach((nm,i)=>{
+  const y = 1.12 - i*.31;
+  const d = new THREE.Group(); d.position.set(0,y,0); cab.add(d); drawers.push(d);
+  box(.46,.28,.02,metal,0,0,.315,d);
+  box(.16,.025,.03,chrome,0,-.06,.34,d);
+  const lt = canvasTex(256,96,(c,w,h)=>{ c.fillStyle="#f7f3e6"; c.fillRect(0,0,w,h); c.strokeStyle="#9a8a60"; c.lineWidth=4; c.strokeRect(2,2,w-4,h-4); c.fillStyle="#3d2f12"; c.direction="rtl"; c.textAlign="center"; c.font=`700 34px ${AR}`; c.fillText(nm, w/2, 60); });
+  fontsReady.then(()=>redraw(lt));
+  const lab = new THREE.Mesh(new THREE.PlaneGeometry(.15,.055), new THREE.MeshBasicMaterial({map:lt})); lab.position.set(0,.06,.327); d.add(lab);
+  box(.17,.065,.008,chrome,0,.06,.322,d);
+  // drawer box (hidden inside until it slides out)
+  box(.44,.02,.58,metalDark,0,-.12,0,d); for (const s of [-1,1]) box(.01,.22,.58,metalDark,s*.215,-.02,0,d); box(.44,.22,.01,metalDark,0,-.02,-.29,d);
+});
+// hanging folders in the top drawer, each with a coloured tab
+const tabCols = [0x2b5fb4,0xb8443a,0x23845a,0xc9953e,0x7a4fb0,0x2b5fb4,0xb8443a,0x23845a,0xc9953e];
+for (let k=0;k<9;k++){
+  const f = box(.4,.2,.008,mat(0xe7cc85,{roughness:.8}),0,-.02,.24-k*.058,drawers[0]);
+  box(.06,.03,.009,mat(tabCols[k],{roughness:.5}),-.14+(k%4)*.09,.09,.24-k*.058,drawers[0]);
+  for (let j=0;j<2;j++) box(.38,.17,.002,paperM,0,-.03,.235-k*.058-.01-j*.008,drawers[0]);
+}
+let drawerAnim = null, drawerOpen = 0;
+function setDrawer(open){ drawerAnim = {from:drawerOpen, to:open ? 1 : 0, t0:performance.now(), dur:reduced ? 1 : 650}; }
 // light switch by the door
 const sw = group(-.85,1.2,ROOM.zf-.02,Math.PI); box(.09,.12,.015,mat(0xf2f2f2),0,0,0,sw); box(.03,.05,.01,mat(0xdcdcdc),0,0,.01,sw);
 
@@ -1283,8 +1487,15 @@ screenTex.userData.draw = (c,w,h)=>{
 };
 redraw(screenTex); redraw(tvTex);
 
-// ---------- walking: position, look, collisions ----------
+let laptopShort = "";
+homeTex.userData.draw = (c,w,h)=> appScreen(c,w,h,"لوحة المدير — أقصى الفرات", [
+  ["مناقصات مفتوحة", String(tvData.open||0)], ["تغلق خلال أسبوع", String(tvData.soon||0), "#b8443a"],
+  ["طلبات جديدة", String(reqCount||0), reqCount ? "#b8443a" : "#23845a"], ["لابتوب الشركة", laptopShort || "…"]], "#7a5a1e");
+redraw(homeTex); redraw(deskTex); redraw(recTex);
+
+// ---------- walking: position, velocity, collisions ----------
 const player = {x:0, z:3.7, yaw:0, pitch:-.05};
+const vel = {x:0, z:0};
 const R = .26;
 // furniture footprints (x0,x1,z0,z1) you can't walk through
 const SOLID = [
@@ -1294,7 +1505,7 @@ const SOLID = [
   [-.58,.68,-2.55,-1.55],
   [ED.x-.38,ED.x+.38,ED.z-.82,ED.z+.82],[ED.x-.95,ED.x-.38,ED.z-.3,ED.z+.3],
   [RD.x-.37,RD.x+.37,RD.z-.72,RD.z+.72],[RD.x+.37,RD.x+.9,RD.z-.3,RD.z+.3],
-  [-2.6,-2.05,2.82,3.78],[-2.4,-2.0,-4.2,-3.8],[1.9,2.3,-4.05,-3.65]
+  [-2.6,-1.98,CAB.z-.27,CAB.z+.27],[-2.4,-2.0,-4.2,-3.8],[1.9,2.3,-4.05,-3.65]
 ];
 function blocked(x,z){
   if (x < -ROOM.x+R || x > ROOM.x-R || z < ROOM.zb+R || z > ROOM.zf-R) return true;
@@ -1302,102 +1513,168 @@ function blocked(x,z){
   return false;
 }
 function tryMove(dx,dz){
-  if (!blocked(player.x+dx, player.z)) player.x += dx;
-  if (!blocked(player.x, player.z+dz)) player.z += dz;
+  let moved = false;
+  if (!blocked(player.x+dx, player.z)) { player.x += dx; moved = true; } else vel.x = 0;
+  if (!blocked(player.x, player.z+dz)) { player.z += dz; moved = true; } else vel.z = 0;
+  return moved;
 }
-function applyCam(){ camera.position.set(player.x, EYE, player.z); camera.rotation.set(player.pitch, player.yaw, 0); }
-applyCam();
 
-// ---------- places: walk up to them, or click them ----------
+// ---------- places: walk up, sit down, open ----------
+const SEAT_EYE = 1.2;
 const SPOTS = {
-  manager:{name:"مكتب المدير", icon:"🏠", view:"home", at:[0,1.05,DZ+.2], obj:desk, stand:[0,-1.85]},
-  laptop:{name:"اللابتوب", icon:"💻", view:"laptop", at:[-.62,1.12,DZ+.05], obj:laptop, stand:[-.6,-2.35]},
-  printer:{name:"الطابعة", icon:"🖨️", view:"laptop", at:[-1.05,1.05,DZ-.55], obj:printer, stand:[-1.2,-2.3]},
-  tv:{name:"شاشة المناقصات", icon:"📺", view:"tenders", at:[ROOM.x-.05,1.78,-1.15], ly:.8, obj:tv, stand:[-.75,-1.15]},
-  engineer:{name:"مكتب المهندس · المناقصات", icon:"📊", view:"tenders", at:[ED.x,1.05,ED.z], obj:eng, stand:[-.75,1.25]},
-  reception:{name:"الطلبات", icon:"📥", view:"requests", at:[RD.x,1.2,RD.z], obj:rec, stand:[.85,1.6]},
-  archive:{name:"الأرشيف", icon:"🗂️", act:()=>window.open(ARCHIVE,"_blank","noopener"), at:[-ROOM.x+.27,1.7,3.3], obj:cab, stand:[-1.4,3.3]},
-  lights:{name:"الإضاءة", icon:"💡", act:()=>setLights(!lightsOn), at:[-.85,1.4,ROOM.zf-.02], obj:sw, stand:[-.85,3.9]}
+  manager:{name:"مكتب المدير", icon:"🏠", view:"home", verb:"اكعد على كرسي المدير", at:[0,1.0,DZ+.1], ly:.2, obj:desk,
+    stand:[0,-1.85], seat:{via:[[1.35,DZ+.75],[1.35,DZ-.62]], x:0, z:DZ-.62, look:[.05,.93,DZ-.1]}},
+  laptop:{name:"اللابتوب", icon:"💻", view:"laptop", verb:"شغّل اللابتوب", at:[-.62,1.0,DZ+.05], ly:.15, obj:laptop, stand:[-.6,-2.35]},
+  printer:{name:"الطابعة", icon:"🖨️", view:"laptop", verb:"اطبع شي", at:[-1.05,.95,DZ-.55], ly:.2, obj:printer, stand:[-1.2,-2.3]},
+  tv:{name:"شاشة المناقصات", icon:"📺", view:"tenders", verb:"افتح المناقصات", at:[ROOM.x-.05,1.78,-1.15], ly:.8, obj:tv, stand:[-.75,-1.15]},
+  engineer:{name:"كمبيوتر المهندس", icon:"🖥️", view:"tenders", verb:"اكعد على الكمبيوتر", at:[ED.x+.14,1.2,ED.z], ly:.32, obj:eng,
+    stand:[-.75,1.25], seat:{via:[[-.95,2.4],[-2.3,2.4]], x:ED.x-.55, z:ED.z, look:[ED.x+.14,1.2,ED.z]}},
+  reception:{name:"مكتب الطلبات", icon:"📥", view:"requests", verb:"اكعد على مكتب الطلبات", at:[RD.x-.12,1.15,RD.z+.2], ly:.32, obj:rec,
+    stand:[.85,1.6], seat:{via:[[.9,2.75],[2.35,2.75]], x:RD.x+.52, z:RD.z+.2, look:[RD.x-.12,1.15,RD.z+.2]}},
+  archive:{name:"خزانة الأرشيف", icon:"🗂️", view:"archive", verb:"افتح الجرّار", at:[CAB.x+.3,1.12,CAB.z], ly:.4, obj:cab, stand:[-1.05,CAB.z], look:[CAB.x+.4,1.0,CAB.z], drawer:true},
+  lights:{name:"الإضاءة", icon:"💡", act:()=>setLights(!lightsOn), verb:"شغّل/طفّي الضو", at:[-.85,1.25,ROOM.zf-.02], ly:.2, obj:sw, stand:[-.85,3.9]}
 };
 const spotsEl = $("spots");
 Object.entries(SPOTS).forEach(([k,h])=>{
   h.at = new THREE.Vector3(...h.at); h.lab = h.at.clone(); h.lab.y += h.ly || 0;
   const b = document.createElement("button"); b.type = "button"; b.className = "spot"; b.textContent = h.icon + " " + h.name;
-  b.addEventListener("click", ()=> walkTo(k)); spotsEl.appendChild(b); h.el = b;
+  b.addEventListener("click", ()=> goSpot(k)); spotsEl.appendChild(b); h.el = b;
   h.obj.traverse(o => { o.userData.hot = k; });
 });
-function useSpot(k){ const h = SPOTS[k]; if (h.act) h.act(); else go(h.view); }
 const pickables = []; Object.values(SPOTS).forEach(h => h.obj.traverse(o => { if (o.isMesh) pickables.push(o); }));
+pickables.push(...ec.children, ...rc.children, ...chair.children);
+ec.traverse(o => o.userData.hot = "engineer"); rc.traverse(o => o.userData.hot = "reception"); chair.traverse(o => o.userData.hot = "manager");
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
-function pick(x,y){ const r = canvas.getBoundingClientRect(); ptr.set(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1); ray.setFromCamera(ptr,camera); const hit = ray.intersectObjects(pickables,false)[0]; return hit && hit.distance < 7 ? hit.object.userData.hot : null; }
+function pickAt(nx,ny,maxD){ ptr.set(nx,ny); ray.setFromCamera(ptr,camera); const hit = ray.intersectObjects(pickables,false)[0]; return hit && hit.distance < (maxD||7) ? hit.object.userData.hot : null; }
+function pick(x,y){ const r = canvas.getBoundingClientRect(); return pickAt(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1); }
 
-// glide to a place, face it, then open it
-let glide = null;
-function yawTo(px,pz,tx,tz){ return Math.atan2(-(tx-px), -(tz-pz)); }
-function walkTo(k, open){
-  const h = SPOTS[k]; const [sx,sz] = h.stand;
-  let ty = yawTo(sx,sz,h.at.x,h.at.z), dy = ty - player.yaw; dy = Math.atan2(Math.sin(dy),Math.cos(dy));
-  const tp = Math.atan2(h.at.y-EYE, Math.hypot(h.at.x-sx,h.at.z-sz));
-  const dist = Math.hypot(sx-player.x, sz-player.z);
-  glide = {t0:performance.now(), dur:reduced ? 1 : Math.min(2200, 450+dist*420), fx:player.x, fz:player.z, fy:player.yaw, fp:player.pitch, tx:sx, tz:sz, ty:player.yaw+dy, tp, k, open:open !== false};
+// a path = list of legs; each leg glides position (and turns to face where it's going); the last leg turns to look at the target
+let path = null, seated = null;
+const yawTo = (px,pz,tx,tz) => Math.atan2(-(tx-px), -(tz-pz));
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+function runPath(points, look, eyeTo, done){
+  const legs = [];
+  let px = player.x, pz = player.z, py = player.yaw, pp = player.pitch, pe = eyeY;
+  points.forEach((pt,i)=>{
+    const last = i === points.length-1, d = Math.hypot(pt[0]-px, pt[1]-pz);
+    let ty = d > .05 ? yawTo(px,pz,pt[0],pt[1]) : py, tp = 0, te = pe;
+    if (last) { ty = yawTo(pt[0],pt[1],look[0],look[2]); tp = Math.atan2(look[1]-eyeTo, Math.hypot(look[0]-pt[0], look[2]-pt[1])); te = eyeTo; }
+    ty = py + wrap(ty - py);
+    legs.push({fx:px, fz:pz, fy:py, fp:pp, fe:pe, tx:pt[0], tz:pt[1], ty, tp: last ? tp : -.05, te, dur: reduced ? 1 : Math.max(380, d/1.9*1000)});
+    px = pt[0]; pz = pt[1]; py = ty; pp = last ? tp : -.05; pe = te;
+  });
+  vel.x = vel.z = 0;
+  path = {legs, i:0, t0:performance.now(), done};
+}
+function goSpot(k){
+  const h = SPOTS[k]; if (!h) return;
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (seated && seated !== k) { standUp(() => goSpot(k)); return; }
+  if (seated === k) { openSpot(k); return; }
+  if (h.seat) {
+    const s = h.seat, pts = [h.stand].concat(s.via || [], [[s.x, s.z]]);
+    // if we're already past the stand point (closer to the first via), skip it
+    runPath(pts, s.look, SEAT_EYE, () => { seated = k; document.body.classList.add("seated"); openSpot(k); });
+  } else {
+    const look = h.look || [h.at.x, h.at.y, h.at.z];
+    runPath([h.stand], look, EYE, () => openSpot(k));
+  }
+}
+function openSpot(k){
+  const h = SPOTS[k];
+  if (h.act) { h.act(); return; }
+  if (h.drawer) setDrawer(true);
+  setTimeout(() => go(h.view), h.drawer ? 450 : 60);
+}
+function standUp(then){
+  const h = SPOTS[seated]; seated = null; document.body.classList.remove("seated");
+  if (!h || !h.seat) { if (then) then(); return; }
+  const back = (h.seat.via || []).slice().reverse().concat([h.stand]);
+  const f = back[back.length-1], prev = back.length > 1 ? back[back.length-2] : [h.seat.x, h.seat.z];
+  // finish facing into the room, away from the desk
+  const away = [f[0] + (f[0]-prev[0]), EYE, f[1] + (f[1]-prev[1])];
+  runPath(back, away, EYE, then);
 }
 
-// ---------- input: drag to look, keys / joystick to walk ----------
+// ---------- input: game controls ----------
+// حاسبة: كليك يمسك الماوس (مثل الألعاب)، تتلفت بالماوس، WASD/الأسهم تمشي، Shift تركض، E أو كليك يتفاعل، Esc يفلت الماوس.
+// موبايل: عصا يسار للمشي، اسحب بأي مكان ثاني حتى تتلفت، ودوس على أي شي أو زر التفاعل.
+const fine = matchMedia("(pointer:fine)").matches;
 const keys = {};
 const typing = e => /INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName||"");
+const roomOpen = () => S.view === "office3d" && document.body.classList.contains("o3d");
 addEventListener("keydown", e => {
-  if (typing(e) || S.view !== "office3d" || !document.body.classList.contains("o3d")) return;
+  if (typing(e) || !roomOpen()) return;
   const k = e.key.toLowerCase(); keys[k] = true;
   if (["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)) e.preventDefault();
-  if ((k === "enter" || k === "e") && nearK) { e.preventDefault(); useSpot(nearK); }
+  if ((k === "enter" || k === "e" || k === "ث") && target) { e.preventDefault(); goSpot(target); }
 });
 addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
 addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+const cross = document.createElement("div"); cross.className = "cross"; stage.appendChild(cross);
+const start = document.createElement("div"); start.className = "start";
+start.innerHTML = fine
+  ? `<div><b>🎮 اضغط حتى تدخل المكتب</b><br>الماوس تتلفت · WASD أو الأسهم تمشي · Shift تركض<br>قرّب من أي شي واضغط E أو كليك · Esc يطلّع الماوس</div>`
+  : `<div><b>🎮 اضغط حتى تدخل المكتب</b><br>العصا اليسرى تمشي · اسحب بإصبعك حتى تتلفت<br>دوس على أي شي، أو على الزر الأصفر لمن تقرّب</div>`;
+stage.appendChild(start);
+const lockOk = fine && "requestPointerLock" in canvas;
+function lock(){ if (lockOk && roomOpen()) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(()=>{}); } catch(e) {} } }
+start.addEventListener("click", () => { start.hidden = true; lock(); });
+document.addEventListener("pointerlockchange", () => { document.body.classList.toggle("locked", document.pointerLockElement === canvas); });
+document.addEventListener("mousemove", e => {
+  if (document.pointerLockElement !== canvas || path) return;
+  player.yaw -= e.movementX*.0022; player.pitch -= e.movementY*.0022;
+  player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch));
+});
 let look = null;
-canvas.addEventListener("pointerdown", e => { look = {id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY}; canvas.setPointerCapture(e.pointerId); glide = null; });
+canvas.addEventListener("pointerdown", e => {
+  if (document.pointerLockElement === canvas) { if (target) goSpot(target); return; }
+  look = {id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY}; canvas.setPointerCapture(e.pointerId);
+});
 canvas.addEventListener("pointermove", e => {
   if (look && e.pointerId === look.id) {
-    const k = e.pointerType === "touch" ? .006 : .0042;
+    if (path) { look.x = e.clientX; look.y = e.clientY; return; }
+    const k = e.pointerType === "touch" ? .0055 : .004;
     player.yaw += (e.clientX-look.x)*k; player.pitch += (e.clientY-look.y)*k;
-    player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch)); look.x = e.clientX; look.y = e.clientY;
-  } else if (e.pointerType === "mouse") canvas.style.cursor = pick(e.clientX,e.clientY) ? "pointer" : "grab";
+    player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch)); look.x = e.clientX; look.y = e.clientY;
+  } else if (e.pointerType === "mouse" && !document.pointerLockElement) canvas.style.cursor = pick(e.clientX,e.clientY) ? "pointer" : "grab";
 });
 canvas.addEventListener("pointerup", e => {
   if (!look || e.pointerId !== look.id) return;
   const mv = Math.hypot(e.clientX-look.sx, e.clientY-look.sy); look = null;
-  if (mv < 6) { const k = pick(e.clientX,e.clientY); if (k) walkTo(k); }
+  if (mv < 6) { const k = pick(e.clientX,e.clientY); if (k) goSpot(k); else if (lockOk) lock(); }
 });
 canvas.addEventListener("pointercancel", () => { look = null; });
 canvas.style.touchAction = "none";
 // joystick (touch screens)
 const joy = document.createElement("div"); joy.className = "joy"; joy.innerHTML = '<i></i>'; stage.appendChild(joy);
 const knob = joy.firstChild; let stick = null; const jv = {x:0, y:0};
-joy.addEventListener("pointerdown", e => { stick = e.pointerId; joy.setPointerCapture(e.pointerId); moveStick(e); glide = null; });
+joy.addEventListener("pointerdown", e => { stick = e.pointerId; joy.setPointerCapture(e.pointerId); moveStick(e); start.hidden = true; });
 joy.addEventListener("pointermove", e => { if (e.pointerId === stick) moveStick(e); });
 const endStick = () => { stick = null; jv.x = jv.y = 0; knob.style.transform = ""; };
 joy.addEventListener("pointerup", endStick); joy.addEventListener("pointercancel", endStick);
-function moveStick(e){ const r = joy.getBoundingClientRect(), R0 = r.width/2; let dx = e.clientX-(r.left+R0), dy = e.clientY-(r.top+R0); const m = Math.hypot(dx,dy); if (m > R0) { dx *= R0/m; dy *= R0/m; } jv.x = dx/R0; jv.y = dy/R0; knob.style.transform = `translate(${dx}px,${dy}px)`; }
-// "near" prompt
+function moveStick(e){ const r = joy.getBoundingClientRect(), R0 = r.width/2; let dx = e.clientX-(r.left+R0), dy = e.clientY-(r.top+R0); const m = Math.hypot(dx,dy); if (m > R0) { dx *= R0/m; dy *= R0/m; } const dz = m < 8 ? 0 : 1; jv.x = dx/R0*dz; jv.y = dy/R0*dz; knob.style.transform = `translate(${dx}px,${dy}px)`; }
+// the yellow "use" button (shows what you're looking at / standing by)
 const near = document.createElement("button"); near.type = "button"; near.className = "near"; near.hidden = true; stage.appendChild(near);
-let nearK = null;
-near.addEventListener("click", () => { if (nearK) useSpot(nearK); });
+let target = null;
+near.addEventListener("click", () => { if (target) goSpot(target); });
 
-// overview (bird's-eye) toggle, and "next place"
+// bird's-eye toggle, and "next place"
 let overview = false, saved = null;
-const ORDER = ["manager","laptop","printer","tv","engineer","reception","archive"];
+const ORDER = ["engineer","tv","manager","laptop","printer","reception","archive"];
 let orderIx = -1;
 $("t-walk").textContent = "🦅 نظرة من فوك";
-$("t-next").hidden = false; $("t-next").textContent = "📍 المكان الجاي";
+$("t-next").hidden = false; $("t-next").textContent = "📍 روح للمكان الجاي";
 $("t-walk").addEventListener("click", () => {
+  if (seated) { standUp(); return; }
   overview = !overview;
   $("t-walk").classList.toggle("on", overview); $("t-walk").textContent = overview ? "🚶 رجوع للمشي" : "🦅 نظرة من فوك";
-  if (overview) { saved = {...player}; glide = {t0:performance.now(), dur:reduced?1:1000, fx:player.x, fz:player.z, fy:player.yaw, fp:player.pitch, tx:0, tz:ROOM.zf-.35, ty:0, tp:-.42, eye:2.75}; }
-  else if (saved) { glide = {t0:performance.now(), dur:reduced?1:1000, fx:player.x, fz:player.z, fy:player.yaw, fp:player.pitch, tx:saved.x, tz:saved.z, ty:saved.yaw, tp:saved.pitch, fromEye:2.75}; }
+  if (overview) { saved = {x:player.x, z:player.z, yaw:player.yaw, pitch:player.pitch}; runPath([[0, ROOM.zf-.35]], [0,.6,-2.2], 2.75); }
+  else if (saved) { const s0 = saved; runPath([[s0.x, s0.z]], [s0.x - Math.sin(s0.yaw), EYE + Math.tan(s0.pitch), s0.z - Math.cos(s0.yaw)], EYE); }
 });
-$("t-next").addEventListener("click", () => { if (overview) $("t-walk").click(); orderIx = (orderIx+1) % ORDER.length; walkTo(ORDER[orderIx], false); });
+$("t-next").addEventListener("click", () => { if (overview) $("t-walk").click(); orderIx = (orderIx+1) % ORDER.length; goSpot(ORDER[orderIx]); });
 $("t-lights").addEventListener("click", ()=>{ setLights(!lightsOn); $("t-lights").classList.toggle("on", !lightsOn); });
-$("hint").textContent = matchMedia("(pointer:coarse)").matches ? "حرّك العصا حتى تمشي · اسحب حتى تتلفت · قرّب من أي شي" : "امشي بالأسهم أو WASD · اسحب حتى تتلفت · قرّب من أي شي واضغط Enter";
-setTimeout(()=>{ $("hint").hidden = true; }, 9000);
+$("hint").hidden = true;
 
 // ---------- reactions to real commands ----------
 function setScreen(mode, text){ screenState = {mode, text:text||""}; redraw(screenTex); }
@@ -1405,64 +1682,87 @@ function printOnce(){ setScreen("busy","جاري الطباعة…"); ledM.color
 const CMD_SCREEN = {lock:"🔒 الشاشة مقفولة", sleep:"🌙 نايم", restart:"🔄 إعادة تشغيل…", shutdown:"⏻ دا ينطفي…", status:"💻 تقرير الحالة…", docs:"⏰ فحص المستمسكات…", text:"📩 رسالة وصلت"};
 
 // ---------- loop ----------
-function resize(){ const w = stage.clientWidth, h = stage.clientHeight; if (!w||!h) return; renderer.setSize(w,h,false); camera.aspect = w/h; camera.fov = w < h ? 72 : 62; camera.updateProjectionMatrix(); }
+function resize(){ const w = stage.clientWidth, h = stage.clientHeight; if (!w||!h) return; renderer.setSize(w,h,false); camera.aspect = w/h; camera.fov = w < h ? 74 : 64; camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(stage); resize();
 const v3 = new THREE.Vector3(), fwd = new THREE.Vector3();
-let lastMin = -1, running = false, last = performance.now(), tvLast = 0, eyeY = EYE;
+let lastMin = -1, running = false, last = performance.now(), tvLast = 0, eyeY = EYE, bob = 0;
 function tick(now){
   if (!running) return;
   const dt = Math.min(.05, (now-last)/1000); last = now;
-  // movement
-  const f = (keys.w||keys.arrowup?1:0) - (keys.s||keys.arrowdown?1:0) - jv.y;
-  const sdir = (keys.d?1:0) - (keys.a?1:0) + jv.x;
+  // input → wanted velocity (smoothly accelerates and stops, like a game)
+  const f = (keys.w||keys.arrowup||keys["ص"]?1:0) - (keys.s||keys.arrowdown||keys["س"]?1:0) - jv.y;
+  const sd = (keys.d||keys["ي"]?1:0) - (keys.a||keys["ش"]?1:0) + jv.x;
   const turn = (keys.arrowleft?1:0) - (keys.arrowright?1:0);
-  if (turn) player.yaw += turn*1.8*dt;
-  if ((f || sdir) && !overview) {
-    glide = null;
-    const sp = (keys.shift ? 2.8 : 1.6)*dt, m = Math.min(1, Math.hypot(f,sdir));
-    const a = Math.atan2(sdir, f), mx = -Math.sin(player.yaw - a)*sp*m, mz = -Math.cos(player.yaw - a)*sp*m;
-    tryMove(mx, mz);
+  if (turn && !path) player.yaw += turn*2.0*dt;
+  const want = Math.min(1, Math.hypot(f, sd));
+  if (want > .05 && (path || seated || overview)) { if (seated) standUp(); else if (overview) $("t-walk").click(); else path = null; }
+  let wx = 0, wz = 0;
+  if (want > .05 && !path && !seated && !overview) {
+    const sp = (keys.shift || Math.hypot(jv.x,jv.y) > .95 ? 3.0 : 1.7) * want, a = Math.atan2(sd, f);
+    wx = -Math.sin(player.yaw - a)*sp; wz = -Math.cos(player.yaw - a)*sp;
   }
-  if (glide) { const k = Math.min(1,(now-glide.t0)/glide.dur), e = k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
-    player.x = glide.fx+(glide.tx-glide.fx)*e; player.z = glide.fz+(glide.tz-glide.fz)*e; player.yaw = glide.fy+(glide.ty-glide.fy)*e; player.pitch = glide.fp+(glide.tp-glide.fp)*e;
-    eyeY = glide.eye ? EYE+(glide.eye-EYE)*e : glide.fromEye ? glide.fromEye+(EYE-glide.fromEye)*e : eyeY;
-    if (k >= 1) { const g = glide; glide = null; if (g.k && g.open) useSpot(g.k); } }
-  else if (!overview) eyeY += (EYE-eyeY)*.2;
-  camera.position.set(player.x, eyeY + (overview?0:Math.sin(now/600)*.003), player.z); camera.rotation.set(player.pitch, player.yaw, 0);
+  const acc = want > .05 ? 9 : 12;
+  vel.x += (wx - vel.x)*Math.min(1, acc*dt); vel.z += (wz - vel.z)*Math.min(1, acc*dt);
+  const speed = Math.hypot(vel.x, vel.z);
+  if (speed > .01 && !path) tryMove(vel.x*dt, vel.z*dt);
+  // scripted walks (walk to a place, sit, stand up)
+  if (path) {
+    const L = path.legs[path.i], k = Math.min(1,(now-path.t0)/L.dur), e = k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+    player.x = L.fx+(L.tx-L.fx)*e; player.z = L.fz+(L.tz-L.fz)*e; player.yaw = L.fy+(L.ty-L.fy)*Math.min(1,e*1.6); player.pitch = L.fp+(L.tp-L.fp)*e; eyeY = L.fe+(L.te-L.fe)*e;
+    if (k >= 1) { path.i++; path.t0 = now; if (path.i >= path.legs.length) { const d = path.done; path = null; if (d) d(); } }
+  } else if (!seated && !overview) eyeY += (EYE-eyeY)*Math.min(1, 6*dt);
+  bob += speed*dt*7;
+  camera.position.set(player.x, eyeY + (path || seated || overview ? 0 : Math.sin(bob)*.022*Math.min(1,speed/1.7)), player.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+  // drawer
+  if (drawerAnim) { const k = Math.min(1,(now-drawerAnim.t0)/drawerAnim.dur), e = 1-Math.pow(1-k,3); drawerOpen = drawerAnim.from+(drawerAnim.to-drawerAnim.from)*e; drawers[0].position.z = drawerOpen*.46; if (k >= 1) drawerAnim = null; }
   // printer
   if (printAnim) { const k = (now-printAnim.t0)/printAnim.dur;
     if (k >= 0) { paper.visible = true; const e = Math.min(1,k); paper.position.set(0,.09,.03+.27*e); paper.rotation.x = -.05*e; }
     if (k >= 1) { printAnim = null; ledM.color.set(0x2fbf71); setScreen("done","انرسلت للطابعة ✓"); setTimeout(()=>setScreen("home"), 2500); } }
   if (screenState.mode === "busy") redraw(screenTex);
   const t = kirkukNow();
-  if (t.m !== lastMin) { lastMin = t.m; if (screenState.mode === "home") redraw(screenTex); }
-  // the tenders screen moves on its own (redraw ~25 times a second)
+  if (t.m !== lastMin) { lastMin = t.m; if (screenState.mode === "home") redraw(screenTex); redraw(deskTex); redraw(recTex); redraw(homeTex); }
+  // the tenders wall screen moves on its own
   if (!reduced) { tvScroll += dt*34; tvCrawl += dt*90; }
   if (now - tvLast > 40) { tvLast = now; redraw(tvTex); }
   renderer.render(scene,camera);
-  // labels + "near" prompt
+  // what are we looking at / standing by?
   const r = canvas.getBoundingClientRect();
   camera.getWorldDirection(fwd);
-  let best = null, bestD = 1e9;
-  Object.entries(SPOTS).forEach(([k,h])=>{
-    const dx = h.at.x-player.x, dz = h.at.z-player.z, d = Math.hypot(dx,dz);
+  let best = null;
+  if (!path && !overview) {
+    best = pickAt(0, 0, 3.2);
+    if (!best && !document.pointerLockElement) {
+      let bd = 1e9;
+      Object.entries(SPOTS).forEach(([k,h])=>{ const dx = h.at.x-player.x, dz = h.at.z-player.z, d = Math.hypot(dx,dz), facing = (dx*fwd.x+dz*fwd.z)/(d||1); if (d < 1.8 && facing > .45 && d < bd) { best = k; bd = d; } });
+    }
+  }
+  if (seated) best = null;
+  cross.classList.toggle("hot", !!best);
+  if (best !== target) { target = best; near.hidden = !best; if (best) near.textContent = SPOTS[best].icon + " " + SPOTS[best].verb + (fine ? "  ·  E" : ""); }
+  Object.values(SPOTS).forEach(h=>{
+    const d = Math.hypot(h.at.x-player.x, h.at.z-player.z);
     v3.copy(h.lab).project(camera);
-    const vis = v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1 && d < 6.5;
-    h.el.hidden = !vis || glide !== null;
+    const vis = !path && !seated && v3.z < 1 && Math.abs(v3.x) < .95 && Math.abs(v3.y) < .95 && d < (overview ? 12 : 5.5) && d > .9;
+    h.el.hidden = !vis;
     if (vis) h.el.style.transform = `translate(${(v3.x*.5+.5)*r.width}px,${(-v3.y*.5+.5)*r.height}px) translate(-50%,-50%)`;
-    const facing = (dx*fwd.x + dz*fwd.z)/(d||1);
-    if (d < 1.7 && facing > .35 && d < bestD) { best = k; bestD = d; }
   });
-  if (best !== nearK) { nearK = best; near.hidden = !best || overview; if (best) near.textContent = SPOTS[best].icon + " " + SPOTS[best].name + " — " + (matchMedia("(pointer:coarse)").matches ? "اضغط هنا" : "اضغط Enter"); }
   requestAnimationFrame(tick);
 }
-fontsReady.then(()=>{ redraw(screenTex); redraw(tvTex); });
+fontsReady.then(()=>{ redraw(screenTex); redraw(tvTex); redraw(deskTex); redraw(recTex); redraw(homeTex); });
 
 window.__office3d = {
   active(on){ if (on && !running) { running = true; last = performance.now(); resize(); requestAnimationFrame(tick); } else if (!on) { running = false; for (const k in keys) keys[k] = false; } },
-  status(st){ laptopLine = st; if (screenState.mode === "home") redraw(screenTex); },
-  tenders(open, soon, top){ tvData = {open, soon, top}; },
-  requests(n){ reqCount = n; redraw(reqBadgeTex); },
+  status(st){ laptopLine = st; laptopShort = st && st.text ? String(st.text).slice(0,30) : ""; if (screenState.mode === "home") redraw(screenTex); redraw(homeTex); },
+  tenders(open, soon, top){ tvData = {open, soon, top}; redraw(deskTex); redraw(homeTex); },
+  requests(n, list){ reqCount = n; reqList = list || reqList; redraw(reqBadgeTex); redraw(recTex); redraw(homeTex); },
+  // a panel opened or closed: release the mouse while reading; when back in the room, stand up / shut the drawer
+  room(v){
+    if (v !== "office3d") { if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; return; }
+    if (drawerOpen > 0 || drawerAnim) setDrawer(false);
+    if (seated) standUp();
+  },
   cmd(c){ if (c === "print") return printOnce(); const s = CMD_SCREEN[c]; if (s) { setScreen("done", s); setTimeout(()=>setScreen("home"), 3000); } }
 };
 window.__office3d.active(document.body.classList.contains("o3d") && (S.view === "office3d" || innerWidth > 760));

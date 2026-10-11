@@ -118,6 +118,8 @@ export default {
     if (url.pathname === '/office/part') return officePart(request, env, url);
     if (url.pathname === '/office/commit') return officeCommit(request, env);
     if (url.pathname === '/office/data') return officeData(request, env, url);
+    if (url.pathname === '/office/archive') return officeArchive(request, env, url);
+    if (url.pathname === '/office/archive/file') return officeArchiveFile(request, env, url);
     if (url.pathname === '/office/itp') {
       if (!botOk(request, env)) return new Response('forbidden', { status: 403 });
       return itpData(env, false);
@@ -671,6 +673,58 @@ async function officeData(request, env, url) {
   const out = json({ ok: true, at: Date.now(), items });
   out.headers.set('Cache-Control', 'max-age=' + DATA_TTL);
   await cache.put(cacheKey, out.clone());
+  return out;
+}
+
+// ------------------------------------------------- خزانة الأرشيف بالموقع (Drive عن طريق البوت)
+// المجلدات والملفات تجي من Apps Script (نفس صلاحية البوت على الأرشيف بس)، وتنحفظ بالكاش حتى ما يتكرر الطلب.
+
+async function gasCall(env, payload) {
+  const res = await fetch(env.GAS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.assign({ api_key: env.API_KEY }, payload)) });
+  const body = JSON.parse(await res.text());
+  if (!body || !body.ok) throw new Error(String((body && body.error) || 'apps script error'));
+  return body;
+}
+
+async function archiveGate(request, env) {
+  const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
+  if (gate) return gate;
+  if (pinRole(env, request.headers.get('X-Office-Pin')) !== 'owner') return json({ ok: false, error: 'owner only' }, 403);
+  if (!env.API_KEY || !env.GAS_URL) return json({ ok: false, error: 'API_KEY not set' }, 503);
+  return null;
+}
+
+async function officeArchive(request, env, url) {
+  const gate = await archiveGate(request, env); if (gate) return gate;
+  const folder = String(url.searchParams.get('folder') || '').replace(/[^\w-]/g, '');
+  const cacheKey = new Request('https://office.cache/archive/' + (folder || 'root'));
+  if (url.searchParams.get('fresh') !== '1') { const hit = await caches.default.match(cacheKey); if (hit) return hit; }
+  let body;
+  try { body = await gasCall(env, { action: 'archive_ls', folder }); }
+  catch (e) { return json({ ok: false, error: String(e.message || e) }, 502); }
+  const out = json({ ok: true, at: Date.now(), folder: body.folder, path: body.path, folders: body.folders, files: body.files });
+  out.headers.set('Cache-Control', 'max-age=300');
+  await caches.default.put(cacheKey, out.clone());
+  return out;
+}
+
+async function officeArchiveFile(request, env, url) {
+  const gate = await archiveGate(request, env); if (gate) return gate;
+  const id = String(url.searchParams.get('id') || '').replace(/[^\w-]/g, '');
+  if (!id) return json({ ok: false, error: 'id' }, 400);
+  const cacheKey = new Request('https://office.cache/archive-file/' + id);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+  let body;
+  try { body = await gasCall(env, { action: 'archive_get', id }); }
+  catch (e) { return json({ ok: false, error: String(e.message || e) }, 502); }
+  if (!body.b64) return json({ ok: false, error: 'too big', url: body.url, name: body.name }, 413);
+  const bin = Uint8Array.from(atob(body.b64), c => c.charCodeAt(0));
+  const out = new Response(bin, { headers: { 'Content-Type': body.mime || 'application/octet-stream',
+    'X-Preview': body.preview ? '1' : '0', 'X-Drive-Url': body.url || '', 'X-Name': encodeURIComponent(body.name || ''),
+    'Cache-Control': 'max-age=3600' } });
+  await caches.default.put(cacheKey, out.clone());
   return out;
 }
 
