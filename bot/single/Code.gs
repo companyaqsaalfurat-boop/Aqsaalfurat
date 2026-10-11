@@ -578,6 +578,7 @@ function handleCallback_(user, data, message) {
   }
   if (kind === 'mgr') return handleManager_(user, parts[1], parts.slice(2).join(':'), message);
   if (kind === 'td') return handleTenderButton_(user, parts[1], parts.slice(2).join(':'), message);
+  if (kind === 'ti') return handleItpButton_(user, parts[1], parts.slice(2).join(':'), message);
   if (kind === 'sf') return sendFoundFile_(user, value);
   if (kind === 'off') return handleOfficeButton_(user, value);
   if (kind === 'pf') return printArchiveFile_(user, value);
@@ -1069,8 +1070,13 @@ function sendFoundFile_(user, fileId) {
 
 // ===== Tenders.gs =====
 /**
- * المناقصات اليومية: Claude يرصد كل صبح ويرسل القائمة هنا (tenders_sync)،
- * والبوت يعرضها بزر "📊 مناقصات اليوم" ويرسل النشرة للمدير.
+ * المناقصات اليومية.
+ *
+ * المصدر الأساسي (بدون Claude ولا توكنز): وسيط Cloudflare يسحب منصة itp.iq كل نص ساعة،
+ * والبوت ياخذها منه (/office/itp). زر "📊 مناقصات اليوم" يعرضها، و dailyTenderBrief
+ * (مشغّل يومي 7:50 الصبح، ينصب بـ installDailyBrief) يرسل النشرة للمدير.
+ *
+ * المصدر القديم: Claude يرسل قائمة منتقاة (tenders_sync) لورقة «المناقصات». تنعرض بس إذا الوسيط ما رد.
  */
 
 const TENDER_HEADERS = [
@@ -1211,8 +1217,129 @@ function briefText_() {
   return '📰 <b>نشرة ' + escapeHtml_(b.date || '') + '</b>\n' + escapeHtml_(b.body || b.headline || '');
 }
 
-/** زر "📊 مناقصات اليوم": النشرة + كل مناقصة مفتوحة برسالة ويه أزرارها (أول 10، كركوك أولاً). */
+// ---------------------------------------------------------------- مناقصات المنصة (من الوسيط)
+
+const ITP_GOVS = ['كركوك', 'نينوى', 'صلاح الدين', 'الأنبار', 'بغداد'];
+
+/** مناقصات المحافظات الخمس المفتوحة من الوسيط، كركوك أولاً والأقرب غلقاً، بدون اللي انشالت بـ «ما تهمنا». */
+function itpTenders_() {
+  const res = workerCall_('/office/itp');
+  if (!res.ok) return res;
+  const skip = JSON.parse(prop_('ITP_SKIP') || '[]');
+  const items = (res.items || []).filter(function (t) {
+    const d = daysLeft_(t.close);
+    return ITP_GOVS.indexOf(t.gov) >= 0 && skip.indexOf(t.id) < 0 && (d === null || d >= 0);
+  }).sort(function (a, b) {
+    const ka = a.gov === 'كركوك' ? 0 : 1, kb = b.gov === 'كركوك' ? 0 : 1;
+    if (ka !== kb) return ka - kb;
+    return a.close < b.close ? -1 : a.close > b.close ? 1 : 0;
+  });
+  return { ok: true, items: items, at: res.at };
+}
+
+function itpLink_(t) { return 'https://itp.iq/tenders/' + t.id; }
+
+function whenText_(close) {
+  const d = daysLeft_(close);
+  return d === null ? 'الغلق غير معروف' : d === 0 ? '🔴 يغلق اليوم' : d <= 3 ? '🔴 باقي ' + d + ' يوم' :
+    d <= 7 ? '🟠 باقي ' + d + ' يوم' : 'باقي ' + d + ' يوم';
+}
+
+function itpCard_(t) {
+  const lines = [
+    (t.gov === 'كركوك' ? '📍 ' : '') + '<b>' + escapeHtml_(t.title) + '</b>',
+    escapeHtml_([t.entity, t.number ? 'رقم ' + t.number : ''].filter(Boolean).join(' · ')),
+    escapeHtml_([t.gov, t.subject].filter(Boolean).join(' · ')) + ' · الكلفة: ' + fmtCost_(t.cost) +
+      (t.doc ? ' · الوثيقة: ' + fmtCost_(t.doc) : ''),
+    '📅 ' + escapeHtml_(t.close || '—') + ' — ' + whenText_(t.close),
+    '<a href="' + itpLink_(t) + '">صفحة المنصة</a>' + (t.pdf ? ' · <a href="' + escapeHtml_(t.pdf) + '">الإعلان PDF</a>' : '')
+  ];
+  return lines.join('\n');
+}
+
+function itpButtons_(t) {
+  return [[btn_('📑 جهّز إلها حزمة', 'ti:prep:' + t.id), btn_('🚫 ما تهمنا', 'ti:skip:' + t.id)]];
+}
+
+function siteButton_() {
+  const base = workerBase_();
+  return base ? [{ text: '🌐 كل المناقصات بالموقع', url: base + '/office#tenders' }] : null;
+}
+
+/** «📑 جهّز» يبدي طلب (هنا بس يشتغل Claude، لمّا أحد يطلب)، و«🚫» يشيلها من قائمة البوت. */
+function handleItpButton_(user, action, id, message) {
+  if (action === 'skip') {
+    const skip = JSON.parse(prop_('ITP_SKIP') || '[]');
+    if (skip.indexOf(id) < 0) skip.unshift(id);
+    setProp_('ITP_SKIP', JSON.stringify(skip.slice(0, 200)));
+    return edit_(user.chatId, message.message_id, '🚫 انشالت من قائمة البوت: ما تهمنا');
+  }
+  if (action === 'prep') {
+    const res = itpTenders_();
+    const t = res.ok ? res.items.filter(function (x) { return x.id === id; })[0] : null;
+    if (!t) return send_(user.chatId, 'المناقصة ما لكيتها (يمكن انغلقت).');
+    return startFlow_(user, 'ask', {
+      base: 'جهّز حزمة مناقصة: ' + [t.title, t.entity, t.number ? 'رقم ' + t.number : '', t.close ? 'الغلق ' + t.close : '']
+        .filter(Boolean).join(' — '),
+      ref: itpLink_(t)
+    });
+  }
+}
+
+/** نص النشرة: العدد بكل محافظة، الجديد من أمس، واللي يغلق خلال 3 أيام. */
+function itpBriefText_(items) {
+  const counts = ITP_GOVS.map(function (g) {
+    return g + ' ' + items.filter(function (t) { return t.gov === g; }).length;
+  }).join('، ');
+  const yesterday = Utilities.formatDate(new Date(Date.now() - 86400000), 'Asia/Baghdad', 'yyyy-MM-dd');
+  const fresh = items.filter(function (t) { return t.publish >= yesterday; });
+  const urgent = items.filter(function (t) { const d = daysLeft_(t.close); return d !== null && d <= 3; });
+  const line = function (t) {
+    return '• ' + escapeHtml_(t.gov + ' | ' + String(t.title).slice(0, 70)) + ' — ' + escapeHtml_(String(t.close).slice(0, 10));
+  };
+  const out = ['📰 <b>مناقصات ' + today_() + '</b> (من منصة الإعلانات الموحدة)',
+    '📊 مفتوحة بالمحافظات الخمس: ' + items.length + ' (' + counts + ')'];
+  if (fresh.length) out.push('', '🆕 <b>جديدة (' + fresh.length + '):</b>', fresh.slice(0, 6).map(line).join('\n'));
+  if (urgent.length) out.push('', '⏰ <b>تغلق خلال 3 أيام (' + urgent.length + '):</b>', urgent.slice(0, 6).map(line).join('\n'));
+  return out.join('\n');
+}
+
+/** مشغّل يومي: النشرة للمدير بدون Claude. */
+function dailyTenderBrief() {
+  const res = itpTenders_();
+  const mgr = prop_('MANAGER_ID');
+  if (!res.ok || !mgr) { console.log('brief skipped', res.error || 'no manager'); return; }
+  const kb = [[btn_('📊 عرض المناقصات', 'menu:tenders')]];
+  const site = siteButton_();
+  if (site) kb.push(site);
+  send_(mgr, itpBriefText_(res.items), kb);
+}
+
+/** شغّلها مرة وحدة من المحرر: نشرة المناقصات للمدير كل يوم الساعة 7:50 الصبح بتوقيت بغداد. */
+function installDailyBrief() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (tr.getHandlerFunction() === 'dailyTenderBrief') ScriptApp.deleteTrigger(tr);
+  });
+  ScriptApp.newTrigger('dailyTenderBrief').timeBased().atHour(7).nearMinute(50).everyDays(1).inTimezone('Asia/Baghdad').create();
+  console.log('انضاف: نشرة المناقصات للمدير كل يوم 7:50 الصبح.');
+}
+
+/** زر "📊 مناقصات اليوم": من المنصة عبر الوسيط (أول 10، كركوك أولاً)، وإذا الوسيط ما رد فالقائمة المنتقاة القديمة. */
 function showTenders_(user) {
+  const res = itpTenders_();
+  if (res.ok) {
+    const items = res.items;
+    send_(user.chatId, itpBriefText_(items));
+    items.slice(0, 10).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t)); });
+    const site = siteButton_();
+    if (items.length > 10 && site) send_(user.chatId, 'عرضت أول 10 من ' + items.length + '. الباقي بالموقع:', [site]);
+    return showMenu_(user.chatId, '📊 ' + items.length + ' مناقصة مفتوحة بالمحافظات الخمس.');
+  }
+  return showSheetTenders_(user);
+}
+
+/** القائمة المنتقاة القديمة (ورقة «المناقصات»): النشرة + كل مناقصة مفتوحة ويه أزرارها. */
+function showSheetTenders_(user) {
   const brief = briefText_();
   const open = openTenders_();
   if (brief) send_(user.chatId, brief);

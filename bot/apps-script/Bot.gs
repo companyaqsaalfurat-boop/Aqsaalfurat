@@ -284,6 +284,7 @@ function handleCallback_(user, data, message) {
   }
   if (kind === 'mgr') return handleManager_(user, parts[1], parts.slice(2).join(':'), message);
   if (kind === 'td') return handleTenderButton_(user, parts[1], parts.slice(2).join(':'), message);
+  if (kind === 'ti') return handleItpButton_(user, parts[1], parts.slice(2).join(':'), message);
   if (kind === 'sf') return sendFoundFile_(user, value);
   if (kind === 'off') return handleOfficeButton_(user, value);
   if (kind === 'pf') return printArchiveFile_(user, value);

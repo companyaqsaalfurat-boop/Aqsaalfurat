@@ -40,6 +40,7 @@
  * البوت (Apps Script) يرسل أوامر للابتوب بنفس الطابور (هيدر X-Bot-Secret = TG_SECRET):
  *   POST /office/push    {cmd, text?, chat?, name?, b64?}  أمر، أو ملف للطباعة (cmd = printfile)
  *   GET  /office/status  نفس الحالة فوك
+ *   GET  /office/itp     مناقصات المنصة المخزونة (نفس اللي بالموقع) لزر «📊 مناقصات اليوم» ونشرة الصبح
  *   نتيجة الأمر ترجع لنفس الشخص اللي دزّه بالبوت (chat)، ونسخة لصاحب البوت.
  *   cmd = tender: طلب مناقصة (xlsx) يبنيه مصنع المناقصات باللابتوب. cmd = docs: المستمسكات اللي تنتهي.
  *
@@ -116,6 +117,10 @@ export default {
     if (url.pathname === '/office/part') return officePart(request, env, url);
     if (url.pathname === '/office/commit') return officeCommit(request, env);
     if (url.pathname === '/office/data') return officeData(request, env, url);
+    if (url.pathname === '/office/itp') {
+      if (!botOk(request, env)) return new Response('forbidden', { status: 403 });
+      return itpData(env, false);
+    }
     if (url.pathname === '/office/poll') return officePoll(request, env, url);
     if (url.pathname === '/office/done') return officeDone(request, env);
     if (url.pathname === '/office/status') return officeStatus(request, env);
