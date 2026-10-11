@@ -119,7 +119,7 @@ function showMenu_(chatId, text) {
     [btn_('📝 اعتذار', 'menu:apology'), btn_('🧾 تسجيل وصل', 'menu:receipt')],
     [btn_('📋 طلباتي', 'menu:mine')]
   ];
-  if (isManager_(chatId)) kb.unshift([btn_('🖥️ المكتب (طباعة واللابتوب)', 'menu:office')]);
+  if (isOwner_(chatId)) kb.unshift([btn_('🖥️ المكتب (طباعة واللابتوب)', 'menu:office')]);
   if (isOwner_(chatId)) kb.push([btn_('📥 كل الطلبات', 'menu:all'), btn_('👑 الإدارة', 'menu:admin')]);
   else if (canSeeAll_(chatId)) kb.push([btn_('📥 كل الطلبات', 'menu:all')]);
   send_(chatId, text, kb);

@@ -110,7 +110,7 @@ python3 bridge.py tenders today.json --push manager   # يحدّث مناقصا�
    - `TG_TOKEN` (Secret): نفس رمز البوت.
    - `OWNER_ID`: رقمك بتلغرام، نفس OWNER_ID بـ Script Properties.
    - `OFFICE_PIN` (Secret): رمز تختاره إنت، مثلاً 6 أرقام.
-   - `MANAGER_PIN` (Secret، اختياري): رمز ثاني للمدير. يدخل نفس الموقع بس بدون مصنع المناقصات.
+   - `MANAGER_PIN` (Secret، اختياري): رمز ثاني للمدير. يشوف المناقصات والطلبات بس، بدون اللابتوب والمصنع.
    - `API_KEY` (Secret، اختياري): نفس API_KEY بـ Script Properties، حتى تطلع المناقصات والطلبات بالموقع.
 4. افتح الرابط واكتب الرمز. ينحفظ بهذا الجهاز بس.
 

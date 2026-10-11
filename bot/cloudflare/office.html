@@ -248,7 +248,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
 
   <!-- الرئيسية -->
   <section class="view" id="v-home" hidden>
-    <div class="card">
+    <div class="card" id="hero-card">
       <div class="hero">
         <div class="dot" id="h-dot">💻</div>
         <div style="flex:1;min-width:200px">
@@ -256,7 +256,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
           <h2 id="h-state">…</h2>
           <div class="meta"><span id="h-seen"></span><span id="h-queue"></span></div>
         </div>
-        <button class="btn" type="button" data-cmd="status">💻 تقرير الحالة</button>
+        <button class="btn" type="button" data-cmd="status" id="hero-status">💻 تقرير الحالة</button>
       </div>
     </div>
 
@@ -269,7 +269,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
     <p class="small muted" id="data-off" hidden>حتى تطلع المناقصات والطلبات هنا: بإعدادات الوسيط (Cloudflare) ضيف متغير Secret اسمه <b>API_KEY</b> بنفس قيمة API_KEY اللي بـ Script Properties.</p>
 
     <div class="grid">
-      <section class="card span-7">
+      <section class="card span-7" id="quick-card">
         <div class="card-h"><h3>شغلات سريعة</h3></div>
         <div class="quick">
           <button class="qa" type="button" data-pick="printfile"><span class="ic">🖨️</span><b>اطبع ملف</b><span>PDF أو Word أو صورة</span></button>
@@ -284,7 +284,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
         <div class="card-h"><h3>تغلق قريباً</h3><span class="sp"></span><button class="btn sm" type="button" data-go="tenders">كلها</button></div>
         <ul class="list-soon" id="soon"><li><div class="skeleton" style="flex:1"></div></li></ul>
       </section>
-      <section class="card span-12">
+      <section class="card span-12" id="feed-card">
         <div class="card-h"><h3>آخر الأحداث</h3><span class="sp"></span><span class="small muted">الأوامر ونتايج اللابتوب</span></div>
         <ul class="feed" id="feed-home"></ul>
       </section>
@@ -507,6 +507,7 @@ const DEMO = (() => {
 const VIEWS = ["home","laptop","tenders","requests","office3d"];
 function go(v, opts){
   if (!VIEWS.includes(v)) v = "home";
+  if (S.owner === false && (v === "laptop" || v === "office3d")) v = "home";
   S.view = v;
   VIEWS.forEach(x => $("v-"+x).hidden = x !== v);
   $("v-gate").hidden = true;
@@ -536,9 +537,11 @@ async function refreshStatus(){
   if (!LIVE) { S.status = DEMO.status; renderStatus(); return; }
   S.status = await api("/office/api");
   S.dataOn = !!S.status.data;
-  // المدير (MANAGER_PIN) ما يشوف مصنع المناقصات
+  // المدير (MANAGER_PIN) يشوف المناقصات والطلبات بس: اللابتوب والمصنع والمكتب 3D لحارث
   const owner = S.status.role !== "manager";
-  $("factory-card").hidden = !owner; $("qa-tender").hidden = !owner;
+  S.owner = owner;
+  document.querySelectorAll('[data-view="laptop"],[data-view="office3d"],#quick-card,#hero-card,#feed-card,#pill').forEach(el => el.hidden = !owner);
+  if (!owner && (S.view === "laptop" || S.view === "office3d")) go("home");
   renderStatus();
 }
 function laptopState(){

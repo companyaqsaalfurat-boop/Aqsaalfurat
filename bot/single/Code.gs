@@ -413,7 +413,7 @@ function showMenu_(chatId, text) {
     [btn_('📝 اعتذار', 'menu:apology'), btn_('🧾 تسجيل وصل', 'menu:receipt')],
     [btn_('📋 طلباتي', 'menu:mine')]
   ];
-  if (isManager_(chatId)) kb.unshift([btn_('🖥️ المكتب (طباعة واللابتوب)', 'menu:office')]);
+  if (isOwner_(chatId)) kb.unshift([btn_('🖥️ المكتب (طباعة واللابتوب)', 'menu:office')]);
   if (isOwner_(chatId)) kb.push([btn_('📥 كل الطلبات', 'menu:all'), btn_('👑 الإدارة', 'menu:admin')]);
   else if (canSeeAll_(chatId)) kb.push([btn_('📥 كل الطلبات', 'menu:all')]);
   send_(chatId, text, kb);
@@ -1064,7 +1064,7 @@ function sendFoundFile_(user, fileId) {
   if (file.getSize() > 45 * 1024 * 1024) {
     return send_(user.chatId, '📄 ' + escapeHtml_(file.getName()) + ' أكبر من حد تلغرام، افتحه من هنا:\n' + file.getUrl());
   }
-  const kb = isManager_(user.id) ? [[btn_('🖨️ اطبعه بالمكتب', 'pf:' + fileId)]] : null;
+  const kb = isOwner_(user.id) ? [[btn_('🖨️ اطبعه بالمكتب', 'pf:' + fileId)]] : null;
   const res = sendDriveFile_(user.chatId, fileId, file.getName(), kb);
   if (!res.ok) send_(user.chatId, '📄 ما كدرت أدزه كملف، افتحه من هنا:\n' + file.getUrl());
 }
@@ -1518,7 +1518,7 @@ function handleOwnerCommand_(user, text) {
  *   📄 نموذج الطلب      يرسل نموذج الطلب الفارغ (من مجلد «مصنع المناقصات» بالدرايف)
  *   ⏰ المستمسكات       المستمسكات اللي تنتهي خلال 45 يوم
  *
- * المسموح: صاحب البوت والمدير (isManager_). بناء المناقصات (📦 والنموذج) لصاحب البوت بس.
+ * المسموح: صاحب البوت بس (isOwner_). المدير يطبع الطلبات الجاهزة بس بموافقته (✅ اطبعه).
  */
 
 const OFFICE_BUTTONS = {
@@ -1567,7 +1567,7 @@ function laptopLine_(st) {
 }
 
 function showOffice_(user) {
-  if (!isManager_(user.id)) return showMenu_(user.chatId, '⛔ المكتب للمدير بس.');
+  if (!isOwner_(user.id)) return showMenu_(user.chatId, '⛔ المكتب لحارث بس.');
   const st = workerCall_('/office/status');
   const kb = (isOwner_(user.id) ? [[btn_('📦 مناقصة جديدة', 'off:tender'), btn_('📄 نموذج الطلب', 'off:form')]] : [])
     .concat([[btn_('📄 اطبع ملف', 'off:file'), btn_('⏰ المستمسكات', 'off:docs')],
@@ -1580,7 +1580,7 @@ function showOffice_(user) {
 }
 
 function handleOfficeButton_(user, action) {
-  if (!isManager_(user.id)) return send_(user.chatId, '⛔ المكتب للمدير بس.');
+  if (!isOwner_(user.id)) return send_(user.chatId, '⛔ المكتب لحارث بس.');
   if (action === 'home') { clearState_(user.chatId); return showMenu_(user.chatId, 'شنو تحتاج؟'); }
   if (action === 'file') {
     setState_(user.chatId, { flow: 'print', step: 0, data: {}, files: [] });
@@ -1641,7 +1641,7 @@ function driveFileBlob_(file) {
 
 /** زر 🖨️ تحت ملف بالأرشيف (pf:<id>). */
 function printArchiveFile_(user, fileId) {
-  if (!isManager_(user.id)) return send_(user.chatId, '⛔ الطباعة للمدير بس.');
+  if (!isOwner_(user.id)) return send_(user.chatId, '⛔ الطباعة من الأرشيف لحارث بس.');
   let file;
   try { file = DriveApp.getFileById(fileId); } catch (e) { return send_(user.chatId, 'الملف مو موجود.'); }
   const folderSet = {};
@@ -1664,7 +1664,7 @@ function inRequests_(file) {
 
 /** رسائل المستخدم وهو بخطوة «اطبع ملف» أو «رسالة على الشاشة». */
 function handleOfficeInput_(user, state, msg) {
-  if (!isManager_(user.id)) { clearState_(user.chatId); return; }
+  if (!isOwner_(user.id)) { clearState_(user.chatId); return; }
   const text = (msg.text || '').trim();
   if (state.flow === 'screen') {
     if (!text) return send_(user.chatId, 'اكتب الرسالة نص، أو دوس إلغاء.');

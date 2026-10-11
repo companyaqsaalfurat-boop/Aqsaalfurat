@@ -21,7 +21,7 @@
  *   TG_TOKEN    رمز البوت، نفس TELEGRAM_TOKEN (نوعه Secret) — للمكتب بس
  *   OWNER_ID    رقم صاحب البوت بتلغرام — للمكتب بس
  *   OFFICE_PIN  رمز يكتبه حارث بالمكتب أول مرة (نوعه Secret) — للمكتب بس. صاحب الرمز يشوف كلشي
- *   MANAGER_PIN (اختياري، Secret) رمز ثاني للمدير: نفس الموقع بس بدون مصنع المناقصات
+ *   MANAGER_PIN (اختياري، Secret) رمز ثاني للمدير: يشوف المناقصات والطلبات بس، بدون اللابتوب ومصنع المناقصات
  *   OFFICE_KV   ربط KV namespace (Bindings) — طابور أوامر برنامج اللابتوب
  *   API_KEY     (اختياري، Secret) نفس API_KEY بـ Script Properties — حتى الموقع يعرض المناقصات والطلبات
  *
@@ -184,6 +184,8 @@ async function officeCommand(request, env) {
   try { data = await request.json(); } catch (e) { return new Response('bad json', { status: 400 }); }
   const gate = await pinGate(request, env, data && data.pin);
   if (gate) return gate;
+  const deniedCmd = laptopDenied(env, data.pin);
+  if (deniedCmd) return deniedCmd;
   const title = OFFICE_CMDS[data.cmd];
   if (!title) return new Response('unknown command', { status: 400 });
   const extra = typeof data.text === 'string' && data.cmd === 'text' ? '\n' + data.text.slice(0, 300) : '';
@@ -396,10 +398,9 @@ function pinRole(env, pin) {
   return null;
 }
 
-/** المصنع لحارث بس: أي رمز غير OFFICE_PIN ينرفض. */
-function factoryDenied(request, env, cmd) {
-  if (cmd !== 'tender' || pinRole(env, request.headers.get('X-Office-Pin')) === 'owner') return null;
-  return json({ ok: false, error: 'owner only' }, 403);
+/** اللابتوب (أوامر وطباعة ومصنع) لحارث بس: رمز المدير ينرفض. */
+function laptopDenied(env, pin) {
+  return pinRole(env, pin) === 'owner' ? null : json({ ok: false, error: 'owner only' }, 403);
 }
 
 /** يتأكد من رمز المكتب. 10 محاولات غلط من نفس الـ IP خلال ربع ساعة تقفل الدخول. يرجّع null إذا تمام. */
@@ -438,12 +439,12 @@ async function officeUpload(request, env) {
   if (request.method !== 'POST') return new Response('method', { status: 405 });
   const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
   if (gate) return gate;
+  const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
+  if (denied) return denied;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
-  const denied = factoryDenied(request, env, data.cmd);
-  if (denied) return denied;
   const name = String(data.name || 'ملف').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
   if (data.cmd === 'tender' && !/\.(xlsx|json)$/i.test(name)) return json({ ok: false, error: 'xlsx only' }, 400);
   if (typeof data.b64 !== 'string' || !data.b64) return json({ ok: false, error: 'no file' }, 400);
@@ -469,6 +470,8 @@ async function officePart(request, env, url) {
   if (request.method !== 'POST') return new Response('method', { status: 405 });
   const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
   if (gate) return gate;
+  const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
+  if (denied) return denied;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
   const id = url.searchParams.get('id') || '';
   const n = Number(url.searchParams.get('n'));
@@ -484,12 +487,12 @@ async function officeCommit(request, env) {
   if (request.method !== 'POST') return new Response('method', { status: 405 });
   const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
   if (gate) return gate;
+  const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
+  if (denied) return denied;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
-  const denied = factoryDenied(request, env, data.cmd);
-  if (denied) return denied;
   const id = String(data.id || ''), parts = Number(data.parts), size = Number(data.size);
   if (!/^f[a-z0-9]{8,24}$/.test(id) || !Number.isInteger(parts) || parts < 1 || parts > PART_COUNT) return json({ ok: false, error: 'bad id' }, 400);
   if (!(size > 0) || size > BIG_MAX) return json({ ok: false, error: 'too big' }, 413);
