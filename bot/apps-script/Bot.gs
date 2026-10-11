@@ -106,6 +106,9 @@ function handleLoose_(user, msg) {
     return handleInput_(user, getState_(user.chatId), msg);
   }
   if (!text || text.charAt(0) === '/') return showMenu_(user.chatId, 'اختار من القائمة 👇');
+  // «مناقصات كركوك» وأمثالها: جواب فوري من المنصة بدون ما ينتظر Claude
+  const gov = tenderQuery_(text);
+  if (gov) return answerTenders_(user, gov, text);
   setState_(user.chatId, { flow: 'loose', step: 0, data: { text: text }, files: [] });
   send_(user.chatId, '«' + escapeHtml_(text.slice(0, 200)) + '»\nشنو أسوي بيها؟', [
     [btn_('🙋 أرسلها طلب لـ Claude', 'loose:ask'), btn_('🔍 دوّر بالأرشيف', 'loose:search')]
@@ -270,6 +273,7 @@ function handleCallback_(user, data, message) {
   const kind = parts[0];
   const value = parts.slice(1).join(':');
 
+  if (kind === 'it') return studyTender_(user, value);
   if (kind === 'menu') {
     if (value === 'mine') return showMine_(user);
     if (value === 'tenders') return showTenders_(user);
@@ -454,7 +458,15 @@ function submit_(user, state) {
   appendRequest_(req);
   clearState_(user.chatId);
 
-  send_(user.chatId, '✅ انرسل الطلب <b>' + req.id + '</b>\nClaude يشتغل عليه، والملفات توصلك هنا من تجهز (عادة خلال ساعة).');
+  // طلب عن مناقصات محافظة: الجواب فوراً من المنصة، والطلب يصير «جاهز» حتى ما يتكرر
+  const gov = state.files.length ? null : tenderQuery_(req.notes);
+  if (gov) {
+    send_(user.chatId, '✅ انرسل الطلب <b>' + req.id + '</b>. أدوّر بالمنصة هسه…');
+    const ok = answerTenders_(user, gov, req.notes);
+    if (ok) updateStatus_(req.id, 'جاهز', 'انجاوب فوراً من المنصة (مناقصات ' + gov + ')');
+  } else {
+    send_(user.chatId, '✅ انرسل الطلب <b>' + req.id + '</b>\nClaude يشتغل عليه، والملفات توصلك هنا من تجهز (عادة خلال ساعة).');
+  }
   const note = '📥 طلب جديد ' + req.id + ' من ' + escapeHtml_(user.name) + '\n' + summary_(state);
   const mgr = prop_('MANAGER_ID');
   if (mgr && mgr !== user.id) send_(mgr, note);

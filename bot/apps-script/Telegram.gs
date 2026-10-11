@@ -24,6 +24,34 @@ function send_(chatId, text, keyboard) {
   return tg_('sendMessage', payload);
 }
 
+/**
+ * رسالة طويلة: تنقسم قطع (حد تلغرام 4096 حرف)، وترجع ok=false مع السبب إذا ما وصلت.
+ * إذا تلغرام رفض الـ HTML، نعيدها نص عادي حتى ما تضيع.
+ */
+function sendLong_(chatId, text, keyboard) {
+  const parts = [];
+  let rest = String(text || '');
+  while (rest.length > 3800) {
+    let cut = rest.lastIndexOf('\n', 3800);
+    if (cut < 1000) cut = 3800;
+    parts.push(rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+  parts.push(rest);
+  let res = { ok: true };
+  parts.forEach(function (p, i) {
+    const kb = i === parts.length - 1 ? keyboard : null;
+    let r = send_(chatId, p, kb);
+    if (!r.ok && /parse|entit/i.test(r.description || '')) {
+      const payload = { chat_id: chatId, text: p.replace(/<[^>]+>/g, '') };
+      if (kb) payload.reply_markup = { inline_keyboard: kb };
+      r = tg_('sendMessage', payload);
+    }
+    if (!r.ok) res = r;
+  });
+  return res;
+}
+
 function edit_(chatId, messageId, text, keyboard) {
   const payload = { chat_id: chatId, message_id: messageId, text: text, parse_mode: 'HTML' };
   if (keyboard) payload.reply_markup = { inline_keyboard: keyboard };

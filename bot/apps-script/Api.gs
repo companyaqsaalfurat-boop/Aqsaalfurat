@@ -29,8 +29,14 @@ function handleApi_(d) {
 
     case 'update': {
       const req = updateStatus_(d.id, d.status, d.note);
-      if (d.notify) send_(req.chat_id, 'ℹ️ ' + d.id + ': ' + escapeHtml_(d.status) + (d.note ? '\n' + escapeHtml_(d.note) : ''));
-      return { request: req };
+      if (!d.notify) return { request: req, sent: false, note: 'بدون notify ما ينرسل شي لصاحب الطلب' };
+      const res = sendLong_(req.chat_id, 'ℹ️ ' + d.id + ': ' + escapeHtml_(d.status) + (d.note ? '\n' + escapeHtml_(d.note) : ''));
+      // إذا ما وصلت، صاحب البوت يعرف بدل ما تضيع بصمت
+      if (!res.ok && prop_('OWNER_ID')) {
+        send_(prop_('OWNER_ID'), '⚠️ جواب الطلب ' + d.id + ' ما وصل لـ ' + escapeHtml_(req.requester || req.chat_id) +
+          ': ' + escapeHtml_(res.description || 'خطأ غير معروف'));
+      }
+      return { request: req, sent: !!res.ok, error: res.ok ? '' : (res.description || '') };
     }
 
     case 'upload': {

@@ -12,7 +12,7 @@
 
 ## البوت (مجلد bot/)
 بوت تلغرام على Google Apps Script (حساب الشركة)، يمر عبر وسيط Cloudflare (`bot/cloudflare/worker.js`) حتى يرد فوراً.
-- الكود الكامل بملف واحد: `bot/single/Code.gs` (يتولّد من `bot/apps-script/*.gs` بترتيب Config, Telegram, Storage, Bot, Search, Tenders, Admin, Api, Setup, Poll, Worker). عدّل الملفات الأصلية ثم أعد التوليد بـ `python3 bot/build.py`.
+- الكود الكامل بملف واحد: `bot/single/Code.gs` (يتولّد من `bot/apps-script/*.gs` بترتيب Config, Telegram, Storage, Bot, Search, Tenders, Itp, Admin, Office, Api, Setup, Poll, Worker). عدّل الملفات الأصلية ثم أعد التوليد بـ `python3 bot/build.py`.
 - المستخدم يلصق الكود يدوياً بـ Apps Script وبعدها Deploy ← Manage deployments ← New version. أي تعديل بالكود ما يشتغل لحد ما يسوي هذا. اسأله إذا حدّث.
 - القائمة: اطلب شي (طلب حر + ملفات)، بحث بالأرشيف، تصفح الأرشيف، مناقصات اليوم، اعتذار، وصل، طلباتي. صاحب البوت (OWNER_ID) عنده 📥 كل الطلبات و👑 الإدارة (/add /remove /manager /watch /unwatch /say /admin). المراقبين (WATCH_IDS) يوصلهم نسخة من كل طلب.
 - الطلبات تنكتب بجدول «طابور بوت أقصى الفرات» (مجلد 09_طلبات_البوت بالأرشيف).
@@ -36,7 +36,8 @@ python3 bridge.py tenders-list
 معالجة طلب: اقرأ الطلب (النص بعمود ملاحظات) ← جهّزه بمهارة `aqsa-tender-package` (أو مهارة الاعتذارات `company-apology-letters`) ← upload ← deliver. الطلب الحر ممكن يكون أي شي (كتاب، ملف من الأرشيف، بحث).
 
 ## الرصد اليومي للمناقصات
-المصدر الأساسي: منصة الإعلانات الموحدة **itp.iq** (واجهة `api.itp.iq/api/bus/tenders/get` بـ POST مع page وcount، بدون تسجيل دخول، فيها آلاف الإعلانات، الإعلانات PDF مصوّرة وتنقرأ كصور). مواقع الأنبار (anbar.iq) وبعض المحافظات تشتغل. مواقع وزارة النفط والكهرباء وkirkuk.gov.iq غالباً مغلقة (403 أو انقطاع).
+المصدر الأساسي: منصة الإعلانات الموحدة **itp.iq** (واجهة `api.itp.iq/api/bus/tenders/get` بـ POST مع page وcount، بدون تسجيل دخول، فيها آلاف الإعلانات، الإعلانات PDF مصوّرة وتنقرأ كصور). **الصفحات تبدي من 0** (page:1 يفوّت أحدث الإعلانات، وهذا خلّى طلب «مناقصات كركوك» يطلع وحدة بدل 7 بـ 2026-10-11)، وأكبر count = 1000 (4 صفحات تكفي). المحافظة ممكن تكون بس باسم الجهة (organization.name / parentOrganization.name)، مو بالعنوان. curl يشتغل، python urllib ينرفض 403.
+- البوت (Itp.gs) يجاوب فوراً «مناقصات <محافظة>» من المنصة، ويه أزرار «🔎 ادرس N» تسوي طلب دراسة لـ Claude. `update --notify` صار يرجّع sent/error، وإذا ما وصلت الرسالة ينبّه صاحب البوت. مواقع الأنبار (anbar.iq) وبعض المحافظات تشتغل. مواقع وزارة النفط والكهرباء وkirkuk.gov.iq غالباً مغلقة (403 أو انقطاع).
 المحافظات: بغداد، الأنبار، نينوى، كركوك، صلاح الدين. إنشائي أولاً، وكركوك كل شي مفيد. الدرجة الخامسة: تأكد من سقف الكلفة قبل ما تكتب «مؤهل».
 JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,gov,category,cost,closing(YYYY-MM-DD),link,fit,notes}]}`.
 
