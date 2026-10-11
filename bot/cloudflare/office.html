@@ -273,7 +273,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
         <div class="card-h"><h3>شغلات سريعة</h3></div>
         <div class="quick">
           <button class="qa" type="button" data-pick="printfile"><span class="ic">🖨️</span><b>اطبع ملف</b><span>PDF أو Word أو صورة</span></button>
-          <button class="qa" type="button" data-go="tenders"><span class="ic">📊</span><b>المناقصات</b><span>كل المنصة مباشرة</span></button>
+          <button class="qa" type="button" data-pick="tender"><span class="ic">📦</span><b>مناقصة جديدة</b><span>دز طلب مناقصة xlsx</span></button>
           <button class="qa" type="button" data-cmd="docs"><span class="ic">⏰</span><b>المستمسكات</b><span>شنو ينتهي قريباً</span></button>
           <button class="qa" type="button" data-cmd="text"><span class="ic">✍️</span><b>رسالة للشاشة</b><span>تطلع على اللابتوب</span></button>
           <button class="qa" type="button" data-cmd="print"><span class="ic">📄</span><b>صفحة تجربة</b><span>تأكد الطابعة شغّالة</span></button>
@@ -304,10 +304,14 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
         <div class="actions"><button class="btn" type="button" data-cmd="print">📄 صفحة تجربة</button></div>
       </section>
       <section class="card span-6">
-        <div class="card-h"><h2>المستمسكات</h2></div>
-        <p class="muted small">يفحص مستمسكات الشركة (الهويات والشهادات والكفالات) ويگلك شنو ينتهي خلال 45 يوم. النتيجة تطلع بسجل اللابتوب هنا وبالبوت.</p>
-        <div class="actions"><button class="btn primary" type="button" data-cmd="docs">⏰ فحص المستمسكات</button></div>
-        <p class="note">بناء حزم المناقصات من البوت بس (🖥️ المكتب ← 📦 مناقصة جديدة)، حتى تبقى بإيد المدير.</p>
+        <div class="card-h"><h2>مصنع المناقصات</h2></div>
+        <p class="muted small">عبّي «طلب مناقصة.xlsx» (الشركة، الجهة، رقم الدعوة، المواد بالأسعار) ودزه. المصنع باللابتوب يبني الحزمة ويحفظها بالأرشيف، والخلاصة توصلك هنا وبالبوت.</p>
+        <label class="drop" id="drop-tender">
+          <span class="ic">📦</span><b>دز طلب المناقصة</b><span class="small muted">ملف xlsx</span>
+          <input type="file" id="f-tender" hidden accept=".xlsx,.json">
+        </label>
+        <ul class="uplist" id="up-tender"></ul>
+        <div class="actions"><button class="btn" type="button" data-cmd="docs">⏰ فحص المستمسكات</button></div>
       </section>
       <section class="card span-12">
         <div class="card-h"><h2>التحكم باللابتوب</h2><span class="sp"></span><span class="pill" id="pill2" style="background:var(--raised);color:var(--fg)"><i></i><span></span></span></div>
@@ -589,7 +593,7 @@ document.addEventListener("click", e => {
     go(g.dataset.go); return;
   }
   const p = e.target.closest("[data-pick]");
-  if (p) { $("f-print").click(); return; }
+  if (p) { $(p.dataset.pick === "tender" ? "f-tender" : "f-print").click(); return; }
   const rf = e.target.closest("[data-refresh]");
   if (rf) { loadData(rf.dataset.refresh, true); return; }
 });
@@ -597,13 +601,14 @@ $("askf").addEventListener("submit", e => { e.preventDefault(); const v = $("ask
 
 // ---------- uploads ----------
 async function upload(cmd, files){
-  const list = $("up-print");
+  const list = $(cmd === "tender" ? "up-tender" : "up-print");
   if (S.view !== "laptop") go("laptop");
   for (const f of files) {
     const li = document.createElement("li"); li.innerHTML = `<span>${esc(f.name)}</span><span class="tag">يرفع…</span>`; list.prepend(li);
     const tag = li.lastChild;
     const fail = t => { tag.className = "tag bad"; tag.textContent = t; };
     if (f.size > MAX_FILE) { fail("أكبر من 150 ميغا"); continue; }
+    if (cmd === "tender" && !/\.(xlsx|json)$/i.test(f.name)) { fail("لازم xlsx"); continue; }
     if (window.__office3d && cmd === "printfile") window.__office3d.cmd("print");
     if (!LIVE) { tag.className = "tag ok"; tag.textContent = "تجربة ✓"; continue; }
     try {
@@ -619,7 +624,7 @@ async function upload(cmd, files){
         }
       }
       await api("/office/commit", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({cmd, name:f.name, id, parts, size:f.size})});
-      tag.className = "tag ok"; tag.textContent = "انرسل للطابعة ✓";
+      tag.className = "tag ok"; tag.textContent = cmd === "tender" ? "انرسل للمصنع ✓" : "انرسل للطابعة ✓";
     } catch(e) { if (e instanceof NoPin || e instanceof Locked) return; fail(e.status === 413 ? "كبير" : "ما انرسل"); }
   }
   refreshStatus().catch(()=>{});
@@ -629,9 +634,10 @@ function wireDrop(zoneId, inputId, cmd){
   inp.addEventListener("change", () => { if (inp.files.length) upload(cmd, [...inp.files]); inp.value = ""; });
   ["dragenter","dragover"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.add("over"); }));
   ["dragleave","drop"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.remove("over"); }));
-  z.addEventListener("drop", e => { const fs = [...(e.dataTransfer.files||[])]; if (fs.length) upload(cmd, fs); });
+  z.addEventListener("drop", e => { const fs = [...(e.dataTransfer.files||[])]; if (fs.length) upload(cmd, cmd === "tender" ? fs.slice(0,1) : fs); });
 }
 wireDrop("drop-print","f-print","printfile");
+wireDrop("drop-tender","f-tender","tender");
 $("qa-archive").href = ARCHIVE;
 
 // ---------- data (tenders / requests) ----------
