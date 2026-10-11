@@ -213,7 +213,7 @@ function itpTenders_() {
   return { ok: true, items: items, at: res.at };
 }
 
-function itpLink_(t) { return 'https://itp.iq/tenders/' + t.id; }
+function itpLink_(t) { return 'https://itp.iq/BUSINESS/tenders/' + t.id; }
 
 function whenText_(close) {
   const d = daysLeft_(close);

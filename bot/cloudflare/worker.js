@@ -618,7 +618,7 @@ async function alertNewItp(env, items) {
   const order = t => (t.gov === 'كركوك' ? 0 : 1);
   fresh.sort((a, b) => order(a) - order(b));
   const lines = fresh.slice(0, 15).map(t => '• ' + t.gov + ' | ' + t.title.slice(0, 90) + '\n  ' + t.entity.slice(0, 70) +
-    (t.cost ? ' | ' + Number(t.cost).toLocaleString('en-US') : '') + ' | غلق ' + t.close.slice(0, 10) + '\n  https://itp.iq/tenders/' + t.id);
+    (t.cost ? ' | ' + Number(t.cost).toLocaleString('en-US') : '') + ' | غلق ' + t.close.slice(0, 10) + '\n  https://itp.iq/BUSINESS/tenders/' + t.id);
   await tellOwner(env, '📢 مناقصات جديدة بالمنصة (' + fresh.length + '):\n\n' + lines.join('\n') +
     (fresh.length > 15 ? '\n\n…والباقي بالموقع' : ''));
 }

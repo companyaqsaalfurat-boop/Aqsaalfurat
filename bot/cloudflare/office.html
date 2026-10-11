@@ -224,6 +224,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
   <span class="sp"></span>
   <span class="clock" id="clock"></span>
   <button class="iconbtn" id="theme" type="button" aria-label="غيّر الألوان" title="فاتح / غامق">🌓</button>
+  <button class="iconbtn" id="logout" type="button" aria-label="خروج" title="خروج (تبديل الرمز)" hidden>⏏</button>
 </header>
 
 <nav class="nav" id="nav" aria-label="أقسام المكتب">
@@ -474,7 +475,7 @@ const money = v => { const n = Number(String(v||"").replace(/[^\d.]/g,"")); retu
 function fromItp(x){
   return {key:x.id, src:"itp", title:x.title, entity:x.entity, ministry:x.ministry, number:x.number, gov:x.gov, category:x.subject, type:x.type,
     cost:x.cost ? money(x.cost) + (x.cur && x.cur !== "IQD" ? " " + x.cur : "") : "", doc:x.doc ? money(x.doc) : "", closing:x.close, publish:x.publish,
-    link:"https://itp.iq/tenders/" + x.id, pdf:x.pdf, place:x.place, tags:x.tags||[], ext:x.ext, rep:x.rep, status:""};
+    link:"https://itp.iq/BUSINESS/tenders/" + x.id, pdf:x.pdf, place:x.place, tags:x.tags||[], ext:x.ext, rep:x.rep, status:""};
 }
 
 // ---------- demo data (خارج الوسيط) ----------
@@ -522,9 +523,17 @@ function go(v, opts){
 }
 function showGate(msg){
   VIEWS.forEach(x => $("v-"+x).hidden = true);
+  $("logout").hidden = true;
   $("v-gate").hidden = false; $("pin-msg").textContent = msg || ""; $("pin").value = "";
   setTimeout(()=>$("pin").focus(), 50);
 }
+// خروج: يمسح الرمز من هذا الجهاز حتى ينكتب رمز ثاني
+$("logout").addEventListener("click", async () => {
+  if (!(await ask("تطلع من الموقع؟", "الرمز ينمسح من هذا الجهاز وتكتبه مرة ثانية.", "اطلع"))) return;
+  store(PIN_KEY, ""); S.owner = undefined; S.status = null; S.itp = null; S.tenders = null; S.requests = null; S.itpAt = S.tendersAt = S.requestsAt = 0;
+  document.querySelectorAll('#nav,#pill').forEach(el => el.hidden = false);
+  showGate("طلعت. اكتب الرمز حتى تدخل.");
+});
 $("nav").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (b) go(b.dataset.view); });
 $("pinf").addEventListener("submit", async e => {
   e.preventDefault();
@@ -538,6 +547,7 @@ async function refreshStatus(){
   if (!LIVE) { S.status = DEMO.status; renderStatus(); return; }
   S.status = await api("/office/api");
   S.dataOn = !!S.status.data;
+  $("logout").hidden = !LIVE;
   // المدير (MANAGER_PIN) يشوف المناقصات بس، والباقي لحارث
   const owner = S.status.role !== "manager";
   S.owner = owner;
