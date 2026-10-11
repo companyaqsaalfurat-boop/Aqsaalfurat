@@ -110,6 +110,21 @@ function Print-File($path) {
   if ($p) { $p | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue }
 }
 
+# الطابعة مطفية أو مفصولة؟ الورقة تبقى بطابور الويندوز وتطلع وحدها أول ما تشتغل الطابعة.
+# (الطابعة النايمة «Sleep» تصحى وحدها ويه الورقة، فهذا يطلع بس إذا مطفية بالكامل أو بيها خلل)
+function Printer-Note {
+  try {
+    $w = Get-CimInstance Win32_Printer -Filter 'Default=True' -ErrorAction Stop | Select-Object -First 1
+    if (-not $w) { return '' }
+    $st = "$((Get-Printer -Name $w.Name -ErrorAction SilentlyContinue).PrinterStatus)"
+    if ($w.WorkOffline -or $st -match 'Offline|Error|NotAvailable|PaperOut|PaperJam|NoToner|DoorOpen') {
+      $why = $(if ($st -and $st -ne 'Normal') { " ($st)" } else { '' })
+      return "`n⏳ الطابعة مطفية أو مو متصلة${why}: الورقة بالطابور وتنطبع وحدها أول ما تشتغل."
+    }
+  } catch { }
+  return ''
+}
+
 function Print-TestPage {
   $f = Join-Path $env:TEMP 'aqsa-test-page.txt'
   $text = "شركة أقصى الفرات للمقاولات العامة`r`nصفحة تجربة من المكتب الافتراضي`r`n" + (Get-Date -Format 'yyyy-MM-dd HH:mm')
@@ -146,7 +161,7 @@ function Print-BotFile($c) {
   try {
     Print-File $tmp
     Move-Item -LiteralPath $tmp -Destination (Join-Path $doneDir ($stamp + $name)) -Force
-    Report "🖨️ انطبع: $name" $c.chat
+    Report ("🖨️ انطبع: $name" + (Printer-Note)) $c.chat
   } catch {
     Log "print failed $name : $_"
     Move-Item -LiteralPath $tmp -Destination (Join-Path $failDir ($stamp + $name)) -Force -ErrorAction SilentlyContinue
@@ -576,11 +591,16 @@ function Laptop-Status {
   }
   $bat = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
   $def = (Get-CimInstance Win32_Printer -Filter 'Default=True' -ErrorAction SilentlyContinue | Select-Object -First 1).Name
+  $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue
   $wordOk = [bool](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Winword.exe' -ErrorAction SilentlyContinue)
   $waiting = 0
   if ($jobsDir) { $waiting = @(Get-ChildItem -Path $jobsDir -File -ErrorAction SilentlyContinue).Count }
   return @{
-    computer = $env:COMPUTERNAME; user = $env:USERNAME; version = $version
+    computer = $env:COMPUTERNAME; model = "$($cs.Manufacturer) $($cs.Model)".Trim()
+    printerNote = (Printer-Note).Trim()
+    hourlyWake = [bool](Get-ScheduledTask -TaskName 'AqsaOfficeWakeHourly' -ErrorAction SilentlyContinue)
+    hibernateOnLowBattery = [bool]$script:hibOnCrit
+    user = $env:USERNAME; version = $version
     windows = "$($os.Caption)"; upSince = $(if ($os) { $os.LastBootUpTime.ToString('yyyy-MM-dd HH:mm') } else { '' })
     agentSince = $started.ToString('yyyy-MM-dd HH:mm')
     disks = @($disks)
@@ -598,6 +618,9 @@ function Status-Text {
   $d = ($s.disks | ForEach-Object { "$($_.drive): $($_.freeGB) GB" }) -join '، '
   $t = "💻 حالة اللابتوب ($($s.computer)) — برنامج المكتب $($s.version)`n• شغّال من: $($s.upSince)`n• البطارية: $($s.battery) (الشاحن $($s.charger))`n• المساحة الفارغة: $d"
   $t += "`n• الطابعة الافتراضية: $($s.defaultPrinter)"
+  if ($s.printerNote) { $t += "`n  " + $s.printerNote.TrimStart([char]0x23F3).Trim() }
+  $t += "`n• الجهاز: $($s.model)"
+  $t += "`n• يصحى كل ساعة: " + $(if ($s.hourlyWake) { '✓' } else { '✗' }) + '  • سبات بدل الإطفاء لمن تخلص البطارية: ' + $(if ($s.hibernateOnLowBattery) { '✓' } else { '✗' })
   $t += "`n• Word: " + $(if ($s.word) { '✓' } else { '✗' }) + '  • Python (المصنع): ' + $(if ($s.python) { '✓' } else { '✗' }) + '  • Google Drive: ' + $(if ($s.googleDrive) { '✓ شغّال' } else { '✗ مطفي' })
   if ($s.printFolderWaiting) { $t += "`n• ملفات تنتظر الطباعة: $($s.printFolderWaiting)" }
   return $t
@@ -625,7 +648,7 @@ function Run-Command($c) {
     'printpath' {
       $p = Allowed-Path $c.path
       Print-File $p
-      Report ('🖨️ انطبع: ' + (Split-Path $p -Leaf)) $to
+      Report ('🖨️ انطبع: ' + (Split-Path $p -Leaf) + (Printer-Note)) $to
     }
     'tender' {
       $tmp = Fetch-File $c
@@ -643,7 +666,7 @@ function Run-Command($c) {
       else { Report ("⏰ تنتهي قريباً:`n" + (($list | ForEach-Object { "• $($_.name) ($($_.company)): $($_.expiry) — باقي $($_.days) يوم" }) -join "`n")) $to }
     }
     'status'   { Report (Status-Text) $to }
-    'print'    { Print-TestPage; Report '🖨️ انطبعت صفحة التجربة' $to }
+    'print'    { Print-TestPage; Report ('🖨️ انطبعت صفحة التجربة' + (Printer-Note)) $to }
     'shutdown' { Report '⏻ اللابتوب ينطفي بعد دقيقة' $to; shutdown.exe /s /t 60 /c 'أمر من مكتب أقصى الفرات' }
     'restart'  { Report '🔄 اللابتوب يعيد التشغيل بعد دقيقة' $to; shutdown.exe /r /t 60 /c 'أمر من مكتب أقصى الفرات' }
     'lock'     { rundll32.exe user32.dll,LockWorkStation; Report '🔒 انقفلت الشاشة' $to }
@@ -668,7 +691,7 @@ function Watch-PrintFolder {
         Print-File $file.FullName
         # ما نحذف شي: الملف المطبوع ينتقل لمجلد «انطبع»
         Move-Item -LiteralPath $file.FullName -Destination (Join-Path $doneDir ((Get-Date -Format 'yyyyMMdd-HHmm-') + $name)) -Force
-        Report "🖨️ انطبع: $name"
+        Report ("🖨️ انطبع: $name" + (Printer-Note))
       } catch {
         Log "print failed $name : $_"
         # ينتقل لمجلد «ما انطبع» حتى ما يعيد المحاولة كل 5 ثواني
@@ -696,12 +719,37 @@ function Set-PowerPolicy {
     @('/change', 'standby-timeout-ac', '0'),
     @('/change', 'hibernate-timeout-ac', '0'),
     @('/setacvalueindex', 'SCHEME_CURRENT', 'SUB_BUTTONS', 'LIDACTION', '0'),
+    # مؤقتات الصحوة مسموحة (على الشاحن والبطارية) حتى مهمة «يصحى كل ساعة» تشتغل
+    @('/setacvalueindex', 'SCHEME_CURRENT', 'SUB_SLEEP', 'RTCWAKE', '1'),
+    @('/setdcvalueindex', 'SCHEME_CURRENT', 'SUB_SLEEP', 'RTCWAKE', '1'),
     @('/setactive', 'SCHEME_CURRENT')
   )
   $failed = @()
   foreach ($a in $cmds) {
     & powercfg.exe @a 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { $failed += ($a -join ' ') }
+  }
+  # البطارية لمن تخلص: سبات (Hibernate) بدل الإطفاء، حتى مهمة الصحوة ترجّعه لمن ترجع الكهرباء
+  $hib = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power' -Name HibernateEnabled -ErrorAction SilentlyContinue).HibernateEnabled
+  if ($hib -eq 1) {
+    & powercfg.exe /setdcvalueindex SCHEME_CURRENT SUB_BATTERY BATACTIONCRIT 2 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) { $script:hibOnCrit = $true } else { $failed += 'BATACTIONCRIT' }
+    & powercfg.exe /setactive SCHEME_CURRENT 2>&1 | Out-Null
+  }
+  # يصحى كل ساعة من النوم أو السبات: إذا الكهرباء رجعت يبقى شغّال ويتصل، وإذا بعده على البطارية يرجع ينام
+  try {
+    $wa = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit'
+    $wt = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Hours 1)
+    $ws = New-ScheduledTaskSettingsSet -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 1)
+    Register-ScheduledTask -TaskName 'AqsaOfficeWakeHourly' -Action $wa -Trigger $wt -Settings $ws -Force | Out-Null
+  } catch { $failed += "hourly wake: $_" }
+  $flag2 = Join-Path $dir 'power-set-1.5.json'
+  if (-not (Test-Path -LiteralPath $flag2)) {
+    $msg = '⚙️ ضبطت الصحوة: اللابتوب يصحى وحده كل ساعة من النوم'
+    if ($script:hibOnCrit) { $msg += '، ولمن تخلص البطارية يدخل سبات بدل ما ينطفي، فيرجع وحده بعد ما ترجع الكهرباء' }
+    else { $msg += '. (السبات مقفول بالويندوز، فلمن تخلص البطارية ينطفي وما يرجع وحده إلا من إعداد الـ BIOS)' }
+    @{ at = (Get-Date).ToString('yyyy-MM-dd HH:mm'); hibernate = [bool]$script:hibOnCrit } | ConvertTo-Json | Set-Content -LiteralPath $flag2 -Encoding UTF8
+    Report $msg
   }
   $flag = Join-Path $dir 'power-set.json'
   if (-not $failed.Count -and -not (Test-Path -LiteralPath $flag)) {
@@ -711,6 +759,7 @@ function Set-PowerPolicy {
   if ($failed.Count) { Log ('powercfg failed: ' + ($failed -join ' | ')) }
 }
 
+$hibOnCrit = $false
 $power = @{ line = ''; low = $false; critical = $false; lastLoop = Get-Date }
 # رسائل الطاقة تنتظر لحد ما يرجع الإنترنت (بعد الصحوة ياخذ ثواني)
 $outbox = New-Object System.Collections.ArrayList
@@ -725,7 +774,9 @@ function Watch-Power {
   $now = Get-Date
   $gap = ($now - $power.lastLoop).TotalSeconds
   # الحلقة تدور كل 5 ثواني؛ فجوة أكثر من دقيقتين = كان نايم
-  if ($gap -gt 120) {
+  $online = "$([System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus)" -eq 'Online'
+  # على البطارية الصحوة الساعية ترجع تنام وحدها، فما نبلّغ عنها
+  if ($gap -gt 120 -and $online) {
     Report-Later ('☀️ اللابتوب صحى. كان نايم من {0:HH:mm} لحد {1:HH:mm} ({2} دقيقة)' -f $power.lastLoop, $now, [int]($gap / 60))
   }
   $power.lastLoop = $now
