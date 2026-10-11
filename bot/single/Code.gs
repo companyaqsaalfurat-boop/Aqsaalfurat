@@ -400,13 +400,33 @@ function handleLoose_(user, msg) {
     return handleInput_(user, getState_(user.chatId), msg);
   }
   if (!text || text.charAt(0) === '/') return showMenu_(user.chatId, 'اختار من القائمة 👇');
+  // «دزلي مناقصات كركوك» ينجاوب من المنصة مباشرة
+  const tq = tenderQuery_(text);
+  if (tq) { clearState_(user.chatId); return showTenderQuery_(user, tq, text); }
+  // المدير: أي كلام ثاني بحث بالأرشيف مباشرة («دزلي ملف مناقصة 16»)
+  if (isPlainManager_(user.id)) {
+    watchLog_(user, '🔍 بحث: ' + escapeHtml_(text));
+    startFlow_(user, 'search', {}, true);
+    return runSearch_(user, text);
+  }
   setState_(user.chatId, { flow: 'loose', step: 0, data: { text: text }, files: [] });
   send_(user.chatId, '«' + escapeHtml_(text.slice(0, 200)) + '»\nشنو أسوي بيها؟', [
     [btn_('🙋 أرسلها طلب لـ Claude', 'loose:ask'), btn_('🔍 دوّر بالأرشيف', 'loose:search')]
   ]);
 }
 
+/** المدير بدون ما يكون صاحب البوت: قائمته مختصرة (مناقصات وتقييم وبحث بالأرشيف). */
+function isPlainManager_(id) {
+  return String(id) === String(prop_('MANAGER_ID')) && !isOwner_(id);
+}
+
 function showMenu_(chatId, text) {
+  if (isPlainManager_(chatId)) {
+    return send_(chatId, text + '\n\n✍️ أو اكتبلي مباشرة، مثل:\n• دزلي مناقصات كركوك\n• دزلي ملف مناقصة 16', [
+      [btn_('📊 مناقصات اليوم', 'menu:tenders'), btn_('🔍 دوّر بالأرشيف', 'menu:search')],
+      [btn_('📂 تصفح الأرشيف', 'menu:browse')]
+    ]);
+  }
   const kb = [
     [btn_('🙋 اطلب شي', 'menu:ask'), btn_('🔍 بحث بالأرشيف', 'menu:search')],
     [btn_('📂 تصفح الأرشيف', 'menu:browse'), btn_('📊 مناقصات اليوم', 'menu:tenders')],
@@ -895,13 +915,20 @@ function normalize_(s) {
     .toLowerCase();
 }
 
+// كلام الطلب اللي ما يفيد البحث («دزلي ملف مناقصة 16» = «مناقصة 16»)
+const FILLER_WORDS = ['دزلي', 'دزني', 'دز', 'ارسلي', 'أرسلي', 'ارسل', 'جيبلي', 'جيب', 'طلعلي', 'شوفلي', 'دورلي', 'دوّرلي', 'ابي', 'أبي',
+  'اريد', 'أريد', 'ممكن', 'رجاء', 'لو', 'سمحت', 'ملف', 'الملف', 'ملفات', 'الملفات', 'من', 'عن', 'مال', 'مالت', 'مالة', 'الارشيف', 'الأرشيف',
+  'بالارشيف', 'بالأرشيف', 'الدرايف', 'بالدرايف', 'كل', 'نسخة', 'نسخه'];
+
 function searchWords_(text) {
-  return String(text || '')
+  const all = String(text || '')
     .replace(/[٠-٩]/g, function (ch) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(ch); })
     .replace(/_/g, ' ')
+    .replace(/[؟?،,.!]/g, ' ')
     .split(/\s+/)
-    .filter(function (w) { return w.length > 1 || /^\d$/.test(w); })
-    .slice(0, 5);
+    .filter(function (w) { return w.length > 1 || /^\d$/.test(w); });
+  const useful = all.filter(function (w) { return FILLER_WORDS.indexOf(w) < 0; });
+  return (useful.length ? useful : all).slice(0, 5);
 }
 
 /**
@@ -1221,6 +1248,53 @@ function briefText_() {
 // ---------------------------------------------------------------- مناقصات المنصة (من الوسيط)
 
 const ITP_GOVS = ['كركوك', 'نينوى', 'صلاح الدين', 'الأنبار', 'بغداد'];
+const GOV_ALIASES = {
+  'كركوك': ['كركوك', 'الحويجه', 'داقوق', 'الدبس'], 'نينوى': ['نينوي', 'الموصل', 'موصل', 'تلعفر'],
+  'صلاح الدين': ['صلاح الدين', 'تكريت', 'سامراء', 'بيجي', 'الشرقاط'], 'الأنبار': ['الانبار', 'الرمادي', 'الفلوجه', 'هيت', 'حديثه', 'القائم'],
+  'بغداد': ['بغداد']
+};
+const TENDER_QUERY_WORDS = ['مناقصات', 'المناقصات', 'مناقصه', 'المناقصه', 'اليوم', 'الجديده', 'الجديد', 'جديده', 'المفتوحه', 'مفتوحه',
+  'شنو', 'هي', 'اكو', 'بيها', 'بكل', 'كل'];
+
+/**
+ * «دزلي مناقصات كركوك» أو «شنو مناقصات غاز الشمال»: يرجّع {govs, words}، وإذا الكلام عن ملف
+ * (ملف، دعوة 16، رقم، حزمة...) يرجّع null حتى يروح للبحث بالأرشيف.
+ */
+function tenderQuery_(text) {
+  const t = normalize_(text);
+  if (!/مناقص/.test(t) || /ملف|دعوه|رقم|حزم|عرض|كتاب|\d/.test(t)) return null;
+  const govs = ITP_GOVS.filter(function (g) {
+    return GOV_ALIASES[g].some(function (a) { return t.indexOf(normalize_(a)) >= 0; });
+  });
+  if (!/مناقصات/.test(t) && !govs.length) return null;
+  const aliasWords = [].concat.apply([], ITP_GOVS.map(function (g) { return GOV_ALIASES[g].map(normalize_); }));
+  const words = searchWords_(t).map(function (w) { return w.replace(/^(ب|ل)(?=ال)/, ''); }).filter(function (w) {
+    return TENDER_QUERY_WORDS.map(normalize_).indexOf(w) < 0 && aliasWords.indexOf(w) < 0 &&
+      !aliasWords.some(function (a) { return w.indexOf(a) >= 0; }) && w.length > 2;
+  });
+  return { govs: govs, words: words, fresh: /جديد/.test(t) };
+}
+
+/** يرد على «دزلي مناقصات ...» من بيانات المنصة (بدون Claude). */
+function showTenderQuery_(user, q, text) {
+  const res = itpTenders_();
+  if (!res.ok) return showMenu_(user.chatId, '⚠️ ما كدرت أجيب المناقصات هسة. جرّب بعد شوية.');
+  const since = Utilities.formatDate(new Date(Date.now() - 2 * 86400000), 'Asia/Baghdad', 'yyyy-MM-dd');
+  const items = res.items.filter(function (t) {
+    if (q.govs.length && q.govs.indexOf(t.gov) < 0) return false;
+    if (q.fresh && !(t.publish >= since)) return false;
+    const hay = normalize_([t.title, t.entity, t.ministry, t.place, t.subject].join(' '));
+    return q.words.every(function (w) { return hay.indexOf(w) >= 0; });
+  });
+  const what = [q.fresh ? 'الجديدة' : '', q.govs.join(' و'), q.words.join(' ')].filter(Boolean).join(' · ') || 'المحافظات الخمس';
+  if (!items.length) return showMenu_(user.chatId, '📊 ماكو مناقصات مفتوحة بـ «' + escapeHtml_(what) + '» بالمنصة هسة.');
+  send_(user.chatId, '📊 <b>' + items.length + ' مناقصة مفتوحة</b> (' + escapeHtml_(what) + ')' + (items.length > 10 ? '، هاي أقرب 10 غلقاً:' : ':'));
+  items.slice(0, 10).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t, user)); });
+  const site = siteButton_();
+  if (items.length > 10 && site && isOwner_(user.id)) send_(user.chatId, 'الباقي بالموقع:', [site]);
+  if (!isOwner_(user.id)) watchLog_(user, '📊 ' + escapeHtml_(text));
+  showMenu_(user.chatId, 'تكدر تدوس «🔎 قيّمها» تحت أي مناقصة حتى ينقيّم: ندخل لو لا.');
+}
 
 /** مناقصات المحافظات الخمس المفتوحة من الوسيط، كركوك أولاً والأقرب غلقاً، بدون اللي انشالت بـ «ما تهمنا». */
 function itpTenders_() {

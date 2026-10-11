@@ -106,13 +106,33 @@ function handleLoose_(user, msg) {
     return handleInput_(user, getState_(user.chatId), msg);
   }
   if (!text || text.charAt(0) === '/') return showMenu_(user.chatId, 'اختار من القائمة 👇');
+  // «دزلي مناقصات كركوك» ينجاوب من المنصة مباشرة
+  const tq = tenderQuery_(text);
+  if (tq) { clearState_(user.chatId); return showTenderQuery_(user, tq, text); }
+  // المدير: أي كلام ثاني بحث بالأرشيف مباشرة («دزلي ملف مناقصة 16»)
+  if (isPlainManager_(user.id)) {
+    watchLog_(user, '🔍 بحث: ' + escapeHtml_(text));
+    startFlow_(user, 'search', {}, true);
+    return runSearch_(user, text);
+  }
   setState_(user.chatId, { flow: 'loose', step: 0, data: { text: text }, files: [] });
   send_(user.chatId, '«' + escapeHtml_(text.slice(0, 200)) + '»\nشنو أسوي بيها؟', [
     [btn_('🙋 أرسلها طلب لـ Claude', 'loose:ask'), btn_('🔍 دوّر بالأرشيف', 'loose:search')]
   ]);
 }
 
+/** المدير بدون ما يكون صاحب البوت: قائمته مختصرة (مناقصات وتقييم وبحث بالأرشيف). */
+function isPlainManager_(id) {
+  return String(id) === String(prop_('MANAGER_ID')) && !isOwner_(id);
+}
+
 function showMenu_(chatId, text) {
+  if (isPlainManager_(chatId)) {
+    return send_(chatId, text + '\n\n✍️ أو اكتبلي مباشرة، مثل:\n• دزلي مناقصات كركوك\n• دزلي ملف مناقصة 16', [
+      [btn_('📊 مناقصات اليوم', 'menu:tenders'), btn_('🔍 دوّر بالأرشيف', 'menu:search')],
+      [btn_('📂 تصفح الأرشيف', 'menu:browse')]
+    ]);
+  }
   const kb = [
     [btn_('🙋 اطلب شي', 'menu:ask'), btn_('🔍 بحث بالأرشيف', 'menu:search')],
     [btn_('📂 تصفح الأرشيف', 'menu:browse'), btn_('📊 مناقصات اليوم', 'menu:tenders')],

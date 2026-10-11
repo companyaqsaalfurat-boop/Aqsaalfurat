@@ -47,13 +47,20 @@ function normalize_(s) {
     .toLowerCase();
 }
 
+// كلام الطلب اللي ما يفيد البحث («دزلي ملف مناقصة 16» = «مناقصة 16»)
+const FILLER_WORDS = ['دزلي', 'دزني', 'دز', 'ارسلي', 'أرسلي', 'ارسل', 'جيبلي', 'جيب', 'طلعلي', 'شوفلي', 'دورلي', 'دوّرلي', 'ابي', 'أبي',
+  'اريد', 'أريد', 'ممكن', 'رجاء', 'لو', 'سمحت', 'ملف', 'الملف', 'ملفات', 'الملفات', 'من', 'عن', 'مال', 'مالت', 'مالة', 'الارشيف', 'الأرشيف',
+  'بالارشيف', 'بالأرشيف', 'الدرايف', 'بالدرايف', 'كل', 'نسخة', 'نسخه'];
+
 function searchWords_(text) {
-  return String(text || '')
+  const all = String(text || '')
     .replace(/[٠-٩]/g, function (ch) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(ch); })
     .replace(/_/g, ' ')
+    .replace(/[؟?،,.!]/g, ' ')
     .split(/\s+/)
-    .filter(function (w) { return w.length > 1 || /^\d$/.test(w); })
-    .slice(0, 5);
+    .filter(function (w) { return w.length > 1 || /^\d$/.test(w); });
+  const useful = all.filter(function (w) { return FILLER_WORDS.indexOf(w) < 0; });
+  return (useful.length ? useful : all).slice(0, 5);
 }
 
 /**
