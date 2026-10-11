@@ -735,18 +735,8 @@ function discardStaged_(state) {
 // إرسال الطلب للطابور
 // ---------------------------------------------------------------------------
 
-// طلب بناء حزمة مناقصة (عرض تجاري/فني، القسم الرابع، تعهدات...): لحارث بس
-const PACKAGE_RE = /حزم[ةه]|حزمه|عرض\s*(تجاري|فني|سعر)|العرض\s*(التجاري|الفني)|القسم\s*الرابع|تعهدات|(سوي|سويلي|جهز|جهزلي|حضر|حضرلي|اكتب|ابني|اريد|أريد)\s+\S*\s*(مناقص[ةه]|دعو[ةه]|عطاء)/;
-
 function submit_(user, state) {
   const d = state.data;
-  if (state.flow === 'ask' && !d.eval && !isOwner_(user.id) && PACKAGE_RE.test([d.text, d.base].join(' ').replace(/[أإآ]/g, 'ا'))) {
-    clearState_(user.chatId);
-    showMenu_(user.chatId, '⛔ بناء حزم المناقصات لحارث بس. تكدر تطلب «🔎 قيّمها» من «📊 مناقصات اليوم»، أو تطلب ملف من الأرشيف.');
-    return null;
-  }
-  // علامة لـ Claude: الطلب من صاحب البوت، فمسموح يبني حزمة
-  if (state.flow === 'ask' && isOwner_(user.id) && d.text && d.text.indexOf('👑') !== 0) d.text = '👑 ' + d.text;
   const req = {
     id: nextRequestId_(), type: FLOW_NAMES[state.flow], chat_id: user.chatId, requester: user.name,
     company: d.company, number: d.number, entity: d.entity, closing: d.closing,
@@ -1291,10 +1281,8 @@ function handleItpButton_(user, action, id, message) {
       t.number ? 'رقم ' + t.number : '', t.gov, t.cost ? 'الكلفة التخمينية ' + t.cost : '', t.doc ? 'سعر الوثيقة ' + t.doc : '',
       'الغلق ' + t.close, t.pdf ? 'الإعلان ' + t.pdf : ''].filter(Boolean).join(' — ') +
       ' — حللها (الأهلية والسيولة والعمل المماثل والفلوس والشروط) ودز الحكم للمدير. لا تبني الحزمة.';
-    const state = { flow: 'ask', step: 0, data: { text: text, ref: itpLink_(t), eval: true }, files: [] };
-    const req = submit_(user, state);
-    if (!req) return;
-    done[id] = req.id;
+    const state = { flow: 'ask', step: 0, data: { text: text, ref: itpLink_(t) }, files: [] };
+    done[id] = submit_(user, state).id;
     const keys = Object.keys(done);
     if (keys.length > 150) keys.slice(0, keys.length - 150).forEach(function (k) { delete done[k]; });
     setProp_('ITP_EVAL', JSON.stringify(done));

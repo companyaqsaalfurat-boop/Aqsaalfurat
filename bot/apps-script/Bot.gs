@@ -441,18 +441,8 @@ function discardStaged_(state) {
 // إرسال الطلب للطابور
 // ---------------------------------------------------------------------------
 
-// طلب بناء حزمة مناقصة (عرض تجاري/فني، القسم الرابع، تعهدات...): لحارث بس
-const PACKAGE_RE = /حزم[ةه]|حزمه|عرض\s*(تجاري|فني|سعر)|العرض\s*(التجاري|الفني)|القسم\s*الرابع|تعهدات|(سوي|سويلي|جهز|جهزلي|حضر|حضرلي|اكتب|ابني|اريد|أريد)\s+\S*\s*(مناقص[ةه]|دعو[ةه]|عطاء)/;
-
 function submit_(user, state) {
   const d = state.data;
-  if (state.flow === 'ask' && !d.eval && !isOwner_(user.id) && PACKAGE_RE.test([d.text, d.base].join(' ').replace(/[أإآ]/g, 'ا'))) {
-    clearState_(user.chatId);
-    showMenu_(user.chatId, '⛔ بناء حزم المناقصات لحارث بس. تكدر تطلب «🔎 قيّمها» من «📊 مناقصات اليوم»، أو تطلب ملف من الأرشيف.');
-    return null;
-  }
-  // علامة لـ Claude: الطلب من صاحب البوت، فمسموح يبني حزمة
-  if (state.flow === 'ask' && isOwner_(user.id) && d.text && d.text.indexOf('👑') !== 0) d.text = '👑 ' + d.text;
   const req = {
     id: nextRequestId_(), type: FLOW_NAMES[state.flow], chat_id: user.chatId, requester: user.name,
     company: d.company, number: d.number, entity: d.entity, closing: d.closing,
