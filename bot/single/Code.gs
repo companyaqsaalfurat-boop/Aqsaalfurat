@@ -1347,6 +1347,14 @@ function siteButton_() {
 
 /** «🔎 قيّمها» و«📑 جهّز» يبدون طلب (هنا بس يشتغل Claude، لمّا أحد يطلب)، و«🚫» يشيلها من قائمة البوت. */
 function handleItpButton_(user, action, id, message) {
+  if (action === 'open') {
+    const res = itpTenders_();
+    const t = res.ok ? res.items.filter(function (x) { return x.id === id; })[0] : null;
+    if (!t) return send_(user.chatId, 'المناقصة ما لكيتها (يمكن انغلقت).');
+    send_(user.chatId, itpCard_(t), itpButtons_(t, user));
+    if (!isOwner_(user.id)) watchLog_(user, '📄 فتح مناقصة: ' + escapeHtml_(t.title));
+    return sendItpPdf_(user.chatId, t);
+  }
   if (action === 'eval') {
     const done = JSON.parse(prop_('ITP_EVAL') || '{}');
     if (done[id]) return send_(user.chatId, 'ℹ️ هاي المناقصة انطلب تقييمها قبل بالطلب <b>' + escapeHtml_(done[id]) + '</b>. النتيجة توصل للمدير.');
@@ -1383,36 +1391,50 @@ function handleItpButton_(user, action, id, message) {
   }
 }
 
-/** نص النشرة: العدد بكل محافظة، الجديد من أمس، واللي يغلق خلال 3 أيام. */
-function itpBriefText_(items) {
+/**
+ * النشرة: العدد بكل محافظة، كل كركوك، الجديد من أمس، واللي يغلق خلال 3 أيام.
+ * كل سطر إله رقم، وتحتها أزرار «📄 رقم» تفتح المناقصة (التفاصيل + ملف الإعلان) بدون ما أحد يطلب.
+ * يرجّع {text, kb}.
+ */
+function itpBrief_(items) {
   const counts = ITP_GOVS.map(function (g) {
     return g + ' ' + items.filter(function (t) { return t.gov === g; }).length;
   }).join('، ');
   const yesterday = Utilities.formatDate(new Date(Date.now() - 86400000), 'Asia/Baghdad', 'yyyy-MM-dd');
   const fresh = items.filter(function (t) { return t.publish >= yesterday; });
   const urgent = items.filter(function (t) { const d = daysLeft_(t.close); return d !== null && d <= 3; });
+  const kirkuk = items.filter(function (t) { return t.gov === 'كركوك'; });
+  const nums = {}, order = [];
+  const num = function (t) { if (!nums[t.id]) { order.push(t); nums[t.id] = order.length; } return nums[t.id]; };
   const line = function (t) {
-    return '• ' + escapeHtml_(t.gov + ' | ' + String(t.title).slice(0, 70)) + ' — ' + escapeHtml_(String(t.close).slice(0, 10));
+    return num(t) + '. ' + escapeHtml_(t.gov + ' | ' + String(t.title).slice(0, 65)) + ' — ' + escapeHtml_(String(t.close).slice(0, 10));
   };
   const out = ['📰 <b>مناقصات ' + today_() + '</b> (من منصة الإعلانات الموحدة)',
     '📊 مفتوحة بالمحافظات الخمس: ' + items.length + ' (' + counts + ')'];
   // كركوك كلها، مو بس الإنشائي ولا أول كم وحدة
-  const kirkuk = items.filter(function (t) { return t.gov === 'كركوك'; });
-  if (kirkuk.length) out.push('', '📍 <b>كل مناقصات كركوك (' + kirkuk.length + '):</b>', kirkuk.slice(0, 40).map(line).join('\n'));
-  if (fresh.length) out.push('', '🆕 <b>جديدة (' + fresh.length + '):</b>', fresh.slice(0, 6).map(line).join('\n'));
-  if (urgent.length) out.push('', '⏰ <b>تغلق خلال 3 أيام (' + urgent.length + '):</b>', urgent.slice(0, 6).map(line).join('\n'));
-  return out.join('\n');
+  if (kirkuk.length) out.push('', '📍 <b>كل مناقصات كركوك (' + kirkuk.length + '):</b>', kirkuk.slice(0, 30).map(line).join('\n'));
+  if (fresh.length) out.push('', '🆕 <b>جديدة (' + fresh.length + '):</b>', fresh.slice(0, 8).map(line).join('\n'));
+  if (urgent.length) out.push('', '⏰ <b>تغلق خلال 3 أيام (' + urgent.length + '):</b>', urgent.slice(0, 8).map(line).join('\n'));
+  out.push('', '👇 دوس رقم المناقصة حتى توصلك تفاصيلها وملف الإعلان.');
+  let text = out.join('\n');
+  if (text.length > 4000) text = text.slice(0, 3990) + '\n…';
+  const kb = rows_(order.slice(0, 60).map(function (t, i) { return btn_('📄 ' + (i + 1), 'ti:open:' + t.id); }), 6);
+  return { text: text, kb: kb };
 }
+
+/** للتوافق مع أي مكان يستعمل النص بس. */
+function itpBriefText_(items) { return itpBrief_(items).text; }
 
 /** مشغّل يومي: النشرة للمدير بدون Claude. */
 function dailyTenderBrief() {
   const res = itpTenders_();
   const mgr = prop_('MANAGER_ID');
   if (!res.ok || !mgr) { console.log('brief skipped', res.error || 'no manager'); return; }
-  const kb = [[btn_('📊 عرض المناقصات', 'menu:tenders')]];
+  const b = itpBrief_(res.items);
+  const kb = b.kb.concat([[btn_('📊 عرض المناقصات', 'menu:tenders')]]);
   const site = siteButton_();
   if (site) kb.push(site);
-  send_(mgr, itpBriefText_(res.items), kb);
+  send_(mgr, b.text, kb);
 }
 
 /** شغّلها مرة وحدة من المحرر: نشرة المناقصات للمدير كل يوم الساعة 7:50 الصبح بتوقيت بغداد. */
@@ -1429,7 +1451,8 @@ function showTenders_(user) {
   const res = itpTenders_();
   if (res.ok) {
     const items = res.items;
-    send_(user.chatId, itpBriefText_(items));
+    const b = itpBrief_(items);
+    send_(user.chatId, b.text, b.kb);
     // كل مناقصات كركوك بكروت، وبعدها أقرب 5 من باقي المحافظات
     const kirkuk = items.filter(function (t) { return t.gov === 'كركوك'; });
     const others = items.filter(function (t) { return t.gov !== 'كركوك'; });
@@ -1497,6 +1520,22 @@ function pushBrief_(target) {
   targets = targets.filter(function (t, i, a) { return t && a.indexOf(t) === i; });
   targets.forEach(function (id) { send_(id, text, [[btn_('📊 عرض المناقصات', 'menu:tenders')]]); });
   return targets.length;
+}
+
+/** يدز ملف إعلان المناقصة (PDF من المنصة) كمستند. إذا ما صار، الرابط موجود بالكارت. */
+function sendItpPdf_(chatId, t) {
+  if (!/^https:\/\//.test(t.pdf || '')) return;
+  try {
+    const res = UrlFetchApp.fetch(t.pdf, { muteHttpExceptions: true, followRedirects: true,
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0 Safari/537.36' } });
+    if (res.getResponseCode() !== 200) return;
+    const bytes = res.getContent();
+    if (bytes.length > 45 * 1024 * 1024) return;
+    const name = ('إعلان ' + String(t.title).replace(/[\\/:*?"<>|]/g, ' ').slice(0, 70) + (t.number ? ' ' + String(t.number).replace(/[\\/]/g, '-') : '')).trim() + '.pdf';
+    const blob = Utilities.newBlob(bytes, 'application/pdf', name);
+    UrlFetchApp.fetch(tgUrl_('sendDocument'), { method: 'post', muteHttpExceptions: true,
+      payload: { chat_id: String(chatId), document: blob, caption: '📄 ملف الإعلان — ' + String(t.title).slice(0, 150) } });
+  } catch (e) { console.warn('itp pdf: ' + e); }
 }
 
 // ===== Admin.gs =====
