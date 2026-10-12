@@ -126,7 +126,7 @@ header .sp{flex:1}
 @media (prefers-reduced-motion:reduce){.ticker div{animation:none;padding:0 16px}}
 </style>
 </head>
-<body>
+<body data-api="/office/data?what=itp">
 
 <div class="gate" id="gate">
   <form id="gf">
@@ -198,6 +198,7 @@ header .sp{flex:1}
 "use strict";
 var $ = function(id){ return document.getElementById(id); };
 var GOVS = ["كركوك","نينوى","صلاح الدين","الأنبار","بغداد","مركزي"];
+var API = document.body.dataset.api || "/office/data?what=itp";
 var PIN_KEY = "aqsa-screen-pin";
 var S = { items:[], gov:"الكل", q:"", at:0, auto:true };
 
@@ -233,11 +234,14 @@ tick(); setInterval(tick, 10000);
 // ---------- البيانات ----------
 function load(fresh){
   var pin = store(PIN_KEY);
-  if (!pin) return;
   $("at").textContent = "دا يحدّث…";
-  fetch("/office/data?what=itp" + (fresh ? "&fresh=1" : ""), { headers:{ "X-Office-Pin": pin } })
+  fetch(API + (API.indexOf("?") >= 0 ? "&" : "?") + (fresh ? "fresh=1" : "t=" + Date.now()), { headers: pin ? { "X-Office-Pin": pin } : {} })
     .then(function(r){
-      if (r.status === 403 || r.status === 429) { store(PIN_KEY,""); gate(r.status === 429 ? "انقفل الدخول ربع ساعة بسبب محاولات غلط." : "الرمز غلط أو تغيّر."); throw new Error("pin"); }
+      if (r.status === 403 || r.status === 429) {
+        var had = !!store(PIN_KEY); store(PIN_KEY,"");
+        gate(r.status === 429 ? "انقفل الدخول ربع ساعة بسبب محاولات غلط." : had ? "الرمز غلط أو تغيّر." : "");
+        throw new Error("pin");
+      }
       return r.json();
     })
     .then(function(d){
@@ -251,6 +255,7 @@ function load(fresh){
         return a.close < b.close ? -1 : a.close > b.close ? 1 : 0;
       });
       S.at = d.at || Date.now();
+      document.body.classList.add("on");
       render();
     })
     .catch(function(e){ if (String(e.message) !== "pin") $("at").textContent = "ما وصلت البيانات"; });
@@ -361,7 +366,9 @@ $("gf").addEventListener("submit", function(e){
   $("gmsg").textContent = "";
   load(true);
 });
-if (store(PIN_KEY)) { document.body.classList.add("on"); load(false); } else gate();
+// إذا الخادم ما يطلب رمز، الشاشة تفتح مباشرة؛ وإذا يطلبه تطلع شاشة الدخول
+if (store(PIN_KEY)) document.body.classList.add("on");
+load(false);
 
 setInterval(function(){ load(false); }, 5 * 60000);           // تتحدّث وحدها كل 5 دقايق
 document.addEventListener("visibilitychange", function(){ if (!document.hidden) load(false); });
