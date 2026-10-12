@@ -189,10 +189,12 @@ function showTenderQuery_(user, q, text) {
   });
   const what = [q.fresh ? 'الجديدة' : '', q.govs.join(' و'), q.words.join(' ')].filter(Boolean).join(' · ') || 'المحافظات الخمس';
   if (!items.length) return showMenu_(user.chatId, '📊 ماكو مناقصات مفتوحة بـ «' + escapeHtml_(what) + '» بالمنصة هسة.');
-  send_(user.chatId, '📊 <b>' + items.length + ' مناقصة مفتوحة</b> (' + escapeHtml_(what) + ')' + (items.length > 10 ? '، هاي أقرب 10 غلقاً:' : ':'));
-  items.slice(0, 10).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t, user)); });
+  // «مناقصات كركوك»: كلها؛ غيرها أقرب 10
+  const max = q.govs.length === 1 && q.govs[0] === 'كركوك' ? 40 : 10;
+  send_(user.chatId, '📊 <b>' + items.length + ' مناقصة مفتوحة</b> (' + escapeHtml_(what) + ')' + (items.length > max ? '، هاي أقرب ' + max + ' غلقاً:' : ':'));
+  items.slice(0, max).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t, user)); });
   const site = siteButton_();
-  if (items.length > 10 && site) send_(user.chatId, 'الباقي بالموقع:', [site]);
+  if (items.length > max && site) send_(user.chatId, 'الباقي بالموقع:', [site]);
   if (!isOwner_(user.id)) watchLog_(user, '📊 ' + escapeHtml_(text));
   showMenu_(user.chatId, 'تكدر تدوس «🔎 قيّمها» تحت أي مناقصة حتى ينقيّم: ندخل لو لا.');
 }
@@ -295,6 +297,9 @@ function itpBriefText_(items) {
   };
   const out = ['📰 <b>مناقصات ' + today_() + '</b> (من منصة الإعلانات الموحدة)',
     '📊 مفتوحة بالمحافظات الخمس: ' + items.length + ' (' + counts + ')'];
+  // كركوك كلها، مو بس الإنشائي ولا أول كم وحدة
+  const kirkuk = items.filter(function (t) { return t.gov === 'كركوك'; });
+  if (kirkuk.length) out.push('', '📍 <b>كل مناقصات كركوك (' + kirkuk.length + '):</b>', kirkuk.slice(0, 40).map(line).join('\n'));
   if (fresh.length) out.push('', '🆕 <b>جديدة (' + fresh.length + '):</b>', fresh.slice(0, 6).map(line).join('\n'));
   if (urgent.length) out.push('', '⏰ <b>تغلق خلال 3 أيام (' + urgent.length + '):</b>', urgent.slice(0, 6).map(line).join('\n'));
   return out.join('\n');
@@ -320,15 +325,19 @@ function installDailyBrief() {
   console.log('انضاف: نشرة المناقصات للمدير كل يوم 7:50 الصبح.');
 }
 
-/** زر "📊 مناقصات اليوم": من المنصة عبر الوسيط (أول 10، كركوك أولاً)، وإذا الوسيط ما رد فالقائمة المنتقاة القديمة. */
+/** زر "📊 مناقصات اليوم": من المنصة عبر الوسيط (كل كركوك + أقرب 5 من الباقي)، وإذا الوسيط ما رد فالقائمة المنتقاة القديمة. */
 function showTenders_(user) {
   const res = itpTenders_();
   if (res.ok) {
     const items = res.items;
     send_(user.chatId, itpBriefText_(items));
-    items.slice(0, 10).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t, user)); });
+    // كل مناقصات كركوك بكروت، وبعدها أقرب 5 من باقي المحافظات
+    const kirkuk = items.filter(function (t) { return t.gov === 'كركوك'; });
+    const others = items.filter(function (t) { return t.gov !== 'كركوك'; });
+    const shown = kirkuk.slice(0, 40).concat(others.slice(0, 5));
+    shown.forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t, user)); });
     const site = siteButton_();
-    if (items.length > 10 && site) send_(user.chatId, 'عرضت أول 10 من ' + items.length + '. الباقي بالموقع:', [site]);
+    if (items.length > shown.length && site) send_(user.chatId, 'عرضت كل كركوك (' + kirkuk.length + ') و' + Math.min(5, others.length) + ' من باقي المحافظات. الكل بالموقع:', [site]);
     return showMenu_(user.chatId, '📊 ' + items.length + ' مناقصة مفتوحة بالمحافظات الخمس.');
   }
   return showSheetTenders_(user);

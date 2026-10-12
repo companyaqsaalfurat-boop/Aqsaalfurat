@@ -544,10 +544,17 @@ function firstGov(text) {
   return best;
 }
 
+const KIRKUK_WORDS = GOV_INDEX.filter(([, g]) => g === 'كركوك').map(([w]) => w);
+
 function govOf(x) {
   const chain = [];
   for (let o = x.organization; o; o = o.parentOrganization) chain.push(o.name);
-  for (const f of [x.title, x.documentPurchasePlace, chain.join(' / ')]) { const g = firstGov(f); if (g) return g; }
+  const fields = [x.title, x.documentPurchasePlace, chain.join(' / ')];
+  // أي ذكر لكركوك (بالعنوان، مكان الوثائق، أو الجهة وجهاتها الأعلى) = كركوك، حتى لو مكان ثاني انذكر أول
+  // (مثل «شركة الحفر العراقية - كركوك» ووثائقها بالبصرة)
+  const all = normAr(fields.join(' | '));
+  if (KIRKUK_WORDS.some(w => all.indexOf(w) >= 0)) return 'كركوك';
+  for (const f of fields) { const g = firstGov(f); if (g) return g; }
   return 'مركزي';
 }
 
