@@ -13,6 +13,7 @@
  *   POST /office/commit  {cmd, name, id, parts, size}  يكمّل الملف المقطّع ويحطه بالطابور (لحد 150 ميغا)
  *   GET  /office/data    ?what=tenders|requests  من جدول البوت (يحتاج API_KEY بالوسيط، للقراءة بس)
  *                        ?what=itp  كل المناقصات المفتوحة بمنصة itp.iq للمحافظات الخمس (بدون Claude ولا توكنز)
+ *   GET  /screen         شاشة المناقصات للمدير: صفحة وحدها خفيفة (bot/cloudflare/screen.html)، تمشي وتتحدّث وحدها
  *   الرمز الغلط 10 مرات من نفس الجهاز يقفل الدخول ربع ساعة.
  *
  * متغيرات الـ Worker (Settings → Variables and Secrets):
@@ -62,6 +63,7 @@
  * (يتولّد بـ python3 bot/cloudflare/build.py ويكون بيه المكتب).
  */
 const OFFICE_HTML = '/*OFFICE_HTML*/';
+const SCREEN_HTML = '/*SCREEN_HTML*/';
 
 const FEED_MAX = 30;
 const UPLOAD_MAX = 15 * 1024 * 1024; // رفع base64 بطلب واحد (نفس حد البوت)
@@ -109,6 +111,12 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/office' || url.pathname === '/office/') {
       return new Response(OFFICE_HTML, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }
+      });
+    }
+    // شاشة المناقصات للمدير: صفحة وحدها خفيفة، تاخذ بياناتها من /office/data?what=itp
+    if (url.pathname === '/screen' || url.pathname === '/screen/') {
+      return new Response(SCREEN_HTML, {
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }
       });
     }
