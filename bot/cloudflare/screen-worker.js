@@ -17,6 +17,30 @@
 
 const SCREEN_HTML = '/*SCREEN_HTML*/';
 
+// ---------- تطبيق قابل للتنزيل (PWA): Chrome وEdge يعرضون «تنصيب التطبيق» فيصير أيقونة بسطح المكتب ----------
+const ICON_192 = '/*ICON_192*/';
+const ICON_512 = '/*ICON_512*/';
+const MANIFEST = {
+  name: 'شاشة المناقصات — أقصى الفرات', short_name: 'المناقصات',
+  description: 'كل المناقصات المفتوحة بالمحافظات، تتحدّث وحدها',
+  start_url: '/', scope: '/', lang: 'ar', dir: 'rtl',
+  display: 'standalone', display_override: ['fullscreen', 'standalone'],
+  background_color: '#0a1f3b', theme_color: '#0f2b4d',
+  icons: [
+    { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+    { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+  ]
+};
+// الصفحة والبيانات: الشبكة أول، وإذا انقطع النت تطلع آخر نسخة محفوظة (حتى الشاشة ما تفضى)
+const SERVICE_WORKER = `const C='aqsa-screen-v1';
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['/','/icon-192.png']).catch(()=>{})));});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
+self.addEventListener('fetch',e=>{
+  const r=e.request; if(r.method!=='GET'||new URL(r.url).origin!==location.origin) return;
+  e.respondWith(fetch(r).then(res=>{ if(res.ok){ const c=res.clone(); caches.open(C).then(x=>x.put(r,c)); } return res; }).catch(()=>caches.match(r).then(m=>m||Response.error())));
+});`;
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
 const ITP_API = 'https://api.itp.iq/api/bus/tenders/get';
 const TTL = 1800; // نص ساعة بالكاش
 
@@ -117,6 +141,16 @@ export default {
       return new Response(SCREEN_HTML, {
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }
       });
+    }
+
+    if (url.pathname === '/manifest.webmanifest') {
+      return new Response(JSON.stringify(MANIFEST), { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'max-age=86400' } });
+    }
+    if (url.pathname === '/sw.js') {
+      return new Response(SERVICE_WORKER, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' } });
+    }
+    if (url.pathname === '/icon-192.png' || url.pathname === '/icon-512.png') {
+      return new Response(b64(url.pathname === '/icon-192.png' ? ICON_192 : ICON_512), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=604800' } });
     }
 
     if (url.pathname === '/data') {

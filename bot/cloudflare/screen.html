@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f2b4d">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>شاشة المناقصات — أقصى الفرات</title>
 <!--
   شاشة المناقصات للمدير: صفحة وحدها، خفيفة (بدون 3D ولا مكتبات)، تتحدّث وحدها وتمشي وحدها.
@@ -150,6 +156,7 @@ header .sp{flex:1}
       <div class="date" id="date"></div>
     </div>
     <div class="tools">
+      <button id="install" type="button" hidden title="نزّل التطبيق على هذا الجهاز">⬇</button>
       <button id="auto" type="button" class="on" title="التمرير التلقائي">⏯</button>
       <button id="full" type="button" title="ملء الشاشة">⛶</button>
       <button id="ref" type="button" title="تحديث">⟳</button>
@@ -369,6 +376,20 @@ $("gf").addEventListener("submit", function(e){
 // إذا الخادم ما يطلب رمز، الشاشة تفتح مباشرة؛ وإذا يطلبه تطلع شاشة الدخول
 if (store(PIN_KEY)) document.body.classList.add("on");
 load(false);
+
+// ---------- تنزيل التطبيق ----------
+// Chrome/Edge يرسلون beforeinstallprompt لمن الصفحة تنفع تنصّب؛ نعرض زر ⬇ ويدوسه المستخدم، وتصير أيقونة بسطح المكتب
+var deferred = null;
+window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferred = e; $("install").hidden = false; });
+$("install").addEventListener("click", function(){
+  if (!deferred) return;
+  deferred.prompt();
+  deferred.userChoice.then(function(){ deferred = null; $("install").hidden = true; });
+});
+window.addEventListener("appinstalled", function(){ $("install").hidden = true; });
+// داخل التطبيق المنصّب (نافذة لحالها) ما نحتاج الزر
+if (window.matchMedia && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches) $("install").hidden = true;
+if ("serviceWorker" in navigator && location.protocol !== "file:") { try { navigator.serviceWorker.register("/sw.js").catch(function(){}); } catch(e) {} }
 
 setInterval(function(){ load(false); }, 5 * 60000);           // تتحدّث وحدها كل 5 دقايق
 document.addEventListener("visibilitychange", function(){ if (!document.hidden) load(false); });
