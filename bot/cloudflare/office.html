@@ -926,6 +926,14 @@ function sortTenders(a){
     return (dx === null ? 999 : dx) - (dy === null ? 999 : dy) || kx - ky;
   });
 }
+/** أرقام شاشة المناقصات بالمكتب: لكل قسم (أربع محافظات، مركزي، المتبقي) وعاجلة وجديدة. */
+function tvStats(){
+  const src = (S.itp || []).filter(t => daysLeft(t.closing) === null || daysLeft(t.closing) >= 0), g = {};
+  src.forEach(t => { g[t.gov] = (g[t.gov] || 0) + 1; });
+  const y = new Date(Date.now() - 86400000 + 3*3600e3).toISOString().slice(0,10);
+  const mine = src.filter(t => ITP_GOVS.includes(t.gov));
+  return {g, urgent: mine.filter(t => { const n = daysLeft(t.closing); return n !== null && n <= 3; }).length, fresh: mine.filter(t => (t.publish||"") >= y).length};
+}
 function renderData(){
   // stats
   const open = homeTenders(), soon = open.filter(t => { const n = daysLeft(t.closing); return n !== null && n <= 7; });
@@ -943,7 +951,7 @@ function renderData(){
   $("soon").innerHTML = !haveT && S.itp === false && !S.dataOn ? `<li class="empty">ماكو مصدر مناقصات بعد.</li>` : !haveT ? `<li><div class="skeleton" style="flex:1"></div></li>` :
     top.length ? top.map(t => `<li><span title="${esc(t.title)}">${esc(t.title||t.entity)}</span><span class="tag">${esc(t.gov)}</span>${leftTag(daysLeft(t.closing))}</li>`).join("") : `<li class="empty">ماكو مناقصات مفتوحة.</li>`;
   renderTenders(); renderRequests();
-  if (window.__office3d) { window.__office3d.tenders(open.length, soon.length, top, sortTenders(open)); window.__office3d.data(); }
+  if (window.__office3d) { window.__office3d.tenders(open.length, soon.length, top, sortTenders(open), tvStats()); window.__office3d.data(); }
 }
 function renderTenders(){
   const box = $("t-list"), itp = S.tSrc === "itp";
@@ -1447,51 +1455,67 @@ function hairpin(x,z){
 hairpin(-1.45,-3.08); hairpin(2.12,-3.12);
 
 // ---------- wall screens ----------
-// TV on the left wall: تعرض المناقصات (الحقيقية من المنصة)
+// الشاشة الكبيرة بالجدار اليسار: ساعة كركوك وتاريخ اليوم
 const tvTex = canvasTex(1024,600,null);
-let tvData = {open:0, soon:0, top:[], all:[]};
-const TV_PAGE = 5, TV_MS = 7000;
-tvTex.userData.draw = (c,w,h)=>{
-  const g = c.createLinearGradient(0,0,0,h); g.addColorStop(0,"#16191e"); g.addColorStop(1,"#0c0d10"); c.fillStyle = g; c.fillRect(0,0,w,h);
-  c.fillStyle = "#c9953e"; c.fillRect(0,0,w,6);
-  c.direction = "rtl"; c.textAlign = "right";
-  c.fillStyle = "#e9c77e"; c.font = '700 46px "Readex Pro", Tahoma'; c.fillText("مناقصات المحافظات الأربع", w-44, 82);
-  c.fillStyle = "#aeb5bd"; c.font = '500 26px "IBM Plex Sans Arabic", Tahoma'; c.fillText(today(), w-44, 124);
-  c.textAlign = "left"; c.fillStyle = "#ffffff"; c.font = '700 92px "Readex Pro", Tahoma'; c.fillText(hm(kirkukNow()), 44, 116);
-  c.textAlign = "right";
-  const tile = (x, n, label, col) => { c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(x-300,150,300,92); c.fillStyle = col; c.font = '700 54px "Readex Pro", Tahoma'; c.fillText(String(n), x-22, 214); c.fillStyle = "#cfd5db"; c.font = '500 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(label, x-104, 208); };
-  tile(w-44, tvData.open, "مفتوحة", "#ffffff"); tile(w-364, tvData.soon, "تغلق بأسبوع", "#f0b35a");
-  // تتبدّل كل 7 ثواني: الصفحة القديمة تنزلق وتطلع، والجديدة تدخل، ويه شريط تقدّم ونقطة «مباشر» تنبض
-  const all = tvData.all.length ? tvData.all : tvData.top, pages = Math.max(1, Math.ceil(all.length / TV_PAGE));
-  const now = performance.now(), pg = Math.floor(now / TV_MS) % pages, ph = (now % TV_MS) / TV_MS, slide = Math.min(1, (now % TV_MS) / 450);
-  const ease = 1 - Math.pow(1 - slide, 3);
-  c.save(); c.beginPath(); c.rect(0, 258, w, h-258); c.clip();
-  all.slice(pg*TV_PAGE, pg*TV_PAGE + TV_PAGE).forEach((t,i)=>{ const y = 270+i*62, dx = (1-ease) * 90 * (1+i*.25); c.globalAlpha = Math.min(1, ease + .05);
-    c.fillStyle = i%2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.07)"; c.fillRect(44-dx, y, w-88, 54);
-    c.textAlign = "right"; c.fillStyle = "#e9c77e"; c.font = '600 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String(t.gov||""), w-60-dx, y+36);
-    c.fillStyle = "#ffffff"; c.font = '500 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String(t.title||t.entity||"").slice(0,44), w-190-dx, y+36);
-    c.textAlign = "left"; c.fillStyle = "#aeb5bd"; c.fillText(String(t.closing||"").slice(0,10), 60-dx, y+36); });
-  c.restore(); c.globalAlpha = 1;
-  c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(44, h-18, w-88, 4); c.fillStyle = "#c9953e"; c.fillRect(44, h-18, (w-88)*ph, 4);
-  c.textAlign = "left"; c.fillStyle = "#aeb5bd"; c.font = '500 20px "IBM Plex Sans Arabic", Tahoma'; c.fillText((pg+1) + " / " + pages, 44, h-30);
-  c.fillStyle = "rgba(76,195,138," + (.45 + .55*Math.abs(Math.sin(now/600))) + ")"; c.beginPath(); c.arc(w-52, 150-26, 7, 0, Math.PI*2); c.fill();
-  c.textAlign = "right"; c.fillStyle = "#4cc38a"; c.font = '600 20px "IBM Plex Sans Arabic", Tahoma'; c.fillText("مباشر", w-68, 130);
-  if (!all.length) { c.textAlign = "center"; c.fillStyle = "#7d858d"; c.font = '500 28px "IBM Plex Sans Arabic", Tahoma'; c.fillText("المناقصات تطلع هنا أول ما تتحمّل", w/2, 380); }
-};
+tvTex.userData.draw = (c,w,h)=>{ const g = c.createLinearGradient(0,0,w,h); g.addColorStop(0,"#3b1d6e"); g.addColorStop(.55,"#8a2f9a"); g.addColorStop(1,"#d65b9a"); c.fillStyle = g; c.fillRect(0,0,w,h);
+  c.direction = "rtl"; c.textAlign = "center"; c.fillStyle = "#fff"; c.font = '700 190px "Readex Pro", Tahoma'; c.fillText(hm(kirkukNow()), w/2, 300);
+  c.font = '500 48px "IBM Plex Sans Arabic", Tahoma'; c.fillStyle = "rgba(255,255,255,.88)"; c.fillText("كركوك · " + today(), w/2, 390);
+  drawLogo(c, w/2, 70, .12); };
 redraw(tvTex);
 const tv = grp(-XB+.075,1.62,-1.22,Math.PI/2,W.lb);
 box(.06,.06,.06,M.black,0,0,-.05,tv); box(.88,.52,.035,M.black,0,0,0,tv,.008);
 const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(.85,.49), new THREE.MeshBasicMaterial({map:tvTex, toneMapped:false})); tvScreen.position.z = .019; tv.add(tvScreen);
 for (const dx of [-.05,.04]) { const cb = cyl(.003,.003,.3,M.black,dx,-.4,-.04,tv,6); cb.rotation.z = dx*.6; }
-// small monitor by the Iraqi flag: ساعة كركوك
-const monTex = canvasTex(512,320,null);
-monTex.userData.draw = (c,w,h)=>{ const g = c.createLinearGradient(0,0,w,h); g.addColorStop(0,"#3b1d6e"); g.addColorStop(.55,"#8a2f9a"); g.addColorStop(1,"#d65b9a"); c.fillStyle = g; c.fillRect(0,0,w,h);
-  c.direction = "rtl"; c.textAlign = "center"; c.fillStyle = "#fff"; c.font = '700 110px "Readex Pro", Tahoma'; c.fillText(hm(kirkukNow()), w/2, 180);
-  c.font = '500 30px "IBM Plex Sans Arabic", Tahoma'; c.fillStyle = "rgba(255,255,255,.85)"; c.fillText("كركوك · " + today(), w/2, 240); };
+// شاشة المناقصات (الجدار اليمين، قدام الجلسة): كبيرة وتتحرك، تعرض كل شي عن مناقصات المنصة
+const monTex = canvasTex(1280,768,null);
+let tvData = {open:0, soon:0, top:[], all:[], stats:null};
+const TV_PAGE = 6, TV_MS = 7000;
+monTex.userData.draw = (c,w,h)=>{
+  const now = performance.now(), st = tvData.stats || {};
+  const g = c.createLinearGradient(0,0,0,h); g.addColorStop(0,"#17191f"); g.addColorStop(1,"#0b0c0f"); c.fillStyle = g; c.fillRect(0,0,w,h);
+  c.fillStyle = "#c9953e"; c.fillRect(0,0,w,7);
+  c.direction = "rtl";
+  // رأس: عنوان + نبض مباشر + الساعة
+  c.textAlign = "right"; c.fillStyle = "#e9c77e"; c.font = '700 50px "Readex Pro", Tahoma'; c.fillText("مناقصات المنصة", w-48, 76);
+  c.fillStyle = "#aeb5bd"; c.font = '500 26px "IBM Plex Sans Arabic", Tahoma'; c.fillText("itp.iq · " + today(), w-48, 114);
+  c.fillStyle = "rgba(76,195,138," + (.4 + .6*Math.abs(Math.sin(now/600))) + ")"; c.beginPath(); c.arc(w-366, 62, 9, 0, Math.PI*2); c.fill();
+  c.fillStyle = "#4cc38a"; c.font = '600 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText("مباشر", w-382, 71);
+  c.textAlign = "left"; c.fillStyle = "#fff"; c.font = '700 84px "Readex Pro", Tahoma'; c.fillText(hm(kirkukNow()), 48, 100);
+  // أرقام: مفتوحة / تغلق بأسبوع / تغلق خلال 3 أيام / جديدة
+  const kp = [[tvData.open,"مفتوحة بالمحافظات الأربع","#ffffff"],[tvData.soon,"تغلق خلال أسبوع","#f0b35a"],[st.urgent||0,"تغلق خلال 3 أيام","#ff8a7e"],[st.fresh||0,"نُشرت اليوم وأمس","#4cc38a"]];
+  const kw = (w-96-3*16)/4;
+  kp.forEach(([n,l,col],i)=>{ const x = w-48-(i+1)*kw-i*16;
+    c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(x,140,kw,104); c.fillStyle = col; c.fillRect(x,140,5,104);
+    c.textAlign = "right"; c.font = '700 58px "Readex Pro", Tahoma'; c.fillText(String(n||0), x+kw-20, 196);
+    c.fillStyle = "#cfd5db"; c.font = '500 21px "IBM Plex Sans Arabic", Tahoma'; c.fillText(l, x+kw-20, 236); });
+  // شريط المحافظات: الأربع + مركزي + المتبقي
+  const chips = [["كركوك",st.g&&st.g["كركوك"]],["نينوى",st.g&&st.g["نينوى"]],["صلاح الدين",st.g&&st.g["صلاح الدين"]],["بغداد",st.g&&st.g["بغداد"]],["مركزي",st.g&&st.g["مركزي"]],["المتبقي",st.g&&st.g["المتبقي"]]];
+  const cw2 = (w-96-5*10)/6;
+  chips.forEach(([name,n],i)=>{ const x = w-48-(i+1)*cw2-i*10, rest = i >= 4;
+    c.fillStyle = rest ? "rgba(255,255,255,.04)" : "rgba(201,149,62,.16)"; c.fillRect(x,262,cw2,50);
+    c.textAlign = "center"; c.fillStyle = rest ? "#aeb5bd" : "#e9c77e"; c.font = '600 22px "IBM Plex Sans Arabic", Tahoma'; c.fillText(name + "  " + (n||0), x+cw2/2, 295); });
+  // القائمة: تتبدّل كل 7 ثواني، الصفحة القديمة تنزلق والجديدة تدخل
+  const all = tvData.all.length ? tvData.all : tvData.top, pages = Math.max(1, Math.ceil(all.length / TV_PAGE));
+  const pg = Math.floor(now / TV_MS) % pages, ph = (now % TV_MS) / TV_MS, ease = 1 - Math.pow(1 - Math.min(1, (now % TV_MS) / 450), 3);
+  c.save(); c.beginPath(); c.rect(0, 326, w, h-326-40); c.clip();
+  all.slice(pg*TV_PAGE, pg*TV_PAGE + TV_PAGE).forEach((t,i)=>{ const y = 330+i*66, dx = (1-ease) * 110 * (1+i*.25), n = daysLeft(t.closing);
+    c.globalAlpha = Math.min(1, ease + .05);
+    c.fillStyle = i%2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.07)"; c.fillRect(48-dx, y, w-96, 60);
+    c.fillStyle = n !== null && n <= 3 ? "#ff8a7e" : n !== null && n <= 7 ? "#f0b35a" : "#4cc38a"; c.fillRect(w-52-dx, y, 5, 60);
+    c.textAlign = "right"; c.fillStyle = "#e9c77e"; c.font = '600 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String(t.gov||""), w-70-dx, y+39);
+    c.fillStyle = "#ffffff"; c.font = '500 25px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String(t.title||t.entity||"").slice(0,46), w-200-dx, y+27);
+    c.fillStyle = "#8f979f"; c.font = '500 18px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String([t.entity, t.cost && t.cost + " د.ع"].filter(Boolean).join(" · ")).slice(0,60), w-200-dx, y+50);
+    c.textAlign = "left"; c.fillStyle = "#cfd5db"; c.font = '500 22px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String(t.closing||"").slice(0,10), 66-dx, y+27);
+    c.fillStyle = n !== null && n <= 3 ? "#ff8a7e" : n !== null && n <= 7 ? "#f0b35a" : "#4cc38a"; c.font = '600 20px "IBM Plex Sans Arabic", Tahoma'; c.fillText(n === null ? "" : n === 0 ? "اليوم" : n + " يوم", 66-dx, y+51); });
+  c.restore(); c.globalAlpha = 1;
+  if (!all.length) { c.textAlign = "center"; c.fillStyle = "#7d858d"; c.font = '500 30px "IBM Plex Sans Arabic", Tahoma'; c.fillText("المناقصات تطلع هنا أول ما تتحمّل", w/2, 520); }
+  c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(48, h-26, w-96, 5); c.fillStyle = "#c9953e"; c.fillRect(48, h-26, (w-96)*ph, 5);
+  c.textAlign = "left"; c.fillStyle = "#aeb5bd"; c.font = '500 20px "IBM Plex Sans Arabic", Tahoma'; c.fillText((pg+1) + " / " + pages, 48, h-34);
+};
 redraw(monTex);
-const mon = grp(XB-.035,1.36,-4.5,-Math.PI/2,W.rb);
-box(.52,.33,.03,M.black,0,0,0,mon,.006);
-const monScr = new THREE.Mesh(new THREE.PlaneGeometry(.49,.3), new THREE.MeshBasicMaterial({map:monTex, toneMapped:false})); monScr.position.z = .016; mon.add(monScr);
+const mon = grp(XB-.035,1.62,-3.8,-Math.PI/2,W.rb);
+box(1.32,.8,.035,M.black,0,0,0,mon,.01);
+const monScr = new THREE.Mesh(new THREE.PlaneGeometry(1.28,.768), new THREE.MeshBasicMaterial({map:monTex, toneMapped:false})); monScr.position.z = .019; mon.add(monScr);
 function framed(parent, x, y, z, ry, w, h, hue){
   const g = grp(x,y,z,ry,parent); box(w,h,.025,M.black,0,0,0,g,.004);
   const tex = canvasTex(128,160,(c,cw,ch)=>{ const gg = c.createLinearGradient(0,0,0,ch); gg.addColorStop(0,hue[0]); gg.addColorStop(1,hue[1]); c.fillStyle = gg; c.fillRect(0,0,cw,ch); c.fillStyle = "rgba(0,0,0,.35)"; c.beginPath(); c.ellipse(cw/2,ch*.62,cw*.26,ch*.3,0,0,Math.PI*2); c.fill(); c.fillStyle = "rgba(255,230,180,.5)"; c.fillRect(cw*.2,ch*.15,cw*.6,ch*.12); });
@@ -1755,20 +1779,21 @@ const DEV = {
   dell: {view:"google",   frame:"laptop", title:"🌐 لابتوب المدير · Google", chin:"DELL · لابتوب المدير", pos:V(-.675,1.02,-4.91), look:V(-.6,.9,-4.42)},
   acc:  {view:"requests", frame:"laptop", title:"📥 لابتوب المحاسب · طلبات البوت", chin:"لابتوب المحاسب", pos:V(2.38,1.15,1.375), look:V(1.8,.9,1.375)},
   staff:{view:"home",     frame:"laptop", title:"🏠 لوحة المكتب", chin:"لابتوب الميز الثاني", pos:V(-2.38,1.15,1.375), look:V(-1.8,.9,1.375)},
-  tv:   {view:"tenders",  frame:"tv",     title:"📊 شاشة المناقصات", chin:"شاشة المناقصات", pos:V(-1.1,1.62,-1.22), look:V(-2.42,1.62,-1.22)},
+  tv:   {view:"home",     frame:"tv",     title:"🏠 لوحة المكتب", chin:"ساعة كركوك", pos:V(-1.1,1.62,-1.22), look:V(-2.42,1.62,-1.22)},
+  mon:  {view:"tenders",  frame:"tv",     title:"📊 شاشة المناقصات", chin:"شاشة المناقصات", pos:V(1.0,1.62,-3.8), look:V(2.5,1.62,-3.8)},
   wall: {view:"home",     frame:"tv",     title:"🏠 لوحة المكتب", chin:"أقصى الفرات", pos:V(0,1.7,-3.1), look:V(0,1.72,-5.6)}
 };
-const VIEW_DEV = {laptop:"hp", google:"dell", requests:"acc", home:"staff", tenders:"tv"};
+const VIEW_DEV = {laptop:"hp", google:"dell", requests:"acc", home:"staff", tenders:"mon"};
 const HOT = {
   hp:{name:"💻 لابتوب المكتب", at:V(.98,1.62,4.4), obj:hpLaptop, act:()=>openDevice("hp")},
   printer:{name:"🖨️ الطابعة", at:V(.98,.62,4.12), obj:epson, act:()=>openDevice("hp")},
   dell:{name:"🌐 Google", at:V(-.62,1.1,-4.5), obj:dellLaptop, act:()=>openDevice("dell")},
   acc:{name:"📥 الطلبات", at:V(1.85,1.22,1.375), obj:accLap, act:()=>openDevice("acc")},
   staff:{name:"🏠 لوحة المكتب", at:V(-1.85,1.22,1.375), obj:staffLap, act:()=>openDevice("staff")},
-  tv:{name:"📊 المناقصات", at:V(-2.4,2.0,-1.22), obj:tv, act:()=>openDevice("tv")},
+  tv:{label:false, obj:tv, act:()=>openDevice("tv")},
   projects:{name:"🗂️ الأرشيف", at:V(.14,2.78,4.62), obj:posters, act:()=>window.open(ARCHIVE, "_blank", "noopener")},
   logo:{label:false, obj:marble, act:()=>openDevice("wall")},
-  mon:{label:false, obj:mon, act:()=>openDevice("wall")},
+  mon:{name:"📊 المناقصات", at:V(2.4,2.2,-3.8), obj:mon, act:()=>openDevice("mon")},
   boss:{label:false, obj:boss, act:()=>toast("👋 المدير المفوض: حسين حمود عبد")},
   lights:{label:false, obj:ledBackLeft, act:()=>setLights(!lightsOn)}
 };
@@ -2016,9 +2041,9 @@ function tick(now){
     if (k >= 0) { paper.visible = true; const e = Math.min(1,k); paper.position.set(0,.11,.06+.22*e); paper.rotation.x = .05*e; }
     if (k >= 1) { printAnim = null; ledM.color.set(0x2fbf71); setScreen("done","انرسلت للطابعة ✓"); setTimeout(()=>setScreen("home"), 2500); } }
   if (screenState.mode === "busy" && now - lastBusy > 100) { lastBusy = now; redraw(screenTex); }
-  if (!reduced && now - lastTv > 140) { lastTv = now; redraw(tvTex); }
+  if (!reduced && now - lastTv > 140) { lastTv = now; redraw(monTex); }
   const t = kirkukNow();
-  if (t.m !== lastMin) { lastMin = t.m; redraw(tvTex); redraw(monTex); redraw(staffTex); if (screenState.mode === "home") redraw(screenTex); }
+  if (t.m !== lastMin) { lastMin = t.m; redraw(tvTex); redraw(staffTex); if (screenState.mode === "home") redraw(screenTex); }
   if (!dirty) return;
   dirty = false;
   updateSides();
@@ -2036,7 +2061,7 @@ fontsReady.then(()=>{ redraw(screenTex); redraw(tvTex); redraw(monTex); refreshD
 window.__office3d = {
   active(on){ if (on && !running) { running = true; lastT = 0; resize(); dirty = true; requestAnimationFrame(tick); } else if (!on) { running = false; keys.clear(); } },
   status(st){ laptopLine = st; if (screenState.mode === "home") redraw(screenTex); redraw(staffTex); },
-  tenders(open, soon, top, all){ tvData = {open, soon, top, all: all || []}; redraw(tvTex); redraw(staffTex); },
+  tenders(open, soon, top, all, stats){ tvData = {open, soon, top, all: all || [], stats: stats || null}; redraw(monTex); redraw(staffTex); },
   data: refreshData,
   openView(v){ const k = VIEW_DEV[v]; if (k) openDevice(k); },
   close(instant){ closeDevice(instant); },
