@@ -230,27 +230,66 @@ dl.kv dt{color:var(--muted)}dl.kv dd{margin:0;word-break:break-word}
 .stations{display:flex;gap:6px;flex-wrap:wrap;width:100%}
 .stations .tool{font-size:12px;padding:5px 11px}
 .loading3d{position:absolute;inset:0;display:grid;place-items:center;color:#5f6870;font-weight:600}
-/* شاشة اللابتوب: Google بداخله */
-.lap{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 12px 18px;background:radial-gradient(ellipse at center,rgba(20,22,25,.4),rgba(10,11,13,.8));animation:lapIn .35s ease-out}
+/* شاشة الجهاز: القسم الحقيقي أو Google ينفتح داخل اللابتوب أو الشاشة */
+.dev{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(10px,env(safe-area-inset-top)) 10px calc(14px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at center,rgba(20,22,25,.45),rgba(10,11,13,.82));animation:lapIn .35s ease-out}
 @keyframes lapIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
-.lap-shell{width:min(1000px,100%);flex:1;min-height:0;max-height:680px;display:flex;flex-direction:column;background:#141518;border:1px solid #2c2e33;border-radius:14px 14px 4px 4px;padding:8px 8px 0;box-shadow:0 24px 60px rgba(0,0,0,.55)}
-.lap-cam{display:block;flex:none;width:6px;height:6px;border-radius:50%;background:#26282c;box-shadow:inset 0 0 0 1px #3d4046;margin:0 auto 6px}
-.lap-screen{flex:1;min-height:0;display:flex;flex-direction:column;background:#fff;border-radius:3px;overflow:hidden;color:#202124}
-.lap-bar{flex:none;display:flex;align-items:center;gap:4px;padding:6px 8px;background:#f1f3f4;border-bottom:1px solid #dadce0}
+.dev-shell{width:min(1040px,100%);flex:1;min-height:0;max-height:760px;display:flex;flex-direction:column;background:#141518;border:1px solid #2c2e33;border-radius:14px 14px 4px 4px;padding:8px 8px 0;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.dev-cam{display:block;flex:none;width:6px;height:6px;border-radius:50%;background:#26282c;box-shadow:inset 0 0 0 1px #3d4046;margin:0 auto 6px}
+.dev-screen{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);border-radius:3px;overflow:hidden}
+.dev-bar{flex:none;display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--surface);border-bottom:1px solid var(--line)}
+.dev-title{flex:1;min-width:0;font-family:var(--display);font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev-slot{flex:1;min-height:0;overflow:auto;padding:14px;overscroll-behavior:contain}
+.dev-slot > .view{max-width:1000px;margin:0 auto}
+.dev.google .dev-screen{background:#fff;color:#202124}
+.dev.google .dev-bar{background:#f1f3f4;border-color:#dadce0}
+.dev.google .dev-title,.dev:not(.google) .g-only,.dev.google .s-only{display:none}
+.lap-g{flex:1;min-width:0;display:flex;align-items:center;gap:4px}
 .lap-f{flex:1;min-width:0;display:flex;align-items:center;background:#fff;border-radius:999px;box-shadow:inset 0 0 0 1px #dadce0;padding-inline-start:12px}
 .lap-f:focus-within{box-shadow:inset 0 0 0 2px #4285f4}
 .lap-f input{flex:1;min-width:0;border:0;background:none;padding:7px 4px;font-size:16px;color:#202124;outline:none;box-shadow:none}
-.lap-btn{flex:none;width:32px;height:32px;border-radius:50%;border:0;background:none;cursor:pointer;color:#5f6368;font-size:16px;display:grid;place-items:center}
-.lap-btn:hover{background:#e3e5e8}
+.lap-btn{flex:none;width:32px;height:32px;border-radius:50%;border:0;background:none;cursor:pointer;color:var(--muted);font-size:16px;display:grid;place-items:center}
+.dev.google .lap-btn{color:#5f6368}
+.lap-btn:hover{background:var(--raised)}
 .lap-frame{flex:1;min-height:0;width:100%;border:0;background:#fff}
 .lap-dock{flex:none;display:flex;gap:2px;overflow-x:auto;padding:6px;background:#f8f9fa;border-top:1px solid #e8eaed;scrollbar-width:none}
 .lap-app{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;width:70px;padding:4px 2px;border-radius:10px;border:0;background:none;cursor:pointer;font-size:11px;font-weight:600;color:#3c4043;text-decoration:none;white-space:nowrap}
 .lap-app:hover{background:#eceef1}
 .lap-app i{font-style:normal;font-size:19px;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(60,64,67,.3)}
-.lap-chin{flex:none;height:22px;display:grid;place-items:center;color:#8a8f96;font:600 10px/1 Arial,sans-serif;letter-spacing:.08em}
-.lap-deck{flex:none;width:min(1060px,calc(100% + 16px));height:14px;background:linear-gradient(#d4d7db,#8d9298);border-radius:0 0 16px 16px;position:relative;box-shadow:0 10px 24px rgba(0,0,0,.45)}
-.lap-deck::before{content:"";position:absolute;top:0;left:50%;width:16%;height:5px;transform:translateX(-50%);background:#a9adb3;border-radius:0 0 8px 8px}
-@media (max-width:760px){.lap{position:fixed;z-index:60;padding:max(8px,env(safe-area-inset-top)) 6px calc(12px + env(safe-area-inset-bottom))}.lap-shell{max-height:none}}
+.dev-chin{flex:none;height:22px;display:grid;place-items:center;color:#8a8f96;font:600 10px/1 Arial,sans-serif;letter-spacing:.08em}
+.dev-deck{flex:none;width:min(1100px,calc(100% + 16px));height:14px;background:linear-gradient(#d4d7db,#8d9298);border-radius:0 0 16px 16px;position:relative;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.dev-deck::before{content:"";position:absolute;top:0;left:50%;width:16%;height:5px;transform:translateX(-50%);background:#a9adb3;border-radius:0 0 8px 8px}
+.dev.tv .dev-shell{border-radius:8px;padding:8px;background:#0c0d0f}
+.dev.tv .dev-cam,.dev.tv .dev-deck{display:none}
+.dev.tv .dev-chin{height:16px;margin-top:2px}
+/* المكتب الافتراضي: الموقع كله داخل المكتب */
+.hud{display:none}
+body.virtual{overflow:hidden}
+body.virtual .top,body.virtual .nav,body.virtual .legend{display:none}
+body.virtual main{padding:0;max-width:none}
+body.virtual .stage{position:fixed;inset:0;height:100vh;height:100dvh;min-height:0;border-radius:0;border:0;box-shadow:none;z-index:30;background:#e3e0da}
+body.virtual .hud{display:flex;position:absolute;inset-inline:0;top:0;z-index:4;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) 12px 8px;background:linear-gradient(rgba(20,22,25,.82),rgba(20,22,25,.55) 70%,rgba(20,22,25,0));pointer-events:none}
+body.virtual .hud > *{pointer-events:auto}
+body.virtual .hud .sp{flex:1;pointer-events:none}
+body.virtual .tools{inset-block-start:calc(max(8px,env(safe-area-inset-top)) + 46px)}
+body.virtual .toasts{bottom:calc(20px + env(safe-area-inset-bottom))}
+.hud-brand{display:flex;align-items:center;gap:8px;min-width:0}
+.hud-brand svg{width:52px;height:24px;flex:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.4))}
+.hud-brand b{font-family:var(--display);font-size:17px;white-space:nowrap}
+.hud-clock{color:#e7eaed;font-variant-numeric:tabular-nums;font-weight:600;font-size:14px;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.tool.icon{width:36px;height:36px;padding:0;display:grid;place-items:center}
+.sbadge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#d9534a;color:#fff;font-size:11px}
+.joy{position:absolute;z-index:4;left:calc(18px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:rgba(20,22,25,.38);border:2px solid rgba(233,199,126,.55);backdrop-filter:blur(3px);touch-action:none}
+.joy i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f6dc8f,#c9953e);box-shadow:0 3px 10px rgba(0,0,0,.35)}
+body.virtual .hint{inset-inline-end:auto;inset-inline-start:12px;bottom:calc(14px + env(safe-area-inset-bottom))}
+@media (max-width:760px){
+  body.virtual .hud-brand b,body.virtual #hud-pill span{display:none}
+  body.virtual .hint{max-width:calc(100% - 170px);font-size:11px}
+  .dev{padding:max(6px,env(safe-area-inset-top)) 4px calc(10px + env(safe-area-inset-bottom))}
+  .dev-shell{padding:6px 6px 0}
+  .dev-slot{padding:10px}
+}
+.loading3d svg{width:120px;height:auto;display:block;margin:0 auto 8px}
+.loading3d p{margin:0;text-align:center}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}
 .legend b{color:var(--fg);font-weight:600}
 
@@ -364,7 +403,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
         <span class="eyebrow" id="h-greet">أهلاً</span>
         <div class="hero-line"><span class="dot" id="h-dot"></span><h2 id="h-state">…</h2></div>
         <div class="meta"><span id="h-seen"></span><span id="h-queue"></span></div>
-        <div class="actions"><button class="btn" type="button" data-cmd="status" id="hero-status">💻 تقرير الحالة</button><button class="btn" type="button" data-go="office3d">🧊 المكتب 3D</button></div>
+        <div class="actions"><button class="btn" type="button" data-cmd="status" id="hero-status">💻 تقرير الحالة</button><button class="btn" type="button" data-go="office3d" id="hero-3d">🧊 المكتب 3D</button></div>
       </div>
       <span class="walnut r" aria-hidden="true"></span><span class="slats" aria-hidden="true"></span>
     </section>
@@ -476,30 +515,44 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
     <div class="stage" id="stage">
       <canvas id="c" aria-label="المكتب ثلاثي الأبعاد"></canvas>
       <div id="spots"></div>
+      <div class="hud" id="hud">
+        <div class="hud-brand"><svg viewBox="0 0 160 74" aria-hidden="true"><use href="#emblem"/></svg><b class="gold-text">أقصى الفرات</b></div>
+        <span class="pill" id="hud-pill"><i></i><span>…</span></span>
+        <span class="sp"></span>
+        <span class="hud-clock" id="hud-clock"></span>
+        <button class="tool icon" id="hud-theme" type="button" aria-label="غيّر الألوان" title="فاتح / غامق">🌓</button>
+        <button class="tool icon" id="hud-logout" type="button" aria-label="خروج" title="خروج" hidden>⏏</button>
+      </div>
       <div class="tools">
-        <button class="tool on" id="t-over" type="button">🏠 النظرة العامة</button>
-        <button class="tool" id="t-walk" type="button">🚶 تجول 360</button>
-        <button class="tool" id="t-lights" type="button">💡 الإضاءة</button>
+        <button class="tool on" id="t-walk" type="button">🚶 تمشّى</button>
+        <button class="tool" id="t-over" type="button">🗺️ من فوك</button>
+        <button class="tool" id="t-places" type="button">📍 روح لـ</button>
+        <button class="tool" id="t-lights" type="button">💡 الضوء</button>
         <div class="stations" id="t-stations" hidden></div>
       </div>
-      <div class="hint" id="hint">اسحب حتى تدوّر المكتب · اضغط على أي شي مأشر</div>
-      <div class="loading3d" id="loading3d">دا يحمّل المكتب…</div>
-      <div class="lap" id="lap" hidden>
-        <div class="lap-shell" role="dialog" aria-label="شاشة اللابتوب">
-          <i class="lap-cam" aria-hidden="true"></i>
-          <div class="lap-screen">
-            <div class="lap-bar">
-              <button type="button" class="lap-btn" id="lap-x" aria-label="سكّر اللابتوب" title="سكّر">✕</button>
-              <button type="button" class="lap-btn" id="lap-home" aria-label="صفحة Google" title="صفحة Google">⌂</button>
-              <form class="lap-f" id="lap-f" role="search"><input id="lap-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="دوّر بـ Google أو اكتب رابط" aria-label="دوّر بـ Google"><button class="lap-btn" aria-label="دوّر">🔍</button></form>
-              <button type="button" class="lap-btn" id="lap-out" aria-label="افتحه بصفحة جديدة" title="افتحه بصفحة جديدة">↗</button>
+      <div class="hint" id="hint"></div>
+      <div class="joy" id="joy" hidden aria-hidden="true"><i></i></div>
+      <div class="loading3d" id="loading3d"><div><svg viewBox="0 0 160 74" aria-hidden="true"><use href="#emblem"/></svg><p>دا يفتح المكتب…</p></div></div>
+      <div class="dev" id="dev" hidden>
+        <div class="dev-shell" role="dialog" aria-labelledby="dev-title">
+          <i class="dev-cam" aria-hidden="true"></i>
+          <div class="dev-screen">
+            <div class="dev-bar">
+              <button type="button" class="lap-btn" id="dev-x" aria-label="سكّر وارجع للمكتب" title="سكّر">✕</button>
+              <b class="dev-title" id="dev-title"></b>
+              <div class="g-only lap-g">
+                <button type="button" class="lap-btn" id="lap-home" aria-label="صفحة Google" title="صفحة Google">⌂</button>
+                <form class="lap-f" id="lap-f" role="search"><input id="lap-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="دوّر بـ Google أو اكتب رابط" aria-label="دوّر بـ Google"><button class="lap-btn" aria-label="دوّر">🔍</button></form>
+                <button type="button" class="lap-btn" id="lap-out" aria-label="افتحه بصفحة جديدة" title="افتحه بصفحة جديدة">↗</button>
+              </div>
             </div>
-            <iframe class="lap-frame" id="lap-frame" title="Google" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
-            <nav class="lap-dock" id="lap-dock" aria-label="التطبيقات"></nav>
+            <iframe class="lap-frame g-only" id="lap-frame" title="Google" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
+            <div class="dev-slot s-only" id="dev-slot"></div>
+            <nav class="lap-dock g-only" id="lap-dock" aria-label="التطبيقات"></nav>
           </div>
-          <div class="lap-chin" id="lap-name">HP</div>
+          <div class="dev-chin" id="dev-name"></div>
         </div>
-        <div class="lap-deck" aria-hidden="true"></div>
+        <div class="dev-deck" aria-hidden="true"></div>
       </div>
     </div>
     <div class="legend"><span><b>اللابتوب</b> (بركن الباب أو على ميز المدير): Google وكل التطبيقات</span><span><b>الطابعة</b>: الطباعة وأوامر اللابتوب</span><span><b>الشاشة</b> بجدار الجلسة: المناقصات</span><span><b>ميز المحاسب</b>: الطلبات</span><span><b>الشعار</b>: الرئيسية</span><span><b>اللوحات</b>: الأرشيف</span></div>
@@ -567,6 +620,8 @@ function ask(title, body, ok){
 
 // ---------- theme ----------
 function applyTheme(){ const t = store("aqsa-theme"); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
+$("hud-theme").addEventListener("click", () => $("theme").click());
+$("hud-logout").addEventListener("click", () => $("logout").click());
 $("theme").addEventListener("click", () => {
   const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   store("aqsa-theme", dark ? "light" : "dark"); applyTheme();
@@ -633,21 +688,56 @@ const DEMO = (() => {
 
 // ---------- views ----------
 const VIEWS = ["home","laptop","tenders","requests","office3d"];
+// المكتب الافتراضي: الموقع كله داخل المكتب 3D بدون صفحات، وكل قسم ينفتح على جهازه (لابتوب أو شاشة)
+let VIRTUAL = false, pendingView = null;
+function loadFor(v){
+  if (v === "tenders" || v === "home") { loadItp(); if (v === "home" || S.tSrc === "sheet") loadData("tenders"); }
+  if ((v === "requests" || v === "home") && S.owner !== false) loadData("requests");
+}
+function canVirtual(){ try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch(e) { return false; } }
+async function enterVirtual(){
+  VIRTUAL = true; document.body.classList.add("virtual");
+  $("hero-3d").textContent = "🚶 ارجع للمكتب";
+  VIEWS.forEach(x => $("v-"+x).hidden = x !== "office3d"); $("v-gate").hidden = true;
+  S.view = "office3d";
+  loadItp(); loadData("tenders"); loadData("requests");
+  if (!(await start3D())) { leaveVirtual(); return; }
+  window.__office3d.active(true);
+  if (pendingView) { const v = pendingView; pendingView = null; go(v); }
+}
+function leaveVirtual(){
+  if (window.__office3d) { window.__office3d.close(true); window.__office3d.active(false); }
+  VIRTUAL = false; document.body.classList.remove("virtual");
+  $("hero-3d").textContent = "🧊 المكتب 3D";
+}
+function startApp(){
+  if (!$("v-gate").hidden) return; // الرمز غلط أو مقفول: تبقى صفحة الرمز
+  const want = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "";
+  if (S.owner === false || !canVirtual()) return go(S.owner === false ? "tenders" : (want || "home"));
+  if (want && want !== "office3d") pendingView = want;
+  enterVirtual();
+}
 function go(v, opts){
   if (!VIEWS.includes(v)) v = "home";
   if (S.owner === false) v = "tenders";
+  if (VIRTUAL) {
+    loadFor(v);
+    if (!window.__office3d) { if (v !== "office3d") pendingView = v; return; }
+    if (v === "office3d") window.__office3d.close(); else window.__office3d.openView(v);
+    return;
+  }
   S.view = v;
   VIEWS.forEach(x => $("v-"+x).hidden = x !== v);
   $("v-gate").hidden = true;
   document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.view === v ? "page" : "false"));
   if (location.hash !== "#"+v) history.replaceState(null, "", "#"+v);
-  if (v === "tenders" || v === "home") { loadItp(); if (v === "home" || S.tSrc === "sheet") loadData("tenders"); }
-  if ((v === "requests" || v === "home") && S.owner !== false) loadData("requests");
+  loadFor(v);
   if (v === "office3d") start3D();
   if (window.__office3d) window.__office3d.active(v === "office3d");
   if (opts && opts.top !== false) window.scrollTo({top:0});
 }
 function showGate(msg){
+  if (VIRTUAL) leaveVirtual();
   VIEWS.forEach(x => $("v-"+x).hidden = true);
   document.querySelectorAll('#nav,#pill').forEach(el => el.hidden = true);
   $("logout").hidden = true;
@@ -665,7 +755,7 @@ $("pinf").addEventListener("submit", async e => {
   e.preventDefault();
   const v = $("pin").value.trim(); if (!v) return;
   store(PIN_KEY, v);
-  try { await refreshStatus(); toast("أهلاً، انربط هذا الجهاز ✓"); go(location.hash.slice(1) || "home"); } catch(err) { if (!(err instanceof NoPin) && !(err instanceof Locked)) { $("pin-msg").textContent = "ما وصل للوسيط، تأكد من النت."; } }
+  try { await refreshStatus(); toast("أهلاً، انربط هذا الجهاز ✓"); startApp(); } catch(err) { if (!(err instanceof NoPin) && !(err instanceof Locked)) { $("pin-msg").textContent = "ما وصل للوسيط، تأكد من النت."; } }
 });
 
 // ---------- status & feed ----------
@@ -678,7 +768,9 @@ async function refreshStatus(){
   const owner = S.status.role !== "manager";
   S.owner = owner;
   document.querySelectorAll('#nav,#pill').forEach(el => el.hidden = !owner);
-  if (!owner && S.view !== "tenders") go("tenders");
+  $("hud-logout").hidden = false;
+  if (!owner && VIRTUAL) { leaveVirtual(); go("tenders"); }
+  else if (!owner && S.view !== "tenders") go("tenders");
   renderStatus();
 }
 function laptopState(){
@@ -691,8 +783,8 @@ function laptopState(){
 }
 function renderStatus(){
   const st = laptopState(), s = S.status || {};
-  for (const id of ["pill","pill2"]) { const p = $(id); p.classList.remove("on","off"); if (st.cls) p.classList.add(st.cls); }
-  $("pill-t").textContent = st.cls === "on" ? "متصل" : st.cls === "off" ? "مو متصل" : "…";
+  for (const id of ["pill","pill2","hud-pill"]) { const p = $(id); p.classList.remove("on","off"); if (st.cls) p.classList.add(st.cls); }
+  $("pill-t").textContent = $("hud-pill").querySelector("span").textContent = st.cls === "on" ? "اللابتوب متصل" : st.cls === "off" ? "اللابتوب مو متصل" : "…";
   $("pill2").querySelector("span").textContent = st.text;
   $("h-dot").className = "dot " + st.cls; $("h-state").textContent = st.text; $("h-seen").textContent = st.sub;
   $("h-queue").textContent = s.queued ? `⏳ ${s.queued} أمر ينتظر اللابتوب` : "";
@@ -851,7 +943,7 @@ function renderData(){
   $("soon").innerHTML = !haveT && S.itp === false && !S.dataOn ? `<li class="empty">ماكو مصدر مناقصات بعد.</li>` : !haveT ? `<li><div class="skeleton" style="flex:1"></div></li>` :
     top.length ? top.map(t => `<li><span title="${esc(t.title)}">${esc(t.title||t.entity)}</span><span class="tag">${esc(t.gov)}</span>${leftTag(daysLeft(t.closing))}</li>`).join("") : `<li class="empty">ماكو مناقصات مفتوحة.</li>`;
   renderTenders(); renderRequests();
-  if (window.__office3d) window.__office3d.tenders(open.length, soon.length, top);
+  if (window.__office3d) { window.__office3d.tenders(open.length, soon.length, top); window.__office3d.data(); }
 }
 function renderTenders(){
   const box = $("t-list"), itp = S.tSrc === "itp";
@@ -931,11 +1023,11 @@ $("r-q").addEventListener("input", renderRequests);
 
 // ---------- clock & polling ----------
 function greet(){ const h = kirkukNow().h; return h < 12 ? "صباح الخير" : h < 18 ? "مساء الخير" : "مساء النور"; }
-function tickClock(){ const t = kirkukNow(); $("clock").textContent = "كركوك " + hm(t) + " · " + today(); $("h-greet").textContent = greet() + " · " + today(); }
+function tickClock(){ const t = kirkukNow(); $("clock").textContent = "كركوك " + hm(t) + " · " + today(); $("hud-clock").textContent = hm(t); $("h-greet").textContent = greet() + " · " + today(); }
 setInterval(tickClock, 15000); tickClock();
 function poll(){ if (document.hidden || !$("v-gate").hidden) return; refreshStatus().catch(()=>{}); }
 setInterval(poll, 20000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); if (S.view === "home" || S.view === "tenders") { loadItp(); loadData("tenders"); } if (S.view === "home" || S.view === "requests") loadData("requests"); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); if (VIRTUAL) { loadItp(); loadData("tenders"); loadData("requests"); return; } if (S.view === "home" || S.view === "tenders") { loadItp(); loadData("tenders"); } if (S.view === "home" || S.view === "requests") loadData("requests"); } });
 
 // ---------- 3D office (يتحمّل بس لمّا تفتحه) ----------
 // المكتب مبني على صور المكتب الحقيقي: غرفة طويلة، جدار الرخام والجوز بالصدر، الجلسة، مكتبين الموظفين،
@@ -943,18 +1035,19 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { po
 let started3D = false;
 function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
 async function start3D(){
-  if (started3D) return; started3D = true;
+  if (started3D) return true; started3D = true;
   const EX = "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/";
   try {
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js");
     await loadScript(EX + "controls/OrbitControls.js");
-  } catch(e) { $("loading3d").textContent = "ما تحمّل المكتب 3D، تأكد من النت."; started3D = false; return; }
+  } catch(e) { $("loading3d").textContent = "ما تحمّل المكتب 3D، تأكد من النت."; started3D = false; return false; }
   // الانعكاسات والحواف المدوّرة: إذا ما تحمّلن، المكتب يشتغل بدونهن
   await Promise.all([EX + "environments/RoomEnvironment.js", EX + "geometries/RoundedBoxGeometry.js"].map(u => loadScript(u).catch(() => {})));
   try { build3D(); }
-  catch(e) { console.error(e); $("loading3d").textContent = "صار خطأ بالمكتب 3D، حدّث الصفحة."; started3D = false; return; }
+  catch(e) { console.error(e); $("loading3d").textContent = "صار خطأ بالمكتب 3D، حدّث الصفحة."; started3D = false; return false; }
   $("loading3d").hidden = true;
   renderStatus(); renderData();
+  return true;
 }
 function build3D(){
 // ---------- renderer ----------
@@ -1130,8 +1223,8 @@ const carpetTex = canvasTex(512,512,(c,w,h)=>{ c.fillStyle = "#b7b1a6"; c.fillRe
   for (let i=0;i<70000;i++){ const r = rnd(), v = r < .42 ? 138+rnd()*26 : r < .8 ? 196+rnd()*30 : 104+rnd()*22; c.fillStyle = `rgba(${v|0},${(v-3)|0},${(v-10)|0},.62)`; const s = 1+rnd()*1.7; c.fillRect(rnd()*w, rnd()*h, s, s); } });
 carpetTex.wrapS = carpetTex.wrapT = THREE.RepeatWrapping;
 function carpet(w,d,x,z){ const t = carpetTex.clone(); t.needsUpdate = true; t.repeat.set(w/1.1, d/1.1); const m = new THREE.MeshStandardMaterial({map:t, roughness:1, bumpMap:t, bumpScale:.004}); const f = plane(w,d,m,x,0,z); f.rotation.x = -Math.PI/2; return f; }
-carpet(2*XB, ZC0-ZB, 0, (ZB+ZC0)/2);
-carpet(2*XF, ZE-ZC0, 0, (ZC0+ZE)/2);
+const floorA = carpet(2*XB, ZC0-ZB, 0, (ZB+ZC0)/2);
+const floorB = carpet(2*XF, ZE-ZC0, 0, (ZC0+ZE)/2);
 // ظل الزوايا على الأرض لاصق بالجدران
 const edgeTex = canvasTex(8,64,(c,w,h)=>{ const g = c.createLinearGradient(0,0,0,h); g.addColorStop(0,"rgba(0,0,0,.55)"); g.addColorStop(1,"rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(0,0,w,h); });
 const edgeMat = new THREE.MeshBasicMaterial({map:edgeTex, color:0x000000, transparent:true, opacity:.38, depthWrite:false});
@@ -1417,7 +1510,30 @@ function staffChair(parent, x, z, ry){
 }
 const nameTex = t => { const tex = canvasTex(256,96,(c,w,h)=>{ c.fillStyle = "#3a2a1e"; c.fillRect(0,0,w,h); c.strokeStyle = "#c9953e"; c.lineWidth = 3; c.strokeRect(6,6,w-12,h-12); c.direction = "rtl"; c.textAlign = "center"; c.fillStyle = "#e9c77e"; c.font = '700 40px "Readex Pro", Tahoma'; c.fillText(t, w/2, 62); }); later(tex); return tex; };
 let accTray = null;
-function staffDesk(x, z, side, title){
+// شاشات لابتوبات الموظفين: تترسم بآخر المكتب لمّا تكون البيانات جاهزة
+const accTex = canvasTex(640,400,null), staffTex = canvasTex(640,400,null);
+function scrHead(c, w, title){ c.fillStyle = "#1f2226"; c.fillRect(0,0,w,50); c.fillStyle = "#c9953e"; c.fillRect(0,50,w,3); c.direction = "rtl"; c.textAlign = "right"; c.fillStyle = "#e9c77e"; c.font = '600 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(title, w-20, 34); }
+const ST_COL = {"جديد":"#d9534a","قيد العمل":"#2c6fae","جاهز":"#23845a","بانتظار موافقة المدير":"#c98a1a","موافق عليه":"#23845a","مطبوع":"#23845a"};
+accTex.userData.draw = (c,w,h)=>{
+  c.fillStyle = "#f2f4f6"; c.fillRect(0,0,w,h); scrHead(c, w, "طلبات البوت");
+  const reqs = S.requests || [], n = reqs.filter(r => r.status === "جديد").length;
+  c.textAlign = "left"; c.fillStyle = n ? "#ff8a7e" : "#4cc38a"; c.font = '700 24px "Readex Pro", Tahoma'; c.fillText(n ? n + " جديد" : "✓", 20, 35);
+  reqs.slice(0,5).forEach((r,i) => { const y = 70+i*64; rrect(c,16,y,w-32,54,8); c.fillStyle = "#fff"; c.fill(); c.fillStyle = ST_COL[r.status] || "#9aa3ab"; c.fillRect(w-24,y+9,5,36);
+    c.textAlign = "right"; c.fillStyle = "#1d2124"; c.font = '600 21px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String([r.company, r.entity].filter(Boolean).join(" · ") || r.notes || r.id || "").slice(0,34), w-38, y+25);
+    c.fillStyle = "#6b737b"; c.font = '500 16px "IBM Plex Sans Arabic", Tahoma'; c.fillText([r.status, r.id].filter(Boolean).join(" · "), w-38, y+46); });
+  if (!reqs.length) { c.textAlign = "center"; c.fillStyle = "#8a9198"; c.font = '500 22px "IBM Plex Sans Arabic", Tahoma'; c.fillText(S.requests ? "ماكو طلبات" : "دا يحمّل الطلبات…", w/2, 220); }
+};
+staffTex.userData.draw = (c,w,h)=>{
+  const g = c.createLinearGradient(0,0,0,h); g.addColorStop(0,"#fbfbfa"); g.addColorStop(1,"#eceae6"); c.fillStyle = g; c.fillRect(0,0,w,h); scrHead(c, w, "لوحة المكتب");
+  c.textAlign = "left"; c.fillStyle = "#fff"; c.font = '600 22px "Readex Pro", Tahoma'; c.fillText(hm(kirkukNow()), 20, 34);
+  c.textAlign = "center"; c.fillStyle = laptopLine.cls === "on" ? "#23845a" : laptopLine.cls === "off" ? "#b8443a" : "#5f6870"; c.font = '600 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(laptopLine.text || "…", w/2, 98);
+  const nNew = (S.requests || []).filter(r => r.status === "جديد").length;
+  [[tvData.open,"مناقصة مفتوحة","#1d2124"],[tvData.soon,"تغلق بأسبوع","#a46510"],[nNew,"طلب جديد","#b8443a"]].forEach(([v,l,col],i) => { const x = w - 24 - (i+1)*((w-48)/3) + 8, tw = (w-48)/3 - 16;
+    rrect(c,x,128,tw,112,10); c.fillStyle = "#fff"; c.fill(); c.fillStyle = "#c9953e"; c.fillRect(x,236,tw,4);
+    c.fillStyle = col; c.font = '700 46px "Readex Pro", Tahoma'; c.fillText(String(v||0), x+tw/2, 190); c.fillStyle = "#5f6870"; c.font = '500 18px "IBM Plex Sans Arabic", Tahoma'; c.fillText(l, x+tw/2, 222); });
+  drawLogo(c, w/2, 318, .14); goldText(c, NAME, w/2, 384, 26);
+};
+function staffDesk(x, z, side, title, scrTex){
   const g = grp(x,0,z, side < 0 ? Math.PI/2 : -Math.PI/2), px = side < 0 ? .5 : -.5;
   box(1.5,.045,.74,M.gloss,0,.757,0,g,.01);
   box(1.44,.04,.68,M.charcoal,0,.716,0,g);
@@ -1427,14 +1543,14 @@ function staffDesk(x, z, side, title){
   box(.9,.46,.03,M.gloss,-px*.32,.47,.3,g,.008); box(.9,.12,.034,M.charcoal,-px*.32,.3,.3,g);
   box(.45,.02,.66,M.black,px,.01,0,g);
   // على الميز
-  const tray = wireTray(g, -px*.6, .78, -.05, 0, true);
+  const tray = wireTray(g, -px*.62, .78, -.05, 0, true);
+  g.userData.lap = laptopModel(g, px*.05, .78, -.1, Math.PI, M.black, scrTex, .32);
   const np = grp(px*.1,.78,.25,0,g); const npm = new THREE.Mesh(new THREE.BoxGeometry(.24,.08,.03), [M.feet,M.feet,M.feet,M.feet,new THREE.MeshStandardMaterial({map:nameTex(title), roughness:.4}),M.feet]); npm.position.y = .05; npm.rotation.x = -.2; npm.castShadow = true; np.add(npm);
   for (const s of [-1,1]) { cyl(.008,.012,.1,M.gold,s*.13,.06,0,np,8); sph(.012,M.gold,s*.13,.12,0,np,8); }
   box(.26,.012,.06,M.feet,0,.006,0,np);
   if (side > 0) { // المحاسب: خرّامة كبيرة ودباسة
     const hp = grp(px*.6,.78,.05,0,g); box(.12,.03,.2,M.steel,0,.015,0,hp,.008); const arm = box(.05,.025,.26,M.chrome,0,.06,-.02,hp,.008); arm.rotation.x = .35; box(.08,.03,.04,M.dark,0,.035,.1,hp);
-    box(.03,.03,.14,M.dark,px*.2,.795,-.18,g,.008);
-    box(.36,.025,.26,M.black,px*-.05,.792,-.2,g,.01);
+    box(.03,.03,.14,M.dark,px*.78,.795,-.24,g,.008);
     accTray = tray;
   } else { // الثاني: أوراق ملاحظات ملوّنة
     [0xd8f36a,0xf6a6c1,0x9bd9f4,0xfff07a].forEach((col,i)=> box(.08,.012,.08,mat(col,{roughness:.8}),px*.55+(i%2)*.02,.785+i*.012,-.15,g));
@@ -1444,8 +1560,8 @@ function staffDesk(x, z, side, title){
   blob(1.9,1.0,0,0,.4,g);
   return g;
 }
-staffDesk(-1.85, 1.4, -1, NAME);
-staffDesk(1.85, 1.4, 1, "المحاسب");
+const staffLap = staffDesk(-1.85, 1.4, -1, NAME, staffTex).userData.lap;
+const accLap = staffDesk(1.85, 1.4, 1, "المحاسب", accTex).userData.lap;
 const bin = grp(-2.62,0,.12,0); cyl(.13,.12,.42,M.chrome,0,.21,0,bin,28); cyl(.135,.135,.05,M.black,0,.43,0,bin,28); blob(.4,.4,0,0,.3,bin);
 
 // ---------- entrance wall: الطابعة واللابتوب، كراسي الانتظار، اللوحات، والباب الزجاجي ----------
@@ -1621,17 +1737,29 @@ function setLights(on){
   dirty = true;
 }
 
-// ---------- hotspots: كل نقطة تودّي للقسم الحقيقي ----------
+// ---------- الأجهزة: كل لابتوب أو شاشة تفتح شغلة حقيقية ----------
+// view = القسم اللي ينفتح بشاشة الجهاز (نفس أقسام الموقع)، google = متصفح Google
+const DEV = {
+  hp:   {view:"laptop",   frame:"laptop", title:"💻 لابتوب المكتب · الأوامر والطباعة", chin:"HP · لابتوب المكتب", pos:V(.98,1.3,4.05), look:V(.98,1.18,4.6)},
+  dell: {view:"google",   frame:"laptop", title:"🌐 لابتوب المدير · Google", chin:"DELL · لابتوب المدير", pos:V(-.675,1.02,-4.91), look:V(-.6,.9,-4.42)},
+  acc:  {view:"requests", frame:"laptop", title:"📥 لابتوب المحاسب · طلبات البوت", chin:"لابتوب المحاسب", pos:V(2.38,1.15,1.375), look:V(1.8,.9,1.375)},
+  staff:{view:"home",     frame:"laptop", title:"🏠 لوحة المكتب", chin:"لابتوب الميز الثاني", pos:V(-2.38,1.15,1.375), look:V(-1.8,.9,1.375)},
+  tv:   {view:"tenders",  frame:"tv",     title:"📊 شاشة المناقصات", chin:"شاشة المناقصات", pos:V(-1.1,1.62,-1.22), look:V(-2.42,1.62,-1.22)},
+  wall: {view:"home",     frame:"tv",     title:"🏠 لوحة المكتب", chin:"أقصى الفرات", pos:V(0,1.7,-3.1), look:V(0,1.72,-5.6)}
+};
+const VIEW_DEV = {laptop:"hp", google:"dell", requests:"acc", home:"staff", tenders:"tv"};
 const HOT = {
-  laptop:{name:"اللابتوب", at:V(.98,1.62,4.4), obj:hpLaptop, act:()=>openLaptop("hp")},
-  google:{name:"Google", at:V(-.62,1.1,-4.5), obj:dellLaptop, act:()=>openLaptop("dell")},
+  hp:{name:"💻 لابتوب المكتب", at:V(.98,1.62,4.4), obj:hpLaptop, act:()=>openDevice("hp")},
+  printer:{name:"🖨️ الطابعة", at:V(.98,.62,4.12), obj:epson, act:()=>openDevice("hp")},
+  dell:{name:"🌐 Google", at:V(-.62,1.1,-4.5), obj:dellLaptop, act:()=>openDevice("dell")},
+  acc:{name:"📥 الطلبات", at:V(1.85,1.22,1.375), obj:accLap, act:()=>openDevice("acc")},
+  staff:{name:"🏠 لوحة المكتب", at:V(-1.85,1.22,1.375), obj:staffLap, act:()=>openDevice("staff")},
+  tv:{name:"📊 المناقصات", at:V(-2.4,2.0,-1.22), obj:tv, act:()=>openDevice("tv")},
+  projects:{name:"🗂️ الأرشيف", at:V(.14,2.78,4.62), obj:posters, act:()=>window.open(ARCHIVE, "_blank", "noopener")},
+  logo:{label:false, obj:marble, act:()=>openDevice("wall")},
+  mon:{label:false, obj:mon, act:()=>openDevice("wall")},
   boss:{label:false, obj:boss, act:()=>toast("👋 المدير المفوض: حسين حمود عبد")},
-  printer:{name:"الطابعة", at:V(.98,.62,4.12), obj:epson, act:()=>go("laptop")},
-  tv:{name:"المناقصات", at:V(-2.4,2.0,-1.22), obj:tv, act:()=>go("tenders")},
-  logo:{name:"الرئيسية", at:V(0,2.32,-5.5), obj:marble, act:()=>go("home")},
-  requests:{name:"الطلبات", at:V(1.9,1.12,1.7), obj:accTray, act:()=>go("requests")},
-  projects:{name:"الأرشيف", at:V(.14,2.78,4.62), obj:posters, act:()=>window.open(ARCHIVE, "_blank", "noopener")},
-  lights:{name:"الإضاءة", at:V(-1.6,2.78,-2.2), obj:ledBackLeft, act:()=>setLights(!lightsOn)}
+  lights:{label:false, obj:ledBackLeft, act:()=>setLights(!lightsOn)}
 };
 const spotsEl = $("spots");
 Object.entries(HOT).forEach(([k,h])=>{
@@ -1640,19 +1768,26 @@ Object.entries(HOT).forEach(([k,h])=>{
   const b = document.createElement("button"); b.type = "button"; b.className = "spot"; b.textContent = h.name; b.hidden = true;
   b.addEventListener("click", h.act); spotsEl.appendChild(b); h.el = b;
 });
+function setBadge(n){ const h = HOT.acc; h.el.innerHTML = esc(h.name) + (n ? ` <b class="sbadge">${n}</b>` : ""); }
 const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
 const meshes = []; scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+const floors = new Set([floorA, floorB, vin]);
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
-function pick(e){
+function firstHit(e){
   const r = canvas.getBoundingClientRect(); ptr.set(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1); ray.setFromCamera(ptr,camera);
-  const hit = ray.intersectObjects(meshes.filter(shown), false)[0]; return hit ? hit.object.userData.hot || null : null;
+  return ray.intersectObjects(meshes.filter(shown), false)[0] || null;
 }
 canvas.addEventListener("pointerdown", e => down = {x:e.clientX, y:e.clientY});
-canvas.addEventListener("pointerup", e => { if (!down) return; const mv = Math.hypot(e.clientX-down.x, e.clientY-down.y); down = null; if (mv < 6) { const k = pick(e); if (k) HOT[k].act(); } });
-canvas.addEventListener("pointermove", e => { if (e.pointerType === "mouse" && !down) canvas.style.cursor = pick(e) ? "pointer" : "grab"; });
+canvas.addEventListener("pointerup", e => {
+  if (!down) return; const mv = Math.hypot(e.clientX-down.x, e.clientY-down.y); down = null; if (mv >= 6 || devKey) return;
+  const hit = firstHit(e); if (!hit) return;
+  const k = hit.object.userData.hot; if (k) { HOT[k].act(); return; }
+  if (floors.has(hit.object)) walkHere(hit.point);
+});
+canvas.addEventListener("pointermove", e => { if (e.pointerType !== "mouse" || down) return; const hit = firstHit(e); canvas.style.cursor = hit && hit.object.userData.hot ? "pointer" : hit && floors.has(hit.object) ? "crosshair" : "grab"; });
 $("t-lights").addEventListener("click", () => setLights(!lightsOn));
 
-// ---------- views: النظرة العامة (من فوك، الجدران القريبة تختفي) والتجول بمحطات الصور ----------
+// ---------- التحكم: من فوك، أو تتمشى بنفسك ----------
 const TGT = V(0,.35,-.45);
 const OVER_POS = V(5.6,8.2,7.6);
 const LIM_OVER = {minDistance:6, maxDistance:20, minPolarAngle:.15, maxPolarAngle:1.22, minAzimuthAngle:-Infinity, maxAzimuthAngle:Infinity, enableZoom:true, enableRotate:true, rotateSpeed:.7};
@@ -1667,35 +1802,119 @@ const STANDS = [
   {name:"مكتب المحاسب", pos:[.05,EYE,-.25], look:[2.3,.9,1.6]},
   {name:"الجلسة", pos:[-1.3,1.3,-1.4], look:[2.4,.95,-2.7]}
 ];
-let mode = "over", standIx = 0, tween = null;
+const HINT_WALK = touch ? "حرّك العصا حتى تمشي · اسحب حتى تتلفت · دوس عالأرض وتمشي لهناك" : "امشي بالأسهم أو W A S D · اسحب حتى تتلفت · دوس عالأرض وتمشي لهناك";
+const HINT_OVER = "دوس على الأرض حتى تنزل وتتمشى · اسحب حتى تدوّر · دوس على أي لابتوب";
+let mode = "walk", standIx = 0, tween = null;
 function glideTo(pos, tgt, lim, dur, done){
   controls.enabled = false;
   tween = {t0:performance.now(), dur:reduced ? 1 : (dur||1000), fp:camera.position.clone(), ft:controls.target.clone(), tp:pos.clone(), tt:tgt.clone(), lim, done};
   dirty = true;
 }
+const lookTarget = (pos, look) => pos.clone().add(look.clone().sub(pos).normalize().multiplyScalar(.01));
+function modeUI(){
+  $("t-over").classList.toggle("on", mode === "over"); $("t-walk").classList.toggle("on", mode === "walk");
+  $("joy").hidden = !(touch && mode === "walk");
+  $("hint").textContent = mode === "walk" ? HINT_WALK : HINT_OVER;
+}
 function standAt(i){
-  standIx = (i + STANDS.length) % STANDS.length;
-  const s = STANDS[standIx], pos = V(...s.pos), look = V(...s.look);
-  glideTo(pos, pos.clone().add(look.sub(pos).normalize().multiplyScalar(.01)), LIM_WALK, 1100);
-  $("hint").textContent = "📍 " + s.name + " · اسحب حتى تتلفت 360°";
+  closeDevice(true);
+  standIx = (i + STANDS.length) % STANDS.length; walkTo = null; marker.visible = false;
+  const s = STANDS[standIx], pos = V(...s.pos);
+  mode = "walk"; modeUI();
+  glideTo(pos, lookTarget(pos, V(...s.look)), LIM_WALK, 1100);
   $("t-stations").querySelectorAll("button").forEach((b,k) => b.classList.toggle("on", k === standIx));
+  $("t-stations").hidden = true; $("t-places").classList.remove("on");
 }
 function setMode(m){
-  mode = m;
-  $("t-over").classList.toggle("on", m === "over"); $("t-walk").classList.toggle("on", m === "walk");
-  $("t-stations").hidden = m !== "walk";
-  if (m === "walk") standAt(standIx);
-  else { glideTo(OVER_POS.clone(), TGT.clone(), LIM_OVER, 1100); $("hint").textContent = "اسحب حتى تدوّر المكتب · قرّب بإصبعين · اضغط على أي شي مأشر"; }
+  closeDevice(true); walkTo = null; marker.visible = false;
+  if (m === "walk") { if (mode !== "walk") standAt(standIx); return; }
+  mode = "over"; modeUI();
+  glideTo(OVER_POS.clone(), TGT.clone(), LIM_OVER, 1100);
 }
 $("t-stations").innerHTML = STANDS.map((s,i) => `<button class="tool" type="button" data-st="${i}">${esc(s.name)}</button>`).join("");
 $("t-stations").addEventListener("click", e => { const b = e.target.closest("[data-st]"); if (b) standAt(+b.dataset.st); });
+$("t-places").addEventListener("click", () => { const open = $("t-stations").hidden; $("t-stations").hidden = !open; $("t-places").classList.toggle("on", open); });
 $("t-over").addEventListener("click", () => setMode("over"));
-$("t-walk").addEventListener("click", () => setMode(mode === "walk" ? "over" : "walk"));
-camera.position.copy(OVER_POS); controls.target.copy(TGT); Object.assign(controls, LIM_OVER); controls.update();
-$("hint").textContent = "اسحب حتى تدوّر المكتب · قرّب بإصبعين · اضغط على أي شي مأشر";
+$("t-walk").addEventListener("click", () => setMode("walk"));
 
-// ---------- شاشة اللابتوب: Google حقيقي بداخله، والتطبيقات تنفتح بصفحة جديدة ----------
-const LAPS = {hp:{name:"HP · لابتوب المكتب", pos:V(.98,1.3,4.05), look:V(.98,1.18,4.6)}, dell:{name:"DELL · لابتوب المدير", pos:V(-.675,1.02,-4.91), look:V(-.6,.9,-4.42)}};
+// ---------- المشي: الحيطان والأثاث يوكفوك ----------
+const BODY = .26;
+const ZONES = [{x0:-XB+BODY, x1:XB-BODY, z0:ZB+BODY, z1:ZC1}, {x0:-XF+BODY, x1:XF-BODY, z0:ZC0, z1:ZE-BODY}];
+const BLOCK = [ // [x0, z0, x1, z1]
+  [-1.1,ZB,1.1,-3.95], [1.1,-4.85,1.55,-4.38], [-.45,-3.8,.45,-3.25], [-2.5,-2.95,-1.58,-.7], [1.58,-2.95,2.5,-.7],
+  [-2.95,.6,-1.45,2.2], [1.45,.6,2.95,2.2], [.15,4.15,1.72,4.7], [-.95,4.08,.12,4.7],
+  [AX,AZ-.05,XF,AZ+.08], [1.72,2.75,2.3,3.48], [2.38,3.95,XF,4.55], [2.35,ZC0,XF,ZC1], [-XF,ZC0,-2.35,ZC1]
+];
+const ROUND = [[0,-2.66,.52],[-1.92,-3.74,.5],[1.92,-3.74,.5],[-1.45,-3.08,.24],[2.12,-3.12,.24],[-2.17,-5.2,.22],[2.17,-5.2,.22],[-2.62,.12,.17],[AX+.38,AZ+.33,.18]];
+function resolve(p){
+  for (let it=0; it<3; it++){
+    for (const [x0,z0,x1,z1] of BLOCK){
+      const cx = Math.max(x0,Math.min(p.x,x1)), cz = Math.max(z0,Math.min(p.z,z1)), dx = p.x-cx, dz = p.z-cz, d = Math.hypot(dx,dz);
+      if (d >= BODY) continue;
+      if (d < 1e-6) { const [g,sx,sz] = [[p.x-x0,-1,0],[x1-p.x,1,0],[p.z-z0,0,-1],[z1-p.z,0,1]].sort((a,b) => a[0]-b[0])[0]; p.x += sx*(g+BODY); p.z += sz*(g+BODY); }
+      else { p.x = cx + dx/d*BODY; p.z = cz + dz/d*BODY; }
+    }
+    for (const [cx,cz,r] of ROUND){ const dx = p.x-cx, dz = p.z-cz, d = Math.hypot(dx,dz) || 1e-6, m = r+BODY; if (d < m) { p.x = cx + dx/d*m; p.z = cz + dz/d*m; } }
+    let best = null, bd = Infinity;
+    for (const Z of ZONES){ const x = Math.max(Z.x0,Math.min(p.x,Z.x1)), z = Math.max(Z.z0,Math.min(p.z,Z.z1)), d = (x-p.x)**2 + (z-p.z)**2; if (d < bd) { bd = d; best = [x,z]; } }
+    p.x = best[0]; p.z = best[1];
+  }
+  return p;
+}
+function moveBy(dx, dz){
+  const p = resolve(V(camera.position.x+dx, camera.position.y, camera.position.z+dz));
+  const mx = p.x-camera.position.x, mz = p.z-camera.position.z;
+  camera.position.x += mx; camera.position.z += mz; controls.target.x += mx; controls.target.z += mz; dirty = true;
+  return Math.hypot(mx,mz);
+}
+function yaw(a){ const off = controls.target.clone().sub(camera.position).applyAxisAngle(UPV, a); controls.target.copy(camera.position).add(off); dirty = true; }
+const marker = noPick(new THREE.Mesh(new THREE.RingGeometry(.11,.16,40), new THREE.MeshBasicMaterial({color:0xe9c77e, transparent:true, opacity:.9, depthWrite:false, toneMapped:false})));
+marker.rotation.x = -Math.PI/2; marker.visible = false; scene.add(marker);
+let walkTo = null, stuck = 0;
+function walkHere(point){
+  const p = resolve(V(point.x, 0, point.z));
+  if (mode === "walk") { walkTo = p; stuck = 0; marker.position.set(p.x,.012,p.z); marker.visible = true; dirty = true; return; }
+  // من فوك: تنزل بالمكان اللي دست عليه، ووجهك بنفس الاتجاه
+  const pos = V(p.x, EYE, p.z), dir = V(p.x-camera.position.x, 0, p.z-camera.position.z).normalize();
+  mode = "walk"; modeUI();
+  glideTo(pos, pos.clone().add(V(dir.x, -.12, dir.z).normalize().multiplyScalar(.01)), LIM_WALK, 1200);
+}
+const keys = new Set();
+const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "") || (e.target && e.target.isContentEditable);
+document.addEventListener("keydown", e => {
+  if (!running || devKey || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","ShiftLeft","ShiftRight"].includes(e.code)) { keys.add(e.code); if (e.code.startsWith("Arrow")) e.preventDefault(); if (mode !== "walk" && !e.code.startsWith("Shift")) setMode("walk"); }
+});
+document.addEventListener("keyup", e => keys.delete(e.code));
+window.addEventListener("blur", () => keys.clear());
+// عصا التحكم بالموبايل
+const joyEl = $("joy"), knob = joyEl.querySelector("i"), joy = {x:0, y:0}; let joyId = null;
+function joyMove(e){ const r = joyEl.getBoundingClientRect(), max = r.width/2 - 20; let dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height/2); const d = Math.hypot(dx,dy); if (d > max) { dx *= max/d; dy *= max/d; } joy.x = dx/max; joy.y = dy/max; knob.style.transform = `translate(${dx}px,${dy}px)`; walkTo = null; marker.visible = false; }
+joyEl.addEventListener("pointerdown", e => { joyId = e.pointerId; joyEl.setPointerCapture(e.pointerId); joyMove(e); });
+joyEl.addEventListener("pointermove", e => { if (e.pointerId === joyId) joyMove(e); });
+["pointerup","pointercancel","lostpointercapture"].forEach(t => joyEl.addEventListener(t, e => { if (e.pointerId !== joyId) return; joyId = null; joy.x = joy.y = 0; knob.style.transform = ""; }));
+const fwd = new THREE.Vector3();
+function stepWalk(dt){
+  if (mode !== "walk" || tween || devKey) return;
+  let f = -joy.y, s = joy.x, turn = 0;
+  if (keys.has("KeyW") || keys.has("ArrowUp")) f += 1; if (keys.has("KeyS") || keys.has("ArrowDown")) f -= 1;
+  if (keys.has("KeyD")) s += 1; if (keys.has("KeyA")) s -= 1;
+  if (keys.has("ArrowLeft")) turn += 1; if (keys.has("ArrowRight")) turn -= 1;
+  if (turn) yaw(turn*1.7*dt);
+  if (Math.abs(f) > .05 || Math.abs(s) > .05) {
+    walkTo = null; marker.visible = false;
+    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+    const sp = (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 3 : 1.7) * dt, len = Math.min(1, Math.hypot(f,s)), n = Math.hypot(f,s) || 1;
+    moveBy((fwd.x*f/n - fwd.z*s/n)*sp*len, (fwd.z*f/n + fwd.x*s/n)*sp*len);
+  } else if (walkTo) {
+    const dx = walkTo.x-camera.position.x, dz = walkTo.z-camera.position.z, d = Math.hypot(dx,dz);
+    if (d < .06) { walkTo = null; marker.visible = false; dirty = true; return; }
+    const st = Math.min(d, 1.9*dt), moved = moveBy(dx/d*st, dz/d*st);
+    stuck = moved < st*.3 ? stuck+1 : 0; if (stuck > 8) { walkTo = null; marker.visible = false; }
+  }
+}
+
+// ---------- شاشة الجهاز: القسم الحقيقي ينفتح داخل اللابتوب أو الشاشة ----------
 // igu=1 يخلي Google ينفتح داخل الصفحة؛ إذا ما طلع، زر ↗ يفتحه بصفحة جديدة
 const GHOME = "https://www.google.com/?igu=1&hl=ar";
 const gsearch = (q, inside) => "https://www.google.com/search?" + (inside ? "igu=1&" : "") + "hl=ar&q=" + encodeURIComponent(q);
@@ -1703,29 +1922,43 @@ const APPS = [
   ["📧","Gmail","https://mail.google.com/"], ["📁","Drive","https://drive.google.com/"], ["🗂️","الأرشيف",ARCHIVE],
   ["📄","Docs","https://docs.google.com/document/"], ["📊","Sheets","https://docs.google.com/spreadsheets/"], ["📅","التقويم","https://calendar.google.com/"],
   ["🗺️","الخرائط","https://www.google.com/maps"], ["🌐","الترجمة","https://translate.google.com/?sl=auto&tl=ar"], ["▶️","YouTube","https://www.youtube.com/"],
-  ["📡","المنصة","https://itp.iq/"], ["💻","أوامر اللابتوب","#laptop"], ["🖨️","اطبع ملف","#print"]
+  ["📡","المنصة","https://itp.iq/"], ["💻","لابتوب المكتب","#hp"], ["🖨️","اطبع ملف","#print"]
 ];
-const lapEl = $("lap"), lapFrame = $("lap-frame");
-let lapKind = null, lapBack = null, lapQ = "";
+const devEl = $("dev"), devSlot = $("dev-slot"), lapFrame = $("lap-frame"), mainEl = document.querySelector("main");
+let devKey = null, devBack = null, devSection = null, lapQ = "";
 $("lap-dock").innerHTML = APPS.map(([ic,n,u]) => u[0] === "#"
   ? `<button type="button" class="lap-app" data-in="${u.slice(1)}"><i>${ic}</i>${esc(n)}</button>`
   : `<a class="lap-app" href="${esc(u)}" target="_blank" rel="noopener"><i>${ic}</i>${esc(n)}</a>`).join("");
-function openLaptop(kind){
-  if (lapKind || tween) return;
-  lapKind = kind; const L = LAPS[kind];
-  lapBack = {pos:camera.position.clone(), tgt:controls.target.clone(), lim:mode === "walk" ? LIM_WALK : LIM_OVER};
-  glideTo(L.pos, L.pos.clone().add(L.look.clone().sub(L.pos).normalize().multiplyScalar(.01)), LIM_LOCK, 900, () => {
-    if (lapKind !== kind) return;
-    $("lap-name").textContent = L.name; lapEl.hidden = false;
-    if (!lapFrame.getAttribute("src")) lapFrame.src = GHOME;
-    if (!touch) setTimeout(() => $("lap-q").focus(), 60);
-  });
+function setView(v){ S.view = v; }
+// زر الرجوع بالموبايل يسكّر شاشة الجهاز ويرجعك للمكتب، مو يطلعك من الموقع
+let skipPop = false;
+window.addEventListener("popstate", e => { if (skipPop) { skipPop = false; return; } if (devKey && !(e.state && e.state.dev)) closeDevice(false, "pop"); });
+function openDevice(key){
+  const D = DEV[key]; if (!D || devKey === key) return;
+  if (devKey) closeDevice(true, "switch");
+  walkTo = null; marker.visible = false; keys.clear();
+  devKey = key;
+  devBack = {pos:camera.position.clone(), tgt:controls.target.clone(), lim:mode === "walk" ? LIM_WALK : LIM_OVER};
+  glideTo(D.pos, lookTarget(D.pos, D.look), LIM_LOCK, 850, () => { if (devKey === key) showDevice(key); });
 }
-function closeLaptop(instant){
-  if (!lapKind) return; lapKind = null; lapEl.hidden = true;
-  if (!lapBack) return;
-  if (instant) { tween = null; camera.position.copy(lapBack.pos); controls.target.copy(lapBack.tgt); Object.assign(controls, lapBack.lim); controls.enabled = true; controls.update(); dirty = true; }
-  else glideTo(lapBack.pos, lapBack.tgt, lapBack.lim, 800);
+function showDevice(key){
+  const D = DEV[key], g = D.view === "google";
+  devEl.className = "dev " + D.frame + (g ? " google" : "");
+  $("dev-title").textContent = D.title; $("dev-name").textContent = D.chin;
+  if (g) { if (!lapFrame.getAttribute("src")) lapFrame.src = GHOME; if (!touch) setTimeout(() => $("lap-q").focus(), 60); setView("google"); }
+  else { devSection = $("v-" + D.view); devSlot.appendChild(devSection); devSection.hidden = false; devSlot.scrollTop = 0; setView(D.view); }
+  const h = "#" + (g ? "office3d" : D.view);
+  if (history.state && history.state.dev) history.replaceState({dev:key}, "", h); else history.pushState({dev:key}, "", h);
+  devEl.hidden = false;
+}
+function closeDevice(instant, why){
+  if (!devKey) return; devKey = null; devEl.hidden = true;
+  if (devSection) { devSection.hidden = true; mainEl.appendChild(devSection); devSection = null; }
+  setView("office3d");
+  if (!why && history.state && history.state.dev) { skipPop = true; history.back(); }
+  if (!devBack) return;
+  if (instant) { tween = null; camera.position.copy(devBack.pos); controls.target.copy(devBack.tgt); Object.assign(controls, devBack.lim); controls.enabled = true; controls.update(); dirty = true; }
+  else glideTo(devBack.pos, devBack.tgt, devBack.lim, 800);
 }
 $("lap-f").addEventListener("submit", e => {
   e.preventDefault(); const q = $("lap-q").value.trim(); if (!q) return;
@@ -1734,10 +1967,10 @@ $("lap-f").addEventListener("submit", e => {
 });
 $("lap-home").addEventListener("click", () => { lapQ = ""; $("lap-q").value = ""; lapFrame.src = GHOME; });
 $("lap-out").addEventListener("click", () => window.open(lapQ ? gsearch(lapQ) : "https://www.google.com/", "_blank", "noopener"));
-$("lap-x").addEventListener("click", () => closeLaptop());
-lapEl.addEventListener("click", e => { if (e.target === lapEl) closeLaptop(); });
-$("lap-dock").addEventListener("click", e => { const b = e.target.closest("[data-in]"); if (!b) return; closeLaptop(true); if (b.dataset.in === "print") $("f-print").click(); else go("laptop"); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && lapKind) closeLaptop(); });
+$("dev-x").addEventListener("click", () => closeDevice());
+devEl.addEventListener("click", e => { if (e.target === devEl) closeDevice(); });
+$("lap-dock").addEventListener("click", e => { const b = e.target.closest("[data-in]"); if (!b) return; if (b.dataset.in === "print") { closeDevice(true); $("f-print").click(); } else openDevice("hp"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && devKey) closeDevice(); });
 
 // ---------- reactions to real commands ----------
 function setScreen(m, text){ screenState = {mode:m, text:text||""}; redraw(screenTex); }
@@ -1745,30 +1978,35 @@ function printOnce(){ setScreen("busy","جاري الطباعة…"); ledM.color
 const CMD_SCREEN = {lock:"🔒 الشاشة مقفولة", sleep:"🌙 نايم", restart:"🔄 إعادة تشغيل…", shutdown:"⏻ دا ينطفي…", status:"💻 تقرير الحالة…", docs:"⏰ فحص المستمسكات…", text:"📩 رسالة وصلت"};
 
 // ---------- loop: يرسم بس لمّا يتغير شي، ويوقف لمّا تطلع من القسم ----------
-function resize(){ const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w,h,false); camera.aspect = w/h; camera.fov = w/h < 1 ? 62 : 46; camera.updateProjectionMatrix(); dirty = true; }
+function resize(){ const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w,h,false); camera.aspect = w/h; camera.fov = w/h < 1 ? 66 : 50; camera.updateProjectionMatrix(); dirty = true; }
 new ResizeObserver(resize).observe(stage); resize();
 const v3 = new THREE.Vector3(), tmp = new THREE.Vector3();
-let lastMin = -1, lastBusy = 0, running = false;
+let lastMin = -1, lastBusy = 0, lastT = 0, running = false;
 function updateSides(){ for (const s of SIDES) s.g.visible = tmp.copy(camera.position).sub(s.p).dot(s.n) > 0; }
 function updateLabels(){
   const r = canvas.getBoundingClientRect();
-  Object.values(HOT).forEach(h => { if (!h.el) return; v3.copy(h.at).project(camera); const vis = shown(h.obj) && v3.z < 1 && Math.abs(v3.x) < 1.02 && Math.abs(v3.y) < 1.02;
+  Object.values(HOT).forEach(h => { if (!h.el) return; v3.copy(h.at).project(camera);
+    const vis = !devKey && shown(h.obj) && v3.z < 1 && Math.abs(v3.x) < 1.02 && Math.abs(v3.y) < 1.02 && (mode !== "walk" || camera.position.distanceTo(h.at) < 6.5);
     h.el.hidden = !vis; if (vis) h.el.style.transform = `translate(${(v3.x*.5+.5)*r.width}px,${(-v3.y*.5+.5)*r.height}px) translate(-50%,-50%)`; });
 }
 function tick(now){
   if (!running) return;
   requestAnimationFrame(tick);
+  const dt = Math.min(.05, lastT ? (now-lastT)/1000 : 0); lastT = now;
   if (tween) {
     const k = Math.min(1,(now-tween.t0)/tween.dur), e = k < .5 ? 2*k*k : 1-Math.pow(-2*k+2,2)/2;
     camera.position.lerpVectors(tween.fp,tween.tp,e); controls.target.lerpVectors(tween.ft,tween.tt,e); camera.lookAt(controls.target); dirty = true;
     if (k >= 1) { const done = tween.done; Object.assign(controls, tween.lim); tween = null; controls.enabled = true; controls.update(); if (done) done(); }
-  } else if (controls.update()) dirty = true;
+  } else {
+    stepWalk(dt);
+    if (controls.update()) dirty = true;
+  }
   if (printAnim) { const k = (now-printAnim.t0)/printAnim.dur; dirty = true;
     if (k >= 0) { paper.visible = true; const e = Math.min(1,k); paper.position.set(0,.11,.06+.22*e); paper.rotation.x = .05*e; }
     if (k >= 1) { printAnim = null; ledM.color.set(0x2fbf71); setScreen("done","انرسلت للطابعة ✓"); setTimeout(()=>setScreen("home"), 2500); } }
   if (screenState.mode === "busy" && now - lastBusy > 100) { lastBusy = now; redraw(screenTex); }
   const t = kirkukNow();
-  if (t.m !== lastMin) { lastMin = t.m; redraw(tvTex); redraw(monTex); if (screenState.mode === "home") redraw(screenTex); }
+  if (t.m !== lastMin) { lastMin = t.m; redraw(tvTex); redraw(monTex); redraw(staffTex); if (screenState.mode === "home") redraw(screenTex); }
   if (!dirty) return;
   dirty = false;
   updateSides();
@@ -1776,12 +2014,20 @@ function tick(now){
   updateLabels();
 }
 renderer.shadowMap.needsUpdate = true;
-fontsReady.then(()=>{ redraw(screenTex); redraw(tvTex); redraw(monTex); });
+// أول ما يفتح: واكف بباب المكتب
+const s0 = STANDS[0], p0 = V(...s0.pos);
+camera.position.copy(p0); controls.target.copy(lookTarget(p0, V(...s0.look))); Object.assign(controls, LIM_WALK); controls.update(); modeUI();
+function refreshData(){ redraw(accTex); redraw(staffTex); setBadge((S.requests||[]).filter(r => r.status === "جديد").length); }
+refreshData();
+fontsReady.then(()=>{ redraw(screenTex); redraw(tvTex); redraw(monTex); refreshData(); });
 
 window.__office3d = {
-  active(on){ if (on && !running) { running = true; resize(); dirty = true; requestAnimationFrame(tick); } else if (!on) running = false; },
-  status(st){ laptopLine = st; if (screenState.mode === "home") redraw(screenTex); },
-  tenders(open, soon, top){ tvData = {open, soon, top}; redraw(tvTex); },
+  active(on){ if (on && !running) { running = true; lastT = 0; resize(); dirty = true; requestAnimationFrame(tick); } else if (!on) { running = false; keys.clear(); } },
+  status(st){ laptopLine = st; if (screenState.mode === "home") redraw(screenTex); redraw(staffTex); },
+  tenders(open, soon, top){ tvData = {open, soon, top}; redraw(tvTex); redraw(staffTex); },
+  data: refreshData,
+  openView(v){ const k = VIEW_DEV[v]; if (k) openDevice(k); },
+  close(instant){ closeDevice(instant); },
   cmd(c){ if (c === "print") return printOnce(); const s = CMD_SCREEN[c]; if (s) { setScreen("done", s); setTimeout(()=>setScreen("home"), 3000); } }
 };
 window.__office3d.active(S.view === "office3d");
@@ -1790,9 +2036,8 @@ window.__office3d.active(S.view === "office3d");
 // ---------- start ----------
 if (LIVE && !getPin()) showGate();
 else {
-  // الحالة أول (تعرّفنا إذا الرمز للمدير) وبعدين القسم
-  const want = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
-  refreshStatus().catch(()=>{}).finally(() => go(S.owner === false ? "tenders" : want));
+  // الحالة أول (تعرّفنا إذا الرمز للمدير) وبعدين المكتب
+  refreshStatus().catch(()=>{}).finally(startApp);
 }
 })();
 </script>
