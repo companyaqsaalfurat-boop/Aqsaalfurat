@@ -230,6 +230,27 @@ dl.kv dt{color:var(--muted)}dl.kv dd{margin:0;word-break:break-word}
 .stations{display:flex;gap:6px;flex-wrap:wrap;width:100%}
 .stations .tool{font-size:12px;padding:5px 11px}
 .loading3d{position:absolute;inset:0;display:grid;place-items:center;color:#5f6870;font-weight:600}
+/* شاشة اللابتوب: Google بداخله */
+.lap{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 12px 18px;background:radial-gradient(ellipse at center,rgba(20,22,25,.4),rgba(10,11,13,.8));animation:lapIn .35s ease-out}
+@keyframes lapIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+.lap-shell{width:min(1000px,100%);flex:1;min-height:0;max-height:680px;display:flex;flex-direction:column;background:#141518;border:1px solid #2c2e33;border-radius:14px 14px 4px 4px;padding:8px 8px 0;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.lap-cam{display:block;flex:none;width:6px;height:6px;border-radius:50%;background:#26282c;box-shadow:inset 0 0 0 1px #3d4046;margin:0 auto 6px}
+.lap-screen{flex:1;min-height:0;display:flex;flex-direction:column;background:#fff;border-radius:3px;overflow:hidden;color:#202124}
+.lap-bar{flex:none;display:flex;align-items:center;gap:4px;padding:6px 8px;background:#f1f3f4;border-bottom:1px solid #dadce0}
+.lap-f{flex:1;min-width:0;display:flex;align-items:center;background:#fff;border-radius:999px;box-shadow:inset 0 0 0 1px #dadce0;padding-inline-start:12px}
+.lap-f:focus-within{box-shadow:inset 0 0 0 2px #4285f4}
+.lap-f input{flex:1;min-width:0;border:0;background:none;padding:7px 4px;font-size:16px;color:#202124;outline:none;box-shadow:none}
+.lap-btn{flex:none;width:32px;height:32px;border-radius:50%;border:0;background:none;cursor:pointer;color:#5f6368;font-size:16px;display:grid;place-items:center}
+.lap-btn:hover{background:#e3e5e8}
+.lap-frame{flex:1;min-height:0;width:100%;border:0;background:#fff}
+.lap-dock{flex:none;display:flex;gap:2px;overflow-x:auto;padding:6px;background:#f8f9fa;border-top:1px solid #e8eaed;scrollbar-width:none}
+.lap-app{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;width:70px;padding:4px 2px;border-radius:10px;border:0;background:none;cursor:pointer;font-size:11px;font-weight:600;color:#3c4043;text-decoration:none;white-space:nowrap}
+.lap-app:hover{background:#eceef1}
+.lap-app i{font-style:normal;font-size:19px;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(60,64,67,.3)}
+.lap-chin{flex:none;height:22px;display:grid;place-items:center;color:#8a8f96;font:600 10px/1 Arial,sans-serif;letter-spacing:.08em}
+.lap-deck{flex:none;width:min(1060px,calc(100% + 16px));height:14px;background:linear-gradient(#d4d7db,#8d9298);border-radius:0 0 16px 16px;position:relative;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.lap-deck::before{content:"";position:absolute;top:0;left:50%;width:16%;height:5px;transform:translateX(-50%);background:#a9adb3;border-radius:0 0 8px 8px}
+@media (max-width:760px){.lap{position:fixed;z-index:60;padding:max(8px,env(safe-area-inset-top)) 6px calc(12px + env(safe-area-inset-bottom))}.lap-shell{max-height:none}}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}
 .legend b{color:var(--fg);font-weight:600}
 
@@ -463,8 +484,25 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
       </div>
       <div class="hint" id="hint">اسحب حتى تدوّر المكتب · اضغط على أي شي مأشر</div>
       <div class="loading3d" id="loading3d">دا يحمّل المكتب…</div>
+      <div class="lap" id="lap" hidden>
+        <div class="lap-shell" role="dialog" aria-label="شاشة اللابتوب">
+          <i class="lap-cam" aria-hidden="true"></i>
+          <div class="lap-screen">
+            <div class="lap-bar">
+              <button type="button" class="lap-btn" id="lap-x" aria-label="سكّر اللابتوب" title="سكّر">✕</button>
+              <button type="button" class="lap-btn" id="lap-home" aria-label="صفحة Google" title="صفحة Google">⌂</button>
+              <form class="lap-f" id="lap-f" role="search"><input id="lap-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="دوّر بـ Google أو اكتب رابط" aria-label="دوّر بـ Google"><button class="lap-btn" aria-label="دوّر">🔍</button></form>
+              <button type="button" class="lap-btn" id="lap-out" aria-label="افتحه بصفحة جديدة" title="افتحه بصفحة جديدة">↗</button>
+            </div>
+            <iframe class="lap-frame" id="lap-frame" title="Google" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
+            <nav class="lap-dock" id="lap-dock" aria-label="التطبيقات"></nav>
+          </div>
+          <div class="lap-chin" id="lap-name">HP</div>
+        </div>
+        <div class="lap-deck" aria-hidden="true"></div>
+      </div>
     </div>
-    <div class="legend"><span><b>اللابتوب والطابعة</b> بركن الباب: أوامرها والطباعة</span><span><b>الشاشة</b> بجدار الجلسة: المناقصات</span><span><b>ميز المحاسب</b>: الطلبات</span><span><b>الشعار</b>: الرئيسية</span><span><b>اللوحات</b>: الأرشيف</span></div>
+    <div class="legend"><span><b>اللابتوب</b> (بركن الباب أو على ميز المدير): Google وكل التطبيقات</span><span><b>الطابعة</b>: الطباعة وأوامر اللابتوب</span><span><b>الشاشة</b> بجدار الجلسة: المناقصات</span><span><b>ميز المحاسب</b>: الطلبات</span><span><b>الشعار</b>: الرئيسية</span><span><b>اللوحات</b>: الأرشيف</span></div>
   </section>
 </main>
 
@@ -1031,6 +1069,25 @@ function veins(c, w, h, count, goldShare, alpha){
   c.shadowBlur = 0;
 }
 
+function rrect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+// صفحة Google على شاشات اللابتوبات
+function drawGoogle(c, x0, y0, w, h){
+  c.save(); c.fillStyle = "#ffffff"; c.fillRect(x0,y0,w,h);
+  const L = [["G","#4285F4"],["o","#EA4335"],["o","#FBBC05"],["g","#4285F4"],["l","#34A853"],["e","#EA4335"]];
+  c.font = `500 ${Math.round(h*.2)}px Arial, Helvetica, sans-serif`; c.direction = "ltr"; c.textAlign = "left";
+  const ws = L.map(([t]) => c.measureText(t).width), tw = ws.reduce((a,b) => a+b, 0);
+  let x = x0 + w/2 - tw/2; const y = y0 + h*.42;
+  L.forEach(([t,col],i) => { c.fillStyle = col; c.fillText(t, x, y); x += ws[i]; });
+  const bw = w*.66, bh = h*.12, bx = x0 + (w-bw)/2, by = y + h*.08;
+  rrect(c,bx,by,bw,bh,bh/2); c.fillStyle = "#fff"; c.fill(); c.strokeStyle = "#dfe1e5"; c.lineWidth = Math.max(1.5,h*.006); c.stroke();
+  c.strokeStyle = "#9aa0a6"; c.lineWidth = Math.max(2,h*.008); c.beginPath(); c.arc(bx+bw-bh*.55, by+bh*.46, bh*.17, 0, Math.PI*2); c.stroke();
+  c.beginPath(); c.moveTo(bx+bw-bh*.67, by+bh*.6); c.lineTo(bx+bw-bh*.82, by+bh*.76); c.stroke();
+  const btw = w*.2, bth = h*.08, gap = w*.025, bty = by + bh + h*.07;
+  c.direction = "rtl"; c.textAlign = "center"; c.font = `500 ${Math.round(h*.034)}px "IBM Plex Sans Arabic", Arial`;
+  [["بحث Google", x0+w/2+gap/2], ["ضربة حظ", x0+w/2-gap/2-btw]].forEach(([t,bx2]) => { rrect(c,bx2,bty,btw,bth,4); c.fillStyle = "#f1f3f4"; c.fill(); c.fillStyle = "#3c4043"; c.fillText(t, bx2+btw/2, bty+bth*.66); });
+  c.restore();
+}
+
 // ---------- materials ----------
 const M = {
   wall: mat(0xf1f0ee,{roughness:.93}), cap: mat(0x8e9196,{roughness:.9}), ceil: mat(0xf5f5f4,{roughness:.96}),
@@ -1183,8 +1240,46 @@ function execChair(x,z,ry){
   return g;
 }
 execChair(0,-5.1,0);
+// ---------- المدير: قاعد بمكتبه بالدشداشة البيضة ----------
+const thobe = mat(0xf3f2ee,{roughness:.82}), skin = mat(0xb27c56,{roughness:.62}), hairM = mat(0x191615,{roughness:.75});
+const UPV = V(0,1,0);
+function limb(p, a, b, r1, r2, m){ const d = new THREE.Vector3().subVectors(b,a), len = d.length(); const c = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, 18), m); c.position.copy(a).addScaledVector(d,.5); c.quaternion.setFromUnitVectors(UPV, d.normalize()); c.castShadow = c.receiveShadow = true; p.add(c); sph(r2*1.02, m, b.x, b.y, b.z, p, 14); return c; }
+const boss = grp(0,0,-5.1,0);
+box(.36,.17,.36,thobe,0,.65,.02,boss,.07);
+for (const s of [-1,1]) {
+  limb(boss, V(s*.1,.64,.02), V(s*.11,.6,.43), .085, .075, thobe);
+  limb(boss, V(s*.11,.59,.44), V(s*.12,.12,.47), .07, .06, thobe);
+  box(.1,.05,.24,mat(0x2a211c,{roughness:.6}),s*.12,.03,.53,boss,.02); box(.085,.03,.17,skin,s*.12,.065,.53,boss,.015);
+}
+box(.3,.48,.05,thobe,0,.37,.47,boss,.02);
+const torso = new THREE.Mesh(new THREE.LatheGeometry([[0,0],[.15,0],[.162,.08],[.172,.22],[.188,.36],[.198,.45],[.17,.51],[.09,.555],[0,.56]].map(([x,y]) => new THREE.Vector2(x,y)), 32), thobe);
+torso.scale.set(1.12,1,.74); torso.position.set(0,.66,.02); torso.rotation.x = .14; torso.castShadow = torso.receiveShadow = true; boss.add(torso);
+// إيده اليمين على التابلت، واليسار بيها قلم
+for (const [sh, el, wr] of [[V(-.21,1.15,.08), V(-.27,.92,.22), V(-.15,.815,.53)], [V(.21,1.15,.08), V(.3,.92,.2), V(.27,.815,.5)]]) {
+  sph(.07, thobe, sh.x, sh.y, sh.z, boss, 16);
+  limb(boss, sh, el, .064, .056, thobe); limb(boss, el, wr, .054, .046, thobe);
+  sph(.042, skin, wr.x, wr.y-.005, wr.z+.05, boss, 14).scale.set(1,.55,1.4);
+}
+cyl(.006,.006,.14,M.gold,.29,.83,.57,boss,8).rotation.set(Math.PI/2,0,.6);
+limb(boss, V(0,1.17,.07), V(0,1.27,.09), .048, .046, skin);
+const collar = new THREE.Mesh(new THREE.TorusGeometry(.056,.013,10,24), thobe); collar.position.set(0,1.19,.075); collar.rotation.x = Math.PI/2-.14; boss.add(collar);
+const head = grp(0,1.375,.1,0,boss); head.rotation.x = .22;
+sph(.1, skin, 0,0,0, head, 28).scale.set(.82,1.1,.96);
+const hair = new THREE.Mesh(new THREE.SphereGeometry(.103,28,16,0,Math.PI*2,0,Math.PI*.44), hairM); hair.scale.set(.84,1.1,.98); hair.position.set(0,.006,-.006); hair.rotation.x = -.35; hair.castShadow = true; head.add(hair);
+const beard = new THREE.Mesh(new THREE.SphereGeometry(.104,28,14,Math.PI*.5-1.55,3.1,Math.PI*.6,Math.PI*.36), hairM); beard.scale.set(.84,1.1,.99); head.add(beard);
+box(.05,.012,.014,hairM,0,-.028,.095,head,.005);
+for (const s of [-1,1]) {
+  sph(.011, M.dark, s*.031, .014, .089, head, 10);
+  box(.036,.008,.01,hairM,s*.032,.036,.09,head).rotation.z = -s*.12;
+  sph(.02, skin, s*.083, 0, -.005, head, 12).scale.set(.45,1,.8);
+}
+sph(.016, skin, 0, -.006, .1, head, 12).scale.set(.75,1.2,1);
+blob(.7,.6,0,.25,.25,boss);
 // desk items: Dell laptop, tablet, small black printer, acrylic name plate, wire tray, ashtray
-const dellTex = canvasTex(512,320,(c,w,h)=>{ const g = c.createLinearGradient(0,0,w,h); g.addColorStop(0,"#0a3d8f"); g.addColorStop(1,"#0b6fd0"); c.fillStyle = g; c.fillRect(0,0,w,h); drawLogo(c,w/2,h*.45,.28); c.fillStyle = "rgba(255,255,255,.8)"; c.fillRect(0,h-26,w,26); });
+const dellTex = canvasTex(640,400,(c,w,h)=>{ drawGoogle(c,0,0,w,h-30); c.fillStyle = "#202a36"; c.fillRect(0,h-30,w,30);
+  ["#4cc2ff","#ffd04a","#e7e9ec","#34a853","#ea4335"].forEach((col,i) => { c.fillStyle = col; c.fillRect(w/2-84+i*34, h-22, 18, 14); });
+  c.fillStyle = "#fff"; c.font = '500 15px Arial'; c.direction = "ltr"; c.textAlign = "left"; c.fillText(hm(kirkukNow()), 14, h-10); });
+later(dellTex);
 function laptopModel(parent, x, y, z, ry, body, scrTex, open){
   const g = grp(x,y,z,ry,parent);
   box(.34,.018,.235,body,0,.009,0,g,.006); box(.29,.002,.1,M.dark,0,.019,-.035,g);
@@ -1193,7 +1288,7 @@ function laptopModel(parent, x, y, z, ry, body, scrTex, open){
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(.31,.195), new THREE.MeshBasicMaterial({map:scrTex, toneMapped:false})); scr.position.set(0,.112,.0056); hinge.add(scr);
   return g;
 }
-laptopModel(scene, -.62,.78,-4.55, Math.PI+.15, M.black, dellTex);
+const dellLaptop = laptopModel(scene, -.62,.78,-4.55, Math.PI+.15, M.black, dellTex);
 const tabTex = canvasTex(256,160,(c,w,h)=>{ const g = c.createLinearGradient(0,0,w,h); g.addColorStop(0,"#1a1d22"); g.addColorStop(1,"#30353d"); c.fillStyle = g; c.fillRect(0,0,w,h); c.fillStyle = "rgba(255,255,255,.08)"; c.beginPath(); c.moveTo(0,0); c.lineTo(w*.6,0); c.lineTo(w*.25,h); c.lineTo(0,h); c.fill(); });
 laptopModel(scene, -.1,.78,-4.5, Math.PI-.05, M.blackSoft, tabTex, .45);
 const smallPr = grp(-.82,.78,-4.72,.1); box(.38,.13,.28,M.black,0,.065,0,smallPr,.02); box(.26,.01,.12,M.blackSoft,0,.132,-.04,smallPr);
@@ -1378,6 +1473,15 @@ const screenTex = canvasTex(640,400,null);
 let screenState = {mode:"home", text:""}, laptopLine = {cls:"", text:""};
 screenTex.userData.draw = (c,w,h)=>{
   if (screenState.mode === "off") { c.fillStyle = "#040404"; c.fillRect(0,0,w,h); return; }
+  if (screenState.mode === "home") {
+    drawGoogle(c, 0, 46, w, h-46);
+    c.fillStyle = "#1f2226"; c.fillRect(0,0,w,44); c.fillStyle = "#c9953e"; c.fillRect(0,44,w,2);
+    c.direction = "rtl"; c.textAlign = "right"; c.fillStyle = "#e9c77e"; c.font = '600 21px "IBM Plex Sans Arabic", Tahoma'; c.fillText("لابتوب المكتب", w-18, 29);
+    c.fillStyle = laptopLine.cls === "on" ? "#4cc38a" : laptopLine.cls === "off" ? "#ef7a6e" : "#9aa3ab"; c.beginPath(); c.arc(w-172, 22, 6, 0, Math.PI*2); c.fill();
+    c.fillStyle = "#d5d9dd"; c.font = '500 19px "IBM Plex Sans Arabic", Tahoma'; c.fillText(laptopLine.cls === "on" ? "متصل" : laptopLine.cls === "off" ? "مو متصل" : "…", w-186, 29);
+    c.textAlign = "left"; c.fillStyle = "#fff"; c.font = '600 21px "Readex Pro", Tahoma'; c.fillText(hm(kirkukNow()), 16, 29);
+    return;
+  }
   const g = c.createLinearGradient(0,0,w,h); g.addColorStop(0,"#f4f7fb"); g.addColorStop(1,"#e3ebf4"); c.fillStyle = g; c.fillRect(0,0,w,h);
   c.fillStyle = "#1f2226"; c.fillRect(0,0,w,50); c.fillStyle = "#c9953e"; c.fillRect(0,50,w,3);
   c.direction = "rtl"; c.textAlign = "center";
@@ -1519,7 +1623,9 @@ function setLights(on){
 
 // ---------- hotspots: كل نقطة تودّي للقسم الحقيقي ----------
 const HOT = {
-  laptop:{name:"اللابتوب", at:V(.98,1.62,4.4), obj:hpLaptop, act:()=>go("laptop")},
+  laptop:{name:"اللابتوب", at:V(.98,1.62,4.4), obj:hpLaptop, act:()=>openLaptop("hp")},
+  google:{name:"Google", at:V(-.62,1.1,-4.5), obj:dellLaptop, act:()=>openLaptop("dell")},
+  boss:{label:false, obj:boss, act:()=>toast("👋 المدير المفوض: حسين حمود عبد")},
   printer:{name:"الطابعة", at:V(.98,.62,4.12), obj:epson, act:()=>go("laptop")},
   tv:{name:"المناقصات", at:V(-2.4,2.0,-1.22), obj:tv, act:()=>go("tenders")},
   logo:{name:"الرئيسية", at:V(0,2.32,-5.5), obj:marble, act:()=>go("home")},
@@ -1529,9 +1635,10 @@ const HOT = {
 };
 const spotsEl = $("spots");
 Object.entries(HOT).forEach(([k,h])=>{
+  h.obj.traverse(o => { o.userData.hot = k; });
+  if (h.label === false) return;
   const b = document.createElement("button"); b.type = "button"; b.className = "spot"; b.textContent = h.name; b.hidden = true;
   b.addEventListener("click", h.act); spotsEl.appendChild(b); h.el = b;
-  h.obj.traverse(o => { o.userData.hot = k; });
 });
 const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
 const meshes = []; scene.traverse(o => { if (o.isMesh) meshes.push(o); });
@@ -1548,8 +1655,9 @@ $("t-lights").addEventListener("click", () => setLights(!lightsOn));
 // ---------- views: النظرة العامة (من فوك، الجدران القريبة تختفي) والتجول بمحطات الصور ----------
 const TGT = V(0,.35,-.45);
 const OVER_POS = V(5.6,8.2,7.6);
-const LIM_OVER = {minDistance:6, maxDistance:20, minPolarAngle:.15, maxPolarAngle:1.22, minAzimuthAngle:-Infinity, maxAzimuthAngle:Infinity, enableZoom:true, rotateSpeed:.7};
-const LIM_WALK = {minDistance:.01, maxDistance:.01, minPolarAngle:.3, maxPolarAngle:2.6, minAzimuthAngle:-Infinity, maxAzimuthAngle:Infinity, enableZoom:false, rotateSpeed:-.4};
+const LIM_OVER = {minDistance:6, maxDistance:20, minPolarAngle:.15, maxPolarAngle:1.22, minAzimuthAngle:-Infinity, maxAzimuthAngle:Infinity, enableZoom:true, enableRotate:true, rotateSpeed:.7};
+const LIM_WALK = {minDistance:.01, maxDistance:.01, minPolarAngle:.3, maxPolarAngle:2.6, minAzimuthAngle:-Infinity, maxAzimuthAngle:Infinity, enableZoom:false, enableRotate:true, rotateSpeed:-.4};
+const LIM_LOCK = {minDistance:.01, maxDistance:.01, enableZoom:false, enableRotate:false};
 const EYE = 1.6;
 const STANDS = [
   {name:"من الباب", pos:[.12,EYE,4.25], look:[0,1.2,-5.6]},
@@ -1560,9 +1668,9 @@ const STANDS = [
   {name:"الجلسة", pos:[-1.3,1.3,-1.4], look:[2.4,.95,-2.7]}
 ];
 let mode = "over", standIx = 0, tween = null;
-function glideTo(pos, tgt, lim, dur){
+function glideTo(pos, tgt, lim, dur, done){
   controls.enabled = false;
-  tween = {t0:performance.now(), dur:reduced ? 1 : (dur||1000), fp:camera.position.clone(), ft:controls.target.clone(), tp:pos.clone(), tt:tgt.clone(), lim};
+  tween = {t0:performance.now(), dur:reduced ? 1 : (dur||1000), fp:camera.position.clone(), ft:controls.target.clone(), tp:pos.clone(), tt:tgt.clone(), lim, done};
   dirty = true;
 }
 function standAt(i){
@@ -1586,6 +1694,51 @@ $("t-walk").addEventListener("click", () => setMode(mode === "walk" ? "over" : "
 camera.position.copy(OVER_POS); controls.target.copy(TGT); Object.assign(controls, LIM_OVER); controls.update();
 $("hint").textContent = "اسحب حتى تدوّر المكتب · قرّب بإصبعين · اضغط على أي شي مأشر";
 
+// ---------- شاشة اللابتوب: Google حقيقي بداخله، والتطبيقات تنفتح بصفحة جديدة ----------
+const LAPS = {hp:{name:"HP · لابتوب المكتب", pos:V(.98,1.3,4.05), look:V(.98,1.18,4.6)}, dell:{name:"DELL · لابتوب المدير", pos:V(-.675,1.02,-4.91), look:V(-.6,.9,-4.42)}};
+// igu=1 يخلي Google ينفتح داخل الصفحة؛ إذا ما طلع، زر ↗ يفتحه بصفحة جديدة
+const GHOME = "https://www.google.com/?igu=1&hl=ar";
+const gsearch = (q, inside) => "https://www.google.com/search?" + (inside ? "igu=1&" : "") + "hl=ar&q=" + encodeURIComponent(q);
+const APPS = [
+  ["📧","Gmail","https://mail.google.com/"], ["📁","Drive","https://drive.google.com/"], ["🗂️","الأرشيف",ARCHIVE],
+  ["📄","Docs","https://docs.google.com/document/"], ["📊","Sheets","https://docs.google.com/spreadsheets/"], ["📅","التقويم","https://calendar.google.com/"],
+  ["🗺️","الخرائط","https://www.google.com/maps"], ["🌐","الترجمة","https://translate.google.com/?sl=auto&tl=ar"], ["▶️","YouTube","https://www.youtube.com/"],
+  ["📡","المنصة","https://itp.iq/"], ["💻","أوامر اللابتوب","#laptop"], ["🖨️","اطبع ملف","#print"]
+];
+const lapEl = $("lap"), lapFrame = $("lap-frame");
+let lapKind = null, lapBack = null, lapQ = "";
+$("lap-dock").innerHTML = APPS.map(([ic,n,u]) => u[0] === "#"
+  ? `<button type="button" class="lap-app" data-in="${u.slice(1)}"><i>${ic}</i>${esc(n)}</button>`
+  : `<a class="lap-app" href="${esc(u)}" target="_blank" rel="noopener"><i>${ic}</i>${esc(n)}</a>`).join("");
+function openLaptop(kind){
+  if (lapKind || tween) return;
+  lapKind = kind; const L = LAPS[kind];
+  lapBack = {pos:camera.position.clone(), tgt:controls.target.clone(), lim:mode === "walk" ? LIM_WALK : LIM_OVER};
+  glideTo(L.pos, L.pos.clone().add(L.look.clone().sub(L.pos).normalize().multiplyScalar(.01)), LIM_LOCK, 900, () => {
+    if (lapKind !== kind) return;
+    $("lap-name").textContent = L.name; lapEl.hidden = false;
+    if (!lapFrame.getAttribute("src")) lapFrame.src = GHOME;
+    if (!touch) setTimeout(() => $("lap-q").focus(), 60);
+  });
+}
+function closeLaptop(instant){
+  if (!lapKind) return; lapKind = null; lapEl.hidden = true;
+  if (!lapBack) return;
+  if (instant) { tween = null; camera.position.copy(lapBack.pos); controls.target.copy(lapBack.tgt); Object.assign(controls, lapBack.lim); controls.enabled = true; controls.update(); dirty = true; }
+  else glideTo(lapBack.pos, lapBack.tgt, lapBack.lim, 800);
+}
+$("lap-f").addEventListener("submit", e => {
+  e.preventDefault(); const q = $("lap-q").value.trim(); if (!q) return;
+  if (!/\s/.test(q) && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+([\/?#]\S*)?$/i.test(q)) { window.open(/^https?:/i.test(q) ? q : "https://" + q, "_blank", "noopener"); return; }
+  lapQ = q; lapFrame.src = gsearch(q, true); if (touch) $("lap-q").blur();
+});
+$("lap-home").addEventListener("click", () => { lapQ = ""; $("lap-q").value = ""; lapFrame.src = GHOME; });
+$("lap-out").addEventListener("click", () => window.open(lapQ ? gsearch(lapQ) : "https://www.google.com/", "_blank", "noopener"));
+$("lap-x").addEventListener("click", () => closeLaptop());
+lapEl.addEventListener("click", e => { if (e.target === lapEl) closeLaptop(); });
+$("lap-dock").addEventListener("click", e => { const b = e.target.closest("[data-in]"); if (!b) return; closeLaptop(true); if (b.dataset.in === "print") $("f-print").click(); else go("laptop"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && lapKind) closeLaptop(); });
+
 // ---------- reactions to real commands ----------
 function setScreen(m, text){ screenState = {mode:m, text:text||""}; redraw(screenTex); }
 function printOnce(){ setScreen("busy","جاري الطباعة…"); ledM.color.set(0x2c6fae); printAnim = {t0:performance.now()+500, dur:reduced ? 10 : 2200}; paper.visible = false; dirty = true; }
@@ -1599,7 +1752,7 @@ let lastMin = -1, lastBusy = 0, running = false;
 function updateSides(){ for (const s of SIDES) s.g.visible = tmp.copy(camera.position).sub(s.p).dot(s.n) > 0; }
 function updateLabels(){
   const r = canvas.getBoundingClientRect();
-  Object.values(HOT).forEach(h => { v3.copy(h.at).project(camera); const vis = shown(h.obj) && v3.z < 1 && Math.abs(v3.x) < 1.02 && Math.abs(v3.y) < 1.02;
+  Object.values(HOT).forEach(h => { if (!h.el) return; v3.copy(h.at).project(camera); const vis = shown(h.obj) && v3.z < 1 && Math.abs(v3.x) < 1.02 && Math.abs(v3.y) < 1.02;
     h.el.hidden = !vis; if (vis) h.el.style.transform = `translate(${(v3.x*.5+.5)*r.width}px,${(-v3.y*.5+.5)*r.height}px) translate(-50%,-50%)`; });
 }
 function tick(now){
@@ -1608,7 +1761,7 @@ function tick(now){
   if (tween) {
     const k = Math.min(1,(now-tween.t0)/tween.dur), e = k < .5 ? 2*k*k : 1-Math.pow(-2*k+2,2)/2;
     camera.position.lerpVectors(tween.fp,tween.tp,e); controls.target.lerpVectors(tween.ft,tween.tt,e); camera.lookAt(controls.target); dirty = true;
-    if (k >= 1) { Object.assign(controls, tween.lim); tween = null; controls.enabled = true; controls.update(); }
+    if (k >= 1) { const done = tween.done; Object.assign(controls, tween.lim); tween = null; controls.enabled = true; controls.update(); if (done) done(); }
   } else if (controls.update()) dirty = true;
   if (printAnim) { const k = (now-printAnim.t0)/printAnim.dur; dirty = true;
     if (k >= 0) { paper.visible = true; const e = Math.min(1,k); paper.position.set(0,.11,.06+.22*e); paper.rotation.x = .05*e; }
