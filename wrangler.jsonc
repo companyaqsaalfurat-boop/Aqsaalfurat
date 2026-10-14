@@ -1,0 +1,13 @@
+{
+  // نشر الوسيط تلقائي من GitHub (Cloudflare Workers Builds): كل push على فرع الإنتاج ينشر bot/single/worker.js
+  "name": "aqsa-bot",
+  "main": "bot/single/worker.js",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": true,
+  "kv_namespaces": [
+    { "binding": "OFFICE_KV", "id": "9d68571be38741c294e9a8512dfa434b" }
+  ],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  // الأسرار (TG_TOKEN, OWNER_ID, OFFICE_PIN, MANAGER_PIN, API_KEY, PC_KEY...) تبقى بإعدادات الوسيط ولا تنكتب هنا
+  "keep_vars": true
+}

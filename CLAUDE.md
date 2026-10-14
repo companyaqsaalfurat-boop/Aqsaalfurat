@@ -46,6 +46,8 @@ JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,go
 - المدير (حسين حمود عبد) قاعد بمكتبه بالمكتب 3D بالدشداشة البيضة (`boss`، لمسه يطلّع اسمه). اللابتوبين (HP بركن الباب وDell على ميز المدير) شاشتهن Google، ولمسهن يقرّب الكاميرا ويفتح «شاشة اللابتوب»: Google حقيقي بـ iframe (`google.com/?igu=1`، باراميتر غير رسمي؛ إذا وكف، زر ↗ يفتحه بصفحة جديدة) ويه شريط تطبيقات (Gmail، Drive، الأرشيف، Docs، Sheets، التقويم، الخرائط، الترجمة، YouTube، المنصة، أوامر اللابتوب، اطبع ملف) تنفتح بصفحة جديدة لأن Google ما يسمح تنفتح داخل موقع ثاني. هذا بجهاز اللي فاتح الموقع، مو تحكم بكروم لابتوب المكتب.
 - ينتظر حارث يلصق `bot/single/worker.js` الجديد بـ Cloudflare (بيه كل التعديلات السابقة ويه التصميم والمدير وGoogle).
 
+- النشر التلقائي (2026-10-14): `wrangler.jsonc` بجذر المشروع (الوسيط aqsa-bot، KV `OFFICE_KV`، cron كل 5 دقايق، `keep_vars`). حارث يربط الريبو بـ Cloudflare Workers Builds حتى كل push ينشر `bot/single/worker.js` لحاله. لازم تعيد توليده (`python3 bot/cloudflare/build.py`) وترفعه قبل الـ push. Code.gs (Apps Script) يبقى يدوي.
+
 ## وضع 2026-10-11
 - آخر ملفين دزيتهن لحارث: worker.js (رابط المنصة الصحيح itp.iq/BUSINESS/tenders/<id>، زر ⏏ خروج، MANAGER_PIN للمناقصات بس، اللابتوب لحارث) وCode.gs (نفس الرابط). تأكد بأول جلسة إذا لصقهن: الوسيط بـ `workers_get_worker_code` (دوّر على `BUSINESS/tenders`)، والبوت بقراءة مشروع Apps Script من الدرايف (Drive search بـ mimeType script، ثم download بـ application/vnd.google-apps.script+json).
 - رابط صفحة المناقصة بالمنصة: `https://itp.iq/BUSINESS/tenders/<tenderId>` (مو /tenders/). مهمة الطلبات الساعية متحدّثة بيه.
