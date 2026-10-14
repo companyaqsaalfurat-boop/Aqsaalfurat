@@ -1247,10 +1247,10 @@ function briefText_() {
 
 // ---------------------------------------------------------------- مناقصات المنصة (من الوسيط)
 
-const ITP_GOVS = ['كركوك', 'نينوى', 'صلاح الدين', 'الأنبار', 'بغداد'];
+const ITP_GOVS = ['كركوك', 'نينوى', 'صلاح الدين', 'بغداد'];
 const GOV_ALIASES = {
   'كركوك': ['كركوك', 'الحويجه', 'داقوق', 'الدبس'], 'نينوى': ['نينوي', 'الموصل', 'موصل', 'تلعفر'],
-  'صلاح الدين': ['صلاح الدين', 'تكريت', 'سامراء', 'بيجي', 'الشرقاط'], 'الأنبار': ['الانبار', 'الرمادي', 'الفلوجه', 'هيت', 'حديثه', 'القائم'],
+  'صلاح الدين': ['صلاح الدين', 'تكريت', 'سامراء', 'بيجي', 'الشرقاط'],
   'بغداد': ['بغداد']
 };
 const TENDER_QUERY_WORDS = ['مناقصات', 'المناقصات', 'مناقصه', 'المناقصه', 'اليوم', 'الجديده', 'الجديد', 'جديده', 'المفتوحه', 'مفتوحه',
@@ -1286,7 +1286,7 @@ function showTenderQuery_(user, q, text) {
     const hay = normalize_([t.title, t.entity, t.ministry, t.place, t.subject].join(' '));
     return q.words.every(function (w) { return hay.indexOf(w) >= 0; });
   });
-  const what = [q.fresh ? 'الجديدة' : '', q.govs.join(' و'), q.words.join(' ')].filter(Boolean).join(' · ') || 'المحافظات الخمس';
+  const what = [q.fresh ? 'الجديدة' : '', q.govs.join(' و'), q.words.join(' ')].filter(Boolean).join(' · ') || 'المحافظات الأربع';
   if (!items.length) return showMenu_(user.chatId, '📊 ماكو مناقصات مفتوحة بـ «' + escapeHtml_(what) + '» بالمنصة هسة.');
   send_(user.chatId, '📊 <b>' + items.length + ' مناقصة مفتوحة</b> (' + escapeHtml_(what) + ')' + (items.length > 10 ? '، هاي أقرب 10 غلقاً:' : ':'));
   items.slice(0, 10).forEach(function (t) { send_(user.chatId, itpCard_(t), itpButtons_(t, user)); });

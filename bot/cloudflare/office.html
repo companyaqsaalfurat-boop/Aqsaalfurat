@@ -649,12 +649,12 @@ async function api(path, opts){
 // ---------- state ----------
 const S = {view:"home", status:null, tenders:null, tendersAt:0, requests:null, requestsAt:0, dataOn:true,
   tGov:"الكل", rSt:"الكل", itp:null, itpAt:0, itpSync:0, itpOpen:0, tSrc:"itp"};
-const ITP_GOVS = ["كركوك","نينوى","صلاح الدين","الأنبار","بغداد"];
-const GOV_ORDER = g => { const i = ITP_GOVS.indexOf(g); return i < 0 ? 9 : i; };
+const ITP_GOVS = ["كركوك","نينوى","صلاح الدين","بغداد"];
+const GOV_ORDER = g => { const i = ITP_GOVS.indexOf(g); return i >= 0 ? i : g === "مركزي" ? 8 : g === "المتبقي" ? 9 : 7; };
 const money = v => { const n = Number(String(v||"").replace(/[^\d.]/g,"")); return n ? n.toLocaleString("en-US") : String(v||""); };
 /** مناقصة المنصة بنفس شكل مناقصات النشرة حتى ينعرضن بنفس الكروت. */
 function fromItp(x){
-  return {key:x.id, src:"itp", title:x.title, entity:x.entity, ministry:x.ministry, number:x.number, gov:x.gov, category:x.subject, type:x.type,
+  return {key:x.id, src:"itp", title:x.title, entity:x.entity, ministry:x.ministry, number:x.number, gov:x.gov, sub:x.sub||"", category:x.subject, type:x.type,
     cost:x.cost ? money(x.cost) + (x.cur && x.cur !== "IQD" ? " " + x.cur : "") : "", doc:x.doc ? money(x.doc) : "", closing:x.close, publish:x.publish,
     link:"https://itp.iq/BUSINESS/tenders/" + x.id, pdf:x.pdf, place:x.place, tags:x.tags||[], ext:x.ext, rep:x.rep, status:""};
 }
@@ -670,14 +670,14 @@ const DEMO = (() => {
       {k:"cmd", t:Date.now()-52*60e3, x:"🤖 ⏰ فحص المستمسكات"}]},
     tenders: [
       {key:"1", title:"تأهيل طريق ريفي في ناحية الملتقى", entity:"مديرية طرق وجسور كركوك", number:"12/2026", gov:"كركوك", category:"إنشائي", cost:"450,000,000", closing:d(2), link:"https://itp.iq", fit:"مؤهل (درجة خامسة)", notes:"زيارة موقع إلزامية", status:"جديدة"},
-      {key:"2", title:"بناء مدرسة 12 صف", entity:"مديرية تربية الأنبار", number:"7/2026", gov:"الأنبار", category:"إنشائي", cost:"1,200,000,000", closing:d(6), link:"", fit:"تحقق من سقف الكلفة", notes:"", status:"جديدة"},
+      {key:"2", title:"بناء مدرسة 12 صف", entity:"مديرية تربية الأنبار", number:"7/2026", gov:"المتبقي", category:"إنشائي", cost:"1,200,000,000", closing:d(6), link:"", fit:"تحقق من سقف الكلفة", notes:"", status:"جديدة"},
       {key:"3", title:"تجهيز محولات توزيع", entity:"الشركة العامة لتوزيع كهرباء الشمال", number:"LMD-16/2026", gov:"كركوك", category:"تجهيز", cost:"", closing:d(11), link:"", fit:"", notes:"تخويل مصنع مطلوب", status:"جديدة"},
       {key:"4", title:"صيانة مجاري حي الأندلس", entity:"بلدية الموصل", number:"33/2026", gov:"نينوى", category:"إنشائي", cost:"300,000,000", closing:d(19), link:"", fit:"مؤهل", notes:"", status:"جديدة"}],
     itp: {at:Date.now()-12*60e3, open:187, items:[
       {id:"d1", title:"تأهيل شارع المعارض في كركوك", entity:"مديرية بلديات كركوك", ministry:"وزارة الإعمار والإسكان", number:"14/2026", gov:"كركوك", subject:"اشغال", type:"المناقصة العامة", cost:"640000000", cur:"IQD", doc:"150000", close:d(4)+" 12:00", publish:d(-6), place:"مديرية بلديات كركوك", tags:["مشاريع الطرق والجسور"], pdf:"", ext:0, rep:0},
       {id:"d2", title:"SPARE BALL VALVES FOR GAS INLET STATION", entity:"شركة غاز الشمال", ministry:"وزارة النفط", number:"G-77/2026", gov:"كركوك", subject:"تجهيز", type:"المناقصة العامة", cost:"", cur:"IQD", doc:"100000", close:d(9)+" 12:00", publish:d(-3), place:"مقر شركة غاز الشمال", tags:[], pdf:"", ext:1, rep:0},
       {id:"d3", title:"عمل توسعة مدخل الجامعة (باب الزراعة) جامعة الموصل", entity:"جامعة الموصل", ministry:"وزارة التعليم العالي والبحث العلمي", number:"2/2026", gov:"نينوى", subject:"اشغال", type:"المناقصة العامة", cost:"317896000", cur:"IQD", doc:"200000", close:d(15)+" 12:00", publish:d(-1), place:"رئاسة جامعة الموصل", tags:["مشاريع الابنية والمنشأت"], pdf:"", ext:0, rep:0},
-      {id:"d4", title:"تأهيل طرق شارع 20 المرحلة الثانية", entity:"محافظة الانبار - قسم العقود", ministry:"", number:"9/2026", gov:"الأنبار", subject:"اشغال", type:"المناقصة العامة", cost:"1250000000", cur:"IQD", doc:"250000", close:d(2)+" 12:00", publish:d(-10), place:"ديوان محافظة الانبار", tags:[], pdf:"", ext:0, rep:1},
+      {id:"d4", title:"تأهيل طرق شارع 20 المرحلة الثانية", entity:"محافظة الانبار - قسم العقود", ministry:"", number:"9/2026", gov:"المتبقي", sub:"الأنبار", subject:"اشغال", type:"المناقصة العامة", cost:"1250000000", cur:"IQD", doc:"250000", close:d(2)+" 12:00", publish:d(-10), place:"ديوان محافظة الانبار", tags:[], pdf:"", ext:0, rep:1},
       {id:"d5", title:"مناقصة عامة لتجهيز الأدوية", entity:"الشركة العامة لتسويق الادوية (كيماديا)", ministry:"وزارة الصحة", number:"31/2026", gov:"مركزي", subject:"تجهيز", type:"المناقصة العامة", cost:"", cur:"IQD", doc:"", close:d(20)+" 12:00", publish:d(-2), place:"", tags:[], pdf:"", ext:0, rep:0}]},
     requests: [
       {id:"R261010-002", created:"2026-10-10 11:20", type:"طلب", requester:"حارث", company:"أقصى الفرات", number:"", entity:"", notes:"سويلي كتاب تمديد كفالة 18478", status:"جديد"},
@@ -949,7 +949,7 @@ function renderTenders(){
   const box = $("t-list"), itp = S.tSrc === "itp";
   document.querySelectorAll("#t-src [data-src]").forEach(b => b.setAttribute("aria-pressed", b.dataset.src === S.tSrc));
   $("t-open").closest("label").hidden = itp;
-  $("t-src-note").textContent = itp ? (S.itp ? `كل المناقصات المفتوحة بمنصة الإعلانات الموحدة (itp.iq) للمحافظات الخمس، ويه «مركزي» للوزارات والشركات العامة اللي ما محددة محافظتها. تتحدّث وحدها كل نص ساعة${S.itpSync ? " · آخر سحب " + ago(S.itpSync) : ""}${S.itpOpen ? " · بالمنصة كلها " + S.itpOpen + " مفتوحة" : ""}.` : "")
+  $("t-src-note").textContent = itp ? (S.itp ? `كل المناقصات المفتوحة بمنصة الإعلانات الموحدة (itp.iq) للمحافظات الأربع (كركوك، نينوى، صلاح الدين، بغداد)، ثم «مركزي» للوزارات والشركات العامة، وبالأسفل «المتبقي» لباقي المحافظات (ويه الأنبار) منفصل. تتحدّث وحدها كل نص ساعة${S.itpSync ? " · آخر سحب " + ago(S.itpSync) : ""}${S.itpOpen ? " · بالمنصة كلها " + S.itpOpen + " مفتوحة" : ""}.` : "")
     : "المناقصات اللي Claude ينتقيها بالنشرة الصباحية، ويه تقييم الأهلية.";
   if (itp && S.itp === false) { box.innerHTML = `<div class="card"><p class="muted">ما كدرت أجيب مناقصات المنصة. إذا الوسيط جديد، السحب الأول يصير خلال دقايق؛ دوس 🔄.</p></div>`; return; }
   if (!itp && !S.dataOn) { box.innerHTML = `<div class="card"><p class="muted">حتى تطلع النشرة هنا ضيف <b>API_KEY</b> كمتغير Secret بالوسيط (نفس قيمة API_KEY بـ Script Properties).</p></div>`; return; }
@@ -973,7 +973,7 @@ function renderTenders(){
 function itpCard(t){
   const n = daysLeft(t.closing);
   return `<article class="item">
-      <div class="tags"><span class="tag gold">${esc(t.gov)}</span>${t.category?`<span class="tag">${esc(t.category)}</span>`:""}${t.type && t.type !== "المناقصة العامة"?`<span class="tag">${esc(t.type)}</span>`:""}${t.ext?`<span class="tag warn">ممدّدة ${t.ext}</span>`:""}${t.rep?`<span class="tag info">إعادة إعلان</span>`:""}</div>
+      <div class="tags"><span class="tag gold">${esc(t.gov)}</span>${t.sub?`<span class="tag">${esc(t.sub)}</span>`:""}${t.category?`<span class="tag">${esc(t.category)}</span>`:""}${t.type && t.type !== "المناقصة العامة"?`<span class="tag">${esc(t.type)}</span>`:""}${t.ext?`<span class="tag warn">ممدّدة ${t.ext}</span>`:""}${t.rep?`<span class="tag info">إعادة إعلان</span>`:""}</div>
       <h4>${esc(t.title||"بدون عنوان")}</h4>
       <dl class="kv"><dt>الجهة</dt><dd>${esc(t.entity||"—")}${t.ministry?` <span class="muted">· ${esc(t.ministry)}</span>`:""}</dd>${t.number?`<dt>الرقم</dt><dd>${esc(t.number)}</dd>`:""}${t.cost?`<dt>الكلفة التخمينية</dt><dd>${esc(t.cost)}</dd>`:""}${t.doc?`<dt>سعر الوثيقة</dt><dd>${esc(t.doc)}</dd>`:""}${t.publish?`<dt>النشر</dt><dd>${esc(t.publish)}</dd>`:""}</dl>
       ${t.place?`<p class="note">📍 ${esc(t.place)}</p>`:""}

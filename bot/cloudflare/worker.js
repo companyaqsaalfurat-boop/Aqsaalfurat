@@ -519,26 +519,36 @@ async function officeCommit(request, env) {
 
 const ITP_API = 'https://api.itp.iq/api/bus/tenders/get';
 const ITP_EVERY = 30 * 60 * 1000;
-const ITP_GOVS = ['كركوك', 'نينوى', 'صلاح الدين', 'الأنبار', 'بغداد'];
+const ITP_GOVS = ['كركوك', 'نينوى', 'صلاح الدين', 'بغداد'];
+const REST_GOV = 'المتبقي'; // باقي المحافظات (ويه الأنبار): قسم لحاله، ما ينضم للمحافظات الأساسية
 // المنصة ما بيها حقل محافظة: نعرفها من العنوان، بعدين مكان شراء الوثائق، بعدين اسم الجهة وجهاتها الأعلى.
-// '-' = محافظة ثانية (ننطيها). اللي ما ينعرف (وزارات ودوائر مركزية) = «مركزي».
+// باقي المحافظات (ويه الأنبار) بـ REST_WORDS وتنخزن بقسم «المتبقي». اللي ما ينعرف (وزارات ودوائر مركزية) = «مركزي».
 const GOV_WORDS = {
   'كركوك': ['كركوك', 'الحويجة', 'داقوق', 'الدبس', 'دبس', 'التون كوبري', 'آلتون كوبري', 'الزاب', 'تازة', 'نفط الشمال', 'غاز الشمال'],
   'نينوى': ['نينوى', 'نينوي', 'الموصل', 'موصل', 'تلعفر', 'سنجار', 'الحمدانية', 'بعشيقة', 'القيارة', 'ربيعة', 'البعاج', 'الحضر', 'مخمور', 'تلكيف', 'ام الربيعين'],
   'صلاح الدين': ['صلاح الدين', 'تكريت', 'سامراء', 'بيجي', 'بيجى', 'الشرقاط', 'الدجيل', 'بلد', 'طوزخورماتو', 'الطوز', 'الضلوعية', 'الاسحاقي', 'مصافي الشمال'],
+  'بغداد': ['بغداد', 'الكرخ', 'الرصافة', 'الدورة', 'الكاظمية', 'الاعظمية', 'ابو غريب', 'المحمودية', 'الطارمية', 'المدائن', 'التاجي', 'اليوسفية', 'الزعفرانية', 'مدينة الصدر', 'المنصور', 'الحسينية', 'مصافي الوسط']
+};
+const REST_WORDS = {
   'الأنبار': ['الانبار', 'الرمادي', 'الفلوجة', 'هيت', 'حديثة', 'القائم', 'عانة', 'راوة', 'الرطبة', 'الخالدية', 'الحبانية', 'الكرمة', 'العامرية'],
-  'بغداد': ['بغداد', 'الكرخ', 'الرصافة', 'الدورة', 'الكاظمية', 'الاعظمية', 'ابو غريب', 'المحمودية', 'الطارمية', 'المدائن', 'التاجي', 'اليوسفية', 'الزعفرانية', 'مدينة الصدر', 'المنصور', 'الحسينية', 'مصافي الوسط'],
-  '-': ['البصرة', 'بصرة', 'الزبير', 'الفاو', 'ام قصر', 'ذي قار', 'الناصرية', 'ميسان', 'العمارة', 'واسط', 'الكوت', 'النعمانية', 'الديوانية', 'القادسية',
-    'النجف', 'كربلاء', 'بابل', 'الحلة', 'المسيب', 'المثنى', 'السماوة', 'ديالى', 'بعقوبة', 'الخالص', 'المقدادية', 'اربيل', 'السليمانية', 'دهوك',
-    'حلبجة', 'مصافي الجنوب', 'نفط الجنوب', 'نفط ميسان', 'نفط ذي قار', 'غاز الجنوب', 'نفط البصرة', 'الفرات الاوسط']
+  'البصرة': ['البصرة', 'بصرة', 'الزبير', 'الفاو', 'ام قصر', 'مصافي الجنوب', 'نفط الجنوب', 'غاز الجنوب', 'نفط البصرة'],
+  'ذي قار': ['ذي قار', 'الناصرية', 'نفط ذي قار'],
+  'ميسان': ['ميسان', 'العمارة', 'نفط ميسان'],
+  'واسط': ['واسط', 'الكوت', 'النعمانية'],
+  'القادسية': ['الديوانية', 'القادسية'],
+  'النجف': ['النجف'], 'كربلاء': ['كربلاء'], 'بابل': ['بابل', 'الحلة', 'المسيب'], 'المثنى': ['المثنى', 'السماوة'],
+  'ديالى': ['ديالى', 'بعقوبة', 'الخالص', 'المقدادية'],
+  'أربيل': ['اربيل'], 'السليمانية': ['السليمانية'], 'دهوك': ['دهوك'], 'حلبجة': ['حلبجة'],
+  'الفرات الأوسط': ['الفرات الاوسط']
 };
 const normAr = s => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ');
-const GOV_INDEX = Object.keys(GOV_WORDS).flatMap(g => GOV_WORDS[g].map(w => [normAr(w), g]));
+const GOV_INDEX = Object.keys(GOV_WORDS).flatMap(g => GOV_WORDS[g].map(w => [normAr(w), g, '']))
+  .concat(Object.keys(REST_WORDS).flatMap(g => REST_WORDS[g].map(w => [normAr(w), REST_GOV, g])));
 
 function firstGov(text) {
   const t = normAr(text);
   let best = null, at = Infinity;
-  for (const [w, g] of GOV_INDEX) { const i = t.indexOf(w); if (i >= 0 && i < at) { at = i; best = g; } }
+  for (const [w, g, sub] of GOV_INDEX) { const i = t.indexOf(w); if (i >= 0 && i < at) { at = i; best = { gov: g, sub }; } }
   return best;
 }
 
@@ -546,7 +556,7 @@ function govOf(x) {
   const chain = [];
   for (let o = x.organization; o; o = o.parentOrganization) chain.push(o.name);
   for (const f of [x.title, x.documentPurchasePlace, chain.join(' / ')]) { const g = firstGov(f); if (g) return g; }
-  return 'مركزي';
+  return { gov: 'مركزي', sub: '' };
 }
 
 // تاريخ ووقت بغداد (UTC+3 طول السنة)
@@ -556,7 +566,7 @@ function bgd(iso, withTime) {
   return withTime ? d.slice(0, 10) + ' ' + d.slice(11, 16) : d.slice(0, 10);
 }
 
-function slimItp(x, gov) {
+function slimItp(x, g) {
   const chain = [];
   for (let o = x.organization; o; o = o.parentOrganization) chain.push(o.name);
   const ad = (x.tenderFiles || []).find(f => f.type === 'AdDocument') || (x.tenderFiles || [])[0];
@@ -564,12 +574,12 @@ function slimItp(x, gov) {
     id: x.tenderId, title: String(x.title || '').trim(), type: x.type || '', subject: x.subject || '', number: String(x.number || '').trim(),
     entity: chain[0] || '', ministry: chain.length > 1 ? chain[chain.length - 1] : '', place: String(x.documentPurchasePlace || '').trim().slice(0, 200),
     cost: x.estimatedCost || '', cur: x.currencyCode || 'IQD', doc: x.documentPrice || '',
-    publish: bgd(x.publishDate), close: bgd(x.closeDate, true), gov,
+    publish: bgd(x.publishDate), close: bgd(x.closeDate, true), gov: g.gov, sub: g.sub,
     tags: (x.tags || []).map(t => t.name).slice(0, 5), pdf: ad ? ad.url : '', ext: x.extensionCount || 0, rep: x.republishCount || 0
   };
 }
 
-/** يسحب كل المناقصات المفتوحة (الغلق من اليوم وجاي) ويخزن مناقصات المحافظات الخمس والمركزية بـ KV. */
+/** يسحب كل المناقصات المفتوحة (الغلق من اليوم وجاي) ويخزن الكل بـ KV (المحافظات الأربع، مركزي، والمتبقي). */
 async function syncItp(env, force) {
   const kv = env.OFFICE_KV;
   if (!kv) return null;
@@ -595,8 +605,7 @@ async function syncItp(env, force) {
   const items = [];
   for (const x of all) {
     if (x.status !== 'Published') continue;
-    const gov = govOf(x);
-    if (gov !== '-') items.push(slimItp(x, gov));
+    items.push(slimItp(x, govOf(x)));
   }
   items.sort((a, b) => a.close < b.close ? -1 : a.close > b.close ? 1 : 0);
   const data = { at: Date.now(), open: all.filter(x => x.status === 'Published').length, items };
