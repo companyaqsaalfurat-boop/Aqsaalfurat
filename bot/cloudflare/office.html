@@ -943,7 +943,7 @@ function renderData(){
   $("soon").innerHTML = !haveT && S.itp === false && !S.dataOn ? `<li class="empty">ماكو مصدر مناقصات بعد.</li>` : !haveT ? `<li><div class="skeleton" style="flex:1"></div></li>` :
     top.length ? top.map(t => `<li><span title="${esc(t.title)}">${esc(t.title||t.entity)}</span><span class="tag">${esc(t.gov)}</span>${leftTag(daysLeft(t.closing))}</li>`).join("") : `<li class="empty">ماكو مناقصات مفتوحة.</li>`;
   renderTenders(); renderRequests();
-  if (window.__office3d) { window.__office3d.tenders(open.length, soon.length, top); window.__office3d.data(); }
+  if (window.__office3d) { window.__office3d.tenders(open.length, soon.length, top, sortTenders(open)); window.__office3d.data(); }
 }
 function renderTenders(){
   const box = $("t-list"), itp = S.tSrc === "itp";
@@ -1449,23 +1449,34 @@ hairpin(-1.45,-3.08); hairpin(2.12,-3.12);
 // ---------- wall screens ----------
 // TV on the left wall: تعرض المناقصات (الحقيقية من المنصة)
 const tvTex = canvasTex(1024,600,null);
-let tvData = {open:0, soon:0, top:[]};
+let tvData = {open:0, soon:0, top:[], all:[]};
+const TV_PAGE = 5, TV_MS = 7000;
 tvTex.userData.draw = (c,w,h)=>{
   const g = c.createLinearGradient(0,0,0,h); g.addColorStop(0,"#16191e"); g.addColorStop(1,"#0c0d10"); c.fillStyle = g; c.fillRect(0,0,w,h);
   c.fillStyle = "#c9953e"; c.fillRect(0,0,w,6);
   c.direction = "rtl"; c.textAlign = "right";
-  c.fillStyle = "#e9c77e"; c.font = '700 46px "Readex Pro", Tahoma'; c.fillText("مناقصات المحافظات الخمس", w-44, 82);
+  c.fillStyle = "#e9c77e"; c.font = '700 46px "Readex Pro", Tahoma'; c.fillText("مناقصات المحافظات الأربع", w-44, 82);
   c.fillStyle = "#aeb5bd"; c.font = '500 26px "IBM Plex Sans Arabic", Tahoma'; c.fillText(today(), w-44, 124);
   c.textAlign = "left"; c.fillStyle = "#ffffff"; c.font = '700 92px "Readex Pro", Tahoma'; c.fillText(hm(kirkukNow()), 44, 116);
   c.textAlign = "right";
   const tile = (x, n, label, col) => { c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(x-300,150,300,92); c.fillStyle = col; c.font = '700 54px "Readex Pro", Tahoma'; c.fillText(String(n), x-22, 214); c.fillStyle = "#cfd5db"; c.font = '500 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(label, x-104, 208); };
   tile(w-44, tvData.open, "مفتوحة", "#ffffff"); tile(w-364, tvData.soon, "تغلق بأسبوع", "#f0b35a");
-  tvData.top.slice(0,5).forEach((t,i)=>{ const y = 270+i*62;
-    c.fillStyle = i%2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.07)"; c.fillRect(44, y, w-88, 54);
-    c.textAlign = "right"; c.fillStyle = "#e9c77e"; c.font = '600 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String(t.gov||""), w-60, y+36);
-    c.fillStyle = "#ffffff"; c.font = '500 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String(t.title||t.entity||"").slice(0,44), w-190, y+36);
-    c.textAlign = "left"; c.fillStyle = "#aeb5bd"; c.fillText(String(t.closing||"").slice(0,10), 60, y+36); });
-  if (!tvData.top.length) { c.textAlign = "center"; c.fillStyle = "#7d858d"; c.font = '500 28px "IBM Plex Sans Arabic", Tahoma'; c.fillText("المناقصات تطلع هنا أول ما تتحمّل", w/2, 380); }
+  // تتبدّل كل 7 ثواني: الصفحة القديمة تنزلق وتطلع، والجديدة تدخل، ويه شريط تقدّم ونقطة «مباشر» تنبض
+  const all = tvData.all.length ? tvData.all : tvData.top, pages = Math.max(1, Math.ceil(all.length / TV_PAGE));
+  const now = performance.now(), pg = Math.floor(now / TV_MS) % pages, ph = (now % TV_MS) / TV_MS, slide = Math.min(1, (now % TV_MS) / 450);
+  const ease = 1 - Math.pow(1 - slide, 3);
+  c.save(); c.beginPath(); c.rect(0, 258, w, h-258); c.clip();
+  all.slice(pg*TV_PAGE, pg*TV_PAGE + TV_PAGE).forEach((t,i)=>{ const y = 270+i*62, dx = (1-ease) * 90 * (1+i*.25); c.globalAlpha = Math.min(1, ease + .05);
+    c.fillStyle = i%2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.07)"; c.fillRect(44-dx, y, w-88, 54);
+    c.textAlign = "right"; c.fillStyle = "#e9c77e"; c.font = '600 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String(t.gov||""), w-60-dx, y+36);
+    c.fillStyle = "#ffffff"; c.font = '500 24px "IBM Plex Sans Arabic", Tahoma'; c.fillText(String(t.title||t.entity||"").slice(0,44), w-190-dx, y+36);
+    c.textAlign = "left"; c.fillStyle = "#aeb5bd"; c.fillText(String(t.closing||"").slice(0,10), 60-dx, y+36); });
+  c.restore(); c.globalAlpha = 1;
+  c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(44, h-18, w-88, 4); c.fillStyle = "#c9953e"; c.fillRect(44, h-18, (w-88)*ph, 4);
+  c.textAlign = "left"; c.fillStyle = "#aeb5bd"; c.font = '500 20px "IBM Plex Sans Arabic", Tahoma'; c.fillText((pg+1) + " / " + pages, 44, h-30);
+  c.fillStyle = "rgba(76,195,138," + (.45 + .55*Math.abs(Math.sin(now/600))) + ")"; c.beginPath(); c.arc(w-52, 150-26, 7, 0, Math.PI*2); c.fill();
+  c.textAlign = "right"; c.fillStyle = "#4cc38a"; c.font = '600 20px "IBM Plex Sans Arabic", Tahoma'; c.fillText("مباشر", w-68, 130);
+  if (!all.length) { c.textAlign = "center"; c.fillStyle = "#7d858d"; c.font = '500 28px "IBM Plex Sans Arabic", Tahoma'; c.fillText("المناقصات تطلع هنا أول ما تتحمّل", w/2, 380); }
 };
 redraw(tvTex);
 const tv = grp(-XB+.075,1.62,-1.22,Math.PI/2,W.lb);
@@ -1584,7 +1595,7 @@ later(printedTex);
 const paperM = M.paper;
 const paper = noPick(new THREE.Mesh(new THREE.BoxGeometry(.21,.002,.297), [paperM,paperM,new THREE.MeshStandardMaterial({map:printedTex, roughness:.9}),paperM,paperM,paperM]));
 paper.visible = false; epson.add(paper);
-let printAnim = null;
+let printAnim = null, lastTv = 0;
 const screenTex = canvasTex(640,400,null);
 let screenState = {mode:"home", text:""}, laptopLine = {cls:"", text:""};
 screenTex.userData.draw = (c,w,h)=>{
@@ -2005,6 +2016,7 @@ function tick(now){
     if (k >= 0) { paper.visible = true; const e = Math.min(1,k); paper.position.set(0,.11,.06+.22*e); paper.rotation.x = .05*e; }
     if (k >= 1) { printAnim = null; ledM.color.set(0x2fbf71); setScreen("done","انرسلت للطابعة ✓"); setTimeout(()=>setScreen("home"), 2500); } }
   if (screenState.mode === "busy" && now - lastBusy > 100) { lastBusy = now; redraw(screenTex); }
+  if (!reduced && now - lastTv > 140) { lastTv = now; redraw(tvTex); }
   const t = kirkukNow();
   if (t.m !== lastMin) { lastMin = t.m; redraw(tvTex); redraw(monTex); redraw(staffTex); if (screenState.mode === "home") redraw(screenTex); }
   if (!dirty) return;
@@ -2024,7 +2036,7 @@ fontsReady.then(()=>{ redraw(screenTex); redraw(tvTex); redraw(monTex); refreshD
 window.__office3d = {
   active(on){ if (on && !running) { running = true; lastT = 0; resize(); dirty = true; requestAnimationFrame(tick); } else if (!on) { running = false; keys.clear(); } },
   status(st){ laptopLine = st; if (screenState.mode === "home") redraw(screenTex); redraw(staffTex); },
-  tenders(open, soon, top){ tvData = {open, soon, top}; redraw(tvTex); redraw(staffTex); },
+  tenders(open, soon, top, all){ tvData = {open, soon, top, all: all || []}; redraw(tvTex); redraw(staffTex); },
   data: refreshData,
   openView(v){ const k = VIEW_DEV[v]; if (k) openDevice(k); },
   close(instant){ closeDevice(instant); },
