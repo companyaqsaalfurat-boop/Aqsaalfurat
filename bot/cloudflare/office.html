@@ -374,6 +374,7 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
   <button type="button" data-view="tenders"><span class="ic">📊</span>المناقصات</button>
   <button type="button" data-view="requests"><span class="ic">📥</span>الطلبات<span class="badge" id="b-req" hidden></span></button>
   <button type="button" data-view="office3d"><span class="ic">🧊</span>المكتب 3D</button>
+  <button type="button" data-href="/nexus"><span class="ic">✣</span>NEXUS</button>
 </nav>
 
 <main>
@@ -754,7 +755,7 @@ $("logout").addEventListener("click", async () => {
   store(PIN_KEY, ""); S.owner = undefined; S.status = null; S.itp = null; S.tenders = null; S.requests = null; S.itpAt = S.tendersAt = S.requestsAt = 0;
   showGate("طلعت. اكتب الرمز حتى تدخل.");
 });
-$("nav").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (b) go(b.dataset.view); });
+$("nav").addEventListener("click", e => { const h = e.target.closest("[data-href]"); if (h) { location.href = h.dataset.href; return; } const b = e.target.closest("[data-view]"); if (b) go(b.dataset.view); });
 $("pinf").addEventListener("submit", async e => {
   e.preventDefault();
   const v = $("pin").value.trim(); if (!v) return;
@@ -1983,7 +1984,7 @@ const APPS = [
   ["📧","Gmail","https://mail.google.com/"], ["🗂️","الأرشيف","@"+ARCHIVE_IN], ["📁","Drive ↗","https://drive.google.com/"],
   ["📄","Docs","https://docs.google.com/document/"], ["📊","Sheets","https://docs.google.com/spreadsheets/"], ["📅","التقويم","https://calendar.google.com/"],
   ["🗺️","الخرائط","https://www.google.com/maps"], ["🌐","الترجمة","https://translate.google.com/?sl=auto&tl=ar"], ["▶️","YouTube","https://www.youtube.com/"],
-  ["📡","المنصة","https://itp.iq/"], ["💻","لابتوب المكتب","#hp"], ["🖨️","اطبع ملف","#print"]
+  ["📡","المنصة","https://itp.iq/"], ["✣","NEXUS","/nexus"], ["💻","لابتوب المكتب","#hp"], ["🖨️","اطبع ملف","#print"]
 ];
 const devEl = $("dev"), devSlot = $("dev-slot"), lapFrame = $("lap-frame"), mainEl = document.querySelector("main");
 let devKey = null, devBack = null, devSection = null, lapQ = "", lapUrl = "";

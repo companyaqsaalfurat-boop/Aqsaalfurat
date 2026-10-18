@@ -45,7 +45,7 @@
  *   نتيجة الأمر ترجع لنفس الشخص اللي دزّه بالبوت (chat)، ونسخة لصاحب البوت.
  *   cmd = tender: طلب مناقصة (xlsx) يبنيه مصنع المناقصات باللابتوب. cmd = docs: المستمسكات اللي تنتهي.
  *
- * «إيد Claude» (bot/bridge.py pc ...) — هيدر X-PC-Key = PC_KEY (متغير Secret بالوسيط وبيئة الجلسة):
+ * «إيد Claude» (bot/bridge.py pc ...) — هيدر X-PC-Key = PC_KEY (متغير Secret بالوسيط وبيئة الجلسة)، أو CODEX_KEY لـ Codex:
  *   POST /pc/cmd     {op, args}  → {id}   أوامر ثابتة: roots ls find get put mkdir copy pdf print tender check docs
  *   GET  /pc/result  ?id=        → النتيجة أو {pending:true}
  *   اللابتوب: POST /pc/result {id, ok, data|error}، GET /pc/args?id= (للملفات الكبيرة)
@@ -64,7 +64,8 @@
  *   GET  /office/pc?id=  نتيجته
  *   GET/POST /office/ai  طابور المهام لـ Claude وChatGPT (بدون API): الموقع يسوي المهمة، Claude يسحبها
  *                        بـ bridge.py ai، وChatGPT بنسخ ولصق. الأوامر بالجواب (```aqsa) ما تتنفذ إلا حارث يضغط.
- *   GET/POST /pc/ai      نفس الطابور لـ Claude (X-PC-Key)
+ *   GET/POST /pc/ai      نفس الطابور لـ Claude وCodex (X-PC-Key)
+ *   CODEX_KEY (اختياري، Secret): مفتاح ثاني لـ Codex، نفس صلاحيات PC_KEY؛ رسائل الموافقة تبين «Codex يطلب»
  *
  * لا تلصق هذا الملف بـ Cloudflare مباشرة: الصق bot/single/worker.js
  * (يتولّد بـ python3 bot/cloudflare/build.py ويكون بيه المكتب).
@@ -701,8 +702,17 @@ async function officeData(request, env, url) {
 
 // ---------------------------------------------------------------- إيد Claude
 
+/** منو دا يطلب: 'Claude' (PC_KEY) أو 'Codex' (CODEX_KEY، مفتاح لحاله حتى ينسحب بدون ما يوكف Claude) أو null. */
+function pcWho(request, env) {
+  const k = request.headers.get('X-PC-Key');
+  if (!k) return null;
+  if (env.PC_KEY && k === env.PC_KEY) return 'Claude';
+  if (env.CODEX_KEY && k === env.CODEX_KEY) return 'Codex';
+  return null;
+}
+
 function pcOk(request, env) {
-  return !!env.PC_KEY && request.headers.get('X-PC-Key') === env.PC_KEY;
+  return !!pcWho(request, env);
 }
 
 async function pcRoute(request, env, url) {
@@ -714,10 +724,10 @@ async function pcRoute(request, env, url) {
     let data;
     try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
     if (!data || (PC_OPS.indexOf(data.op) < 0 && !APPROVE_OPS[data.op])) return json({ ok: false, error: 'unknown op' }, 400);
-    const out = await pcEnqueue(env, data.op, data.args || {}, 'Claude');
+    const out = await pcEnqueue(env, data.op, data.args || {}, pcWho(request, env));
     return json(out, out.ok ? 200 : 400);
   }
-  if (path === '/pc/ai') return aiRoute(request, env, 'claude');
+  if (path === '/pc/ai') return aiRoute(request, env, pcWho(request, env));
   if (path === '/pc/result' && request.method === 'GET') {
     if (!pcOk(request, env)) return new Response('forbidden', { status: 403 });
     const r = await env.OFFICE_KV.get('pr:' + id);
@@ -801,7 +811,7 @@ async function officePc(request, env, url) {
 }
 
 const AI_MAX = 60;
-const AI_TO = ['claude', 'chatgpt'];
+const AI_TO = ['claude', 'codex', 'chatgpt'];
 const AI_STATUS = ['new', 'working', 'done', 'cancel'];
 
 async function aiJobs(env) { return JSON.parse((await env.OFFICE_KV.get('ai:jobs')) || '[]'); }
@@ -826,7 +836,8 @@ async function officeAi(request, env) {
  *   status {id, status}              إلغاء أو إرجاع
  */
 async function aiRoute(request, env, who) {
-  if (who === 'claude' && !pcOk(request, env)) return new Response('forbidden', { status: 403 });
+  if (!who) return new Response('forbidden', { status: 403 });
+  const agent = who === 'Claude' || who === 'Codex';
   const jobs = await aiJobs(env);
   if (request.method === 'GET') return json({ ok: true, now: Date.now(), jobs });
   if (request.method !== 'POST') return new Response('method', { status: 405 });
@@ -842,19 +853,20 @@ async function aiRoute(request, env, who) {
       status: 'new', result: '', by: who, at: now, upd: now };
     jobs.unshift(job);
     await aiSave(env, jobs);
-    await addFeed(env, 'cmd', '✣ مهمة لـ ' + (d.to === 'claude' ? 'Claude' : 'ChatGPT') + ': ' + title);
+    await addFeed(env, 'cmd', '✣ مهمة لـ ' + ({ claude: 'Claude', codex: 'Codex', chatgpt: 'ChatGPT' })[d.to] + ': ' + title);
     return json({ ok: true, job });
   }
   const job = jobs.find(j => j.id === d.id);
   if (!job) return json({ ok: false, error: 'no job' }, 404);
   if (d.action === 'take') {
     job.status = 'working';
+    if (agent) job.taker = who.toLowerCase();
   } else if (d.action === 'result') {
     job.result = String(d.result || '').slice(0, 20000);
     job.status = AI_STATUS.indexOf(d.status) >= 0 ? d.status : 'done';
-    job.from = who === 'claude' ? 'claude' : job.to;
-    if (who === 'claude' && env.TG_TOKEN && env.OWNER_ID) {
-      await tellOwner(env, '✣ Claude خلّص مهمة NEXUS:\n' + job.title + '\n\n' + job.result.slice(0, 1500) + (job.result.length > 1500 ? '\n…الباقي بالموقع' : ''));
+    job.from = agent ? who.toLowerCase() : job.to;
+    if (agent && env.TG_TOKEN && env.OWNER_ID) {
+      await tellOwner(env, '✣ ' + who + ' خلّص مهمة NEXUS:\n' + job.title + '\n\n' + job.result.slice(0, 1500) + (job.result.length > 1500 ? '\n…الباقي بالموقع' : ''));
     }
   } else if (d.action === 'status' && AI_STATUS.indexOf(d.status) >= 0) {
     job.status = d.status;
