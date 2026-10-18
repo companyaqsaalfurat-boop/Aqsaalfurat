@@ -232,7 +232,7 @@ button.row{width:100%;background:none;border:0;border-bottom:1px solid var(--bor
     <section class="page" data-page="ai" hidden>
       <div class="head"><div><div class="eyebrow">AI Bridge / no API</div><h1>جسر الذكاء</h1><p>تشغّل Claude وCodex وChatGPT بالاشتراك، بدون API</p></div></div>
       <div class="how">
-        <div class="card glass"><b>✧ Claude</b><p>يسحب المهمة لحاله (مهمة الطلبات كل ساعة، أو كلّه «شوف مهام NEXUS»)، ويشتغل على اللابتوب، والجواب يرجع هنا وبالتلغرام.</p></div>
+        <div class="card glass"><b>✧ Claude</b><p>افتح Claude وگله «شوف مهام NEXUS»: يسحبها ويشتغل على اللابتوب، والجواب يرجع هنا وبالتلغرام.</p></div>
         <div class="card glass"><b>⌘ Codex</b><p>نفس Claude بمفتاحه الخاص (CODEX_KEY). كلّه «شوف مهام NEXUS» وهو يقرا AGENTS.md بالريبو.</p></div>
         <div class="card glass"><b>◎ ChatGPT</b><p>انسخ التكليف والصقه بـ ChatGPT، وبعدين الصق جوابه هنا. أوامر اللابتوب اللي يقترحها تطلع بأزرار، وما تتنفذ إلا تضغط.</p></div>
       </div>
@@ -525,7 +525,7 @@ $("t-list").addEventListener("click", async e => {
   try {
     const job = await createJob(b.dataset.to, "تقييم مناقصة: " + t.title.slice(0, 150), evalBody(t), {tender: t.id, link: itpLink(t), pdf: t.pdf || ""});
     if (b.dataset.to === "chatgpt") await copyPrompt(job);
-    else toast("✧ انضافت لـ Claude؛ الحكم يوصلك بالتلغرام");
+    else toast("✧ انضافت؛ گول لـ Claude «شوف مهام NEXUS» والحكم يوصلك بالتلغرام");
   } catch(err) { if (!(err instanceof Gate)) toast("ما انضافت: " + err.message, true); b.disabled = false; }
 });
 function evalBody(t){
@@ -602,7 +602,7 @@ $("ai-form").addEventListener("submit", async e => {
     const job = await createJob(S.aiTo, title, $("ai-body").value.trim());
     $("ai-title").value = ""; $("ai-body").value = "";
     if (job.to === "chatgpt") await copyPrompt(job);
-    else toast("✧ انضافت لـ " + WHO[job.to] + "؛ الجواب يوصلك هنا وبالتلغرام");
+    else toast("✧ انضافت؛ گول لـ " + WHO[job.to] + " «شوف مهام NEXUS»");
   } catch(err) { if (!(err instanceof Gate)) toast("ما انضافت: " + err.message, true); }
   btn.disabled = false; renderAi();
 });
