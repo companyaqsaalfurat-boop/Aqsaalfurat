@@ -72,6 +72,7 @@
  */
 const OFFICE_HTML = '/*OFFICE_HTML*/';
 const NEXUS_HTML = '/*NEXUS_HTML*/';
+const HQ_HTML = '/*HQ_HTML*/';
 
 const FEED_MAX = 30;
 const UPLOAD_MAX = 15 * 1024 * 1024; // رفع base64 بطلب واحد (نفس حد البوت)
@@ -117,6 +118,21 @@ const FILE_TTL = 3 * 24 * 3600; // ملف الطباعة ينمسح من KV وح
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // AQSA NEXUS Command V2: independent new interface; legacy office and nexus stay intact.
+    if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/hq' || url.pathname === '/hq/')) {
+      return new Response(HQ_HTML, { headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store, private',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
+        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+        'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+      }});
+    }
+    if (request.method === 'GET' && url.pathname === '/healthz') {
+      return json({ ok: true, service: 'aqsa-nexus', version: 'command-v2' });
+    }
     if (url.pathname === '/office' || url.pathname === '/office/') {
       return new Response(OFFICE_HTML, {
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }
@@ -127,6 +143,7 @@ export default {
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Frame-Options': 'SAMEORIGIN' }
       });
     }
+    if (url.pathname === '/mcp') return nexusMcp(request, env, url);
     if (url.pathname === '/office/cmd') return officeCommand(request, env);
     if (url.pathname === '/office/pc') return officePc(request, env, url);
     if (url.pathname === '/office/ai') return officeAi(request, env);
@@ -355,7 +372,10 @@ async function officeFile(request, env, url, ctx) {
   return new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } });
 }
 
-const json = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+const json = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: {
+  'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, private',
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'
+} });
 
 async function officePoll(request, env, url) {
   if (!pinOk(request, env)) return new Response('forbidden', { status: 403 });
@@ -876,4 +896,89 @@ async function aiRoute(request, env, who) {
   job.upd = now;
   await aiSave(env, jobs);
   return json({ ok: true, job });
+}
+
+// ------------------------------------------------------------- Read-only MCP bridge
+// Disabled by default. A distinct MCP_READ_TOKEN secret enables search/status tools.
+// There are deliberately NO write or laptop tools here; writes require owner approval
+// through the existing Nexus interface / Telegram workflow.
+const MCP_PROTOCOL = '2025-11-25';
+const MCP_TOOLS = [
+  { name: 'nexus_status', description: 'Check Nexus data connectors and last laptop heartbeat (no credentials or private activity text).',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'nexus_tenders_search', description: 'Search cached public ITP tender metadata; filters by keyword and governorate. No file downloads.',
+    inputSchema: { type: 'object', properties: {
+      query: { type: 'string', description: 'Keyword in title, issuer or tender number', maxLength: 100 },
+      governorate: { type: 'string', description: 'Optional governorate filter', maxLength: 60 },
+      limit: { type: 'integer', minimum: 1, maximum: 25 }
+    }, additionalProperties: false } },
+  { name: 'nexus_ai_task_statuses', description: 'Read AI collaboration task identifiers, titles and statuses without their potentially sensitive bodies or results.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 30 } }, additionalProperties: false } }
+];
+function rpcErr(id, code, message) { return json({ jsonrpc: '2.0', id, error: { code, message } }, 200); }
+function rpcResult(id, result) { return json({ jsonrpc: '2.0', id, result }); }
+function mcpOutput(value) {
+  return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] };
+}
+async function nexusMcp(request, env, url) {
+  if (!env.MCP_READ_TOKEN) return json({ error: 'MCP not configured' }, 503);
+  const token = request.headers.get('Authorization') || '';
+  if (token !== 'Bearer ' + env.MCP_READ_TOKEN) return new Response('Unauthorized', {
+    status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="Aqsa Nexus MCP"', 'Cache-Control': 'no-store' }
+  });
+  // JSON-RPC is server-to-server; browser origins need explicit allow-list.
+  const origin = request.headers.get('Origin');
+  const allowed = String(env.MCP_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
+  if (origin && origin !== url.origin && !allowed.includes(origin)) return new Response('Origin not allowed', { status: 403 });
+  if (request.method !== 'POST') return new Response('Use POST', { status: 405, headers: { Allow: 'POST' } });
+  if ((Number(request.headers.get('Content-Length')) || 0) > 16384) return new Response('Request too large', { status: 413 });
+  const raw = await request.text();
+  if (raw.length > 16384) return new Response('Request too large', { status: 413 });
+  let req;
+  try { req = JSON.parse(raw); } catch { return rpcErr(null, -32700, 'Parse error'); }
+  if (!req || typeof req !== 'object' || Array.isArray(req) || req.jsonrpc !== '2.0' ||
+      typeof req.method !== 'string') return rpcErr(req?.id ?? null, -32600, 'Invalid request');
+  const id = Object.prototype.hasOwnProperty.call(req, 'id') ? req.id : null;
+  if (id === null && req.method.startsWith('notifications/')) return new Response(null, { status: 202 });
+  if (id === null) return rpcErr(null, -32600, 'id required');
+  if (req.method === 'initialize') return rpcResult(id, {
+    protocolVersion: MCP_PROTOCOL,
+    capabilities: { tools: { listChanged: false } },
+    serverInfo: { name: 'aqsa-nexus-readonly', version: '2.0.0' }
+  });
+  if (req.method === 'ping') return rpcResult(id, {});
+  if (req.method === 'tools/list') return rpcResult(id, { tools: MCP_TOOLS });
+  if (req.method !== 'tools/call') return rpcErr(id, -32601, 'Method not found');
+  const name = req.params?.name;
+  const arg = req.params?.arguments || {};
+  if (!MCP_TOOLS.some(x => x.name === name) || !arg || Array.isArray(arg) || typeof arg !== 'object')
+    return rpcErr(id, -32602, 'Unknown tool or invalid arguments');
+  if (!env.OFFICE_KV) return rpcResult(id, { isError: true, ...mcpOutput({ error: 'KV unavailable' }) });
+  if (name === 'nexus_status') {
+    const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
+    return rpcResult(id, mcpOutput({
+      worker: 'online', kv: true, apps_script_configured: !!(env.GAS_URL && env.API_KEY),
+      laptop_online: !!seen && Date.now() - seen < 10 * 60000,
+      last_laptop_heartbeat: seen ? new Date(seen).toISOString() : null
+    }));
+  }
+  if (name === 'nexus_tenders_search') {
+    const q = String(arg.query || '').trim().toLocaleLowerCase('ar').slice(0, 100);
+    const g = String(arg.governorate || '').trim().slice(0, 60);
+    const limit = Math.min(25, Math.max(1, Number.isInteger(arg.limit) ? arg.limit : 10));
+    const cached = JSON.parse((await env.OFFICE_KV.get('itp')) || '{"at":0,"items":[]}');
+    const items = (Array.isArray(cached.items) ? cached.items : [])
+      .filter(t => (!g || t.gov === g) && (!q || [t.title,t.entity,t.number,t.gov].some(v=>String(v||'').toLocaleLowerCase('ar').includes(q))))
+      .slice(0, limit)
+      .map(t => ({ id:t.id,title:t.title,issuer:t.entity,governorate:t.gov,number:t.number,closing:t.close }));
+    return rpcResult(id, mcpOutput({ cached_at: cached.at || null, count: items.length, items }));
+  }
+  if (name === 'nexus_ai_task_statuses') {
+    const limit = Math.min(30, Math.max(1, Number.isInteger(arg.limit) ? arg.limit : 10));
+    const jobs = JSON.parse((await env.OFFICE_KV.get('ai:jobs')) || '[]');
+    return rpcResult(id, mcpOutput({ items: (Array.isArray(jobs) ? jobs : []).slice(0,limit).map(j=>({
+      id:j.id, title:j.title, assistant:j.to, status:j.status, updated:j.upd
+    })) }));
+  }
+  return rpcErr(id, -32601, 'Tool not implemented');
 }

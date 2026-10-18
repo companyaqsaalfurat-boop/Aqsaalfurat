@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../bot/single/worker.js';
+
+class MemoryKV {
+  constructor(initial={}) { this.map = new Map(Object.entries(initial)); }
+  async get(k,opts) { const v=this.map.get(k)??null; return v===null?null:opts?.type==='json'?JSON.parse(v):opts?.type==='arrayBuffer'?new TextEncoder().encode(v).buffer:v; }
+  async put(k,v) { this.map.set(k,typeof v==='string'?v:new TextDecoder().decode(v)); }
+  async delete(k) { this.map.delete(k); }
+  async list({prefix}) { return { keys: [...this.map.keys()].filter(k=>k.startsWith(prefix)).map(name=>({name})) }; }
+}
+function context() { return {waitUntil(p){void Promise.resolve(p).catch(()=>{})}}; }
+function setup() {
+  const OFFICE_KV=new MemoryKV({
+    'seen': String(Date.now()),
+    'feed': JSON.stringify([{k:'done',t:Date.now(),x:'تم التشغيل'}]),
+    'queue':'[]',
+    'itp': JSON.stringify({at:Date.now(),items:[{id:'demo',title:'مناقصة اختبار',gov:'كركوك',close:'2099-01-01 10:00'}] }),
+    'itp:at':String(Date.now())
+  });
+  const env={OFFICE_PIN:'owner-secret', MANAGER_PIN:'manager-secret',
+    TG_SECRET:'telegram-secret', OFFICE_KV};
+  return {env,OFFICE_KV};
+}
+async function req(path,{method='GET',pin,body,headers={}}={}) {
+  return new Request('https://nexus.example'+path,{method,headers:{...(pin?{'X-Office-Pin':pin}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
+}
+test('root serves new Command V2 shell with security headers',async()=>{
+  const {env}=setup();const r=await worker.fetch(await req('/'),env,context());const html=await r.text();
+  assert.equal(r.status,200);assert.match(html,/مركز قيادة واحد/);assert.match(html,/page-tenders/);assert.match(html,/page-assistants/);
+  assert.equal(r.headers.get('X-Frame-Options'),'DENY');assert.match(r.headers.get('Content-Security-Policy'),/frame-ancestors/);
+});
+test('new HQ route exists, legacy routes remain unchanged',async()=>{
+  const {env}=setup();const h=await worker.fetch(await req('/hq'),env,context());assert.match(await h.text(),/OPERATIONS OS/);
+  const office=await worker.fetch(await req('/office'),env,context());assert.match(await office.text(),/مكتب أقصى الفرات/);
+  const nexus=await worker.fetch(await req('/nexus'),env,context());assert.match(await nexus.text(),/AQSA NEXUS/);
+});
+test('healthz returns no operational credentials',async()=>{
+  const {env}=setup();const r=await worker.fetch(await req('/healthz'),env,context());const s=await r.json();
+  assert.deepEqual(s,{ok:true,service:'aqsa-nexus',version:'command-v2'});assert.equal(r.headers.get('Cache-Control'),'no-store, private');
+});
+test('owner permissions and manager redaction',async()=>{
+  const {env}=setup();const owner=await worker.fetch(await req('/office/api',{pin:'owner-secret'}),env,context());const ownerData=await owner.json();
+  assert.equal(ownerData.role,'owner');assert.equal(ownerData.feed.length,1);
+  const manager=await worker.fetch(await req('/office/api',{pin:'manager-secret'}),env,context());const managerData=await manager.json();
+  assert.equal(managerData.role,'manager');assert.deepEqual(managerData.feed,[]);assert.equal(managerData.seen,0);
+  const bad=await worker.fetch(await req('/office/api',{pin:'incorrect'}),env,context());assert.equal(bad.status,403);
+});
+test('ITP read works and does not consume external API when cache is fresh',async()=>{
+  const {env}=setup();const r=await worker.fetch(await req('/office/data?what=itp',{pin:'manager-secret'}),env,context());
+  const d=await r.json();assert.equal(d.items[0].gov,'كركوك');assert.equal(d.ok,true);
+});
+test('requests and assistant jobs are owner-only',async()=>{
+  const {env}=setup();
+  const r=await worker.fetch(await req('/office/data?what=requests',{pin:'manager-secret'}),env,context());assert.equal(r.status,403);
+  const a=await worker.fetch(await req('/office/ai',{pin:'manager-secret'}),env,context());assert.equal(a.status,403);
+  const b=await worker.fetch(await req('/office/pc',{method:'POST',pin:'manager-secret',body:{op:'status',args:{}}}),env,context());assert.equal(b.status,403);
+});
+test('existing AI queue accepts an authorized task without any paid API',async()=>{
+  const {env}=setup();
+  const r=await worker.fetch(await req('/office/ai',{method:'POST',pin:'owner-secret',body:{action:'create',to:'claude',title:'فحص المشروع',body:'أعد تقريراً'}}),env,context());
+  assert.equal(r.status,200);const d=await r.json();assert.equal(d.job.to,'claude');assert.equal(d.job.status,'new');
+  const list=await worker.fetch(await req('/office/ai',{pin:'owner-secret'}),env,context());
+  assert.equal((await list.json()).jobs.length,1);
+});
+test('legacy Telegram POST rejects forged inbound webhooks',async()=>{
+  const {env}=setup();
+  const invalid=await worker.fetch(await req('/',{method:'POST',body:{message:{text:'test'}}}),env,context());
+  assert.equal(invalid.status,403);
+});
+
+test('MCP endpoint is disabled without its dedicated read secret',async()=>{
+  const {env}=setup();
+  const r=await worker.fetch(await req('/mcp',{method:'POST',body:{jsonrpc:'2.0',id:1,method:'initialize'}}),env,context());
+  assert.equal(r.status,503);
+});
+test('read-only MCP handshake and tool discovery with secret',async()=>{
+  const {env}=setup();env.MCP_READ_TOKEN='mcp-dedicated-secret';
+  const headers={Authorization:'Bearer mcp-dedicated-secret'};
+  const unauthorized=await worker.fetch(await req('/mcp',{method:'POST',body:{jsonrpc:'2.0',id:1,method:'initialize'}}),env,context());
+  assert.equal(unauthorized.status,401);
+  const init=await worker.fetch(await req('/mcp',{method:'POST',headers,body:{jsonrpc:'2.0',id:1,method:'initialize'}}),env,context());
+  assert.equal((await init.json()).result.serverInfo.name,'aqsa-nexus-readonly');
+  const list=await worker.fetch(await req('/mcp',{method:'POST',headers,body:{jsonrpc:'2.0',id:2,method:'tools/list'}}),env,context());
+  const tools=(await list.json()).result.tools.map(t=>t.name);
+  assert.deepEqual(tools,['nexus_status','nexus_tenders_search','nexus_ai_task_statuses']);
+  assert.equal(tools.some(t=>t.includes('pc')||t.includes('shutdown')),false);
+});
+test('MCP searches only cached, non-sensitive tender metadata',async()=>{
+  const {env}=setup();env.MCP_READ_TOKEN='mcp-dedicated-secret';
+  const headers={Authorization:'Bearer mcp-dedicated-secret'};
+  const r=await worker.fetch(await req('/mcp',{method:'POST',headers,body:{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'nexus_tenders_search',arguments:{query:'اختبار'}}}}),env,context());
+  const payload=JSON.parse((await r.json()).result.content[0].text);
+  assert.equal(payload.items.length,1);assert.equal(payload.items[0].governorate,'كركوك');
+  assert.ok(!JSON.stringify(payload).includes('owner-secret'));
+  const invalid=await worker.fetch(await req('/mcp',{method:'POST',headers:{...headers,Origin:'https://evil.example'},body:{jsonrpc:'2.0',id:4,method:'tools/list'}}),env,context());
+  assert.equal(invalid.status,403);
+});
