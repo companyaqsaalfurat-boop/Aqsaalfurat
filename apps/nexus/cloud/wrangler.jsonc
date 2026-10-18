@@ -1,0 +1,11 @@
+{
+  "name": "aqsa-nexus",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-10-18",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {"binding": "DB", "database_name": "aqsa-nexus", "database_id": "dadb5d3c-f0ef-45fd-ab7b-2bd6fed6aad1"}
+  ],
+  "services": [{"binding": "LEGACY", "service": "aqsa-bot"}]
+}

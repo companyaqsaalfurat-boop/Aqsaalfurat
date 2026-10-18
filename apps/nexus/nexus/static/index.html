@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#09141e">
+  <title>AQSA NEXUS — مركز القيادة</title>
+  <meta name="description" content="نموذج تشغيل محلي لمركز قيادة شركة أقصى الفرات — البيانات التجريبية موسومة.">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="toast" role="status" aria-live="polite"></div>
+<section class="login-screen" id="loginScreen">
+  <div class="login-glow"></div>
+  <div class="login-card glass">
+    <div class="brand-mark big">✣</div>
+    <div class="eyebrow">AL-FURAT INTELLIGENCE SYSTEMS</div>
+    <h1 class="login-title">AQSA <span>NEXUS</span></h1>
+    <p class="login-subtitle">مركز القيادة الذكي لشركة أقصى الفرات</p>
+    <div class="login-divider"></div>
+    <h2>مرحباً بعودتك</h2><p class="muted">أدخل بيانات الحساب المحلي لمعاينة النموذج.</p>
+    <form id="loginForm">
+      <label>اسم المستخدم<input id="loginUser" autocomplete="username" value="director" required></label>
+      <label>كلمة المرور<input type="password" id="loginPass" autocomplete="current-password" required placeholder="كلمة المرور من first_run_password.txt"></label>
+      <button class="btn primary wide" type="submit">الدخول إلى مركز القيادة <span>↗</span></button>
+    </form>
+    <p class="login-note">نموذج محلي غير متصل بحسابات الشركة الفعلية. كلمة المرور الأولى تُولد تلقائياً.</p>
+  </div>
+</section>
+<div id="shell" class="shell" hidden>
+  <aside class="sidebar">
+    <div class="side-head">
+      <div class="brand-mark">✣</div>
+      <div><div class="brand-word">AQSA <span>NEXUS</span></div><div class="brand-caption">ENTERPRISE COMMAND CENTER</div></div>
+    </div>
+    <div class="side-org"><span class="online-indicator"></span><div><b>أقصى الفرات</b><small>كركوك · العراق</small></div><span class="side-chevron">⌄</span></div>
+    <div class="nav-caption">المنظومة</div>
+    <nav id="navigation">
+      <button data-page="command" class="nav-button active"><span class="nav-icon">◈</span> مركز القيادة <small>01</small></button>
+      <button data-page="brain" class="nav-button"><span class="nav-icon">✧</span> AQSA BRAIN <small>02</small></button>
+      <button data-page="tenders" class="nav-button"><span class="nav-icon">▥</span> ذكاء المناقصات <small>03</small></button>
+      <button data-page="tasks" class="nav-button"><span class="nav-icon">☷</span> المهام والالتزامات <small>04</small></button>
+      <button data-page="factory" class="nav-button"><span class="nav-icon">▤</span> مصنع المستندات <small>05</small></button>
+      <button data-page="archive" class="nav-button"><span class="nav-icon">▣</span> الذاكرة والأرشيف <small>06</small></button>
+      <button data-page="projects" class="nav-button"><span class="nav-icon">⌖</span> التوأم الرقمي <small>07</small></button>
+      <button data-page="finance" class="nav-button"><span class="nav-icon">◇</span> المالية والضمانات <small>08</small></button>
+      <button data-page="hq" class="nav-button"><span class="nav-icon">⬡</span> المقر الرقمي <small>09</small></button>
+      <button data-page="approvals" class="nav-button"><span class="nav-icon">✓</span> طلبات الموافقة <small>10</small></button>
+      <button data-page="audit" class="nav-button"><span class="nav-icon">⟲</span> سجل التدقيق <small>11</small></button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="signal-card"><div class="eyebrow">SYSTEM STATUS</div><div class="signal-visual"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><b>النواة المحلية تعمل</b><small>التكاملات الخارجية غير متصلة</small></div>
+      <div class="sidebar-footer"><span>© AQSA NEXUS</span><span>PROTOTYPE v0.1</span></div>
+    </div>
+  </aside>
+  <div class="content">
+    <header class="topbar">
+      <div class="topbar-title"><button class="mobile-menu icon-btn" id="menuBtn" aria-label="القائمة">☰</button><span class="crumb">المنظومة</span><span class="separator">/</span><b id="crumb">مركز القيادة</b></div>
+      <div class="top-actions">
+        <button class="search-trigger" id="quickSearch"><span>⌕</span><span>بحث موحد في المنظومة</span><kbd>Ctrl K</kbd></button>
+        <span class="topbar-status"><i></i> نظام محلي</span>
+        <button class="icon-btn" id="themeBtn" title="تبديل المظهر" aria-label="تبديل المظهر">◐</button>
+        <button class="avatar" id="logoutBtn" title="تسجيل خروج">م</button>
+      </div>
+    </header>
+    <div class="page-container" id="page"></div>
+    <div class="bottom-status"><span>✣ AQSA NEXUS · نواة قابلة للتجربة</span><span>DEMO + ARCHIVE REFERENCES · NOT LIVE COMPANY DATA</span></div>
+  </div>
+</div>
+<dialog id="modal" class="dialog"><div id="modalContents"></div></dialog>
+<script src="/static/app.js"></script>
+</body>
+</html>

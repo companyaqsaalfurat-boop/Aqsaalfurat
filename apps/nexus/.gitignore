@@ -1,0 +1,8 @@
+data/*
+!data/.gitkeep
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+
+cloud/qa/
