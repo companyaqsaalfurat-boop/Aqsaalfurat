@@ -60,6 +60,27 @@ js=js.replace(needle,"""function legacyPanel(){return `<section class="panel">${
 function renderCommand(){""")
 js=js.replace(" +`<div class=\"notice\">◈ مصادر المكتب", " +legacyPanel()+`<div class=\"notice\">◈ مصادر المكتب")
 js=js.replace('مساعد محلي موثّق','مساعد قواعد موثّق').replace('RULE ENGINE · LOCAL','RULE ENGINE · CLOUD').replace('محلياً','في السجلات').replace('قاعدة البيانات المحلية','قاعدة البيانات السحابية')
+# Connect the existing NEXUS UI to its same-origin office parent.
+html=html.replace('<div class="top-actions">','<div class="top-actions"><button class="icon-btn" id="returnOffice" title="الرجوع إلى المكتب" aria-label="الرجوع إلى المكتب" hidden>↩</button>')
+js=js.replace("let user=null", "const officeEmbedded=window.parent!==window;let officePage='command';\nlet user=null")
+js=js.replace("function showLogin(){", "function showLogin(){\n const hadIdentity=!!user;")
+js=js.replace(" if($('#modal').open)$('#modal').close();$('#loginPass').value='';", " if($('#modal').open)$('#modal').close();$('#loginPass').value='';\n if(hadIdentity&&officeEmbedded)window.parent.postMessage({type:'aqsa-nexus:auth-lost'},location.origin);")
+js=js.replace("page=manager?'tenders':'command';", "page=manager?'tenders':officePage;")
+js=js.replace("async function refresh(){state=await api('/api/bootstrap');render();}", "async function refresh(){state=await api('/api/bootstrap');render();if(officeEmbedded)window.parent.postMessage({type:'aqsa-nexus:ready'},location.origin);}")
+bridge="""
+if(officeEmbedded){
+ $('#returnOffice').hidden=false;
+ const closeOffice=()=>window.parent.postMessage({type:'aqsa-nexus:close'},location.origin);
+ $('#returnOffice').onclick=closeOffice;
+ window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='aqsa-nexus:navigate'||!Object.hasOwn(pageNames,e.data.page))return;
+  officePage=e.data.page;if(state)go(officePage);
+ });
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').open){e.preventDefault();closeOffice()}});
+}
+"""
+js=js.replace('authenticate();',bridge+'\nauthenticate();')
+
 css=(ROOT/'nexus/static/style.css').read_text()
 css+='\n[hidden]{display:none!important}button:disabled{opacity:.45;cursor:not-allowed}\n'
 assets={'/':{'body':html,'type':'text/html; charset=utf-8'},'/static/app.js':{'body':js,'type':'application/javascript; charset=utf-8'},'/static/style.css':{'body':css,'type':'text/css; charset=utf-8'}}
