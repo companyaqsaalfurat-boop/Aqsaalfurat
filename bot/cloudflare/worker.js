@@ -58,10 +58,19 @@
  * زر «🖨️ اطبع» تحت رسالة اللابتوب (لمّا /office/done بيه print = مسار ملف):
  *   تلغرام يرسل الضغطة (callback pcpr:<tk>) لنفس الوسيط، فنمسكها هنا ونحط أمر طباعة بالطابور.
  *
+ * AQSA NEXUS (مركز القيادة، بنفس رمز المكتب):
+ *   GET  /nexus          الصفحة (من nexus.html)
+ *   POST /office/pc      {op, args} أمر من مكتبة اللابتوب (حارث بس؛ الحساسة توصل موافقة بتلغرام مثل Claude)
+ *   GET  /office/pc?id=  نتيجته
+ *   GET/POST /office/ai  طابور المهام لـ Claude وChatGPT (بدون API): الموقع يسوي المهمة، Claude يسحبها
+ *                        بـ bridge.py ai، وChatGPT بنسخ ولصق. الأوامر بالجواب (```aqsa) ما تتنفذ إلا حارث يضغط.
+ *   GET/POST /pc/ai      نفس الطابور لـ Claude (X-PC-Key)
+ *
  * لا تلصق هذا الملف بـ Cloudflare مباشرة: الصق bot/single/worker.js
  * (يتولّد بـ python3 bot/cloudflare/build.py ويكون بيه المكتب).
  */
 const OFFICE_HTML = '/*OFFICE_HTML*/';
+const NEXUS_HTML = '/*NEXUS_HTML*/';
 
 const FEED_MAX = 30;
 const UPLOAD_MAX = 15 * 1024 * 1024; // رفع base64 بطلب واحد (نفس حد البوت)
@@ -112,7 +121,14 @@ export default {
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }
       });
     }
+    if (url.pathname === '/nexus' || url.pathname === '/nexus/') {
+      return new Response(NEXUS_HTML, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Frame-Options': 'SAMEORIGIN' }
+      });
+    }
     if (url.pathname === '/office/cmd') return officeCommand(request, env);
+    if (url.pathname === '/office/pc') return officePc(request, env, url);
+    if (url.pathname === '/office/ai') return officeAi(request, env);
     if (url.pathname === '/office/api') return officeApi(request, env);
     if (url.pathname === '/office/upload') return officeUpload(request, env);
     if (url.pathname === '/office/part') return officePart(request, env, url);
@@ -698,34 +714,10 @@ async function pcRoute(request, env, url) {
     let data;
     try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
     if (!data || (PC_OPS.indexOf(data.op) < 0 && !APPROVE_OPS[data.op])) return json({ ok: false, error: 'unknown op' }, 400);
-    const cmd = { cmd: 'pc', op: data.op };
-    const args = data.args || {};
-    const raw = JSON.stringify(args);
-    cmd.id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    if (APPROVE_OPS[data.op]) {
-      if (raw.length > 2000) return json({ ok: false, error: 'args too long' }, 400);
-      cmd.args = args;
-      await env.OFFICE_KV.put('ap:' + cmd.id, JSON.stringify(cmd), { expirationTtl: APPROVAL_TTL });
-      const lines = Object.keys(args).map(k => '• ' + k + ': ' + String(args[k]).slice(0, 300));
-      await tellOwner(env, '🟡 Claude يطلب أمر على اللابتوب:\n' + APPROVE_OPS[data.op] + ' (' + data.op + ')' +
-        (lines.length ? '\n' + lines.join('\n') : '') + '\n\nما يتنفذ إلا توافق (خلال ساعة).',
-        { inline_keyboard: [[{ text: '✅ نفّذ', callback_data: 'pcok:' + cmd.id }, { text: '❌ ارفض', callback_data: 'pcno:' + cmd.id }]] });
-      return json({ ok: true, id: cmd.id, awaiting_approval: true, now: Date.now(),
-        seen: Number((await env.OFFICE_KV.get('seen')) || 0) });
-    }
-    // الملفات الكبيرة ما تنحط بالطابور: تنحفظ لحالها واللابتوب يسحبها
-    if (raw.length > 20000) {
-      await env.OFFICE_KV.put('pa:' + cmd.id, raw, { expirationTtl: DAY });
-      cmd.argsRef = true;
-    } else {
-      cmd.args = args;
-    }
-    const q = JSON.parse((await env.OFFICE_KV.get('queue')) || '[]');
-    q.push(cmd);
-    await env.OFFICE_KV.put('queue', JSON.stringify(q.slice(-20)));
-    const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
-    return json({ ok: true, id: cmd.id, seen, now: Date.now() });
+    const out = await pcEnqueue(env, data.op, data.args || {}, 'Claude');
+    return json(out, out.ok ? 200 : 400);
   }
+  if (path === '/pc/ai') return aiRoute(request, env, 'claude');
   if (path === '/pc/result' && request.method === 'GET') {
     if (!pcOk(request, env)) return new Response('forbidden', { status: 403 });
     const r = await env.OFFICE_KV.get('pr:' + id);
@@ -748,4 +740,128 @@ async function pcRoute(request, env, url) {
     return new Response(r, { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
   }
   return new Response('not found', { status: 404 });
+}
+
+/** يحط أمر من المكتبة بطابور اللابتوب. الحساس يروح لصاحب البوت يوافق عليه أول. who: منو طلبه (Claude أو الموقع). */
+async function pcEnqueue(env, op, args, who) {
+  const cmd = { cmd: 'pc', op };
+  const raw = JSON.stringify(args);
+  cmd.id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  if (APPROVE_OPS[op]) {
+    if (raw.length > 2000) return { ok: false, error: 'args too long' };
+    cmd.args = args;
+    await env.OFFICE_KV.put('ap:' + cmd.id, JSON.stringify(cmd), { expirationTtl: APPROVAL_TTL });
+    const lines = Object.keys(args).map(k => '• ' + k + ': ' + String(args[k]).slice(0, 300));
+    await tellOwner(env, '🟡 ' + who + ' يطلب أمر على اللابتوب:\n' + APPROVE_OPS[op] + ' (' + op + ')' +
+      (lines.length ? '\n' + lines.join('\n') : '') + '\n\nما يتنفذ إلا توافق (خلال ساعة).',
+      { inline_keyboard: [[{ text: '✅ نفّذ', callback_data: 'pcok:' + cmd.id }, { text: '❌ ارفض', callback_data: 'pcno:' + cmd.id }]] });
+    return { ok: true, id: cmd.id, awaiting_approval: true, now: Date.now(), seen: Number((await env.OFFICE_KV.get('seen')) || 0) };
+  }
+  // الملفات الكبيرة ما تنحط بالطابور: تنحفظ لحالها واللابتوب يسحبها
+  if (raw.length > 20000) {
+    await env.OFFICE_KV.put('pa:' + cmd.id, raw, { expirationTtl: DAY });
+    cmd.argsRef = true;
+  } else {
+    cmd.args = args;
+  }
+  const q = JSON.parse((await env.OFFICE_KV.get('queue')) || '[]');
+  q.push(cmd);
+  await env.OFFICE_KV.put('queue', JSON.stringify(q.slice(-20)));
+  return { ok: true, id: cmd.id, seen: Number((await env.OFFICE_KV.get('seen')) || 0), now: Date.now() };
+}
+
+// ---------------------------------------------------------------- AQSA NEXUS
+
+// أوامر المكتبة اللي يكدر الموقع يدزها (put يحتاج ملف من الجلسة، فيبقى لـ Claude)
+const SITE_OPS = PC_OPS.filter(op => op !== 'put');
+
+/** أوامر اللابتوب من NEXUS: نفس مكتبة Claude، لحارث بس. */
+async function officePc(request, env, url) {
+  const pin = request.headers.get('X-Office-Pin');
+  const gate = await pinGate(request, env, pin);
+  if (gate) return gate;
+  const denied = laptopDenied(env, pin);
+  if (denied) return denied;
+  if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  if (request.method === 'GET') {
+    const id = url.searchParams.get('id') || '';
+    if (!/^p[a-z0-9]+$/.test(id)) return json({ ok: false, error: 'bad id' }, 400);
+    const r = await env.OFFICE_KV.get('pr:' + id);
+    if (!r) return json({ ok: true, pending: true });
+    return new Response(r, { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  }
+  if (request.method !== 'POST') return new Response('method', { status: 405 });
+  let data;
+  try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+  if (!data || (SITE_OPS.indexOf(data.op) < 0 && !APPROVE_OPS[data.op])) return json({ ok: false, error: 'unknown op' }, 400);
+  const args = data.args && typeof data.args === 'object' ? data.args : {};
+  const out = await pcEnqueue(env, data.op, args, 'NEXUS');
+  if (out.ok) await addFeed(env, 'cmd', '✣ NEXUS: ' + data.op + (args.path ? ' ' + String(args.path).slice(-80) : ''));
+  return json(out, out.ok ? 200 : 400);
+}
+
+const AI_MAX = 60;
+const AI_TO = ['claude', 'chatgpt'];
+const AI_STATUS = ['new', 'working', 'done', 'cancel'];
+
+async function aiJobs(env) { return JSON.parse((await env.OFFICE_KV.get('ai:jobs')) || '[]'); }
+async function aiSave(env, jobs) { await env.OFFICE_KV.put('ai:jobs', JSON.stringify(jobs.slice(0, AI_MAX))); }
+
+/** طابور المهام من الموقع (حارث بس). */
+async function officeAi(request, env) {
+  const pin = request.headers.get('X-Office-Pin');
+  const gate = await pinGate(request, env, pin);
+  if (gate) return gate;
+  const denied = laptopDenied(env, pin);
+  if (denied) return denied;
+  if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  return aiRoute(request, env, 'site');
+}
+
+/**
+ * GET: المهام. POST {action}:
+ *   create {to, title, body, ref?}   (الموقع)
+ *   take {id}                        Claude بدا بيها (working)
+ *   result {id, result, status?}     الجواب (Claude بنفسه، أو الموقع يلصق جواب ChatGPT)
+ *   status {id, status}              إلغاء أو إرجاع
+ */
+async function aiRoute(request, env, who) {
+  if (who === 'claude' && !pcOk(request, env)) return new Response('forbidden', { status: 403 });
+  const jobs = await aiJobs(env);
+  if (request.method === 'GET') return json({ ok: true, now: Date.now(), jobs });
+  if (request.method !== 'POST') return new Response('method', { status: 405 });
+  let d;
+  try { d = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+  const now = Date.now();
+  if (d.action === 'create') {
+    if (AI_TO.indexOf(d.to) < 0) return json({ ok: false, error: 'bad to' }, 400);
+    const title = String(d.title || '').trim().slice(0, 200);
+    if (!title) return json({ ok: false, error: 'no title' }, 400);
+    const job = { id: 'a' + now.toString(36) + Math.random().toString(36).slice(2, 5), to: d.to, title,
+      body: String(d.body || '').slice(0, 6000), ref: d.ref && typeof d.ref === 'object' ? JSON.parse(JSON.stringify(d.ref).slice(0, 2000)) : null,
+      status: 'new', result: '', by: who, at: now, upd: now };
+    jobs.unshift(job);
+    await aiSave(env, jobs);
+    await addFeed(env, 'cmd', '✣ مهمة لـ ' + (d.to === 'claude' ? 'Claude' : 'ChatGPT') + ': ' + title);
+    return json({ ok: true, job });
+  }
+  const job = jobs.find(j => j.id === d.id);
+  if (!job) return json({ ok: false, error: 'no job' }, 404);
+  if (d.action === 'take') {
+    job.status = 'working';
+  } else if (d.action === 'result') {
+    job.result = String(d.result || '').slice(0, 20000);
+    job.status = AI_STATUS.indexOf(d.status) >= 0 ? d.status : 'done';
+    job.from = who === 'claude' ? 'claude' : job.to;
+    if (who === 'claude' && env.TG_TOKEN && env.OWNER_ID) {
+      await tellOwner(env, '✣ Claude خلّص مهمة NEXUS:\n' + job.title + '\n\n' + job.result.slice(0, 1500) + (job.result.length > 1500 ? '\n…الباقي بالموقع' : ''));
+    }
+  } else if (d.action === 'status' && AI_STATUS.indexOf(d.status) >= 0) {
+    job.status = d.status;
+  } else {
+    return json({ ok: false, error: 'bad action' }, 400);
+  }
+  job.upd = now;
+  await aiSave(env, jobs);
+  return json({ ok: true, job });
 }
