@@ -52,8 +52,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--teal)}textarea{resize
 .nav-btn i{font-style:normal;font-size:18px;width:22px;text-align:center}.nav-btn .count{margin-right:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--gold);color:#2a1a02;font-size:11px;display:inline-grid;place-items:center}
 .nav-cap{padding:14px 13px 6px;color:var(--muted);opacity:.7;font-size:10px;font-weight:700;letter-spacing:1px}
 .sig{margin-top:auto;border:1px solid var(--border);padding:13px;border-radius:12px;background:rgba(127,190,205,.04)}
-.sig .bars{display:flex;align-items:end;gap:4px;height:26px;margin-top:8px}.sig .bars span{flex:1;border-radius:2px;background:var(--border);height:40%}
-.sig.on .bars span{background:linear-gradient(var(--teal),var(--teal-d))}.sig .bars span:nth-child(2n){height:80%}.sig .bars span:nth-child(3n){height:60%}
+.sig .sbars{display:flex;align-items:end;gap:4px;height:26px;margin-top:8px}.sig .sbars span{flex:1;border-radius:2px;background:var(--border);height:40%}
+.sig.on .sbars span{background:linear-gradient(var(--teal),var(--teal-d))}.sig .sbars span:nth-child(2n){height:80%}.sig .sbars span:nth-child(3n){height:60%}
 .sig b{display:block;font-size:12px;margin-top:8px}.sig small{color:var(--muted);font-size:11px}
 .main{min-width:0;display:flex;flex-direction:column}
 .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:12px 26px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
@@ -74,7 +74,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--teal)}textarea{resize
 .kpi:before{content:"";position:absolute;top:0;inset-inline:0;height:2px;background:var(--c,var(--teal));opacity:.8}
 .kpi .k{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}.kpi .k i{font-style:normal;font-size:18px;color:var(--c,var(--teal))}
 .kpi .v{font:700 34px/1.2 "Space Grotesk",sans-serif;margin:14px 0 2px}.kpi .s{font-size:11px;color:var(--muted)}
-.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}.stack{display:grid;gap:18px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}.stack{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}.grid2>*{min-width:0}
 .row{display:flex;align-items:center;gap:13px;padding:13px 0;border-bottom:1px solid var(--border)}.row:last-child{border-bottom:0}
 .row .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:rgba(92,224,207,.08);color:var(--teal);flex:none;font-size:17px}
 .row .body{flex:1;min-width:0}.row .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row .m{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -164,7 +164,7 @@ button.row{width:100%;background:none;border:0;border-bottom:1px solid var(--bor
       <a class="nav-btn" href="/office"><i>⬡</i>المكتب 3D</a>
       <a class="nav-btn" href="https://itp.iq/" target="_blank" rel="noopener"><i>↗</i>منصة المناقصات</a>
     </nav>
-    <div class="sig" id="sig" data-own><small>لابتوب المكتب</small><div class="bars"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><b id="sig-t">…</b><small id="sig-s"></small></div>
+    <div class="sig" id="sig" data-own><small>لابتوب المكتب</small><div class="sbars"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><b id="sig-t">…</b><small id="sig-s"></small></div>
     <button class="btn ghost sm" id="logout" style="margin-top:12px">⏏ خروج</button>
   </aside>
   <div class="scrim" id="scrim"></div>
@@ -174,7 +174,7 @@ button.row{width:100%;background:none;border:0;border-bottom:1px solid var(--bor
       <button class="icon-btn" id="menu-btn" aria-label="القائمة">☰</button>
       <div class="crumb">NEXUS / <b id="crumb">مركز القيادة</b></div>
       <div class="search"><input type="search" id="q" placeholder="دوّر بالمناقصات… (اسم، جهة، رقم)" autocomplete="off"></div>
-      <button class="icon-btn" id="theme" aria-label="الوضع الفاتح/الداكن">◐</button>
+      <button class="icon-btn" id="theme" aria-label="الوضع الفاتح/الداكن">☾</button>
       <button class="icon-btn" id="refresh" aria-label="تحديث">↻</button>
     </header>
 
