@@ -141,6 +141,8 @@ const FILE_TTL = 3 * 24 * 3600; // ملف الطباعة ينمسح من KV وح
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // Development-only, read-only office display. No calls to the laptop queue.
+    if (url.pathname === '/live' || url.pathname.startsWith('/live/')) return livePreview(request, env, url);
     // AQSA NEXUS Command V2: independent new interface; legacy office and nexus stay intact.
     if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/hq' || url.pathname === '/hq/')) {
       return new Response(HQ_HTML, { headers: {
@@ -415,6 +417,52 @@ const json = (obj, status) => new Response(JSON.stringify(obj), { status: status
   'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, private',
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'
 } });
+
+async function livePreview(request, env, url) {
+  if (env.LIVE_PREVIEW_ENABLED !== '1') return json({ error: 'not found' }, 404);
+  if (request.method !== 'GET') return json({ error: 'read only' }, 405);
+  const origin = request.headers.get('Origin');
+  if ((origin && origin !== url.origin) || request.headers.get('Sec-Fetch-Site') === 'cross-site') return json({ error: 'forbidden' }, 403);
+  if (url.pathname === '/live/data') {
+    if (!env.OFFICE_KV) return json({ error: 'tender cache unavailable' }, 503);
+    const pin = request.headers.get('X-Office-Pin');
+    const denied = await pinGate(request, env, pin);
+    if (denied) return denied;
+    try {
+      const raw = await env.OFFICE_KV.get('itp');
+      const cached = raw ? JSON.parse(raw) : null;
+      if (!cached || !Array.isArray(cached.items)) return json({ error: 'tender cache unavailable' }, 503);
+      const clean = (v, max = 300) => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '';
+      const items = cached.items.filter(x => x && typeof x === 'object' && x.id != null).slice(0, 500).map(x => ({
+        id: clean(x.id, 100), title: clean(x.title), gov: clean(x.gov, 50), entity: clean(x.entity),
+        close: clean(x.close, 40), publish: clean(x.publish, 40), number: clean(x.number, 100),
+        cost: clean(x.cost, 50), cur: clean(x.cur, 10), subject: clean(x.subject),
+      }));
+      const now = Date.now();
+      const seen = pinRole(env, pin) === 'owner' ? Number(await env.OFFICE_KV.get('seen')) || 0 : null;
+      return json({ ok: true, demo: false, source: 'cached-itp', at: Number(cached.at) || null, now,
+        total: cached.items.length, items, laptop: seen === null ? null : { seen, online: seen > 0 && seen <= now && now - seen < OFFLINE_AFTER } });
+    } catch { return json({ error: 'tender cache unavailable' }, 503); }
+  }
+  const assets = {
+    '/live': [LIVE_HTML, 'text/html'], '/live/': [LIVE_HTML, 'text/html'],
+    '/live/core.js': [LIVE_CORE_JS, 'text/javascript'], '/live/app.js': [LIVE_APP_JS, 'text/javascript'],
+    '/live/style.css': [LIVE_CSS, 'text/css']
+  };
+  const asset = assets[url.pathname];
+  if (!asset) return json({ error: 'not found' }, 404);
+  return new Response(asset[0], { headers: {
+    'Content-Type': asset[1] + '; charset=utf-8', 'Cache-Control': 'no-store, private',
+    'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
+    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+  } });
+}
+
+const LIVE_HTML = '/*LIVE_HTML*/';
+const LIVE_CORE_JS = '/*LIVE_CORE_JS*/';
+const LIVE_APP_JS = '/*LIVE_APP_JS*/';
+const LIVE_CSS = '/*LIVE_CSS*/';
 
 async function officePoll(request, env, url) {
   if (!pinOk(request, env)) return new Response('forbidden', { status: 403 });
