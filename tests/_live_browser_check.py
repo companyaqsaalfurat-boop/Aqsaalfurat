@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import time
 from urllib.request import ProxyHandler, build_opener
 
@@ -22,6 +23,8 @@ server = subprocess.Popen(
     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
 )
 errors, requests = [], []
+artifacts = Path(os.environ['AQSA_LIVE_ARTIFACT_DIR']) if os.environ.get('AQSA_LIVE_ARTIFACT_DIR') else Path(tempfile.mkdtemp(prefix='aqsa-live-preview-'))
+artifacts.mkdir(parents=True, exist_ok=True)
 try:
     for attempt in range(50):
         if server.poll() is not None:
@@ -64,7 +67,7 @@ try:
         assert "مو تأكيد تنفيذ" in page.locator("#answer").inner_text()
         assert "مُبلّغ عنها منجزة" in page.locator("#status-items").inner_text()
         assert "PRIVATE-FIXTURE" not in page.content()
-        page.screenshot(path=str(ROOT / "docs/previews/AQSA_LIVE_STATUS_PREVIEW.png"), full_page=True)
+        page.screenshot(path=str(artifacts / "AQSA_LIVE_STATUS_PREVIEW.png"), full_page=True)
 
         # The same page handles small screens and accessibility without WebGL.
         page.set_viewport_size({"width": 390, "height": 844})
@@ -73,7 +76,7 @@ try:
         page.locator("#return-idle").click()
         assert page.locator("#status-panel").is_hidden()
         assert page.locator("#cards").evaluate("el => getComputedStyle(el).animationName") == "none"
-        page.screenshot(path=str(ROOT / "docs/previews/AQSA_LIVE_MOBILE_PREVIEW.png"), full_page=True)
+        page.screenshot(path=str(artifacts / "AQSA_LIVE_MOBILE_PREVIEW.png"), full_page=True)
         page.locator("#logout").click()
         assert page.locator("#workspace").is_hidden()
         assert page.locator("#cards .card").count() == 0
@@ -86,7 +89,7 @@ try:
         assert page.locator("#status-items li").count() == 0
         assert not errors, errors
         assert all(url.startswith(BASE + "/") and method == "GET" for url, method in requests), requests
-        print(json.dumps({"result": "passed", "browser": browser.version, "requests": len(requests), "page_errors": errors,
+        print(json.dumps({"result": "passed", "browser": browser.version, "requests": len(requests), "page_errors": errors, "artifacts": str(artifacts),
                           "checks": ["RTL desktop", "mobile overflow", "ordered tender selection", "blocked print", "reported task status", "role redaction", "lock cleanup", "reduced motion", "GET-only local network"]}))
         browser.close()
 finally:

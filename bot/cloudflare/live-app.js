@@ -2,19 +2,22 @@ import {understand} from './core.js';
 const $ = id => document.getElementById(id);
 let pin='', data=null, context={}, lastInteraction=Date.now(), refreshTimer, idleTimer, busy=false;
 let sessionGeneration=0, activeStatus=null, snapshotAt=0, snapshotClock=0;
-let recognition=null, listenTimer, micGeneration=0, muted=false;
+let recognition=null, listenTimer, micGeneration=0, speechGeneration=0, muted=false;
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const text=(id,value)=>{$(id).textContent=value};
 function state(mode,label){document.body.dataset.mode=mode;text('state',label)}
-function stopVoice(){micGeneration++;clearTimeout(listenTimer);if(recognition){recognition.abort();recognition=null}window.speechSynthesis?.cancel();$('mic').setAttribute('aria-pressed','false')}
+function stopVoice(){micGeneration++;speechGeneration++;clearTimeout(listenTimer);if(recognition){recognition.abort();recognition=null}window.speechSynthesis?.cancel();$('mic').setAttribute('aria-pressed','false')}
 function idle(){stopVoice();context={};activeStatus=null;$('status-panel').hidden=true;state('idle','جاهز لطلب جديد');$('detail').hidden=true;text('list-title','شريط الفرص');lastInteraction=Date.now();renderCards(data?.items||[],true)}
 function speak(message){
   if(muted||!$('speak').checked||!window.speechSynthesis)return;
   const voice=window.speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('ar'));
   if(!voice){text('voice-note','ما متوفر صوت عربي محلي بالجهاز. الرد يبقى ظاهر بالشاشة.');return}
   const utterance=new SpeechSynthesisUtterance(message);utterance.voice=voice;utterance.lang=voice.lang;
-  utterance.onstart=()=>state('speaking','دا أحچي');utterance.onend=()=>state('assistant','جاهز للمتابعة');
-  utterance.onerror=()=>state('assistant','الرد ظاهر بالشاشة');window.speechSynthesis.speak(utterance);
+  const generation=++speechGeneration, mode=document.body.dataset.mode, label=$('state').textContent;
+  const active=()=>generation===speechGeneration&&!!pin&&!muted&&$('speak').checked;
+  utterance.onstart=()=>{if(active())state('speaking','دا أحچي')};
+  utterance.onend=()=>{if(active())state(mode,label)};
+  utterance.onerror=()=>{if(active())state(mode,label)};window.speechSynthesis.speak(utterance);
 }
 function renderCards(items,scroll=false){
   const cards=$('cards');cards.replaceChildren();
@@ -127,7 +130,7 @@ $('return-idle').onclick=idle;$('logout').onclick=lock;
 $('pause').onclick=()=>{const paused=document.body.classList.toggle('paused');$('pause').setAttribute('aria-pressed',String(paused));text('pause',paused?'تشغيل الحركة':'إيقاف الحركة')};
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{text('connection','ملء الشاشة غير متاح؛ استخدم زر المتصفح')}};
 $('voice-consent').onchange=()=>{stopVoice();$('mic').disabled=!Recognition||!$('voice-consent').checked||muted;if(!$('voice-consent').checked)state('assistant','المايك متوقف')};
-$('speak').onchange=()=>{if(!$('speak').checked)window.speechSynthesis?.cancel()};
+$('speak').onchange=()=>{if(!$('speak').checked){speechGeneration++;window.speechSynthesis?.cancel();if(document.body.dataset.mode==='speaking')state(activeStatus?'work':'assistant','الرد ظاهر بالشاشة')}};
 $('mute').onclick=()=>{muted=!muted;stopVoice();$('mic').disabled=muted||!Recognition||!$('voice-consent').checked;$('mute').setAttribute('aria-pressed',String(muted));text('mute',muted?'إلغاء الكتم':'كتم المايك والصوت');state('assistant',muted?'المايك والصوت مكتومين':'جاهز للمتابعة')};
 $('mic').onclick=()=>{
   if(recognition){stopVoice();state('assistant','توقف الاستماع');return}

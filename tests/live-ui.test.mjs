@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {understand} from '../bot/cloudflare/live-core.js';
-function harness(fetcher,{clockOffset=0}={}){
+function harness(fetcher,{clockOffset=0,voices=[]}={}){
   class Element {
     constructor(){this.children=[];this.textContent='';this.hidden=false;this.value='';this.checked=false;this.disabled=false;this.dataset={};this.attrs={};this.classes=new Set();this.classList={toggle:(key,force)=>{const on=force??!this.classes.has(key);on?this.classes.add(key):this.classes.delete(key);return on}}}
     append(...children){this.children.push(...children)}
@@ -16,11 +16,12 @@ function harness(fetcher,{clockOffset=0}={}){
   elements.workspace.hidden=true;elements.logout.hidden=true;elements['idle-seconds'].value='120';
   const document={hidden:false,body:new Element(),getElementById:id=>elements[id],createElement:()=>new Element(),querySelectorAll:()=>[],addEventListener(){}};
   const recognizers=[];let aborted=0;
+  const utterances=[];
   class Recognition {constructor(){recognizers.push(this)}start(){this.onstart?.()}abort(){aborted++}}
   class ClientDate extends Date {static now(){return Date.now()+clockOffset}}
-  const sandbox={document,window:{SpeechRecognition:Recognition,speechSynthesis:{cancel(){},getVoices:()=>[]},addEventListener(){}},understand,fetch:fetcher,AbortSignal,Date:ClientDate,performance,Map,SpeechSynthesisUtterance:class{},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
+  const sandbox={document,window:{SpeechRecognition:Recognition,speechSynthesis:{cancel(){},getVoices:()=>voices,speak:u=>utterances.push(u)},addEventListener(){}},understand,fetch:fetcher,AbortSignal,Date:ClientDate,performance,Map,SpeechSynthesisUtterance:class{},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
   vm.createContext(sandbox);vm.runInContext(readFileSync(new URL('../bot/cloudflare/live-app.js',import.meta.url),'utf8').replace(/^import .*\n/,''),sandbox);
-  return {elements,recognizers,aborted:()=>aborted,submit:()=>elements['login-form'].onsubmit({preventDefault(){}}),refresh:()=>vm.runInContext('refresh()',sandbox),run:command=>{elements.command.value=command;elements['command-form'].onsubmit({preventDefault(){}})}};
+  return {elements,recognizers,utterances,mode:()=>document.body.dataset.mode,aborted:()=>aborted,submit:()=>elements['login-form'].onsubmit({preventDefault(){}}),refresh:()=>vm.runInContext('refresh()',sandbox),run:command=>{elements.command.value=command;elements['command-form'].onsubmit({preventDefault(){}})}};
 }
 const payload={ok:true,demo:true,items:[{id:'a',title:'اختبار',gov:'كركوك'}],at:Date.now(),total:1,laptop:null};
 test('locking while login is in flight never reopens the screen',async()=>{
@@ -93,4 +94,14 @@ test('heartbeat age follows server observation time despite a wrong laptop brows
     h.elements.pin.value='demo-preview-only';await h.submit();h.run('حالة الحاسبة');
     assert.match(h.elements.answer.textContent,/بيها نبضة حديثة/);
   }
+});
+
+test('late speech callbacks cannot mutate a locked screen or override a newer task view',async()=>{
+  const h=harness(async()=>Response.json(payload),{voices:[{localService:true,lang:'ar-IQ'}]});
+  h.elements.pin.value='demo-preview-only';await h.submit();h.elements.speak.checked=true;
+  h.run('مرحبا');const old=h.utterances[0];old.onstart();assert.equal(h.mode(),'speaking');
+  h.run('حالة المهام');old.onend();assert.equal(h.mode(),'work');
+  const current=h.utterances[1];current.onstart();current.onend();assert.equal(h.mode(),'work');
+  h.elements.logout.onclick();const label=h.elements.state.textContent;
+  current.onstart();current.onend();current.onerror();assert.equal(h.elements.state.textContent,label);
 });

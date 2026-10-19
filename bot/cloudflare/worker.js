@@ -1,3 +1,5 @@
+import { liveJobsRoute } from './live-jobs.js';
+
 /**
  * وسيط Cloudflare لبوت أقصى الفرات.
  *
@@ -141,6 +143,14 @@ const FILE_TTL = 3 * 24 * 3600; // ملف الطباعة ينمسح من KV وح
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // A separately gated, noop-only development protocol. Never reaches the legacy queue.
+    if (url.pathname === '/live/jobs' || url.pathname.startsWith('/live/jobs/')) {
+      return liveJobsRoute(request, env, url, async req => {
+        const pin = req.headers.get('X-Office-Pin');
+        const denied = await pinGate(req, env, pin);
+        return denied || laptopDenied(env, pin);
+      });
+    }
     // Development-only, read-only office display. No calls to the laptop queue.
     if (url.pathname === '/live' || url.pathname.startsWith('/live/')) return livePreview(request, env, url);
     // AQSA NEXUS Command V2: independent new interface; legacy office and nexus stay intact.
