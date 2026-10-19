@@ -17,6 +17,8 @@
 | كتابة الأسعار على مسح جدول الكميات | `.claude/skills/aqsa-boq-scan/SKILL.md` |
 | تشغيل لابتوب المكتب (ملفات، طباعة، تحديث) | `.claude/skills/aqsa-laptop/SKILL.md` |
 
+**شغل معلق ينتظر:** `مهام معلقة.md`.
+
 ## الكود
 - `bot/` بوت تلغرام (Apps Script) + وسيط Cloudflare + `bridge.py` (الجسر من الجلسة).
 - `bot/laptop/` برنامج اللابتوب، و`factory/` مصنع المناقصات و`tools.py` أدوات المكتب.
