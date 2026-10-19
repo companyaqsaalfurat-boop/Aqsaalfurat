@@ -1,0 +1,18 @@
+---
+name: aqsa-laptop
+description: Operate the Aqsa Al-Furat office laptop (AqsaOffice program) from a session with bot/bridge.py pc commands — files, archive, PDF conversion, printing, tender factory, office tools, remote update. Use when a task needs the office laptop, its Drive archive (G:), printing, or building files there.
+---
+
+# لابتوب المكتب
+
+يحتاج `PC_KEY` بالبيئة (تحقق: `env | grep -c PC_KEY`). كل الأوامر: `cd bot && python3 bridge.py pc <أمر>`.
+
+- 🟢 مباشرة: `roots`، `ls <مسار>`، `find <مسار> <نمط>`، `get <مسار> [محلي]`، `put <محلي> <مسار>`، `mkdir`، `copy`، `pdf <ملف>`، `print <مسار>`، `tender <طلب.xlsx>` (المصنع والأدوات)، `office <أمر> ...`، `status`، `printers`، `log`، `zip`.
+- 🟡 بموافقة حارث بالتلغرام: `install`، `update`، `screenshot`، `open_url`، `default_printer`، `clear_queue`، `close_word`، `wake_time`.
+- الأرشيف: `G:\My Drive\أرشيف شركة أقصى الفرات\`. مجلد المصنع: `C:\Users\SK.4.2\Documents\مصنع المناقصات`. مجلد الطباعة: `C:\Users\SK.4.2\Desktop\للطباعة` (أي ملف ينحط بيه ينطبع وينتقل لـ «انطبع» أو «ما انطبع»).
+- الطباعة PDF تحتاج SumatraPDF (`pc install sumatra`). بدونه البرنامج يرجّع «ما انطبع» بسبب واضح.
+- **أمر وحد بالمرة**: الأوامر تتكدس واللابتوب ينفذها وحدة وحدة (ممكن دقيقتين). لا تسوي `find` على مجلدات كبيرة.
+- حارث أحياناً يگول «عوف اللابتوب»: وكف أوامر اللابتوب بهذاك الشغل.
+- السحب بـ `get` يمر للجلسة مباشرة بدون ما يدخل المحادثة: أرخص من موصّل الدرايف للملفات الكبيرة.
+- تحديث البرنامج: عدّل `bot/laptop`، زيد `bot/laptop/VERSION`، ثم `pc update --notes "..."` (يحتاج `UPDATE_KEY`)، وحارث يوافق ✅.
+- ممنوع: تشغيل أوامر عشوائية أو التحكم بكروم المسجّل دخوله (مقصود للأمان، لا تبنيه).
