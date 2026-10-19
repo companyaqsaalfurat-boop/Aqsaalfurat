@@ -13,13 +13,13 @@ function harness(fetcher,{clockOffset=0,voices=[]}={}){
   }
   const html=readFileSync(new URL('../bot/cloudflare/live.html',import.meta.url),'utf8');
   const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));
-  elements.workspace.hidden=true;elements.logout.hidden=true;elements['idle-seconds'].value='120';
+  elements.workspace.hidden=true;elements.logout.hidden=true;elements['costing-panel'].hidden=true;elements['cost-result'].hidden=true;elements['idle-seconds'].value='120';
   const document={hidden:false,body:new Element(),getElementById:id=>elements[id],createElement:()=>new Element(),querySelectorAll:()=>[],addEventListener(){}};
   const recognizers=[];let aborted=0;
   const utterances=[];
   class Recognition {constructor(){recognizers.push(this)}start(){this.onstart?.()}abort(){aborted++}}
   class ClientDate extends Date {static now(){return Date.now()+clockOffset}}
-  const sandbox={document,window:{SpeechRecognition:Recognition,speechSynthesis:{cancel(){},getVoices:()=>voices,speak:u=>utterances.push(u)},addEventListener(){}},understand,fetch:fetcher,AbortSignal,Date:ClientDate,performance,Map,SpeechSynthesisUtterance:class{},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
+  const sandbox={document,window:{SpeechRecognition:Recognition,speechSynthesis:{cancel(){},getVoices:()=>voices,speak:u=>utterances.push(u)},addEventListener(){}},understand,fetch:fetcher,AbortSignal,AbortController,Date:ClientDate,performance,Map,SpeechSynthesisUtterance:class{},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
   vm.createContext(sandbox);vm.runInContext(readFileSync(new URL('../bot/cloudflare/live-app.js',import.meta.url),'utf8').replace(/^import .*\n/,''),sandbox);
   return {elements,recognizers,utterances,mode:()=>document.body.dataset.mode,aborted:()=>aborted,submit:()=>elements['login-form'].onsubmit({preventDefault(){}}),refresh:()=>vm.runInContext('refresh()',sandbox),run:command=>{elements.command.value=command;elements['command-form'].onsubmit({preventDefault(){}})}};
 }
@@ -104,4 +104,82 @@ test('late speech callbacks cannot mutate a locked screen or override a newer ta
   const current=h.utterances[1];current.onstart();current.onend();assert.equal(h.mode(),'work');
   h.elements.logout.onclick();const label=h.elements.state.textContent;
   current.onstart();current.onend();current.onerror();assert.equal(h.elements.state.textContent,label);
+});
+
+const costReport={schemaVersion:1,currency:'IQD',as_of:'2026-10-20',complete:true,known_subtotal:'200',estimate_total:'200',target_price:'200',contract_profit:null,
+  charges:{overhead:'0',risk:'0',tax:'0'},policy:{profit_mode:'markup',tax_basis:'no_tax_requested'},warnings:[],missing:[],
+  lines:[{id:'row-1',material_id:'<img src=x onerror=alert(1)>',unit:'m',quantity:'2',amount:'200',historical:false,
+    price:{amount:'100',currency:'IQD',source:'synthetic-only',observed_on:'2026-10-19',location:'fixture',verification:'verified'}}]};
+test('cost calculator appears only for explicit local demo capability and displays real report',async()=>{
+  const requests=[];const h=harness(async(path,options)=>{
+    requests.push([path,options]);
+    if(path==='/live/data')return Response.json({...payload,capabilities:{local_costing:true}});
+    if(path==='/live/costing/example')return Response.json({fixture:'synthetic-only'});
+    return Response.json({ok:true,preview:true,source:'local-python-calculator',report:costReport});
+  });
+  h.elements.pin.value='demo-preview-only';await h.submit();assert.equal(h.elements['costing-panel'].hidden,false);
+  await h.elements['cost-example'].onclick();await h.elements['cost-calculate'].onclick();
+  assert.equal(h.elements['cost-result'].hidden,false);assert.match(h.elements['cost-result-title'].textContent,/جاهزة/);
+  assert.ok(h.elements['cost-summary'].children.some(el=>el.textContent==='200 دينار'));
+  assert.equal(h.elements['cost-lines'].children[0].children[0].textContent,'<img src=x onerror=alert(1)>');
+  assert.equal(requests[2][0],'/live/costing');assert.equal(requests[2][1].method,'POST');
+  h.elements.logout.onclick();assert.equal(h.elements['costing-panel'].hidden,true);assert.equal(h.elements['cost-lines'].children.length,0);
+});
+test('non-demo and missing capability cannot invoke the local calculator',async()=>{
+  for(const item of [payload,{...payload,demo:false,capabilities:{local_costing:true}}]){
+    const requests=[];const h=harness(async(...args)=>{requests.push(args);return Response.json(item)});
+    h.elements.pin.value='demo-preview-only';await h.submit();assert.equal(h.elements['costing-panel'].hidden,true);
+    await h.elements['cost-calculate'].onclick();assert.equal(requests.length,1);
+  }
+});
+test('locking or a newer request while costing is pending discards late results',async()=>{
+  for(const cancel of ['lock','command']){
+    let resolve;const h=harness(async(path)=>{
+      if(path==='/live/data')return Response.json({...payload,capabilities:{local_costing:true}});
+      if(path==='/live/costing/example')return Response.json({fixture:true});
+      return new Promise(r=>resolve=r);
+    });
+    h.elements.pin.value='demo-preview-only';await h.submit();await h.elements['cost-example'].onclick();
+    const pending=h.elements['cost-calculate'].onclick();
+    if(cancel==='lock')h.elements.logout.onclick();else h.run('مناقصات كركوك');
+    resolve(Response.json({ok:true,preview:true,source:'local-python-calculator',report:costReport}));await pending;
+    assert.equal(h.elements['cost-result'].hidden,true);assert.equal(h.elements['cost-lines'].children.length,0);
+  }
+});
+test('incomplete and failed calculations never keep an old complete total on screen',async()=>{
+  let outcome=Response.json({ok:true,preview:true,source:'local-python-calculator',report:costReport});
+  const h=harness(async(path)=>path==='/live/data'?Response.json({...payload,capabilities:{local_costing:true}}):path==='/live/costing/example'?Response.json({fixture:true}):outcome);
+  h.elements.pin.value='demo-preview-only';await h.submit();await h.elements['cost-example'].onclick();await h.elements['cost-calculate'].onclick();
+  outcome=Response.json({ok:true,preview:true,source:'local-python-calculator',report:{...costReport,complete:false,estimate_total:null,target_price:null,
+    missing:[{line_id:'row-1',reason:'missing_price'}]}});
+  await h.elements['cost-calculate'].onclick();assert.match(h.elements['cost-result-title'].textContent,/ناقصة/);
+  assert.ok(h.elements['cost-summary'].children.some(el=>el.textContent==='غير مكتمل'));
+  outcome=Response.json({ok:false},{status:503});await h.elements['cost-calculate'].onclick();
+  assert.equal(h.elements['cost-result'].hidden,true);assert.equal(h.elements['cost-summary'].children.length,0);
+});
+
+test('a late file read after a new request cannot silently supply calculator input',async()=>{
+  const requests=[];const h=harness(async(...args)=>{requests.push(args);return Response.json({...payload,capabilities:{local_costing:true}})});
+  h.elements.pin.value='demo-preview-only';await h.submit();let resolve;
+  h.elements['cost-file'].files=[{size:10,text:()=>new Promise(r=>resolve=r)}];
+  const pending=h.elements['cost-file'].onchange();h.run('مناقصات كركوك');resolve('{"ignored":true}');await pending;
+  await h.elements['cost-calculate'].onclick();assert.equal(requests.length,1);
+});
+test('capability revocation while calculating clears state and rejects the late response',async()=>{
+  let enabled=true,resolve;const h=harness(async path=>{
+    if(path==='/live/data')return Response.json({...payload,capabilities:{local_costing:enabled}});
+    if(path==='/live/costing/example')return Response.json({fixture:true});
+    return new Promise(r=>resolve=r);
+  });
+  h.elements.pin.value='demo-preview-only';await h.submit();await h.elements['cost-example'].onclick();
+  const pending=h.elements['cost-calculate'].onclick();enabled=false;await h.refresh();
+  resolve(Response.json({ok:true,preview:true,source:'local-python-calculator',report:costReport}));await pending;
+  assert.equal(h.elements['costing-panel'].hidden,true);assert.equal(h.elements['cost-result'].hidden,true);
+});
+test('fractional contract input and profit method stay visible without being mislabelled incomplete',async()=>{
+  const h=harness(async path=>path==='/live/data'?Response.json({...payload,capabilities:{local_costing:true}}):path==='/live/costing/example'?Response.json({fixture:true}):
+    Response.json({ok:true,preview:true,source:'local-python-calculator',report:{...costReport,policy:{tax_basis:'provided_contract_value',contract_value:'1000.5',profit_mode:'margin',profit_pct:'20'}}}));
+  h.elements.pin.value='demo-preview-only';await h.submit();await h.elements['cost-example'].onclick();await h.elements['cost-calculate'].onclick();
+  assert.ok(h.elements['cost-summary'].children.some(el=>el.textContent.includes('1000.5 دينار')));
+  assert.ok(h.elements['cost-summary'].children.some(el=>el.textContent.includes('هامش من سعر البيع')));
 });

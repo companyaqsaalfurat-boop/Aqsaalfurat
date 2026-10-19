@@ -3,11 +3,12 @@ const $ = id => document.getElementById(id);
 let pin='', data=null, context={}, lastInteraction=Date.now(), refreshTimer, idleTimer, busy=false;
 let sessionGeneration=0, activeStatus=null, snapshotAt=0, snapshotClock=0;
 let recognition=null, listenTimer, micGeneration=0, speechGeneration=0, muted=false;
+let costText='',costGeneration=0,costController=null,costBusy=false;
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const text=(id,value)=>{$(id).textContent=value};
 function state(mode,label){document.body.dataset.mode=mode;text('state',label)}
 function stopVoice(){micGeneration++;speechGeneration++;clearTimeout(listenTimer);if(recognition){recognition.abort();recognition=null}window.speechSynthesis?.cancel();$('mic').setAttribute('aria-pressed','false')}
-function idle(){stopVoice();context={};activeStatus=null;$('status-panel').hidden=true;state('idle','جاهز لطلب جديد');$('detail').hidden=true;text('list-title','شريط الفرص');lastInteraction=Date.now();renderCards(data?.items||[],true)}
+function idle(){clearCosting();stopVoice();context={};activeStatus=null;$('status-panel').hidden=true;state('idle','جاهز لطلب جديد');$('detail').hidden=true;text('list-title','شريط الفرص');lastInteraction=Date.now();renderCards(data?.items||[],true)}
 function speak(message){
   if(muted||!$('speak').checked||!window.speechSynthesis)return;
   const voice=window.speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('ar'));
@@ -41,7 +42,7 @@ function renderCards(items,scroll=false){
 }
 function showDetail(id){
   const item=data?.items.find(x=>x.id===id);if(!item){text('answer','المناقصة ما عادت ضمن البيانات المحمّلة. ابحث مرة ثانية.');return}
-  activeStatus=null;$('status-panel').hidden=true;
+  clearCosting(false);activeStatus=null;$('status-panel').hidden=true;
   state('work','تفاصيل المناقصة · قراءة فقط');$('detail').hidden=false;text('detail-title',item.title);
   const dl=$('detail-fields');dl.replaceChildren();
   for(const [label,value] of [['رقم المناقصة',item.number],['الجهة',item.entity],['المحافظة',item.gov],['الغلق',item.close],['التخميني من المصدر',item.cost?`${item.cost} ${item.cur||'عملة غير محددة'}`:null]]){
@@ -49,6 +50,7 @@ function showDetail(id){
   }
 }
 function showStatus(kind){
+  clearCosting(false);
   activeStatus=kind;$('detail').hidden=true;$('status-panel').hidden=false;
   state('work','حالة مسجّلة · قراءة فقط');
   const rows=$('status-items');rows.replaceChildren();
@@ -76,6 +78,7 @@ function showStatus(kind){
   text('answer',message);return message;
 }
 function run(command){
+  clearCosting(false);
   if(!data||!command.trim())return;lastInteraction=Date.now();stopVoice();state('assistant','دا أعرض طلبك');
   activeStatus=null;$('status-panel').hidden=true;
   text('transcript',command);const result=understand(command,context,data.items);context=result.context;text('answer',result.message);
@@ -94,6 +97,7 @@ async function refresh(){
     if(!r.ok)throw Error('unavailable');const next=await r.json();
     if(generation!==sessionGeneration)return false;
     if(!next.ok||!Array.isArray(next.items))throw Error('invalid');data=next;
+    $('costing-panel').hidden=!canCost();if(!canCost())clearCosting();
     snapshotAt=Number.isFinite(next.now)&&next.now>0?next.now:Date.now();snapshotClock=performance.now();
     text('connection',next.demo?'بيانات اختبار':'متصل بالمصدر المخزّن');
     text('source-label',next.demo?'بيانات مصطنعة للاختبار — ليست مناقصات فعلية':'قراءة من KV فقط · لا تشغيل للابتوب');
@@ -114,6 +118,7 @@ async function refresh(){
 }
 function lock(){
   sessionGeneration++;
+  clearCosting();$('costing-panel').hidden=true;
   stopVoice();clearInterval(refreshTimer);clearInterval(idleTimer);pin='';data=null;context={};muted=false;activeStatus=null;snapshotAt=0;snapshotClock=0;
   $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('pin').value='';$('command').value='';
   $('voice-consent').checked=false;$('speak').checked=false;$('mic').disabled=true;$('mute').setAttribute('aria-pressed','false');
@@ -125,6 +130,75 @@ $('login-form').onsubmit=async event=>{event.preventDefault();if(busy)return;con
   const loaded=await refresh();if(generation!==sessionGeneration)return;
   if(loaded){$('login').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;idle();refreshTimer=setInterval(refresh,120000);idleTimer=setInterval(()=>{if(Date.now()-lastInteraction>Number($('idle-seconds').value)*1000)idle()},5000)}else if(pin){pin='';text('login-error','تعذّر تحميل المناقصات. تحقق من الاتصال وبيانات المصدر.')}};
 $('command-form').onsubmit=event=>{event.preventDefault();run($('command').value);$('command').value=''};
+function canCost(){return !!pin&&data?.demo===true&&data?.capabilities?.local_costing===true}
+function clearCosting(clearInput=true){
+  costGeneration++;costController?.abort();costController=null;costBusy=false;
+  $('cost-calculate').disabled=false;$('cost-result').hidden=true;
+  for(const id of ['cost-summary','cost-issues','cost-lines'])$(id).replaceChildren();
+  for(const id of ['cost-result-title','cost-scope','cost-count'])text(id,'');
+  if(clearInput){costText='';$('cost-file').value=''}
+  text('cost-message',costText?'الجدول المختار جاهز للحساب.':'اختار جدولاً مهيأ أو جرّب المثال الوهمي.');
+}
+function displayCostReport(report){
+  const amount=value=>typeof value==='string'&&/^-?\d+$/.test(value);
+  if(!report||report.schemaVersion!==1||report.currency!=='IQD'||typeof report.complete!=='boolean'||
+    !amount(report.known_subtotal)||!Array.isArray(report.lines)||report.lines.length>1000||
+    !Array.isArray(report.missing)||!Array.isArray(report.warnings)||
+    (report.complete?(!amount(report.estimate_total)||!amount(report.target_price)):(report.estimate_total!==null||report.target_price!==null)))throw Error('invalid report');
+  const add=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
+  const dinars=value=>amount(value)?value.replace(/\B(?=(\d{3})+(?!\d))/g,',')+' دينار':'غير مكتمل';
+  text('cost-result-title',report.complete?'الحسبة جاهزة · مو سعر عطاء معتمد':'الحسبة ناقصة · ماكو مجموع نهائي');
+  text('cost-scope',`تاريخ الحسبة: ${report.as_of} · تخص المدخلات فقط، مو ضمان اكتمال كل كلف المشروع. بيانات التحقق المدخلة مو موافقة رسمية.`);
+  const summary=$('cost-summary');summary.replaceChildren();
+  for(const [label,value] of [['مجموع الأسطر المسعّرة',report.known_subtotal],['كلفة المدخلات والكلف الصريحة',report.estimate_total],['سعر حسابي حسب هدف الربح',report.target_price]])summary.append(add('dt',label),add('dd',dinars(value)));
+  if(report.complete){
+    for(const [label,key] of [['كلف إدارية صريحة','overhead'],['احتياط صريح','risk'],['ضريبة صريحة','tax']])summary.append(add('dt',label),add('dd',dinars(report.charges?.[key])));
+    summary.append(add('dt','هدف الربح المدخل'),add('dd',`${report.policy?.profit_mode==='margin'?'هامش من سعر البيع':'زيادة على الكلفة'} · ${report.policy?.profit_pct||'0'}%`));
+    if(report.policy?.tax_basis==='provided_contract_value')summary.append(add('dt','أساس الضريبة'),add('dd','قيمة العقد المعطاة: '+report.policy.contract_value+' دينار'));
+  }
+  const reasons={missing_price:'السعر ناقص',unit_mismatch:'وحدة السعر مختلفة',material_mismatch:'السعر لمادة ثانية',unverified_price:'السعر غير موثّق',historical_price:'السعر تاريخي ويحتاج إذناً صريحاً',missing_fx_rate:'سعر الصرف الموثّق ناقص',unverified_fx_rate:'سعر الصرف غير موثّق',historical_fx_rate:'سعر الصرف تاريخي'};
+  const evidence={verified:'موثّق حسب البيانات المدخلة',historical:'تاريخي',unverified:'غير موثّق'};
+  $('cost-issues').replaceChildren();
+  for(const issue of report.missing.slice(0,50))$('cost-issues').append(add('li',`${issue.line_id}: ${reasons[issue.reason]||'بيانات تحتاج مراجعة'}`));
+  if(report.warnings.length)$('cost-issues').append(add('li','تنبيه: استُخدمت بيانات تاريخية بإذن إعدادات الحسبة؛ مو أسعار حالية مؤكدة.'));
+  $('cost-lines').replaceChildren();
+  text('cost-count',`أعرض ${Math.min(50,report.lines.length)} من ${report.lines.length} سطر؛ الحساب يشمل كل الأسطر المدخلة. النواقص: ${report.missing.length}.`);
+  for(const line of report.lines.slice(0,50)){
+    const li=add('li','');li.append(add('strong',line.material_id),add('small',`${line.quantity} ${line.unit} · ${dinars(line.amount)}${line.historical?' · بيانات تاريخية':''}`));
+    if(line.price){li.append(add('small',`سعر الوحدة: ${line.price.amount} ${line.price.currency} · المصدر: ${line.price.source} · ${line.price.observed_on} · ${line.price.location} · الحالة: ${evidence[line.price.verification]||'تحتاج مراجعة'}`));}
+    if(line.fx_rate)li.append(add('small',`التحويل: ${line.fx_rate.rate} IQD/USD · المصدر: ${line.fx_rate.source} · ${line.fx_rate.observed_on} · ${line.fx_rate.location}`));
+    $('cost-lines').append(li);
+  }
+  $('cost-result').hidden=false;state('work',report.complete?'نتيجة حسبة محلية':'بيانات الكلفة ناقصة');
+}
+$('cost-example').onclick=async()=>{
+  if(!canCost())return;clearCosting();const generation=costGeneration;lastInteraction=Date.now();
+  try{const response=await fetch('/live/costing/example',{headers:{'X-Office-Pin':pin},cache:'no-store',signal:AbortSignal.timeout(10000)});
+    const raw=await response.text();if(generation!==costGeneration||!canCost())return;if(!response.ok)throw Error('example');
+    costText=raw;text('cost-message','مثال اختبار وهمي جاهز. اضغط احسب؛ مو سعر سوق أو عرض حقيقي.');
+  }catch{if(generation===costGeneration)text('cost-message','تعذّر تحميل المثال المحلي. ما حسبنا نتيجة.')}
+};
+$('cost-file').onchange=async()=>{
+  if(!canCost())return;const file=$('cost-file').files?.[0];clearCosting();lastInteraction=Date.now();
+  if(!file)return;if(file.size>2097152){text('cost-message','حجم الجدول أكبر من الحد التجريبي 2 ميغابايت.');return}
+  const generation=costGeneration;
+  try{const raw=await file.text();if(generation!==costGeneration||!canCost())return;costText=raw;text('cost-message','الجدول بذاكرة الصفحة فقط. اضغط احسب لإرساله لمحرك المعاينة المحلي.');}
+  catch{if(generation===costGeneration)text('cost-message','تعذّرت قراءة الجدول؛ ما أرسلنا بيانات.')}
+};
+$('cost-calculate').onclick=async()=>{
+  if(!canCost()||costBusy)return;if(!costText){text('cost-message','اختار جدولاً مهيأ أو جرّب المثال أولاً.');return}
+  clearCosting(false);stopVoice();activeStatus=null;$('status-panel').hidden=true;$('detail').hidden=true;
+  const generation=costGeneration;costBusy=true;costController=new AbortController();const controller=costController;
+  const timer=setTimeout(()=>controller.abort(),15000);$('cost-calculate').disabled=true;lastInteraction=Date.now();state('work','دا أحسب المدخلات بالكود');text('cost-message','جارٍ الحساب محلياً؛ ما أرسلنا وظيفة للحاسبة.');
+  try{const response=await fetch('/live/costing',{method:'POST',headers:{'X-Office-Pin':pin,'Content-Type':'application/json'},body:costText,cache:'no-store',signal:controller.signal});
+    const result=await response.json();if(generation!==costGeneration||!canCost())return;
+    if(response.status===403){lock();text('login-error','الحسبة مو مسموحة بهالدخول.');return}
+    if(!response.ok||result.ok!==true||result.preview!==true||result.source!=='local-python-calculator')throw Error('calculation');
+    displayCostReport(result.report);lastInteraction=Date.now();text('cost-message','نتيجة محرك Python المحلي؛ مو تنفيذ أو اعتماد من لابتوب الشركة.');
+    const message=result.report.complete?'الحسبة جاهزة، والتفاصيل على الشاشة. مو سعر عطاء معتمد.':'الحسبة ناقصة. بيّنتلك البيانات المطلوبة على الشاشة، وما طلّعت مجموع نهائي.';text('answer',message);speak(message);
+  }catch{if(generation===costGeneration){clearCosting(false);text('cost-message','تعذّرت الحسبة أو البيانات تحتاج تصحيح؛ ماكو نتيجة جديدة.');state('work','الحسبة ما اكتملت')}}
+  finally{clearTimeout(timer);if(generation===costGeneration){costBusy=false;costController=null;$('cost-calculate').disabled=false}}
+};
 for(const button of document.querySelectorAll('[data-search]'))button.onclick=()=>run(button.dataset.search);
 $('return-idle').onclick=idle;$('logout').onclick=lock;
 $('pause').onclick=()=>{const paused=document.body.classList.toggle('paused');$('pause').setAttribute('aria-pressed',String(paused));text('pause',paused?'تشغيل الحركة':'إيقاف الحركة')};

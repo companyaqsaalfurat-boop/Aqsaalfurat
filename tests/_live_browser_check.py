@@ -11,7 +11,7 @@ import tempfile
 import time
 from urllib.request import ProxyHandler, build_opener
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 8789
@@ -69,17 +69,38 @@ try:
         assert "PRIVATE-FIXTURE" not in page.content()
         page.screenshot(path=str(artifacts / "AQSA_LIVE_STATUS_PREVIEW.png"), full_page=True)
 
+        page.locator('#costing-panel').wait_for(state='visible')
+        page.locator('#cost-example').click()
+        expect(page.locator('#cost-message')).to_contain_text('مثال اختبار وهمي جاهز')
+        page.locator('#cost-calculate').click()
+        page.locator('#cost-result').wait_for(state='visible')
+        assert '200 دينار' in page.locator('#cost-summary').inner_text()
+        assert 'SYNTHETIC TEST ONLY' in page.locator('#cost-lines').inner_text()
+        assert 'مو سعر عطاء معتمد' in page.locator('#cost-result-title').inner_text()
+        page.screenshot(path=str(artifacts / 'AQSA_LIVE_COSTING_PREVIEW.png'), full_page=True)
+        incomplete = json.loads((ROOT/'tests/fixtures/costing-preview.json').read_text())
+        incomplete['prices'] = []
+        page.locator('#cost-file').set_input_files({'name':'incomplete.json','mimeType':'application/json','buffer':json.dumps(incomplete).encode()})
+        expect(page.locator('#cost-message')).to_contain_text('الجدول بذاكرة الصفحة')
+        page.locator('#cost-calculate').click()
+        expect(page.locator('#cost-result-title')).to_contain_text('الحسبة ناقصة')
+        assert 'غير مكتمل' in page.locator('#cost-summary').inner_text()
+        assert 'السعر ناقص' in page.locator('#cost-issues').inner_text()
+
         # The same page handles small screens and accessibility without WebGL.
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "mobile overflow"
         page.emulate_media(reduced_motion="reduce")
         page.locator("#return-idle").click()
         assert page.locator("#status-panel").is_hidden()
+        assert page.locator('#cost-result').is_hidden()
         assert page.locator("#cards").evaluate("el => getComputedStyle(el).animationName") == "none"
         page.screenshot(path=str(artifacts / "AQSA_LIVE_MOBILE_PREVIEW.png"), full_page=True)
         page.locator("#logout").click()
         assert page.locator("#workspace").is_hidden()
         assert page.locator("#cards .card").count() == 0
+        assert page.locator('#cost-file').input_value() == ''
+        assert page.locator('#cost-lines li').count() == 0
         assert page.locator("#status-items li").count() == 0
         page.locator("#pin").fill("demo-manager-preview-only")
         page.locator("#login-form button").click()
@@ -88,9 +109,11 @@ try:
         assert "الصلاحية" in page.locator("#answer").inner_text()
         assert page.locator("#status-items li").count() == 0
         assert not errors, errors
-        assert all(url.startswith(BASE + "/") and method == "GET" for url, method in requests), requests
+        assert page.locator('#costing-panel').is_hidden()
+        assert page.evaluate("""async()=> (await fetch('/live/costing',{method:'POST',headers:{'Content-Type':'application/json','X-Office-Pin':'demo-manager-preview-only'},body:'{}'})).status""") == 403
+        assert all(url.startswith(BASE + '/') and (method == 'GET' or method == 'POST' and url == BASE+'/live/costing') for url, method in requests), requests
         print(json.dumps({"result": "passed", "browser": browser.version, "requests": len(requests), "page_errors": errors, "artifacts": str(artifacts),
-                          "checks": ["RTL desktop", "mobile overflow", "ordered tender selection", "blocked print", "reported task status", "role redaction", "lock cleanup", "reduced motion", "GET-only local network"]}))
+                          "checks": ["RTL desktop", "mobile overflow", "ordered tender selection", "blocked print", "reported task status", "role redaction", "lock cleanup", "reduced motion", "real local costing", "incomplete costing", "no company jobs or external network"]}))
         browser.close()
 finally:
     server.terminate()
