@@ -15,5 +15,9 @@ js = (here / 'office3d.js').read_text(encoding='utf-8')
 assert src.count("'/*OFFICE3D_JS*/'") == 1, 'marker missing: OFFICE3D_JS'
 src = src.replace("'/*OFFICE3D_JS*/'", json.dumps(js, ensure_ascii=False).replace('</script', '<\\/script'))
 out = here.parent / 'single' / 'worker.js'
+for name, marker in (('live.html', 'LIVE_HTML'), ('live-core.js', 'LIVE_CORE_JS'), ('live-app.js', 'LIVE_APP_JS'), ('live.css', 'LIVE_CSS')):
+    token = "'/*" + marker + "*/'"
+    assert src.count(token) == 1, 'marker missing: ' + marker
+    src = src.replace(token, json.dumps((here / name).read_text(encoding='utf-8'), ensure_ascii=False).replace('</script', '<\\/script'))
 out.write_text(src, encoding='utf-8')
 print('wrote', out, out.stat().st_size, 'bytes')

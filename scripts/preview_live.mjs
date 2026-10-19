@@ -1,0 +1,24 @@
+// Local fixture preview: no external network, deployment, storage writes or laptop actions.
+import http from 'node:http';
+import worker from '../bot/single/worker.js';
+const cache={at:Date.now(),items:[
+  {id:'demo-1',title:'تجهيز أسلاك كهربائية — مثال اختبار',gov:'كركوك',entity:'جهة افتراضية للاختبار',number:'DEMO-01',close:'2026-11-15',cost:'غير مسعّرة'},
+  {id:'demo-2',title:'تأهيل محطة كهرباء — مثال اختبار',gov:'كركوك',entity:'جهة افتراضية للاختبار',number:'DEMO-02',close:'2026-11-20'},
+  {id:'demo-3',title:'صيانة مبنى إداري — مثال اختبار',gov:'بغداد',entity:'جهة افتراضية للاختبار',close:'2026-11-25'},
+  {id:'demo-4',title:'تجهيز محولات كهربائية — مثال اختبار',gov:'كركوك',entity:'جهة افتراضية للاختبار'},
+  {id:'demo-5',title:'تأهيل شبكة مياه — مثال اختبار',gov:'نينوى',entity:'جهة افتراضية للاختبار',close:'2026-11-28'},
+  {id:'demo-6',title:'تأهيل طرق — مثال اختبار',gov:'صلاح الدين',entity:'جهة افتراضية للاختبار',close:'2026-12-01'},
+]};
+const map=new Map([['itp',JSON.stringify(cache)]]);
+const env={LIVE_PREVIEW_ENABLED:'1',OFFICE_PIN:'demo-preview-only',OFFICE_KV:{get:async key=>map.get(key)??null,put:async()=>{}}};
+const port=Number(process.env.AQSA_PREVIEW_PORT||8788);
+http.createServer(async(req,res)=>{
+  try{
+    const url=new URL(req.url,`http://127.0.0.1:${port}`);
+    if(req.method!=='GET'||!['/live','/live/','/live/data','/live/core.js','/live/app.js','/live/style.css'].includes(url.pathname)){res.writeHead(404);res.end();return}
+    const response=await worker.fetch(new Request(url,{headers:req.headers}),env,{});
+    let body=await response.text();
+    if(url.pathname==='/live/data'&&response.ok)body=JSON.stringify({...JSON.parse(body),demo:true,source:'local-fixture'});
+    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(body);
+  }catch{res.writeHead(500);res.end('preview error')}
+}).listen(port,'127.0.0.1',()=>console.log(`Fixture preview http://127.0.0.1:${port}/live — login: demo-preview-only`));
