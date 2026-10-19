@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#09131d">
+<meta name="robots" content="noindex,nofollow">
+<title>AQSA NEXUS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2354d6c0'/%3E%3Ctext x='32' y='46' font-size='40' text-anchor='middle' fill='%23062735'%3E%E2%9C%A3%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* نفس هوية NEXUS: كحلي ليلي، زجاج، تركواز للبيانات الحية، ذهبي للتنبيهات */
+:root{--bg:#09131d;--side:#0b1925;--panel:#112432;--panel2:#142734;--border:rgba(137,194,207,.13);--text:#eff6f8;--muted:#8fa8b7;--gold:#f0c47d;--teal:#5ce0cf;--teal-d:#1c6779;--danger:#f1918a;--blue:#8cb8fc;--ok:#6fdc9a;
+  --glass:linear-gradient(155deg,rgba(24,49,65,.94),rgba(10,24,35,.96));--shadow:0 22px 66px rgba(0,0,0,.23);--input:#0c1c28;color-scheme:dark}
+:root[data-theme="light"]{--bg:#eef3f5;--side:#ffffff;--panel:#ffffff;--panel2:#f4f8f9;--border:rgba(20,60,75,.13);--text:#10232d;--muted:#5d7684;--gold:#a8741c;--teal:#0f8f80;--teal-d:#0d6b62;--danger:#c0473f;--blue:#2f6fd0;--ok:#1d8a4f;
+  --glass:linear-gradient(155deg,#ffffff,#f6fafb);--shadow:0 14px 40px rgba(16,50,64,.08);--input:#f6fafb;color-scheme:light}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--text);font:14px/1.75 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;-webkit-text-size-adjust:100%}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}a{color:var(--teal)}[hidden]{display:none!important}
+.muted{color:var(--muted)}.small{font-size:12px}.mono{font-family:"Space Grotesk",monospace;direction:ltr;unicode-bidi:isolate}
+.eyebrow{font:600 10px/1.5 "Space Grotesk",sans-serif;letter-spacing:2px;color:var(--teal);text-transform:uppercase}
+.glass{background:var(--glass);border:1px solid var(--border);box-shadow:var(--shadow)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--border);background:rgba(127,190,205,.06);border-radius:11px;padding:9px 15px;font-weight:600;font-size:13px;text-decoration:none;color:var(--text);white-space:nowrap}
+.btn:hover{border-color:rgba(92,224,207,.35)}.btn.primary{background:var(--teal);border-color:var(--teal);color:#062735}.btn.gold{background:var(--gold);border-color:var(--gold);color:#2a1a02}
+.btn.sm{padding:5px 10px;font-size:12px;border-radius:9px}.btn.ghost{background:none}.btn.wide{width:100%}
+input[type=text],input[type=password],input[type=search],textarea,select{width:100%;background:var(--input);border:1px solid var(--border);border-radius:11px;padding:10px 13px;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--teal)}textarea{resize:vertical;min-height:90px}
+.pill{display:inline-block;padding:1px 10px;border-radius:20px;font-size:11px;font-weight:600;border:1px solid var(--border);white-space:nowrap}
+.pill.teal{color:var(--teal);background:rgba(92,224,207,.09);border-color:rgba(92,224,207,.25)}.pill.gold{color:var(--gold);background:rgba(240,196,125,.09);border-color:rgba(240,196,125,.28)}
+.pill.red{color:var(--danger);background:rgba(241,145,138,.09);border-color:rgba(241,145,138,.28)}.pill.blue{color:var(--blue);background:rgba(140,184,252,.09);border-color:rgba(140,184,252,.28)}
+
+/* الدخول */
+.login{min-height:100vh;display:grid;place-items:center;padding:22px;position:relative;overflow:hidden;background:radial-gradient(circle at 68% 20%,rgba(30,80,95,.55) 0,transparent 36%),radial-gradient(circle at 20% 75%,rgba(40,60,75,.5) 0,transparent 35%),var(--bg)}
+.login:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(92,224,207,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(92,224,207,.05) 1px,transparent 1px);background-size:60px 60px;-webkit-mask-image:linear-gradient(transparent,#000 50%,transparent);mask-image:linear-gradient(transparent,#000 50%,transparent)}
+.login-card{position:relative;width:min(440px,100%);padding:40px 34px;border-radius:24px;text-align:center}
+.mark{width:43px;height:43px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#54d6c0,#1c6779);color:#062735;font-size:28px;flex:none;box-shadow:0 5px 24px #4fd7bb30}
+.mark.big{margin:0 auto 14px;width:64px;height:64px;font-size:42px;border-radius:18px}
+.word{font:700 22px "Space Grotesk",sans-serif;letter-spacing:-1px;direction:ltr}.word span{color:var(--teal)}
+.login-card .word{font-size:38px}.login-card form{margin-top:24px;text-align:right}.login-card label{font-weight:600;font-size:13px}
+.login-card input{margin:8px 0 16px;text-align:center;letter-spacing:4px;font-size:18px}#login-msg{color:var(--danger);min-height:1.5em;margin:10px 0 0;font-size:12px}
+
+/* الهيكل */
+.shell{min-height:100vh;display:grid;grid-template-columns:250px minmax(0,1fr)}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--side);border-left:1px solid var(--border);padding:22px 14px 14px;overflow-y:auto;z-index:30}
+.side-head{display:flex;align-items:center;gap:11px;padding:0 6px 22px}.side-head small{display:block;font:500 8px "Space Grotesk",sans-serif;color:var(--muted);letter-spacing:1px;direction:ltr;text-align:right}
+.org{border:1px solid var(--border);background:rgba(127,190,205,.04);border-radius:12px;display:flex;align-items:center;gap:10px;padding:11px 12px;margin-bottom:20px}
+.org b{font-size:13px}.org small{display:block;color:var(--muted);font-size:11px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}.dot.on{background:var(--teal);box-shadow:0 0 0 4px rgba(92,224,207,.12)}.dot.off{background:var(--danger);box-shadow:0 0 0 4px rgba(241,145,138,.12)}
+.side nav{display:grid;gap:3px}
+.nav-btn{border:1px solid transparent;width:100%;background:none;color:var(--muted);text-align:right;display:flex;align-items:center;gap:12px;padding:10px 13px;border-radius:10px;font-size:13px;font-weight:600;text-decoration:none}
+.nav-btn:hover{background:rgba(92,224,207,.055);color:var(--text)}.nav-btn.active{background:linear-gradient(90deg,rgba(92,224,207,.015),rgba(92,224,207,.12));border-color:rgba(92,224,207,.16);color:var(--teal)}
+.nav-btn i{font-style:normal;font-size:18px;width:22px;text-align:center}.nav-btn .count{margin-right:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--gold);color:#2a1a02;font-size:11px;display:inline-grid;place-items:center}
+.nav-cap{padding:14px 13px 6px;color:var(--muted);opacity:.7;font-size:10px;font-weight:700;letter-spacing:1px}
+.sig{margin-top:auto;border:1px solid var(--border);padding:13px;border-radius:12px;background:rgba(127,190,205,.04)}
+.sig .sbars{display:flex;align-items:end;gap:4px;height:26px;margin-top:8px}.sig .sbars span{flex:1;border-radius:2px;background:var(--border);height:40%}
+.sig.on .sbars span{background:linear-gradient(var(--teal),var(--teal-d))}.sig .sbars span:nth-child(2n){height:80%}.sig .sbars span:nth-child(3n){height:60%}
+.sig b{display:block;font-size:12px;margin-top:8px}.sig small{color:var(--muted);font-size:11px}
+.main{min-width:0;display:flex;flex-direction:column}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:12px 26px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+.crumb{font-size:13px;color:var(--muted)}.crumb b{color:var(--text)}
+.top .search{margin-right:auto;width:min(340px,40vw);position:relative}.top .search input{padding:8px 13px;font-size:13px}
+.icon-btn{width:38px;height:38px;border-radius:11px;border:1px solid var(--border);background:rgba(127,190,205,.05);display:grid;place-items:center;flex:none;font-size:16px}
+#menu-btn{display:none}
+.page{padding:28px 26px 60px;max-width:1240px;width:100%}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+.head h1{font-size:27px;line-height:1.35;margin:4px 0 2px}.head p{margin:0;color:var(--muted)}
+.card{border-radius:18px;padding:22px}.card h2{font-size:16px;margin:0}.card .sub{color:var(--muted);font-size:12px;margin:0 0 14px}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+.hero{position:relative;overflow:hidden;padding:28px 30px;border-radius:20px;margin-bottom:18px}
+.hero:after{content:"✣";position:absolute;left:46px;top:50%;transform:translateY(-50%);font-size:70px;color:var(--teal);opacity:.55;width:160px;height:160px;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(92,224,207,.22);box-shadow:0 0 0 22px rgba(92,224,207,.035),0 0 0 48px rgba(92,224,207,.02)}
+.hero h2{font-size:23px;margin:8px 0 8px}.hero p{max-width:620px;color:var(--muted);margin:0 0 18px}.hero p b{color:var(--teal)}.hero .acts{display:flex;gap:10px;flex-wrap:wrap}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.kpi{border-radius:16px;padding:18px 20px;position:relative;overflow:hidden;cursor:pointer;text-align:right;color:var(--text)}
+.kpi:before{content:"";position:absolute;top:0;inset-inline:0;height:2px;background:var(--c,var(--teal));opacity:.8}
+.kpi .k{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}.kpi .k i{font-style:normal;font-size:18px;color:var(--c,var(--teal))}
+.kpi .v{font:700 34px/1.2 "Space Grotesk",sans-serif;margin:14px 0 2px}.kpi .s{font-size:11px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}.stack{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}.grid2>*{min-width:0}
+.row{display:flex;align-items:center;gap:13px;padding:13px 0;border-bottom:1px solid var(--border)}.row:last-child{border-bottom:0}
+.row .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:rgba(92,224,207,.08);color:var(--teal);flex:none;font-size:17px}
+.row .body{flex:1;min-width:0}.row .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row .m{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .end{text-align:left;flex:none;display:grid;justify-items:end;gap:3px;font-size:11px;color:var(--muted)}
+button.row{width:100%;background:none;border:0;border-bottom:1px solid var(--border);text-align:right;color:var(--text);padding-inline:0}button.row:hover .t{color:var(--teal)}
+.empty{padding:26px 10px;text-align:center;color:var(--muted)}
+.bars{display:flex;align-items:flex-end;gap:12px;height:170px;padding-top:24px;border-bottom:1px solid var(--border)}
+.bars .b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;font-size:12px;cursor:pointer;background:none;border:0;color:var(--text)}
+.bars .b span{width:100%;max-width:56px;border-radius:7px 7px 2px 2px;background:linear-gradient(var(--teal),var(--teal-d));min-height:4px}
+.bars-l{display:flex;gap:12px;margin-top:6px}.bars-l span{flex:1;text-align:center;font-size:11px;color:var(--muted)}
+.feed .row{align-items:flex-start}.feed .row .t{white-space:normal;font-weight:500;font-size:13px}
+/* المناقصات */
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.chip{border:1px solid var(--border);background:rgba(127,190,205,.04);border-radius:20px;padding:5px 13px;font-size:12px;font-weight:600;color:var(--muted)}
+.chip.on{color:#062735;background:var(--teal);border-color:var(--teal)}.chip b{font-family:"Space Grotesk",sans-serif;margin-right:4px;opacity:.8}
+.tlist{display:grid;gap:12px}
+.tender{border-radius:16px;padding:16px 18px}.tender .tt{font-weight:700;font-size:15px;line-height:1.6;margin:0 0 4px}
+.tender .meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:12px}.tender .meta b{color:var(--text);font-weight:600}
+.tender .foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}.tender .foot .sp{flex:1}
+.days{font:700 12px "Space Grotesk",sans-serif}
+/* الذكاء */
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:11px;padding:3px;gap:3px;flex-wrap:wrap}.seg button{border:0;background:none;border-radius:8px;padding:6px 14px;font-weight:600;font-size:13px;color:var(--muted)}
+.seg button.on{background:var(--teal);color:#062735}
+.form{display:grid;gap:12px}.form label{font-size:12px;font-weight:600;color:var(--muted)}.form label>*{margin-top:5px}
+.tpl{display:flex;flex-wrap:wrap;gap:6px}
+.job{border-radius:16px;padding:16px 18px}.job-h{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.job-h .t{font-weight:700;flex:1}
+.job pre{white-space:pre-wrap;word-break:break-word;font:13px/1.8 "IBM Plex Sans Arabic",Tahoma,sans-serif;background:var(--input);border:1px solid var(--border);border-radius:11px;padding:12px 14px;margin:10px 0 0;max-height:420px;overflow:auto}
+.job .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.action{display:flex;align-items:center;gap:10px;border:1px dashed rgba(240,196,125,.4);border-radius:11px;padding:9px 12px;margin-top:8px;font-size:13px}.action code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:left}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}.how .card{padding:16px 18px}.how b{display:block;margin-bottom:4px}.how p{margin:0;font-size:12px;color:var(--muted)}
+/* اللابتوب */
+.qa{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.qa button{border:1px solid var(--border);background:rgba(127,190,205,.04);border-radius:13px;padding:14px;text-align:right;color:var(--text)}.qa button:hover{border-color:var(--teal)}
+.qa button i{font-style:normal;font-size:20px;display:block}.qa button b{display:block;font-size:13px;margin-top:6px}.qa button small{color:var(--muted);font-size:11px}
+.path{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.path code{direction:ltr;font-size:12px;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.files .row{padding:9px 0}.files .row .ic{width:32px;height:32px;font-size:15px}.files .fa{display:flex;gap:5px;flex:none}
+.result{margin-top:12px}.result pre{white-space:pre-wrap;word-break:break-word;font:12px/1.7 "Space Grotesk",monospace;direction:ltr;text-align:left;background:var(--input);border:1px solid var(--border);border-radius:11px;padding:12px;margin:0;max-height:380px;overflow:auto}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}.kv dt{color:var(--muted)}.kv dd{margin:0;word-break:break-word}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--teal);border-radius:50%;animation:sp .8s linear infinite;vertical-align:middle}@keyframes sp{to{transform:rotate(360deg)}}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:99;background:var(--panel2);border:1px solid var(--border);box-shadow:var(--shadow);padding:10px 18px;border-radius:12px;font-weight:600;font-size:13px;max-width:calc(100% - 32px);opacity:0;pointer-events:none;transition:.25s}
+#toast.show{opacity:1}#toast.bad{border-color:var(--danger);color:var(--danger)}
+.foot-note{margin-top:26px;padding:12px 16px;border-radius:12px;border:1px solid rgba(240,196,125,.25);background:rgba(240,196,125,.05);color:var(--gold);font-size:12px}
+.scrim{display:none}
+@media (max-width:1050px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}.how{grid-template-columns:1fr}}
+@media (max-width:820px){
+  .shell{grid-template-columns:1fr}
+  .side{position:fixed;inset-block:0;right:0;width:270px;transform:translateX(105%);transition:transform .25s}
+  body.menu .side{transform:none}body.menu .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:25}
+  #menu-btn{display:grid}.top{padding:10px 16px}.top .search{width:auto;flex:1}.crumb{display:none}
+  .page{padding:20px 16px 50px}.head h1{font-size:22px}.hero{padding:22px 20px}.hero:after{display:none}
+  .card{padding:18px 16px}.kpi .v{font-size:28px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- الدخول -->
+<section class="login" id="login" hidden>
+  <div class="login-card glass">
+    <div class="mark big">✣</div>
+    <div class="eyebrow">AL-FURAT INTELLIGENCE SYSTEMS</div>
+    <div class="word">AQSA <span>NEXUS</span></div>
+    <p class="muted" style="margin:4px 0 0">مركز قيادة شركة أقصى الفرات</p>
+    <form id="login-form">
+      <label for="pin">رمز المكتب</label>
+      <input type="password" id="pin" autocomplete="current-password" inputmode="numeric" required placeholder="••••">
+      <button class="btn primary wide" type="submit">ادخل لمركز القيادة ↗</button>
+      <p id="login-msg"></p>
+    </form>
+    <p class="small muted" style="margin:6px 0 0">نفس رمز موقع المكتب. إذا داخل بالمكتب، تدخل هنا لحالك.</p>
+  </div>
+</section>
+
+<div class="shell" id="app" hidden>
+  <aside class="side" id="side">
+    <div class="side-head"><div class="mark">✣</div><div><div class="word">AQSA <span>NEXUS</span></div><small>COMMAND CENTER</small></div></div>
+    <div class="org"><span class="dot on"></span><div><b>أقصى الفرات</b><small>كركوك · العراق</small></div></div>
+    <nav id="nav">
+      <button class="nav-btn" data-p="command" data-own><i>◈</i>مركز القيادة</button>
+      <button class="nav-btn" data-p="tenders"><i>▥</i>المناقصات</button>
+      <button class="nav-btn" data-p="ai" data-own><i>✧</i>جسر الذكاء<span class="count" id="c-ai" hidden></span></button>
+      <button class="nav-btn" data-p="laptop" data-own><i>⌨</i>اللابتوب</button>
+      <button class="nav-btn" data-p="requests" data-own><i>☷</i>طلبات البوت<span class="count" id="c-req" hidden></span></button>
+      <div class="nav-cap">المكتب</div>
+      <a class="nav-btn" href="/office"><i>⬡</i>المكتب 3D</a>
+      <a class="nav-btn" href="https://itp.iq/" target="_blank" rel="noopener"><i>↗</i>منصة المناقصات</a>
+    </nav>
+    <div class="sig" id="sig" data-own><small>لابتوب المكتب</small><div class="sbars"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><b id="sig-t">…</b><small id="sig-s"></small></div>
+    <button class="btn ghost sm" id="logout" style="margin-top:12px">⏏ خروج</button>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <div class="main">
+    <header class="top">
+      <button class="icon-btn" id="menu-btn" aria-label="القائمة">☰</button>
+      <div class="crumb">NEXUS / <b id="crumb">مركز القيادة</b></div>
+      <div class="search"><input type="search" id="q" placeholder="دوّر بالمناقصات… (اسم، جهة، رقم)" autocomplete="off"></div>
+      <button class="icon-btn" id="theme" aria-label="الوضع الفاتح/الداكن">☾</button>
+      <button class="icon-btn" id="refresh" aria-label="تحديث">↻</button>
+    </header>
+
+    <!-- مركز القيادة -->
+    <section class="page" data-page="command" hidden>
+      <div class="head">
+        <div><div class="eyebrow">Operations / Overview</div><h1 id="hello">أهلاً</h1><p id="today"></p></div>
+      </div>
+      <div class="hero glass">
+        <div class="eyebrow">Briefing / 30 sec</div>
+        <h2>الخلاصة</h2>
+        <p id="brief">دا يجمع البيانات…</p>
+        <div class="acts">
+          <button class="btn primary" data-go="ai">✧ اطلب من Claude</button>
+          <button class="btn" data-go="tenders">▥ مناقصات اليوم</button>
+          <a class="btn" href="/office">⬡ المكتب 3D</a>
+        </div>
+      </div>
+      <div class="kpis">
+        <button class="kpi glass" style="--c:var(--teal)" data-go="tenders" data-f="mine"><div class="k">مناقصات مفتوحة بمحافظاتنا<i>▥</i></div><div class="v" id="k-open">–</div><div class="s" id="k-open-s">كركوك، نينوى، صلاح الدين، بغداد</div></button>
+        <button class="kpi glass" style="--c:var(--gold)" data-go="tenders" data-f="soon"><div class="k">تغلق خلال 3 أيام<i>⏳</i></div><div class="v" id="k-soon">–</div><div class="s">بمحافظاتنا</div></button>
+        <button class="kpi glass" style="--c:var(--blue)" data-go="requests"><div class="k">طلبات البوت الجديدة<i>☷</i></div><div class="v" id="k-req">–</div><div class="s" id="k-req-s">من جدول البوت</div></button>
+        <button class="kpi glass" style="--c:var(--danger)" data-go="ai"><div class="k">مهام الذكاء المفتوحة<i>✧</i></div><div class="v" id="k-ai">–</div><div class="s">Claude · Codex · ChatGPT</div></button>
+      </div>
+      <div class="grid2">
+        <div class="stack">
+          <div class="card glass"><div class="card-head"><div><h2>رادار المناقصات</h2><p class="sub">أقرب غلق بمحافظاتنا، كركوك أول</p></div><button class="btn sm ghost" data-go="tenders">عرض الكل ←</button></div><div id="radar"><div class="empty"><span class="spin"></span></div></div></div>
+          <div class="card glass"><div class="card-head"><div><h2>مهام الذكاء</h2><p class="sub">آخر الشغل ويه Claude وCodex وChatGPT</p></div><button class="btn sm ghost" data-go="ai">جسر الذكاء ←</button></div><div id="ai-mini"></div></div>
+        </div>
+        <div class="stack">
+          <div class="card glass"><h2>توزيع المناقصات</h2><p class="sub">المفتوحة حسب المحافظة</p><div class="bars" id="dist"></div><div class="bars-l" id="dist-l"></div></div>
+          <div class="card glass feed"><h2>سجل المكتب</h2><p class="sub">آخر الأوامر ونتائج اللابتوب</p><div id="feed"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- المناقصات -->
+    <section class="page" data-page="tenders" hidden>
+      <div class="head">
+        <div><div class="eyebrow">Tenders / itp.iq live</div><h1>المناقصات المفتوحة</h1><p id="t-at">من منصة الإعلانات الموحدة، تتحدث كل نص ساعة</p></div>
+        <button class="btn" id="t-fresh">↻ حدّث من المنصة</button>
+      </div>
+      <div class="filters" id="t-gov"></div>
+      <div class="filters">
+        <input type="search" id="t-q" placeholder="دوّر: اسم، جهة، رقم، كلمة…" style="max-width:340px">
+        <select id="t-sort" style="width:auto"><option value="close">الأقرب غلقاً</option><option value="new">الأحدث نشراً</option><option value="cost">الأعلى كلفة</option></select>
+        <button class="chip" id="t-soon">⏳ خلال أسبوع</button>
+        <span class="muted small" id="t-count"></span>
+      </div>
+      <div class="tlist" id="t-list"></div>
+      <div style="text-align:center;margin-top:16px"><button class="btn" id="t-more" hidden>اعرض أكثر</button></div>
+    </section>
+
+    <!-- جسر الذكاء -->
+    <section class="page" data-page="ai" hidden>
+      <div class="head"><div><div class="eyebrow">AI Bridge / no API</div><h1>جسر الذكاء</h1><p>تشغّل Claude وCodex وChatGPT بالاشتراك، بدون API</p></div></div>
+      <div class="how">
+        <div class="card glass"><b>✧ Claude</b><p>افتح Claude وگله «شوف مهام NEXUS»: يسحبها ويشتغل على اللابتوب، والجواب يرجع هنا وبالتلغرام.</p></div>
+        <div class="card glass"><b>⌘ Codex</b><p>نفس Claude بمفتاحه الخاص (CODEX_KEY). كلّه «شوف مهام NEXUS» وهو يقرا AGENTS.md بالريبو.</p></div>
+        <div class="card glass"><b>◎ ChatGPT</b><p>انسخ التكليف والصقه بـ ChatGPT، وبعدين الصق جوابه هنا. أوامر اللابتوب اللي يقترحها تطلع بأزرار، وما تتنفذ إلا تضغط.</p></div>
+      </div>
+      <div class="grid2">
+        <div class="stack"><div id="jobs"></div></div>
+        <div class="card glass">
+          <h2>مهمة جديدة</h2><p class="sub">اكتب شنو تريد بالعراقي، مثل ما تحچي</p>
+          <form class="form" id="ai-form">
+            <div class="seg" id="ai-to"><button type="button" data-to="claude" class="on">Claude</button><button type="button" data-to="codex">Codex</button><button type="button" data-to="chatgpt">ChatGPT</button></div>
+            <div class="tpl" id="ai-tpl"></div>
+            <label>العنوان<input type="text" id="ai-title" maxlength="200" required placeholder="مثلاً: اطبعلي هوية الغرفة التجارية"></label>
+            <label>التفاصيل<textarea id="ai-body" rows="6" placeholder="شنو بالضبط، وأي ملف أو رابط…"></textarea></label>
+            <button class="btn primary" type="submit">✧ دز المهمة</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- اللابتوب -->
+    <section class="page" data-page="laptop" hidden>
+      <div class="head"><div><div class="eyebrow">Office laptop / AqsaOffice</div><h1>لابتوب المكتب</h1><p id="l-state">…</p></div></div>
+      <div class="card glass" style="margin-bottom:18px">
+        <h2>أوامر سريعة</h2><p class="sub">تتنفذ باللابتوب خلال ثواني إذا شغّال. اللي عليها 🟡 توصلك موافقة بالتلغرام أول.</p>
+        <div class="qa" id="qa"></div>
+        <div class="result" id="qa-out"></div>
+      </div>
+      <div class="grid2">
+        <div class="card glass">
+          <div class="card-head"><div><h2>الأرشيف باللابتوب</h2><p class="sub">تصفح، اطبع، حوّل لـ PDF، نزّل</p></div><button class="btn sm" id="f-roots">⌂ البداية</button></div>
+          <div class="path"><button class="btn sm" id="f-up" title="فوك">↑</button><code id="f-path">—</code></div>
+          <form class="filters" id="f-find"><input type="search" id="f-pat" placeholder="دوّر بهذا المجلد (مثلاً هوية أو *.pdf)"><button class="btn sm" type="submit">⌕ دوّر</button></form>
+          <div class="files" id="f-list"><div class="empty">اضغط «البداية»</div></div>
+        </div>
+        <div class="stack">
+          <div class="card glass">
+            <h2>اطبع ملف من جهازك</h2><p class="sub">PDF أو Word أو صورة، لحد 15 ميغا، يروح للـ EPSON</p>
+            <input type="file" id="up-file" hidden>
+            <button class="btn gold wide" id="up-btn">⎙ اختار ملف واطبعه</button>
+          </div>
+          <div class="card glass feed"><h2>سجل اللابتوب</h2><p class="sub">آخر الأوامر والنتائج</p><div id="feed2"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- الطلبات -->
+    <section class="page" data-page="requests" hidden>
+      <div class="head"><div><div class="eyebrow">Bot queue</div><h1>طلبات البوت</h1><p>من جدول «طابور بوت أقصى الفرات»</p></div><button class="btn" id="r-fresh">↻ حدّث</button></div>
+      <div class="filters" id="r-st"></div>
+      <div class="card glass"><div id="r-list"><div class="empty"><span class="spin"></span></div></div></div>
+    </section>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+function store(k, v){ try { if (v === undefined) return localStorage.getItem(k) || ""; if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch(e) { return ""; } }
+let toastT;
+function toast(msg, bad){ const t = $("toast"); t.textContent = msg; t.className = "show" + (bad ? " bad" : ""); clearTimeout(toastT); toastT = setTimeout(() => t.className = "", 3200); }
+
+// نفس رمز موقع المكتب ونفس مكان حفظه، فالداخل للمكتب يدخل هنا لحاله
+const PIN_KEY = "aqsa-office-pin";
+class Gate extends Error {}
+async function api(path, opts){
+  const pin = store(PIN_KEY); if (!pin) { showLogin(); throw new Gate(); }
+  opts = opts || {};
+  opts.headers = Object.assign({"X-Office-Pin": pin}, opts.body && typeof opts.body === "string" ? {"Content-Type":"application/json"} : {}, opts.headers || {});
+  const r = await fetch(path, opts);
+  if (r.status === 403 && !(r.headers.get("Content-Type") || "").includes("json")) { store(PIN_KEY, ""); showLogin("الرمز غلط أو تغيّر."); throw new Gate(); }
+  if (r.status === 429) { showLogin("انقفل الدخول ربع ساعة بسبب محاولات غلط كثيرة."); throw new Gate(); }
+  let body = null; try { body = await r.json(); } catch(e) {}
+  if (!r.ok) throw new Error((body && body.error) || ("HTTP " + r.status));
+  return body;
+}
+const post = (path, data) => api(path, {method: "POST", body: JSON.stringify(data)});
+
+const S = {role: null, status: null, itp: null, req: null, jobs: [], page: "command", tGov: "mine", tSoon: false, tShow: 40, rSt: "جديد", fPath: "", fRoots: null, aiTo: "claude", open: {}};
+const MY_GOVS = ["كركوك","نينوى","صلاح الدين","بغداد"];
+const DAY = 864e5;
+const num = v => Number(String(v || "").replace(/[^\d.]/g, "")) || 0;
+const money = v => { const n = num(v); return n ? n.toLocaleString("en-US") : ""; };
+const closeMs = t => Date.parse((t.close || "").replace(" ", "T") + ":00+03:00") || 0;
+const daysLeft = t => Math.ceil((closeMs(t) - Date.now()) / DAY);
+const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "هسة" : m < 60 ? m + " دقيقة" : m < 1440 ? Math.round(m / 60) + " ساعة" : Math.round(m / 1440) + " يوم"; };
+const owner = () => S.role === "owner";
+const online = () => S.status && S.status.seen && Date.now() - S.status.seen < 6 * 60000;
+const itpLink = t => "https://itp.iq/BUSINESS/tenders/" + encodeURIComponent(t.id);
+
+// ---------- الدخول ----------
+function showLogin(msg){ $("app").hidden = true; $("login").hidden = false; $("login-msg").textContent = msg || ""; setTimeout(() => $("pin").focus(), 50); }
+$("login-form").addEventListener("submit", async e => {
+  e.preventDefault(); const v = $("pin").value.trim(); if (!v) return;
+  store(PIN_KEY, v); $("login-msg").textContent = "";
+  try { await boot(); } catch(err) { if (!(err instanceof Gate)) $("login-msg").textContent = "ما وصل للوسيط، تأكد من النت."; }
+});
+$("logout").addEventListener("click", () => { store(PIN_KEY, ""); $("pin").value = ""; showLogin(); });
+
+async function boot(){
+  S.status = await api("/office/api");
+  S.role = S.status.role;
+  $("login").hidden = true; $("app").hidden = false;
+  document.querySelectorAll("[data-own]").forEach(el => el.hidden = !owner());
+  renderSig();
+  const want = (location.hash || "").slice(1);
+  go(owner() ? (want || "command") : "tenders", true);
+  loadItp(); if (owner()) { loadJobs(); loadReq(); }
+}
+
+// ---------- التنقل ----------
+const TITLES = {command: "مركز القيادة", tenders: "المناقصات", ai: "جسر الذكاء", laptop: "اللابتوب", requests: "طلبات البوت"};
+function go(p, quiet){
+  if (!TITLES[p] || (!owner() && p !== "tenders")) p = owner() ? "command" : "tenders";
+  S.page = p;
+  document.querySelectorAll("[data-page]").forEach(s => s.hidden = s.dataset.page !== p);
+  document.querySelectorAll("#nav [data-p]").forEach(b => b.classList.toggle("active", b.dataset.p === p));
+  $("crumb").textContent = TITLES[p];
+  if (location.hash.slice(1) !== p) history.replaceState(null, "", "#" + p);
+  document.body.classList.remove("menu");
+  if (!quiet) window.scrollTo(0, 0);
+  render();
+}
+$("nav").addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (b) go(b.dataset.p); });
+document.addEventListener("click", e => {
+  const g = e.target.closest("[data-go]"); if (!g) return;
+  if (g.dataset.f === "soon") { S.tGov = "mine"; S.tSoon = true; } else if (g.dataset.f === "mine") { S.tGov = "mine"; S.tSoon = false; }
+  go(g.dataset.go);
+});
+window.addEventListener("hashchange", () => { const p = location.hash.slice(1); if (p && p !== S.page) go(p); });
+$("menu-btn").addEventListener("click", () => document.body.classList.toggle("menu"));
+$("scrim").addEventListener("click", () => document.body.classList.remove("menu"));
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") { $("t-q").value = $("q").value; S.tGov = "all"; S.tShow = 40; go("tenders"); } });
+const THEME_KEY = "aqsa-nexus-theme";
+function setTheme(t){ document.documentElement.dataset.theme = t; store(THEME_KEY, t); }
+setTheme(store(THEME_KEY) || "dark");
+$("theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+$("refresh").addEventListener("click", async () => {
+  try { S.status = await api("/office/api"); } catch(e) {}
+  renderSig(); loadItp(); if (owner()) { loadJobs(); loadReq(true); }
+  toast("↻ تحدّث");
+});
+
+function render(){
+  if (S.page === "command") renderCommand();
+  if (S.page === "tenders") renderTenders();
+  if (S.page === "ai") renderAi();
+  if (S.page === "laptop") renderLaptop();
+  if (S.page === "requests") renderReq();
+}
+
+// ---------- البيانات ----------
+async function loadItp(fresh){
+  try { S.itp = await api("/office/data?what=itp" + (fresh ? "&fresh=1" : "")); }
+  catch(e) { if (!(e instanceof Gate)) { S.itp = S.itp || {items: [], error: e.message}; } }
+  render();
+}
+async function loadJobs(){
+  try { S.jobs = (await api("/office/ai")).jobs || []; } catch(e) { if (e instanceof Gate) return; }
+  const open = S.jobs.filter(j => j.status === "new" || j.status === "working").length;
+  $("c-ai").textContent = open; $("c-ai").hidden = !open;
+  render();
+}
+async function loadReq(fresh){
+  try { S.req = await api("/office/data?what=requests" + (fresh ? "&fresh=1" : "")); }
+  catch(e) { if (e instanceof Gate) return; S.req = {items: [], error: e.message}; }
+  const n = (S.req.items || []).filter(r => r.status === "جديد").length;
+  $("c-req").textContent = n; $("c-req").hidden = !n;
+  render();
+}
+setInterval(async () => {
+  if ($("app").hidden || document.hidden) return;
+  try { S.status = await api("/office/api"); renderSig(); if (owner()) loadJobs(); } catch(e) {}
+}, 60000);
+
+function myOpen(){ return ((S.itp && S.itp.items) || []).filter(t => MY_GOVS.includes(t.gov) && closeMs(t) > Date.now()); }
+
+function renderSig(){
+  if (!owner() || !S.status) return;
+  const on = online();
+  $("sig").classList.toggle("on", !!on);
+  $("sig-t").textContent = on ? "متصل ✓" : S.status.seen ? "منقطع" : "ما اتصل بعد";
+  $("sig-s").textContent = S.status.seen ? "آخر نبضة قبل " + ago(S.status.seen) + (S.status.queued ? " · " + S.status.queued + " بالطابور" : "") : "";
+}
+
+// ---------- مركز القيادة ----------
+function renderCommand(){
+  const h = Number(new Date().toLocaleString("en-US", {timeZone: "Asia/Baghdad", hour: "numeric", hour12: false}));
+  $("hello").textContent = (h < 12 ? "صباح الخير" : "مساء الخير") + "، مركز القيادة جاهز";
+  $("today").textContent = new Date().toLocaleDateString("ar-IQ", {timeZone: "Asia/Baghdad", weekday: "long", day: "numeric", month: "long", year: "numeric"});
+  const mine = myOpen();
+  const soon = mine.filter(t => daysLeft(t) <= 3);
+  const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const fresh = mine.filter(t => t.publish === today);
+  const reqNew = S.req ? (S.req.items || []).filter(r => r.status === "جديد").length : null;
+  const aiOpen = S.jobs.filter(j => j.status === "new" || j.status === "working").length;
+  const aiDone = S.jobs.filter(j => j.status === "done" && Date.now() - j.upd < DAY).length;
+  $("k-open").textContent = S.itp ? mine.length : "–";
+  $("k-open-s").textContent = S.itp ? (mine.filter(t => t.gov === "كركوك").length + " بكركوك · " + fresh.length + " نزلت اليوم") : "…";
+  $("k-soon").textContent = S.itp ? soon.length : "–";
+  $("k-req").textContent = reqNew == null ? "–" : reqNew;
+  $("k-req-s").textContent = S.req && S.req.error ? "الجدول ما رد" : "من جدول البوت";
+  $("k-ai").textContent = aiOpen;
+  const parts = [];
+  if (S.itp) parts.push(`عندك <b>${mine.length}</b> مناقصة مفتوحة بمحافظاتنا، منها <b>${soon.length}</b> تغلق خلال 3 أيام و<b>${fresh.length}</b> نزلت اليوم.`);
+  parts.push(online() ? "لابتوب المكتب <b>متصل</b> وجاهز للطباعة والأوامر." : "لابتوب المكتب <b>منقطع</b>؛ الأوامر تنتظر بالطابور لحد ما يرجع.");
+  if (reqNew) parts.push(`بالبوت <b>${reqNew}</b> طلب جديد.`);
+  parts.push(aiOpen ? `<b>${aiOpen}</b> مهمة ذكاء تنتظر.` : "ماكو مهام ذكاء معلّقة.");
+  if (aiDone) parts.push(`<b>${aiDone}</b> مهمة خلصت اليوم.`);
+  $("brief").innerHTML = parts.join(" ");
+  // الرادار
+  const rad = mine.slice().sort((a, b) => (a.gov === "كركوك" ? 0 : 1) - (b.gov === "كركوك" ? 0 : 1) || closeMs(a) - closeMs(b)).slice(0, 6);
+  $("radar").innerHTML = !S.itp ? '<div class="empty"><span class="spin"></span></div>'
+    : rad.length ? rad.map(t => `<button class="row" data-tid="${esc(t.id)}"><span class="ic">▥</span><span class="body"><div class="t">${esc(t.title)}</div><div class="m">${esc(t.entity)} · ${esc(t.gov)}${t.cost ? " · " + money(t.cost) : ""}</div></span><span class="end">${dayPill(t)}<span>${esc(t.close.slice(0, 10))}</span></span></button>`).join("")
+    : '<div class="empty">ماكو مناقصات مفتوحة بمحافظاتنا هسة</div>';
+  // التوزيع
+  const govs = MY_GOVS.concat(["مركزي", "المتبقي"]);
+  const all = ((S.itp && S.itp.items) || []).filter(t => closeMs(t) > Date.now());
+  const counts = govs.map(g => all.filter(t => t.gov === g).length);
+  const max = Math.max(1, ...counts);
+  $("dist").innerHTML = govs.map((g, i) => `<button class="b" data-gov="${esc(g)}"><b>${counts[i]}</b><span style="height:${Math.round(counts[i] / max * 100)}%"></span></button>`).join("");
+  $("dist-l").innerHTML = govs.map(g => `<span>${esc(g)}</span>`).join("");
+  $("ai-mini").innerHTML = S.jobs.length ? S.jobs.slice(0, 4).map(jobRow).join("") : '<div class="empty">ماكو مهام بعد. جرّب «اطلب من Claude»</div>';
+  renderFeed("feed");
+}
+$("dist").addEventListener("click", e => { const b = e.target.closest("[data-gov]"); if (!b) return; S.tGov = b.dataset.gov; S.tSoon = false; S.tShow = 40; go("tenders"); });
+$("radar").addEventListener("click", e => { const b = e.target.closest("[data-tid]"); if (!b) return; $("t-q").value = ""; S.tGov = "all"; S.tFocus = b.dataset.tid; go("tenders"); });
+
+function dayPill(t){
+  const d = daysLeft(t);
+  if (d < 0) return '<span class="pill">انتهت</span>';
+  return `<span class="pill ${d <= 3 ? "red" : d <= 7 ? "gold" : "teal"} days">${d === 0 ? "اليوم" : d === 1 ? "باچر" : d + " يوم"}</span>`;
+}
+function renderFeed(id){
+  const f = (S.status && S.status.feed) || [];
+  $(id).innerHTML = f.length ? f.slice(0, 10).map(x => `<div class="row"><span class="ic" style="${x.k === "done" ? "" : "color:var(--gold);background:rgba(240,196,125,.08)"}">${x.k === "done" ? "✓" : "↗"}</span><span class="body"><div class="t">${esc(x.x)}</div><div class="m">قبل ${ago(x.t)}</div></span></div>`).join("") : '<div class="empty">ماكو شي بعد</div>';
+}
+
+// ---------- المناقصات ----------
+const GOV_CHIPS = [["mine", "محافظاتنا"], ["كركوك", "كركوك"], ["نينوى", "نينوى"], ["صلاح الدين", "صلاح الدين"], ["بغداد", "بغداد"], ["مركزي", "مركزي"], ["المتبقي", "باقي المحافظات"], ["all", "الكل"]];
+function tenderMatch(t){
+  if (S.tGov === "mine" ? !MY_GOVS.includes(t.gov) : S.tGov !== "all" && t.gov !== S.tGov) return false;
+  if (closeMs(t) < Date.now()) return false;
+  if (S.tSoon && daysLeft(t) > 7) return false;
+  if (S.tFocus) return t.id === S.tFocus;
+  const q = $("t-q").value.trim();
+  if (!q) return true;
+  const hay = [t.title, t.entity, t.ministry, t.number, t.place, t.sub, (t.tags || []).join(" ")].join(" ").toLowerCase();
+  return q.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
+function renderTenders(){
+  const items = ((S.itp && S.itp.items) || []).filter(t => closeMs(t) >= Date.now());
+  $("t-gov").innerHTML = GOV_CHIPS.map(([k, n]) => { const c = items.filter(t => k === "mine" ? MY_GOVS.includes(t.gov) : k === "all" || t.gov === k).length; return `<button class="chip ${S.tGov === k ? "on" : ""}" data-g="${esc(k)}">${esc(n)}<b>${c}</b></button>`; }).join("");
+  $("t-soon").classList.toggle("on", S.tSoon);
+  $("t-at").textContent = S.itp && S.itp.at ? "من منصة الإعلانات الموحدة · آخر سحب قبل " + ago(S.itp.at) : S.itp && S.itp.error ? "المنصة ما ردت: " + S.itp.error : "دا يسحب…";
+  if (!S.itp) { $("t-list").innerHTML = '<div class="empty"><span class="spin"></span></div>'; return; }
+  let list = items.filter(tenderMatch);
+  const sort = $("t-sort").value;
+  list.sort(sort === "new" ? (a, b) => (b.publish || "").localeCompare(a.publish || "") : sort === "cost" ? (a, b) => num(b.cost) - num(a.cost) : (a, b) => closeMs(a) - closeMs(b));
+  $("t-count").textContent = list.length + " مناقصة" + (S.tFocus ? " · " : "");
+  if (S.tFocus) $("t-count").insertAdjacentHTML("beforeend", '<button class="chip" id="t-unfocus">✕ اعرض الكل</button>');
+  $("t-list").innerHTML = list.length ? list.slice(0, S.tShow).map(tenderCard).join("") : '<div class="card glass empty">ماكو نتائج بهذا الفلتر</div>';
+  $("t-more").hidden = list.length <= S.tShow;
+}
+function tenderCard(t){
+  const evalJob = S.jobs.find(j => j.ref && j.ref.tender === t.id && j.status !== "cancel");
+  return `<article class="tender glass">
+    <div style="display:flex;gap:10px;align-items:flex-start"><h3 class="tt" style="flex:1">${esc(t.title)}</h3>${dayPill(t)}</div>
+    <div class="meta"><span>🏛 <b>${esc(t.entity)}</b>${t.ministry && t.ministry !== t.entity ? " · " + esc(t.ministry) : ""}</span><span>📍 ${esc(t.gov)}${t.sub ? " (" + esc(t.sub) + ")" : ""}</span>
+    ${t.number ? `<span>رقم <b>${esc(t.number)}</b></span>` : ""}${t.cost ? `<span>الكلفة <b class="mono">${money(t.cost)}</b> ${esc(t.cur || "")}</span>` : ""}
+    <span>الغلق <b class="mono">${esc(t.close)}</b></span>${t.ext ? `<span class="pill gold">تمديد ${t.ext}</span>` : ""}</div>
+    <div class="foot">
+      <a class="btn sm" href="${itpLink(t)}" target="_blank" rel="noopener">↗ المنصة</a>
+      ${t.pdf ? `<a class="btn sm" href="${esc(t.pdf)}" target="_blank" rel="noopener">📄 الإعلان</a>` : ""}
+      <span class="sp"></span>
+      ${owner() ? (evalJob ? `<button class="btn sm" data-go="ai">✧ التقييم: ${esc(STATUS[evalJob.status])}</button>`
+        : `<button class="btn sm primary" data-eval="${esc(t.id)}" data-to="claude">✧ قيّمها بـ Claude</button><button class="btn sm" data-eval="${esc(t.id)}" data-to="chatgpt">◎ لـ ChatGPT</button>`) : ""}
+    </div></article>`;
+}
+$("t-gov").addEventListener("click", e => { const b = e.target.closest("[data-g]"); if (!b) return; S.tGov = b.dataset.g; S.tShow = 40; S.tFocus = null; renderTenders(); });
+$("t-soon").addEventListener("click", () => { S.tSoon = !S.tSoon; renderTenders(); });
+$("t-q").addEventListener("input", () => { S.tShow = 40; S.tFocus = null; renderTenders(); });
+$("t-sort").addEventListener("change", renderTenders);
+$("t-more").addEventListener("click", () => { S.tShow += 40; renderTenders(); });
+$("t-count").addEventListener("click", e => { if (e.target.id === "t-unfocus") { S.tFocus = null; S.tGov = "mine"; renderTenders(); } });
+$("t-fresh").addEventListener("click", async () => { $("t-fresh").disabled = true; await loadItp(true); $("t-fresh").disabled = false; toast("↻ انسحبت من المنصة"); });
+$("t-list").addEventListener("click", async e => {
+  const b = e.target.closest("[data-eval]"); if (!b) return;
+  const t = S.itp.items.find(x => x.id === b.dataset.eval); if (!t) return;
+  b.disabled = true;
+  try {
+    const job = await createJob(b.dataset.to, "تقييم مناقصة: " + t.title.slice(0, 150), evalBody(t), {tender: t.id, link: itpLink(t), pdf: t.pdf || ""});
+    if (b.dataset.to === "chatgpt") await copyPrompt(job);
+    else toast("✧ انضافت؛ گول لـ Claude «شوف مهام NEXUS» والحكم يوصلك بالتلغرام");
+  } catch(err) { if (!(err instanceof Gate)) toast("ما انضافت: " + err.message, true); b.disabled = false; }
+});
+function evalBody(t){
+  return ["قيّم هذي المناقصة لشركة أقصى الفرات (مقاولات درجة خامسة، كركوك): ندخل لو لا ندخل؟",
+    "", "العنوان: " + t.title, "الجهة: " + t.entity + (t.ministry ? " / " + t.ministry : ""), "المحافظة: " + t.gov + (t.sub ? " (" + t.sub + ")" : ""),
+    "الرقم: " + (t.number || "—"), "الكلفة التخمينية: " + (t.cost ? money(t.cost) + " " + (t.cur || "") : "غير مذكورة"),
+    "سعر الوثائق: " + (t.doc ? money(t.doc) : "—"), "الغلق: " + t.close, "رابط المنصة: " + itpLink(t), t.pdf ? "الإعلان PDF: " + t.pdf : "",
+    "", "الدراسة المطلوبة: الأهلية (عمل مماثل، سيولة، تخويل مصنع، شهادات، سقف الدرجة الخامسة)، الفلوس بالسعر التخميني (ضريبة 2.7%، طوابع، الاستقطاعات)، شروط الدفع، الغرامات، المدة، الضمانات، أي تناقض بالوثيقة، وبالنهاية حكم واضح: ندخل / لا ندخل ولماذا.",
+    "لا تبني حزمة ولا تطبع لحد ما المدير يگول ندخل."].filter(x => x !== null).join("\n");
+}
+
+// ---------- جسر الذكاء ----------
+const STATUS = {new: "جديدة", working: "قيد العمل", done: "خلصت", cancel: "ملغية"};
+const STATUS_C = {new: "gold", working: "blue", done: "teal", cancel: ""};
+const WHO = {claude: "Claude", codex: "Codex", chatgpt: "ChatGPT"};
+const TEMPLATES = [
+  ["📄 اطبع ملف", "اطبعلي ملف من الأرشيف", "دوّر بأرشيف الشركة باللابتوب على الملف: …\nواطبعه على الـ EPSON. إذا طلع أكثر من ملف، گلّي الأسماء قبل ما تطبع."],
+  ["✉️ اكتب كتاب", "اكتب كتاب رسمي", "اكتب كتاب رسمي بترويسة الشركة إلى: …\nالموضوع: …\nواحفظه بالأرشيف PDF وWord."],
+  ["⏰ المستمسكات", "شنو المستمسكات اللي تنتهي؟", "افحص المستمسكات والكفالات اللي تنتهي خلال 60 يوم وگلّي شنو لازم نجدد."],
+  ["🔎 دوّر بالأرشيف", "دوّرلي بالأرشيف", "دوّر بالأرشيف على: …\nوگلّي وين ملقاه وشنو بيه."]
+];
+async function createJob(to, title, body, ref){
+  const r = await post("/office/ai", {action: "create", to, title, body, ref: ref || null});
+  S.jobs.unshift(r.job); S.open[r.job.id] = true; loadJobs();
+  return r.job;
+}
+function jobRow(j){
+  return `<button class="row" data-go="ai"><span class="ic">${j.to === "chatgpt" ? "◎" : j.to === "codex" ? "⌘" : "✧"}</span><span class="body"><div class="t">${esc(j.title)}</div><div class="m">${WHO[j.to]} · قبل ${ago(j.at)}</div></span><span class="end"><span class="pill ${STATUS_C[j.status]}">${STATUS[j.status]}</span></span></button>`;
+}
+// الأوامر المقترحة بالجواب: بلوك ```aqsa فيه [{op, args}]
+const SITE_OPS = ["roots","ls","find","get","mkdir","copy","pdf","print","tender","check","docs","status","printers","zip","log","office","install","default_printer","clear_queue","close_word","screenshot","wake_time","open_url"];
+const APPROVE = ["install","default_printer","clear_queue","close_word","screenshot","wake_time","open_url"];
+function parseActions(text){
+  const out = [], re = /```aqsa\s*([\s\S]*?)```/g; let m;
+  while ((m = re.exec(text || ""))) {
+    try { const v = JSON.parse(m[1]); (Array.isArray(v) ? v : [v]).forEach(a => { if (a && SITE_OPS.includes(a.op)) out.push({op: a.op, args: a.args && typeof a.args === "object" ? a.args : {}}); }); } catch(e) {}
+  }
+  return out.slice(0, 12);
+}
+function jobCard(j){
+  const open = !!S.open[j.id];
+  const acts = parseActions(j.result);
+  return `<article class="job glass" data-job="${esc(j.id)}">
+    <div class="job-h" data-tog><span class="pill ${STATUS_C[j.status]}">${STATUS[j.status]}</span><span class="t">${esc(j.title)}</span><span class="small muted">${WHO[j.to]} · ${ago(j.upd)}</span></div>
+    ${open ? `
+      ${j.body ? `<pre>${esc(j.body)}</pre>` : ""}
+      ${j.ref && j.ref.link ? `<div class="acts"><a class="btn sm" href="${esc(j.ref.link)}" target="_blank" rel="noopener">↗ المناقصة</a>${j.ref.pdf ? `<a class="btn sm" href="${esc(j.ref.pdf)}" target="_blank" rel="noopener">📄 الإعلان</a>` : ""}</div>` : ""}
+      ${j.result ? `<div class="small muted" style="margin-top:12px">الجواب${j.from ? " من " + esc(WHO[j.from] || j.from) : ""}:</div><pre>${esc(j.result.replace(/```aqsa[\s\S]*?```/g, "").trim())}</pre>` : ""}
+      ${acts.map((a, i) => `<div class="action"><span>${APPROVE.includes(a.op) ? "🟡" : "🟢"}</span><code>${esc(a.op + " " + JSON.stringify(a.args))}</code><button class="btn sm gold" data-run="${i}">نفّذ</button></div>`).join("")}
+      <div class="result" data-out></div>
+      <div class="acts">
+        ${j.to === "chatgpt" && j.status !== "cancel" ? `<button class="btn sm primary" data-copy>📋 انسخ التكليف</button><a class="btn sm" href="https://chatgpt.com/" target="_blank" rel="noopener">↗ افتح ChatGPT</a>` : ""}
+        ${j.status !== "done" && j.status !== "cancel" ? `<button class="btn sm" data-paste>✎ الصق الجواب</button><button class="btn sm ghost" data-cancel>✕ الغِ</button>` : `<button class="btn sm ghost" data-reopen>↺ رجّعها مفتوحة</button>`}
+      </div>
+      <form class="form" data-pasteform hidden style="margin-top:10px"><textarea placeholder="الصق جواب ChatGPT (أو أي مساعد) هنا"></textarea><button class="btn sm primary" type="submit">احفظ الجواب</button></form>
+    ` : ""}
+  </article>`;
+}
+function renderAi(){
+  $("ai-tpl").innerHTML = TEMPLATES.map((t, i) => `<button type="button" class="chip" data-tpl="${i}">${esc(t[0])}</button>`).join("");
+  document.querySelectorAll("#ai-to button").forEach(b => b.classList.toggle("on", b.dataset.to === S.aiTo));
+  const live = S.jobs.filter(j => j.status !== "cancel");
+  const gone = S.jobs.filter(j => j.status === "cancel");
+  $("jobs").innerHTML = (live.length ? live.map(jobCard).join("") : '<div class="card glass empty">ماكو مهام بعد. اكتب وحدة من اليسار</div>')
+    + (gone.length ? `<details style="margin-top:6px"><summary class="small muted">الملغية (${gone.length})</summary><div class="stack" style="margin-top:10px">${gone.map(jobCard).join("")}</div></details>` : "");
+  $("jobs").classList.add("stack");
+}
+$("ai-to").addEventListener("click", e => { const b = e.target.closest("[data-to]"); if (!b) return; S.aiTo = b.dataset.to; renderAi(); });
+$("ai-tpl").addEventListener("click", e => { const b = e.target.closest("[data-tpl]"); if (!b) return; const t = TEMPLATES[b.dataset.tpl]; $("ai-title").value = t[1]; $("ai-body").value = t[2]; $("ai-body").focus(); });
+$("ai-form").addEventListener("submit", async e => {
+  e.preventDefault(); const title = $("ai-title").value.trim(); if (!title) return;
+  const btn = e.target.querySelector("[type=submit]"); btn.disabled = true;
+  try {
+    const job = await createJob(S.aiTo, title, $("ai-body").value.trim());
+    $("ai-title").value = ""; $("ai-body").value = "";
+    if (job.to === "chatgpt") await copyPrompt(job);
+    else toast("✧ انضافت؛ گول لـ " + WHO[job.to] + " «شوف مهام NEXUS»");
+  } catch(err) { if (!(err instanceof Gate)) toast("ما انضافت: " + err.message, true); }
+  btn.disabled = false; renderAi();
+});
+function promptFor(j){
+  return ["أنت مساعد شركة أقصى الفرات للمقاولات والتجارة العامة (كركوك، العراق، مقاولات درجة خامسة، المدير حسين حمود عبد). جاوب بالعربي، واضح ومختصر.",
+    "", "المهمة: " + j.title, j.body ? "\n" + j.body : "",
+    "", "إذا تحتاج شي من لابتوب المكتب (الأرشيف بـ G:\\My Drive\\أرشيف شركة أقصى الفرات\\)، لا تفترض النتيجة: اكتب الأوامر بآخر جوابك ببلوك بهذا الشكل بالضبط، وحارث يراجعها ويضغط تنفيذ:",
+    "```aqsa", '[{"op":"find","args":{"path":"G:\\\\My Drive\\\\أرشيف شركة أقصى الفرات","pattern":"*هوية*"}}]', "```",
+    "الأوامر المسموحة: ls{path} · find{path,pattern} · print{path} · pdf{path,out?} · get{path} · copy{from,to} · mkdir{path} · zip{path,out?} · docs{days} · check{path} · status{} · printers{} · log{lines} · office{cmd,path,...}",
+    "ممنوع: تقديم عطاءات، التسجيل بمواقع، إرسال إيميلات، أو أي رمز سري."].join("\n");
+}
+async function copyPrompt(j){
+  const text = promptFor(j);
+  try { await navigator.clipboard.writeText(text); toast("📋 انسخ التكليف؛ الصقه بـ ChatGPT"); }
+  catch(e) { prompt("انسخ التكليف:", text); }
+}
+$("jobs").addEventListener("click", async e => {
+  const card = e.target.closest("[data-job]"); if (!card) return;
+  const j = S.jobs.find(x => x.id === card.dataset.job); if (!j) return;
+  if (e.target.closest("[data-tog]")) { S.open[j.id] = !S.open[j.id]; renderAi(); return; }
+  if (e.target.closest("[data-copy]")) return copyPrompt(j);
+  if (e.target.closest("[data-paste]")) { const f = card.querySelector("[data-pasteform]"); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("textarea").focus(); return; }
+  const st = e.target.closest("[data-cancel]") ? "cancel" : e.target.closest("[data-reopen]") ? "new" : null;
+  if (st) { try { await post("/office/ai", {action: "status", id: j.id, status: st}); await loadJobs(); } catch(err) { if (!(err instanceof Gate)) toast(err.message, true); } return; }
+  const run = e.target.closest("[data-run]");
+  if (run) {
+    const a = parseActions(j.result)[Number(run.dataset.run)]; if (!a) return;
+    if (!confirm("أنفّذ على اللابتوب؟\n" + a.op + " " + JSON.stringify(a.args))) return;
+    run.disabled = true; pcRun(a.op, a.args, card.querySelector("[data-out]"));
+  }
+});
+$("jobs").addEventListener("submit", async e => {
+  const f = e.target.closest("[data-pasteform]"); if (!f) return; e.preventDefault();
+  const card = f.closest("[data-job]"); const text = f.querySelector("textarea").value.trim(); if (!text) return;
+  try { await post("/office/ai", {action: "result", id: card.dataset.job, result: text}); S.open[card.dataset.job] = true; await loadJobs(); toast("✓ انحفظ الجواب"); }
+  catch(err) { if (!(err instanceof Gate)) toast(err.message, true); }
+});
+
+// ---------- اللابتوب ----------
+const QUICK = [
+  ["💻", "حالة اللابتوب", "البطارية والقرص والطابعة", "status", {}],
+  ["🖨️", "الطابعات", "الطابعة الافتراضية وحالتها", "printers", {}],
+  ["⏰", "المستمسكات", "اللي تنتهي خلال 60 يوم", "docs", {days: 60}],
+  ["📜", "السجل", "آخر 40 سطر", "log", {lines: 40}],
+  ["🧹", "صفّي طابور الطباعة", "🟡 ورق عالق", "clear_queue", {}],
+  ["📸", "صورة الشاشة", "🟡 بموافقة", "screenshot", {}]
+];
+function renderLaptop(){
+  const on = online();
+  $("l-state").innerHTML = S.status ? (on ? '<span class="pill teal">● متصل</span> ' : '<span class="pill red">● منقطع</span> ') + (S.status.seen ? "آخر نبضة قبل " + ago(S.status.seen) : "ما اتصل بعد") + (S.status.queued ? " · " + S.status.queued + " أمر بالطابور" : "") : "…";
+  if (!$("qa").childElementCount) $("qa").innerHTML = QUICK.map((q, i) => `<button data-q="${i}"><i>${q[0]}</i><b>${esc(q[1])}</b><small>${esc(q[2])}</small></button>`).join("");
+  renderFeed("feed2");
+}
+$("qa").addEventListener("click", e => { const b = e.target.closest("[data-q]"); if (!b) return; const q = QUICK[b.dataset.q]; pcRun(q[3], q[4], $("qa-out"), q[1]); });
+
+/** يدز أمر من المكتبة وينتظر النتيجة (اللابتوب يسأل كل 5 ثواني). */
+async function pcRun(op, args, out, label){
+  out.innerHTML = `<span class="spin"></span> <span class="muted">${esc(label || op)}: ينتظر اللابتوب…</span>`;
+  let sent;
+  try { sent = await post("/office/pc", {op, args}); } catch(e) { if (!(e instanceof Gate)) out.innerHTML = `<span class="pill red">ما انرسل</span> ${esc(e.message)}`; return null; }
+  if (sent.awaiting_approval) out.innerHTML = `<span class="spin"></span> <span class="muted">🟡 ينتظر موافقتك بالتلغرام…</span>`;
+  else if (sent.now - sent.seen > 6 * 60000) out.insertAdjacentHTML("beforeend", '<div class="small" style="color:var(--gold)">اللابتوب منقطع؛ الأمر ينتظر بالطابور لحد ما يرجع.</div>');
+  const end = Date.now() + (sent.awaiting_approval ? 3700e3 : 300e3);
+  while (Date.now() < end) {
+    await new Promise(r => setTimeout(r, 2500));
+    let r; try { r = await api("/office/pc?id=" + sent.id); } catch(e) { if (e instanceof Gate) return null; continue; }
+    if (r.pending) continue;
+    if (!r.ok) { out.innerHTML = `<span class="pill red">ما صار</span> ${esc(r.error || "")}`; return null; }
+    out.innerHTML = showData(op, r.data);
+    return r.data;
+  }
+  out.innerHTML = '<span class="pill gold">بعده بالطابور</span> <span class="muted small">النتيجة توصل بالسجل أول ما يخلص.</span>';
+  return null;
+}
+function showData(op, d){
+  if (d == null) return '<span class="pill teal">✓ تم</span>';
+  if (op === "log" && d.lines) return `<pre>${esc(d.lines.join("\n"))}</pre>`;
+  if (op === "printers" && d.printers) return `<dl class="kv">${d.printers.map(p => `<dt>${p.default || p.Default ? "★" : "•"}</dt><dd>${esc(p.name || p.Name || JSON.stringify(p))}${p.status || p.Status ? " · " + esc(p.status || p.Status) : ""}</dd>`).join("")}</dl>`;
+  if (op === "docs" && d.expiring) return d.expiring.length ? `<dl class="kv">${d.expiring.map(x => `<dt>${esc(x.days)} يوم</dt><dd>${esc(x.name)} (${esc(x.company)}) · ${esc(x.expiry)}</dd>`).join("")}</dl>` : '<span class="pill teal">✓ ماكو شي ينتهي قريب</span>';
+  if (op === "screenshot" && d.b64) return `<img alt="شاشة اللابتوب" style="max-width:100%;border-radius:10px" src="data:image/png;base64,${esc(d.b64)}">`;
+  if (op === "print") return '<span class="pill teal">🖨️ انطبع</span> <span class="small muted mono">' + esc(d.printed || "") + "</span>";
+  if (op === "pdf") return '<span class="pill teal">📄 صار PDF</span> <span class="small muted mono">' + esc(d.path || "") + "</span>";
+  if (typeof d === "object" && !Array.isArray(d) && Object.values(d).every(v => v == null || typeof v !== "object"))
+    return `<dl class="kv">${Object.keys(d).map(k => `<dt>${esc(k)}</dt><dd>${esc(d[k])}</dd>`).join("")}</dl>`;
+  return `<pre>${esc(JSON.stringify(d, null, 2))}</pre>`;
+}
+
+// الأرشيف: roots ← ls ← طباعة/PDF/تنزيل
+const OFFICE_EXT = /\.(docx?|rtf|xlsx?|xlsm|csv|pptx?)$/i;
+const PRINT_EXT = /\.(pdf|docx?|rtf|xlsx?|xlsm|pptx?|jpe?g|png|txt)$/i;
+const fsize = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : n > 1024 ? Math.round(n / 1024) + " KB" : n + " B";
+const parentOf = p => p.replace(/[\\/]+$/, "").replace(/[\\/][^\\/]*$/, "") || p;
+async function fRoots(){
+  $("f-list").innerHTML = '<div class="empty"><span class="spin"></span> ينتظر اللابتوب…</div>';
+  const tmp = document.createElement("div");
+  const d = await pcRun("roots", {}, tmp, "المجلدات");
+  if (!d) { $("f-list").innerHTML = tmp.innerHTML; return; }
+  S.fRoots = [].concat(d.roots || []).filter(Boolean); S.fPath = "";
+  $("f-path").textContent = "المجلدات المسموحة";
+  $("f-list").innerHTML = S.fRoots.map(r => `<button class="row" data-dir="${esc(r)}"><span class="ic">🗂</span><span class="body"><div class="t mono" style="text-align:right">${esc(r)}</div></span></button>`).join("") || '<div class="empty">ماكو مجلدات</div>';
+}
+async function fLs(path){
+  $("f-list").innerHTML = '<div class="empty"><span class="spin"></span> ينتظر اللابتوب…</div>';
+  const tmp = document.createElement("div");
+  const d = await pcRun("ls", {path}, tmp, "فتح المجلد");
+  if (!d) { $("f-list").innerHTML = tmp.innerHTML; return; }
+  S.fPath = d.path || path; $("f-path").textContent = S.fPath;
+  const items = (d.items || []).slice().sort((a, b) => (b.dir - a.dir) || String(a.name).localeCompare(String(b.name), "ar"));
+  const sep = S.fPath.endsWith("\\") ? "" : "\\";
+  fileRows(items.map(x => Object.assign({full: S.fPath + sep + x.name}, x)));
+}
+function fileRows(items){
+  $("f-list").innerHTML = items.length ? items.map(x => x.dir
+    ? `<button class="row" data-dir="${esc(x.full)}"><span class="ic">📁</span><span class="body"><div class="t">${esc(x.name)}</div>${x.modified ? `<div class="m">${esc(x.modified)}</div>` : ""}</span></button>`
+    : `<div class="row" data-file="${esc(x.full)}"><span class="ic" style="color:var(--gold);background:rgba(240,196,125,.08)">📄</span><span class="body"><div class="t">${esc(x.name)}</div><div class="m">${x.size ? fsize(x.size) : ""}${x.modified ? " · " + esc(x.modified) : ""}</div></span><span class="fa">
+        ${PRINT_EXT.test(x.name) ? '<button class="btn sm" data-fa="print" title="اطبع">🖨️</button>' : ""}
+        ${OFFICE_EXT.test(x.name) ? '<button class="btn sm" data-fa="pdf" title="حوّل PDF">PDF</button>' : ""}
+        ${!x.size || x.size < 15 * 1048576 ? '<button class="btn sm" data-fa="get" title="نزّل">⬇</button>' : ""}</span></div>`).join("")
+    : '<div class="empty">المجلد فارغ</div>';
+}
+$("f-roots").addEventListener("click", fRoots);
+$("f-up").addEventListener("click", () => { if (!S.fPath) return; const p = parentOf(S.fPath); if (S.fRoots && S.fRoots.some(r => r.replace(/[\\/]+$/, "") === S.fPath.replace(/[\\/]+$/, ""))) fRoots(); else fLs(p); });
+$("f-find").addEventListener("submit", async e => {
+  e.preventDefault(); let pat = $("f-pat").value.trim(); if (!pat || !S.fPath) { toast("افتح مجلد أول", true); return; }
+  if (!/[*?]/.test(pat)) pat = "*" + pat + "*";
+  $("f-list").innerHTML = '<div class="empty"><span class="spin"></span> دا يدوّر…</div>';
+  const tmp = document.createElement("div");
+  const d = await pcRun("find", {path: S.fPath, pattern: pat}, tmp, "البحث");
+  if (!d) { $("f-list").innerHTML = tmp.innerHTML; return; }
+  fileRows((d.hits || []).map(h => ({full: h.path, name: h.path.split("\\").pop(), dir: h.dir, size: h.size})));
+});
+$("f-list").addEventListener("click", async e => {
+  const dir = e.target.closest("[data-dir]"); if (dir) return fLs(dir.dataset.dir);
+  const b = e.target.closest("[data-fa]"); if (!b) return;
+  const path = b.closest("[data-file]").dataset.file, name = path.split("\\").pop();
+  const out = $("qa-out");
+  if (b.dataset.fa === "print") { if (!confirm("أطبع «" + name + "» على الـ EPSON؟")) return; window.scrollTo({top: 0, behavior: "smooth"}); pcRun("print", {path}, out, "طباعة " + name); }
+  if (b.dataset.fa === "pdf") { window.scrollTo({top: 0, behavior: "smooth"}); pcRun("pdf", {path}, out, "تحويل " + name); }
+  if (b.dataset.fa === "get") {
+    b.disabled = true; window.scrollTo({top: 0, behavior: "smooth"});
+    const d = await pcRun("get", {path}, out, "تنزيل " + name);
+    b.disabled = false;
+    if (d && d.b64) {
+      const bin = atob(d.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([u8])); a.download = d.name || name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      out.innerHTML = '<span class="pill teal">⬇ نزل</span> ' + esc(d.name || name);
+    }
+  }
+});
+$("up-btn").addEventListener("click", () => $("up-file").click());
+$("up-file").addEventListener("change", async () => {
+  const f = $("up-file").files[0]; $("up-file").value = ""; if (!f) return;
+  if (f.size > 15 * 1048576) { toast("الملف أكبر من 15 ميغا؛ ارفعه من موقع المكتب", true); return; }
+  if (!confirm("أطبع «" + f.name + "»؟")) return;
+  $("up-btn").disabled = true;
+  try {
+    const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(f); });
+    await post("/office/upload", {cmd: "printfile", name: f.name, b64});
+    toast("🖨️ انرسل للطابعة؛ النتيجة توصلك بالتلغرام");
+  } catch(e) { if (!(e instanceof Gate)) toast("ما انرسل: " + e.message, true); }
+  $("up-btn").disabled = false;
+});
+
+// ---------- الطلبات ----------
+function renderReq(){
+  const items = (S.req && S.req.items) || [];
+  const sts = ["الكل"].concat(Array.from(new Set(items.map(r => r.status).filter(Boolean))));
+  if (!sts.includes(S.rSt)) S.rSt = "الكل";
+  $("r-st").innerHTML = sts.map(s => `<button class="chip ${S.rSt === s ? "on" : ""}" data-s="${esc(s)}">${esc(s)}<b>${s === "الكل" ? items.length : items.filter(r => r.status === s).length}</b></button>`).join("");
+  if (!S.req) { $("r-list").innerHTML = '<div class="empty"><span class="spin"></span></div>'; return; }
+  if (S.req.error) { $("r-list").innerHTML = `<div class="empty">الجدول ما رد (${esc(S.req.error)})</div>`; return; }
+  const list = items.filter(r => S.rSt === "الكل" || r.status === S.rSt);
+  $("r-list").innerHTML = list.length ? list.map(r => `<div class="row" style="align-items:flex-start"><span class="ic">☷</span><span class="body"><div class="t">${esc(r.type || "طلب")}${r.number ? " · " + esc(r.number) : ""}${r.entity ? " · " + esc(r.entity) : ""}</div><div class="m" style="white-space:normal">${esc(r.notes)}</div><div class="m">${esc(r.requester || "")} · <span class="mono">${esc(r.id)}</span> · ${esc(String(r.created || "").slice(0, 16))}</div></span><span class="end"><span class="pill ${r.status === "جديد" ? "gold" : r.status === "منجز" || r.status === "تم" ? "teal" : "blue"}">${esc(r.status)}</span></span></div>`).join("") : '<div class="empty">ماكو طلبات بهذي الحالة</div>';
+}
+$("r-st").addEventListener("click", e => { const b = e.target.closest("[data-s]"); if (!b) return; S.rSt = b.dataset.s; renderReq(); });
+$("r-fresh").addEventListener("click", () => { S.req = null; renderReq(); loadReq(true); });
+
+// ---------- البداية ----------
+if (store(PIN_KEY)) boot().catch(e => { if (!(e instanceof Gate)) showLogin("ما وصل للوسيط، تأكد من النت."); });
+else showLogin();
+</script>
+</body>
+</html>

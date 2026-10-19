@@ -44,6 +44,14 @@
   bridge.py pc update [--notes "شنو تغيّر"]  يحزم bot/laptop (النسخة من VERSION)، يوقّعه بـ UPDATE_KEY،
                                               يحطه بمجلد المصنع («_تحديثات»)، ويطلب الموافقة للتنصيب
 اللابتوب يسأل كل 5 ثواني، فالنتيجة توصل خلال ثواني إذا شغّال.
+Codex يستعمل نفس الأوامر بـ CODEX_KEY بالبيئة بدل PC_KEY (رسائل الموافقة تبين «Codex يطلب»).
+
+طابور مهام AQSA NEXUS (حارث يسوي المهمة بالموقع /nexus، وClaude أو Codex يسحبها):
+  bridge.py ai list [open|all|new|done]       المهام المفتوحة (الافتراضي)
+  bridge.py ai take <id>                      بديت بيها (تبين «قيد العمل» بالموقع)
+  bridge.py ai done <id> <نص أو ملف.md> [--status done]   الجواب يطلع بالموقع ويوصل لحارث بالتلغرام
+  bridge.py ai cancel <id>
+  أي أمر لابتوب تقترحه بالجواب اكتبه ببلوك ```aqsa [{"op":"print","args":{"path":"..."}}]``` وحارث يضغط تنفيذ.
 """
 import base64
 import json
@@ -96,12 +104,57 @@ def call(payload):
 OFFICE_URL = "https://aqsa-bot.companyaqsaalfurat.workers.dev"
 
 
-def pc_call(op, args, wait=600):
-    base = os.environ.get("OFFICE_URL", OFFICE_URL).rstrip("/")
-    key = os.environ.get("PC_KEY")
+def pc_headers():
+    # Codex ياخذ مفتاح لحاله (CODEX_KEY) حتى ينسحب منه بدون ما يوكف Claude
+    key = os.environ.get("PC_KEY") or os.environ.get("CODEX_KEY")
     if not key:
-        sys.exit("PC_KEY لازم يكون بالبيئة (نفس PC_KEY بإعدادات الوسيط)")
-    hdr = {"Content-Type": "application/json", "X-PC-Key": key, "User-Agent": "aqsa-bridge"}
+        sys.exit("PC_KEY (أو CODEX_KEY لـ Codex) لازم يكون بالبيئة، نفس اللي بإعدادات الوسيط")
+    return {"Content-Type": "application/json", "X-PC-Key": key, "User-Agent": "aqsa-bridge"}
+
+
+def office_base():
+    return os.environ.get("OFFICE_URL", OFFICE_URL).rstrip("/")
+
+
+def ai_call(payload=None):
+    """طابور مهام NEXUS: بدون payload يرجّع المهام، وبيه يرسل take/result/status."""
+    data = json.dumps(payload).encode("utf-8") if payload else None
+    req = urllib.request.Request(office_base() + "/pc/ai", data=data, headers=pc_headers(),
+                                 method="POST" if payload else "GET")
+    with urllib.request.urlopen(req, timeout=60) as res:
+        body = json.loads(res.read().decode("utf-8"))
+    if not body.get("ok"):
+        sys.exit("الوسيط رفض: " + str(body.get("error")))
+    return body
+
+
+def ai_main(args):
+    sub = args[0] if args else "list"
+    if sub == "list":
+        jobs = ai_call()["jobs"]
+        want = args[1] if len(args) > 1 else "open"
+        if want == "open":
+            jobs = [j for j in jobs if j["status"] in ("new", "working")]
+        elif want != "all":
+            jobs = [j for j in jobs if j["status"] == want]
+        return jobs
+    if sub == "take":
+        return ai_call({"action": "take", "id": args[1]})["job"]
+    if sub == "done":
+        status = option(args, "--status") or "done"
+        text = " ".join(args[2:])
+        if len(args) == 3 and os.path.isfile(args[2]):
+            with open(args[2], encoding="utf-8") as fh:
+                text = fh.read()
+        return ai_call({"action": "result", "id": args[1], "result": text, "status": status})["job"]
+    if sub == "cancel":
+        return ai_call({"action": "status", "id": args[1], "status": "cancel"})["job"]
+    sys.exit("ai list [open|all|new|done] | ai take <id> | ai done <id> <نص أو ملف> | ai cancel <id>")
+
+
+def pc_call(op, args, wait=600):
+    base = office_base()
+    hdr = pc_headers()
     req = urllib.request.Request(base + "/pc/cmd", data=json.dumps({"op": op, "args": args}).encode("utf-8"),
                                  headers=hdr, method="POST")
     with urllib.request.urlopen(req, timeout=120) as res:
@@ -263,6 +316,8 @@ def main(argv):
                     "brief": data.get("brief"), "push": push or False})
     elif cmd == "pc":
         out = pc_main(args)
+    elif cmd == "ai":
+        out = ai_main(args)
     elif cmd == "tenders-list":
         out = call({"action": "tenders_list"})["tenders"]
     else:
