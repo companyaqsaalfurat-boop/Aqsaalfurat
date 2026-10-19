@@ -1,13 +1,13 @@
 import {understand} from './core.js';
 const $ = id => document.getElementById(id);
 let pin='', data=null, context={}, lastInteraction=Date.now(), refreshTimer, idleTimer, busy=false;
-let sessionGeneration=0;
+let sessionGeneration=0, activeStatus=null, snapshotAt=0, snapshotClock=0;
 let recognition=null, listenTimer, micGeneration=0, muted=false;
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const text=(id,value)=>{$(id).textContent=value};
 function state(mode,label){document.body.dataset.mode=mode;text('state',label)}
 function stopVoice(){micGeneration++;clearTimeout(listenTimer);if(recognition){recognition.abort();recognition=null}window.speechSynthesis?.cancel();$('mic').setAttribute('aria-pressed','false')}
-function idle(){stopVoice();context={};state('idle','جاهز لطلب جديد');$('detail').hidden=true;text('list-title','شريط الفرص');lastInteraction=Date.now();renderCards(data?.items||[],true)}
+function idle(){stopVoice();context={};activeStatus=null;$('status-panel').hidden=true;state('idle','جاهز لطلب جديد');$('detail').hidden=true;text('list-title','شريط الفرص');lastInteraction=Date.now();renderCards(data?.items||[],true)}
 function speak(message){
   if(muted||!$('speak').checked||!window.speechSynthesis)return;
   const voice=window.speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('ar'));
@@ -38,19 +38,48 @@ function renderCards(items,scroll=false){
 }
 function showDetail(id){
   const item=data?.items.find(x=>x.id===id);if(!item){text('answer','المناقصة ما عادت ضمن البيانات المحمّلة. ابحث مرة ثانية.');return}
+  activeStatus=null;$('status-panel').hidden=true;
   state('work','تفاصيل المناقصة · قراءة فقط');$('detail').hidden=false;text('detail-title',item.title);
   const dl=$('detail-fields');dl.replaceChildren();
   for(const [label,value] of [['رقم المناقصة',item.number],['الجهة',item.entity],['المحافظة',item.gov],['الغلق',item.close],['التخميني من المصدر',item.cost?`${item.cost} ${item.cur||'عملة غير محددة'}`:null]]){
     const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=value||'غير متوفر — يحتاج تحقق';dl.append(dt,dd);
   }
 }
+function showStatus(kind){
+  activeStatus=kind;$('detail').hidden=true;$('status-panel').hidden=false;
+  state('work','حالة مسجّلة · قراءة فقط');
+  const rows=$('status-items');rows.replaceChildren();
+  const at=value=>value?new Date(value).toLocaleString('ar-IQ',{timeZone:'Asia/Baghdad'}):'وقت غير متوفر';
+  text('status-observed','آخر قراءة للسجل: '+at(snapshotAt)+' · ما أرسلنا أي طلب تنفيذ من هالمعاينة.');
+  let message;
+  if(kind==='laptop_status'){
+    text('status-title','اتصال الحاسبة الرئيسية');
+    const laptop=data?.laptop;
+    const observedNow=snapshotAt+Math.max(0,performance.now()-snapshotClock);
+    const recent=laptop&&Number.isFinite(laptop.seen)&&laptop.seen>0&&laptop.seen<=snapshotAt&&observedNow-laptop.seen<600000;
+    message=!laptop?'حالة الحاسبة مخفية حسب الصلاحية الحالية.':recent?'آخر قراءة بيها نبضة حديثة من الحاسبة؛ مو تأكيد تنفيذ أي مهمة.':'ماكو نبضة حديثة من الحاسبة حسب آخر قراءة؛ الاتصال الحالي مو مؤكد.';
+    if(laptop){const li=document.createElement('li');li.textContent='آخر نبضة: '+at(laptop.seen);rows.append(li)}
+  }else{
+    text('status-title','حالات مهام NEXUS');
+    const tasks=data?.tasks;
+    message=!tasks?'حالات المهام مخفية حسب الصلاحية الحالية.':!tasks.available?'تعذّر قراءة سجل المهام؛ ما نكدر نحدد حالتها.':!tasks.items.length?'ماكو مهام NEXUS بالسجل حسب آخر قراءة. هالمعاينة ما أنشأت أي مهمة.':'هاي حالات NEXUS حسب آخر قراءة؛ مو تأكيد تنفيذ من الحاسبة، وما ربطنا طلبك الصوتي بمهمة معيّنة.';
+    const labels={new:'جديدة بالسجل',working:'قيد العمل حسب السجل',done:'مُبلّغ عنها منجزة — مو تنفيذ مؤكد',cancel:'ملغاة بالسجل',unknown:'حالة غير معروفة'};
+    if(tasks?.available)for(const item of tasks.items){
+      const li=document.createElement('li'),title=document.createElement('strong'),meta=document.createElement('small');
+      title.textContent=item.title;meta.textContent=`${labels[item.status]||labels.unknown} · ${item.id} · ${at(item.updated)}`;
+      li.append(title,meta);rows.append(li);
+    }
+  }
+  text('answer',message);return message;
+}
 function run(command){
   if(!data||!command.trim())return;lastInteraction=Date.now();stopVoice();state('assistant','دا أعرض طلبك');
+  activeStatus=null;$('status-panel').hidden=true;
   text('transcript',command);const result=understand(command,context,data.items);context=result.context;text('answer',result.message);
   if(result.kind==='search'){text('list-title','نتائج طلبك');const byId=new Map(data.items.map(x=>[x.id,x]));renderCards(result.ids.map(id=>byId.get(id)).filter(Boolean));$('detail').hidden=true}
   if(result.kind==='detail')showDetail(result.id);
   if(result.kind==='blocked'){state('work','لم يُرسل أي طلب تنفيذ');$('detail').hidden=true}
-  speak(result.message);
+  speak(result.kind==='task_status'||result.kind==='laptop_status'?showStatus(result.kind):result.message);
 }
 async function refresh(){
   if(!pin||busy||document.hidden)return;busy=true;
@@ -62,6 +91,7 @@ async function refresh(){
     if(!r.ok)throw Error('unavailable');const next=await r.json();
     if(generation!==sessionGeneration)return false;
     if(!next.ok||!Array.isArray(next.items))throw Error('invalid');data=next;
+    snapshotAt=Number.isFinite(next.now)&&next.now>0?next.now:Date.now();snapshotClock=performance.now();
     text('connection',next.demo?'بيانات اختبار':'متصل بالمصدر المخزّن');
     text('source-label',next.demo?'بيانات مصطنعة للاختبار — ليست مناقصات فعلية':'قراءة من KV فقط · لا تشغيل للابتوب');
     text('total',String(next.items.length));const age=next.at?Math.max(0,Math.floor((Date.now()-next.at)/60000)):null;
@@ -74,17 +104,19 @@ async function refresh(){
       if(context.selected&&!byId.has(context.selected)){
         context.selected=null;$('detail').hidden=true;text('answer','المناقصة ما عادت ضمن البيانات المحمّلة. ابحث مرة ثانية.');
       }else if(context.selected&&!$('detail').hidden)showDetail(context.selected);
+      if(activeStatus)showStatus(activeStatus);
     }
     return true;
   }catch{if(generation===sessionGeneration){text('connection','الاتصال منقطع — آخر بيانات محفوظة بالشاشة');text('freshness','تعذّر تحديث المصدر. المعلومات الظاهرة قديمة، وما أرسلنا أي طلب تنفيذ.')}return false}finally{busy=false}
 }
 function lock(){
   sessionGeneration++;
-  stopVoice();clearInterval(refreshTimer);clearInterval(idleTimer);pin='';data=null;context={};muted=false;
+  stopVoice();clearInterval(refreshTimer);clearInterval(idleTimer);pin='';data=null;context={};muted=false;activeStatus=null;snapshotAt=0;snapshotClock=0;
   $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('pin').value='';$('command').value='';
   $('voice-consent').checked=false;$('speak').checked=false;$('mic').disabled=true;$('mute').setAttribute('aria-pressed','false');
   text('mute','كتم المايك والصوت');text('transcript','');text('answer','گلي: «مناقصات كركوك»، وبعدين «شوف الثانية».');text('connection','الشاشة مقفلة');
   $('cards').replaceChildren();$('detail-fields').replaceChildren();text('detail-title','');text('source-label','لا طباعة ولا إرسال وظائف من هذه الشاشة');
+  $('status-panel').hidden=true;$('status-items').replaceChildren();text('status-title','');text('status-observed','');
 }
 $('login-form').onsubmit=async event=>{event.preventDefault();if(busy)return;const generation=++sessionGeneration;pin=$('pin').value;$('pin').value='';text('login-error','');
   const loaded=await refresh();if(generation!==sessionGeneration)return;

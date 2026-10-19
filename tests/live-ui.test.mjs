@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {understand} from '../bot/cloudflare/live-core.js';
-function harness(fetcher){
+function harness(fetcher,{clockOffset=0}={}){
   class Element {
     constructor(){this.children=[];this.textContent='';this.hidden=false;this.value='';this.checked=false;this.disabled=false;this.dataset={};this.attrs={};this.classes=new Set();this.classList={toggle:(key,force)=>{const on=force??!this.classes.has(key);on?this.classes.add(key):this.classes.delete(key);return on}}}
     append(...children){this.children.push(...children)}
@@ -17,7 +17,8 @@ function harness(fetcher){
   const document={hidden:false,body:new Element(),getElementById:id=>elements[id],createElement:()=>new Element(),querySelectorAll:()=>[],addEventListener(){}};
   const recognizers=[];let aborted=0;
   class Recognition {constructor(){recognizers.push(this)}start(){this.onstart?.()}abort(){aborted++}}
-  const sandbox={document,window:{SpeechRecognition:Recognition,speechSynthesis:{cancel(){},getVoices:()=>[]},addEventListener(){}},understand,fetch:fetcher,AbortSignal,Date,Map,SpeechSynthesisUtterance:class{},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
+  class ClientDate extends Date {static now(){return Date.now()+clockOffset}}
+  const sandbox={document,window:{SpeechRecognition:Recognition,speechSynthesis:{cancel(){},getVoices:()=>[]},addEventListener(){}},understand,fetch:fetcher,AbortSignal,Date:ClientDate,performance,Map,SpeechSynthesisUtterance:class{},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
   vm.createContext(sandbox);vm.runInContext(readFileSync(new URL('../bot/cloudflare/live-app.js',import.meta.url),'utf8').replace(/^import .*\n/,''),sandbox);
   return {elements,recognizers,aborted:()=>aborted,submit:()=>elements['login-form'].onsubmit({preventDefault(){}}),refresh:()=>vm.runInContext('refresh()',sandbox),run:command=>{elements.command.value=command;elements['command-form'].onsubmit({preventDefault(){}})}};
 }
@@ -53,4 +54,43 @@ test('refresh reconciles visible detail and removed tenders with updated cache m
   assert.equal(h.elements['detail-title'].textContent,'NEW TITLE');
   assert.ok(h.elements['detail-fields'].children.some(x=>x.textContent==='NEW CLOSE'));
   current={...current,items:[]};await h.refresh();assert.equal(h.elements.detail.hidden,true);assert.match(h.elements.answer.textContent,/ما عادت/);
+});
+
+test('status requests use cached, redacted metadata and never claim confirmed execution',async()=>{
+  const requests=[];
+  const current={...payload,laptop:{seen:Date.now(),online:true},tasks:{available:true,source:'nexus-reported',items:[
+    {id:'a1',title:'<img src=x onerror=alert(1)>',status:'done',updated:Date.now()}
+  ]}};
+  const h=harness(async(...args)=>{requests.push(args);return Response.json(current)});
+  h.elements.pin.value='demo-preview-only';await h.submit();
+  h.run('وين وصلت المهمة اللي طلبتها؟');
+  assert.equal(h.elements['status-panel'].hidden,false);assert.equal(h.elements.detail.hidden,true);
+  assert.match(h.elements.answer.textContent,/مو تأكيد تنفيذ/);
+  const row=h.elements['status-items'].children[0];assert.equal(row.children[0].textContent,current.tasks.items[0].title);
+  assert.match(row.children[1].textContent,/مُبلّغ عنها منجزة/);
+  h.run('الحاسبة متصلة؟');assert.match(h.elements.answer.textContent,/نبضة حديثة/);
+  assert.equal(requests.length,1,'status intents do not enqueue or call an LLM');
+  h.elements['return-idle'].onclick();assert.equal(h.elements['status-panel'].hidden,true);
+  h.elements.logout.onclick();assert.equal(h.elements['status-items'].children.length,0);
+});
+test('status display distinguishes hidden, unavailable, empty and expired observations',async()=>{
+  let current={...payload,tasks:null};const h=harness(async()=>Response.json(current));
+  h.elements.pin.value='manager-test';await h.submit();h.run('حالة المهام');
+  assert.match(h.elements.answer.textContent,/الصلاحية/);
+  current={...payload,tasks:{available:false,source:'nexus-reported',items:[]}};await h.refresh();
+  assert.match(h.elements.answer.textContent,/تعذّر/);
+  current={...payload,tasks:{available:true,source:'nexus-reported',items:[]}};await h.refresh();
+  assert.match(h.elements.answer.textContent,/ماكو مهام/);
+  current={...current,laptop:{online:true,seen:Date.now()-11*60000}};await h.refresh();h.run('حالة الحاسبة');
+  assert.match(h.elements.answer.textContent,/ماكو نبضة حديثة/);
+  h.run('مناقصات كركوك');assert.equal(h.elements['status-panel'].hidden,true);
+});
+
+test('heartbeat age follows server observation time despite a wrong laptop browser clock',async()=>{
+  const now=Date.now();
+  for(const clockOffset of [-3600000,3600000]){
+    const h=harness(async()=>Response.json({...payload,now,laptop:{seen:now-60000,online:true}}),{clockOffset});
+    h.elements.pin.value='demo-preview-only';await h.submit();h.run('حالة الحاسبة');
+    assert.match(h.elements.answer.textContent,/بيها نبضة حديثة/);
+  }
 });

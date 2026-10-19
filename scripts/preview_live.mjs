@@ -9,8 +9,12 @@ const cache={at:Date.now(),items:[
   {id:'demo-5',title:'تأهيل شبكة مياه — مثال اختبار',gov:'نينوى',entity:'جهة افتراضية للاختبار',close:'2026-11-28'},
   {id:'demo-6',title:'تأهيل طرق — مثال اختبار',gov:'صلاح الدين',entity:'جهة افتراضية للاختبار',close:'2026-12-01'},
 ]};
-const map=new Map([['itp',JSON.stringify(cache)]]);
-const env={LIVE_PREVIEW_ENABLED:'1',OFFICE_PIN:'demo-preview-only',OFFICE_KV:{get:async key=>map.get(key)??null,put:async()=>{}}};
+const jobs=[
+  {id:'ademo1',title:'مراجعة بيانات تجريبية — مثال اختبار',status:'working',upd:Date.now()},
+  {id:'ademo2',title:'قراءة قائمة تجريبية — مثال اختبار',status:'done',upd:Date.now(),body:'PRIVATE-FIXTURE',result:'PRIVATE-FIXTURE'}
+];
+const map=new Map([['itp',JSON.stringify(cache)],['ai:jobs',JSON.stringify(jobs)],['seen',String(Date.now())]]);
+const env={LIVE_PREVIEW_ENABLED:'1',OFFICE_PIN:'demo-preview-only',MANAGER_PIN:'demo-manager-preview-only',OFFICE_KV:{get:async key=>map.get(key)??null,put:async()=>{}}};
 const port=Number(process.env.AQSA_PREVIEW_PORT||8788);
 http.createServer(async(req,res)=>{
   try{

@@ -7,6 +7,8 @@ export function understand(text, previous = {}, items = []) {
   const result = (kind, message, extra = {}) => ({ kind, message, context, ...extra });
   const t = normalize(text).replace(/^يا اقصي\s*/, '').replace(/^يا اقصى\s*/, '');
   if (/(طبع|اطبع|سوي|سويلي|جهز|حضر|احسب|كلف|عدل|بدل|احذف|ارسل|قدم|وافق|ندخل|شغل|طفي|ملفها)/.test(t)) return result('blocked', 'هالنسخة للبحث والعرض بس. ما سجلت ولا أرسلت أي طلب تنفيذ للحاسبة.');
+  if (/^(حاله المهام|وين وصلت المهام|وين وصلت المهمه اللي طلبتها)$/.test(t)) return result('task_status', 'أعرض حالات مهام NEXUS المسجّلة؛ مو إثبات تنفيذ من الحاسبة.');
+  if (/^(الحاسبه متصله|اللابتوب متصل|حاله الحاسبه)$/.test(t)) return result('laptop_status', 'أفحص آخر نبضة مسجّلة من الحاسبة.');
   if (/^(السلام عليكم|مرحبا|هلا|شلونك( اليوم)?)$/.test(t)) return result('greeting', 'هلا بيك أستاذ. أگدر أعرض مناقصات كركوك وأفتح تفاصيلها بهالنسخة التجريبية.');
   if (/^(هاي|هذه|تفاصيلها|شوف هاي|شوف تفاصيلها)$/.test(t)) {
     if (!context.selected || !items.some(x => x.id === context.selected)) return result('clarify', 'أي مناقصة تقصد؟ اختارها من النتائج أول.');
