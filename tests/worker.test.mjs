@@ -31,7 +31,7 @@ test('root serves new Command V2 shell with security headers',async()=>{
   assert.equal(r.headers.get('X-Frame-Options'),'DENY');assert.match(r.headers.get('Content-Security-Policy'),/frame-ancestors/);
 });
 test('new HQ route exists, legacy routes remain unchanged',async()=>{
-  const {env}=setup();const h=await worker.fetch(await req('/hq'),env,context());assert.match(await h.text(),/OPERATIONS OS/);
+  const {env}=setup();const h=await worker.fetch(await req('/hq'),env,context());assert.match(await h.text(),/page-decisions/);
   const office=await worker.fetch(await req('/office'),env,context());assert.match(await office.text(),/مكتب أقصى الفرات/);
   const nexus=await worker.fetch(await req('/nexus'),env,context());assert.match(await nexus.text(),/AQSA NEXUS/);
 });
@@ -95,4 +95,82 @@ test('MCP searches only cached, non-sensitive tender metadata',async()=>{
   assert.ok(!JSON.stringify(payload).includes('owner-secret'));
   const invalid=await worker.fetch(await req('/mcp',{method:'POST',headers:{...headers,Origin:'https://evil.example'},body:{jsonrpc:'2.0',id:4,method:'tools/list'}}),env,context());
   assert.equal(invalid.status,403);
+});
+
+// ---- التطبيق الموحّد: الموافقات المعلّقة، المناقصات الجديدة، ملف التطبيق ----
+function stubFetch(handler){const orig=globalThis.fetch;const calls=[];globalThis.fetch=async(u,o={})=>{calls.push(String(u));return handler(String(u),o)};return {calls,restore(){globalThis.fetch=orig}}}
+test('pending approvals reach the app and clear after the Telegram decision',async()=>{
+  const {env,OFFICE_KV}=setup();env.PC_KEY='pc-secret';env.TG_TOKEN='t';env.OWNER_ID='1';
+  const f=stubFetch(async()=>new Response('{"ok":true}'));
+  try{
+    const r=await worker.fetch(await req('/pc/cmd',{method:'POST',headers:{'X-PC-Key':'pc-secret'},body:{op:'screenshot',args:{}}}),env,context());
+    const {id,awaiting_approval}=await r.json();assert.equal(awaiting_approval,true);
+    let api=await (await worker.fetch(await req('/office/api',{pin:'owner-secret'}),env,context())).json();
+    assert.equal(api.approvals.length,1);assert.equal(api.approvals[0].op,'screenshot');assert.equal(api.approvals[0].who,'Claude');
+    const mgr=await (await worker.fetch(await req('/office/api',{pin:'manager-secret'}),env,context())).json();
+    assert.equal(mgr.approvals,undefined);
+    const cb={callback_query:{id:'c',data:'pcok:'+id,from:{id:1},message:{chat:{id:1},message_id:2,text:'x'}}};
+    const tgr=await worker.fetch(new Request('https://nexus.example/',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':'telegram-secret'},body:JSON.stringify(cb)}),env,context());
+    assert.equal(tgr.status,200);
+    api=await (await worker.fetch(await req('/office/api',{pin:'owner-secret'}),env,context())).json();
+    assert.equal(api.approvals.length,0);assert.equal(JSON.parse(OFFICE_KV.map.get('queue')).length,1);
+    assert.ok(api.feed.some(x=>x.k==='ok'));
+  }finally{f.restore()}
+});
+test('new platform tenders are marked for the app bell without flagging the first sync',async()=>{
+  const {env,OFFICE_KV}=setup();OFFICE_KV.map.set('itp:at','0');
+  const row=(id,title)=>({tenderId:id,title,status:'Published',closeDate:'2099-01-01T07:00:00Z',organization:{name:'جهة'}});
+  let rows=[row('k1','مناقصة كركوك الاولى')];
+  const f=stubFetch(async u=>u.includes('itp.iq')?new Response(JSON.stringify({data:rows})):new Response('{}'));
+  try{
+    let d=await (await worker.fetch(await req('/office/data?what=itp&fresh=1',{pin:'owner-secret'}),env,context())).json();
+    assert.deepEqual(d.news,[]);
+    OFFICE_KV.map.set('itp:at','0');rows=[row('k1','مناقصة كركوك الاولى'),row('k2','مناقصة كركوك الثانية')];
+    d=await (await worker.fetch(await req('/office/data?what=itp&fresh=1',{pin:'manager-secret'}),env,context())).json();
+    assert.deepEqual(d.news.map(n=>n.id),['k2']);
+    const feed=JSON.parse(OFFICE_KV.map.get('feed'));assert.equal(feed[0].k,'itp');assert.match(feed[0].x,/كركوك 1/);
+  }finally{f.restore()}
+});
+test('app manifest and icon are served for add-to-home-screen',async()=>{
+  const {env}=setup();
+  const m=await worker.fetch(await req('/manifest.webmanifest'),env,context());assert.equal(m.status,200);
+  const j=await m.json();assert.equal(j.start_url,'/');assert.equal(j.dir,'rtl');
+  const i=await worker.fetch(await req('/icon.svg'),env,context());assert.match(i.headers.get('Content-Type'),/svg/);
+  const h=await worker.fetch(await req('/'),env,context());assert.match(h.headers.get('Content-Security-Policy'),/manifest-src 'self'/);
+});
+
+// ---- أقصى ون: قرار المدير، المقروء، وملف المكتب 3D ----
+test('only the manager records enter/skip decisions, and both roles read them with evaluations',async()=>{
+  const {env,OFFICE_KV}=setup();env.TG_TOKEN='t';env.OWNER_ID='1';
+  OFFICE_KV.map.set('ai:jobs',JSON.stringify([{id:'a1',to:'claude',title:'تقييم مناقصة: x',status:'done',result:'لا ندخل',ref:{tender:'demo'},at:1,upd:2}]));
+  const f=stubFetch(async()=>new Response('{"ok":true}'));
+  try{
+    const body={tender:'demo',title:'مناقصة اختبار',decision:'enter',note:'نحتاج تخويل'};
+    const own=await worker.fetch(await req('/office/decide',{method:'POST',pin:'owner-secret',body}),env,context());assert.equal(own.status,403);
+    const bad=await worker.fetch(await req('/office/decide',{method:'POST',pin:'manager-secret',body:{...body,decision:'maybe'}}),env,context());assert.equal(bad.status,400);
+    const ok=await worker.fetch(await req('/office/decide',{method:'POST',pin:'manager-secret',body}),env,context());assert.equal(ok.status,200);
+    assert.equal((await ok.json()).decision.by,'manager');
+    assert.ok(f.calls.some(u=>u.includes('api.telegram.org')),'Harith gets the decision on Telegram as a fallback');
+    for(const pin of ['owner-secret','manager-secret']){
+      const g=await (await worker.fetch(await req('/office/decide',{pin}),env,context())).json();
+      assert.equal(g.decisions[0].decision,'enter');assert.equal(g.evals[0].tender,'demo');
+    }
+    assert.equal(JSON.parse(OFFICE_KV.map.get('feed'))[0].k,'dec');
+    const anon=await worker.fetch(await req('/office/decide'),env,context());assert.equal(anon.status,403);
+  }finally{f.restore()}
+});
+test('read marker is stored per role so phone and desktop agree',async()=>{
+  const {env}=setup();
+  const r=await worker.fetch(await req('/office/read',{method:'POST',pin:'manager-secret',body:{t:12345}}),env,context());assert.equal(r.status,200);
+  const m=await (await worker.fetch(await req('/office/api',{pin:'manager-secret'}),env,context())).json();assert.equal(m.read,12345);
+  const o=await (await worker.fetch(await req('/office/api',{pin:'owner-secret'}),env,context())).json();assert.equal(o.read,0);
+  const future=await (await worker.fetch(await req('/office/read',{method:'POST',pin:'owner-secret',body:{t:Date.now()+9e9}}),env,context())).json();
+  assert.ok(future.read<=Date.now());
+});
+test('3D office script is served for the app and allowed by its CSP',async()=>{
+  const {env}=setup();
+  const js=await worker.fetch(await req('/app/office3d.js'),env,context());assert.equal(js.status,200);
+  assert.match(js.headers.get('Content-Type'),/javascript/);assert.match(await js.text(),/window\.AqsaOffice3D/);
+  const csp=(await worker.fetch(await req('/'),env,context())).headers.get('Content-Security-Policy');
+  assert.match(csp,/script-src 'self'/);assert.match(csp,/cdnjs\.cloudflare\.com/);
 });
