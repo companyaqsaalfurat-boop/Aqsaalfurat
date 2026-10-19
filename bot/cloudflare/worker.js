@@ -73,6 +73,7 @@
 const OFFICE_HTML = '/*OFFICE_HTML*/';
 const NEXUS_HTML = '/*NEXUS_HTML*/';
 const HQ_HTML = '/*HQ_HTML*/';
+const OFFICE3D_JS = '/*OFFICE3D_JS*/';
 
 const APP_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0c1b28"/>' +
   '<path d="M128 344 256 120l128 224M168 280h176" fill="none" stroke="#76ebd4" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>' +
@@ -145,12 +146,16 @@ export default {
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'no-referrer',
         'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-        'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
       }});
     }
     // التطبيق ينضاف للشاشة الرئيسية بالموبايل مثل تطبيق
     if (request.method === 'GET' && url.pathname === '/manifest.webmanifest') {
       return new Response(JSON.stringify(APP_MANIFEST), { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'max-age=3600' } });
+    }
+    // المكتب 3D لتطبيق أقصى ون: يتحمّل بس لمّا يفتحه المستخدم (bot/cloudflare/office3d.js)
+    if (request.method === 'GET' && url.pathname === '/app/office3d.js') {
+      return new Response(OFFICE3D_JS, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' } });
     }
     if (request.method === 'GET' && url.pathname === '/icon.svg') {
       return new Response(APP_ICON, { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' } });
@@ -172,6 +177,8 @@ export default {
     if (url.pathname === '/office/cmd') return officeCommand(request, env);
     if (url.pathname === '/office/pc') return officePc(request, env, url);
     if (url.pathname === '/office/ai') return officeAi(request, env);
+    if (url.pathname === '/office/decide') return officeDecide(request, env);
+    if (url.pathname === '/office/read') return officeRead(request, env);
     if (url.pathname === '/office/api') return officeApi(request, env);
     if (url.pathname === '/office/upload') return officeUpload(request, env);
     if (url.pathname === '/office/part') return officePart(request, env, url);
@@ -493,12 +500,13 @@ async function officeApi(request, env) {
   const kv = env.OFFICE_KV;
   const role = pinRole(env, request.headers.get('X-Office-Pin'));
   // المدير يشوف المناقصات بس: ما نرجّعله حالة اللابتوب ولا سجله
-  if (role === 'manager') return json({ ok: true, now: Date.now(), kv: !!kv, data: !!(env.API_KEY && env.GAS_URL), role, seen: 0, queued: 0, feed: [] });
+  const read = kv ? Number((await kv.get('read:' + role)) || 0) : 0;
+  if (role === 'manager') return json({ ok: true, now: Date.now(), kv: !!kv, data: !!(env.API_KEY && env.GAS_URL), role, seen: 0, queued: 0, feed: [], read });
   const [seen, queue, feed, approvals] = kv
     ? await Promise.all([kv.get('seen'), kv.get('queue'), kv.get('feed'), pendingApprovals(env)])
     : [0, '[]', '[]', []];
   return json({ ok: true, now: Date.now(), kv: !!kv, data: !!(env.API_KEY && env.GAS_URL), role: pinRole(env, request.headers.get('X-Office-Pin')),
-    seen: Number(seen || 0), queued: JSON.parse(queue || '[]').length, feed: JSON.parse(feed || '[]'), approvals });
+    seen: Number(seen || 0), queued: JSON.parse(queue || '[]').length, feed: JSON.parse(feed || '[]'), approvals, read });
 }
 
 /** ملف من الموقع: printfile (أي ملف للطباعة) أو tender (طلب مناقصة xlsx). */
@@ -839,6 +847,59 @@ async function pcEnqueue(env, op, args, who) {
   q.push(cmd);
   await env.OFFICE_KV.put('queue', JSON.stringify(q.slice(-20)));
   return { ok: true, id: cmd.id, seen: Number((await env.OFFICE_KV.get('seen')) || 0), now: Date.now() };
+}
+
+// ---------------------------------------------------------------- قرار المدير: ندخل / لا ندخل
+
+const DEC_MAX = 300;
+const DECISIONS = { enter: 'ندخل', skip: 'لا ندخل' };
+
+/**
+ * GET: القرارات (الأحدث أول) وتقييمات Claude للمناقصات (الحكم يوصل للمدير، فيشوفه هو وحارث).
+ * POST {tender, title, decision: enter|skip, note}: المدير بس (MANAGER_PIN). ينسجل منو وشوكت، ويوصل لحارث.
+ */
+async function officeDecide(request, env) {
+  const pin = request.headers.get('X-Office-Pin');
+  const gate = await pinGate(request, env, pin);
+  if (gate) return gate;
+  if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  const kv = env.OFFICE_KV;
+  const list = JSON.parse((await kv.get('dec:list')) || '[]');
+  if (request.method === 'GET') {
+    const evals = (await aiJobs(env)).filter(j => j.ref && j.ref.tender && j.status !== 'cancel')
+      .map(j => ({ id: j.id, tender: j.ref.tender, title: j.title, status: j.status, result: String(j.result || '').slice(0, 3000), at: j.at, upd: j.upd }));
+    return json({ ok: true, decisions: list, evals });
+  }
+  if (request.method !== 'POST') return new Response('method', { status: 405 });
+  if (pinRole(env, pin) !== 'manager') return json({ ok: false, error: 'القرار للمدير بس' }, 403);
+  let d;
+  try { d = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+  const tender = String((d && d.tender) || '');
+  if (!/^[\w-]{1,64}$/.test(tender) || !DECISIONS[d.decision]) return json({ ok: false, error: 'bad decision' }, 400);
+  const rec = { tender, title: String(d.title || '').trim().slice(0, 200), decision: d.decision,
+    note: String(d.note || '').trim().slice(0, 500), by: 'manager', at: Date.now() };
+  list.unshift(rec);
+  await kv.put('dec:list', JSON.stringify(list.slice(0, DEC_MAX)));
+  await addFeed(env, 'dec', '⚖️ المدير قرر: ' + DECISIONS[rec.decision] + ' · ' + (rec.title || tender) + (rec.note ? ' (' + rec.note.slice(0, 80) + ')' : ''));
+  if (env.TG_TOKEN && env.OWNER_ID) {
+    await tellOwner(env, '⚖️ المدير قرر: ' + DECISIONS[rec.decision] + '\n' + (rec.title || tender) + (rec.note ? '\n' + rec.note : '') +
+      '\nhttps://itp.iq/BUSINESS/tenders/' + tender);
+  }
+  return json({ ok: true, decision: rec });
+}
+
+/** آخر مرة الدور قرا الإشعارات: كتابة وحدة لكل «اعتبرها مقروءة»، حتى الموبايل والكمبيوتر يتطابقون. */
+async function officeRead(request, env) {
+  const pin = request.headers.get('X-Office-Pin');
+  const gate = await pinGate(request, env, pin);
+  if (gate) return gate;
+  if (request.method !== 'POST') return new Response('method', { status: 405 });
+  if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  let d;
+  try { d = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+  const t = Math.min(Date.now(), Math.max(0, Number(d && d.t) || 0));
+  await env.OFFICE_KV.put('read:' + pinRole(env, pin), String(t));
+  return json({ ok: true, read: t });
 }
 
 // ---------------------------------------------------------------- AQSA NEXUS

@@ -138,3 +138,39 @@ test('app manifest and icon are served for add-to-home-screen',async()=>{
   const i=await worker.fetch(await req('/icon.svg'),env,context());assert.match(i.headers.get('Content-Type'),/svg/);
   const h=await worker.fetch(await req('/'),env,context());assert.match(h.headers.get('Content-Security-Policy'),/manifest-src 'self'/);
 });
+
+// ---- أقصى ون: قرار المدير، المقروء، وملف المكتب 3D ----
+test('only the manager records enter/skip decisions, and both roles read them with evaluations',async()=>{
+  const {env,OFFICE_KV}=setup();env.TG_TOKEN='t';env.OWNER_ID='1';
+  OFFICE_KV.map.set('ai:jobs',JSON.stringify([{id:'a1',to:'claude',title:'تقييم مناقصة: x',status:'done',result:'لا ندخل',ref:{tender:'demo'},at:1,upd:2}]));
+  const f=stubFetch(async()=>new Response('{"ok":true}'));
+  try{
+    const body={tender:'demo',title:'مناقصة اختبار',decision:'enter',note:'نحتاج تخويل'};
+    const own=await worker.fetch(await req('/office/decide',{method:'POST',pin:'owner-secret',body}),env,context());assert.equal(own.status,403);
+    const bad=await worker.fetch(await req('/office/decide',{method:'POST',pin:'manager-secret',body:{...body,decision:'maybe'}}),env,context());assert.equal(bad.status,400);
+    const ok=await worker.fetch(await req('/office/decide',{method:'POST',pin:'manager-secret',body}),env,context());assert.equal(ok.status,200);
+    assert.equal((await ok.json()).decision.by,'manager');
+    assert.ok(f.calls.some(u=>u.includes('api.telegram.org')),'Harith gets the decision on Telegram as a fallback');
+    for(const pin of ['owner-secret','manager-secret']){
+      const g=await (await worker.fetch(await req('/office/decide',{pin}),env,context())).json();
+      assert.equal(g.decisions[0].decision,'enter');assert.equal(g.evals[0].tender,'demo');
+    }
+    assert.equal(JSON.parse(OFFICE_KV.map.get('feed'))[0].k,'dec');
+    const anon=await worker.fetch(await req('/office/decide'),env,context());assert.equal(anon.status,403);
+  }finally{f.restore()}
+});
+test('read marker is stored per role so phone and desktop agree',async()=>{
+  const {env}=setup();
+  const r=await worker.fetch(await req('/office/read',{method:'POST',pin:'manager-secret',body:{t:12345}}),env,context());assert.equal(r.status,200);
+  const m=await (await worker.fetch(await req('/office/api',{pin:'manager-secret'}),env,context())).json();assert.equal(m.read,12345);
+  const o=await (await worker.fetch(await req('/office/api',{pin:'owner-secret'}),env,context())).json();assert.equal(o.read,0);
+  const future=await (await worker.fetch(await req('/office/read',{method:'POST',pin:'owner-secret',body:{t:Date.now()+9e9}}),env,context())).json();
+  assert.ok(future.read<=Date.now());
+});
+test('3D office script is served for the app and allowed by its CSP',async()=>{
+  const {env}=setup();
+  const js=await worker.fetch(await req('/app/office3d.js'),env,context());assert.equal(js.status,200);
+  assert.match(js.headers.get('Content-Type'),/javascript/);assert.match(await js.text(),/window\.AqsaOffice3D/);
+  const csp=(await worker.fetch(await req('/'),env,context())).headers.get('Content-Security-Policy');
+  assert.match(csp,/script-src 'self'/);assert.match(csp,/cdnjs\.cloudflare\.com/);
+});
