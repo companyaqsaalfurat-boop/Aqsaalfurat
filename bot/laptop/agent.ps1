@@ -709,6 +709,32 @@ function Run-Command($c) {
   }
 }
 
+# مجلد «للصوت» بمجلد المصنع: أي ملف wav ينحط بيه يشتغل بسماعات اللابتوب مرة وحدة، وبعدها ينتقل لـ «انشغل».
+# (Claude يحطه بـ pc put؛ مثل ترحيب المدير)
+$soundDir = $null
+if ($dataDir) {
+  $soundDir = Join-Path $dataDir 'للصوت'
+  New-Item -ItemType Directory -Force -Path $soundDir, (Join-Path $soundDir 'انشغل') | Out-Null
+}
+function Watch-SoundFolder {
+  if (-not $soundDir) { return }
+  Get-ChildItem -Path $soundDir -File -Filter '*.wav' -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -lt (Get-Date).AddSeconds(-3) } |
+    ForEach-Object {
+      $f = $_
+      try {
+        $player = New-Object System.Media.SoundPlayer $f.FullName
+        $player.PlaySync()
+        $player.Dispose()
+        Report "🔊 انشغل الصوت: $($f.BaseName)"
+      } catch {
+        Log "sound failed $($f.Name): $_"
+        Report "⚠️ ما انشغل الصوت: $($f.BaseName) — $_"
+      }
+      Move-Item -LiteralPath $f.FullName -Destination (Join-Path (Join-Path $soundDir 'انشغل') ((Get-Date -Format 'yyyyMMdd-HHmm-') + $f.Name)) -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Watch-PrintFolder {
   $skip = '\.(tmp|crdownload|partial|part|lnk|ini)$'
   Get-ChildItem -Path $printDir -File -ErrorAction SilentlyContinue |
@@ -860,6 +886,7 @@ while ($true) {
   # بعد تحديث: نطلع، والـ launcher يشغّل النسخة الجديدة
   if ($restartNow) { Report "⬆️ انحطت النسخة الجديدة، البرنامج يعيد تشغيل نفسه"; exit 0 }
   Watch-PrintFolder
+  Watch-SoundFolder
   Watch-Jobs
   Daily-Docs
   # بعد ما تخلص الأوامر (حتى الطويلة مثل بناء مناقصة ما تنحسب نوم)
