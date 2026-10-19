@@ -705,6 +705,17 @@ function Run-Command($c) {
       [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false) | Out-Null
     }
     'text'     { Show-Message $c.text; Report ('📩 ظهرت الرسالة على الشاشة: ' + $c.text) $to }
+    'voice' {
+      $tmp = Fetch-File $c
+      try { Play-Sound $tmp; Report '🔊 انشغل الصوت باللابتوب' $to }
+      catch { Report "⚠️ ما انشغل الصوت — $_" $to }
+      if ($soundDir) {
+        Move-Item -LiteralPath $tmp -Destination (Join-Path (Join-Path $soundDir 'انشغل') ((Get-Date -Format 'yyyyMMdd-HHmm-') + (Safe-Name $c.name 'صوت.wav'))) -Force -ErrorAction SilentlyContinue
+      } else { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
+    'volup'   { Set-Volume 'up';   Report '🔊 علّيت الصوت' $to }
+    'voldown' { Set-Volume 'down'; Report '🔉 نزّلت الصوت' $to }
+    'volmute' { Set-Volume 'mute'; Report '🔇 كتمت/شغّلت الصوت' $to }
     default    { Log "unknown $($c.cmd)" }
   }
 }
@@ -716,23 +727,35 @@ if ($dataDir) {
   $soundDir = Join-Path $dataDir 'للصوت'
   New-Item -ItemType Directory -Force -Path $soundDir, (Join-Path $soundDir 'انشغل') | Out-Null
 }
+# يشغّل ملف WAV بسماعات اللابتوب (باتجاه واحد). SoundPlayer يشغّل WAV فقط.
+function Play-Sound($path) {
+  $player = New-Object System.Media.SoundPlayer $path
+  $player.PlaySync()
+  $player.Dispose()
+}
+
 function Watch-SoundFolder {
   if (-not $soundDir) { return }
   Get-ChildItem -Path $soundDir -File -Filter '*.wav' -ErrorAction SilentlyContinue |
     Where-Object { $_.LastWriteTime -lt (Get-Date).AddSeconds(-3) } |
     ForEach-Object {
       $f = $_
-      try {
-        $player = New-Object System.Media.SoundPlayer $f.FullName
-        $player.PlaySync()
-        $player.Dispose()
-        Report "🔊 انشغل الصوت: $($f.BaseName)"
-      } catch {
-        Log "sound failed $($f.Name): $_"
-        Report "⚠️ ما انشغل الصوت: $($f.BaseName) — $_"
-      }
+      try { Play-Sound $f.FullName; Report "🔊 انشغل الصوت: $($f.BaseName)" }
+      catch { Log "sound failed $($f.Name): $_"; Report "⚠️ ما انشغل الصوت: $($f.BaseName) — $_" }
       Move-Item -LiteralPath $f.FullName -Destination (Join-Path (Join-Path $soundDir 'انشغل') ((Get-Date -Format 'yyyyMMdd-HHmm-') + $f.Name)) -Force -ErrorAction SilentlyContinue
     }
+}
+
+# صوت اللابتوب: مفاتيح الوسائط (رفع 0xAF، خفض 0xAE، كتم/تشغيل 0xAD). كل ضغطة ≈ درجتين.
+Add-Type -Name AqsaVol -Namespace Aqsa -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, System.IntPtr dwExtraInfo);' -ErrorAction SilentlyContinue
+function Set-Volume($dir) {
+  $vk = switch ($dir) { 'up' { 0xAF } 'down' { 0xAE } default { 0xAD } }
+  $times = if ($dir -eq 'mute') { 1 } else { 5 }
+  for ($i = 0; $i -lt $times; $i++) {
+    [Aqsa.AqsaVol]::keybd_event([byte]$vk, 0, 0, [IntPtr]::Zero)
+    [Aqsa.AqsaVol]::keybd_event([byte]$vk, 0, 2, [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 40
+  }
 }
 
 function Watch-PrintFolder {

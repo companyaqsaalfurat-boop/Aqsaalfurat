@@ -92,12 +92,16 @@ const OFFICE_CMDS = {
   lock: '🔒 اقفل الشاشة',
   text: '✍️ أمر مكتوب',
   docs: '⏰ فحص المستمسكات',
-  status: '💻 تقرير حالة اللابتوب'
+  status: '💻 تقرير حالة اللابتوب',
+  voice: '🎙️ صوت باللابتوب',
+  volup: '🔊 علّي صوت اللابتوب',
+  voldown: '🔉 نزّل صوت اللابتوب',
+  volmute: '🔇 سكّت/شغّل صوت اللابتوب'
 };
 
 // أوامر يكدر البوت يدزها للابتوب
-const PUSH_CMDS = ['print', 'shutdown', 'restart', 'sleep', 'lock', 'text', 'printfile', 'tender', 'docs', 'status'];
-const FILE_CMDS = ['printfile', 'tender'];
+const PUSH_CMDS = ['print', 'shutdown', 'restart', 'sleep', 'lock', 'text', 'printfile', 'tender', 'docs', 'status', 'voice', 'volup', 'voldown', 'volmute'];
+const FILE_CMDS = ['printfile', 'tender', 'voice'];
 const PC_OPS = ['roots', 'ls', 'find', 'get', 'put', 'mkdir', 'copy', 'pdf', 'print', 'tender', 'check', 'docs',
   'status', 'printers', 'zip', 'log', 'office'];
 // الأوامر الحساسة: وصفها يطلع لصاحب البوت قبل الموافقة
@@ -229,6 +233,7 @@ async function officeCommand(request, env) {
     await enqueue(env, { cmd: data.cmd, text: data.cmd === 'text' ? String(data.text || '').slice(0, 300) : '' });
     await addFeed(env, 'cmd', '🌐 ' + title + (extra ? ':' + extra.replace('\n', ' ') : ''));
   }
+  if (data.cmd === 'volup' || data.cmd === 'voldown' || data.cmd === 'volmute') return new Response('ok', { status: 200 });
   const ok = await tellOwner(env, '🖥️ الموقع\n' + title + extra + '\n🕒 ' + time);
   return new Response(ok ? 'ok' : 'telegram error', { status: ok ? 200 : 502 });
 }
@@ -500,7 +505,7 @@ async function officeUpload(request, env) {
   await env.OFFICE_KV.put(cmd.file, bytes, { expirationTtl: FILE_TTL });
   await enqueue(env, cmd);
   await addFeed(env, 'cmd', '🌐 ' + OFFICE_CMDS[data.cmd] + ': ' + name);
-  await tellOwner(env, '🖥️ الموقع\n' + OFFICE_CMDS[data.cmd] + ': ' + name);
+  if (data.cmd !== 'voice') await tellOwner(env, '🖥️ الموقع\n' + OFFICE_CMDS[data.cmd] + ': ' + name);
   const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
   return json({ ok: true, seen, now: Date.now() });
 }

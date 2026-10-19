@@ -475,6 +475,19 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
         <p class="small muted">كل أمر يوصل لصاحب البوت بتلغرام بنفس الوقت. إذا اللابتوب مطفي أو نايم، الأمر ينتظر وينفذ أول ما يشتغل.</p>
       </section>
       <section class="card span-12">
+        <div class="card-h"><h2>🎙️ تحچي باللابتوب</h2><span class="sp"></span><span class="small muted">صوتك يطلع بسماعات اللابتوب</span></div>
+        <div class="actions" style="align-items:center">
+          <button class="btn primary" type="button" id="talk" style="min-width:160px">🎙️ دوس وامسك لتحچي</button>
+          <span class="small muted" id="talk-st"></span>
+        </div>
+        <div class="actions">
+          <button class="btn" type="button" data-cmd="volup">🔊 علّي الصوت</button>
+          <button class="btn" type="button" data-cmd="voldown">🔉 نزّل الصوت</button>
+          <button class="btn" type="button" data-cmd="volmute">🔇 سكّت / شغّل</button>
+        </div>
+        <p class="small muted">باتجاه واحد: اللابتوب يسمعك بس. ما اكو استماع من مايك اللابتوب.</p>
+      </section>
+      <section class="card span-12">
         <div class="card-h"><h3>سجل اللابتوب</h3><span class="sp"></span><button class="btn sm" type="button" id="feed-refresh">🔄 تحديث</button></div>
         <ul class="feed" id="feed-laptop"></ul>
       </section>
@@ -804,7 +817,7 @@ function renderStatus(){
 $("feed-refresh").addEventListener("click", () => refreshStatus().then(()=>toast("انحدّث ✓")).catch(()=>{}));
 
 // ---------- commands ----------
-const CMD_LABEL = {print:"صفحة تجربة", status:"تقرير الحالة", docs:"فحص المستمسكات", lock:"اقفل الشاشة", sleep:"نوّم", restart:"إعادة تشغيل", shutdown:"طفّي", text:"رسالة للشاشة"};
+const CMD_LABEL = {print:"صفحة تجربة", status:"تقرير الحالة", docs:"فحص المستمسكات", lock:"اقفل الشاشة", sleep:"نوّم", restart:"إعادة تشغيل", shutdown:"طفّي", text:"رسالة للشاشة", volup:"علّي الصوت", voldown:"نزّل الصوت", volmute:"سكّت/شغّل"};
 async function sendCmd(cmd, text){
   if (cmd === "shutdown" && !(await ask("أكيد تطفي اللابتوب؟", "بعدها ما يشتغل إلا واحد يدوس زر التشغيل. «نوّم» أحسن.", "طفّي"))) return;
   if (cmd === "restart" && !(await ask("أكيد تعيد تشغيل اللابتوب؟", "أي ملف مو محفوظ ممكن يروح.", "أعد التشغيل"))) return;
@@ -838,6 +851,57 @@ document.addEventListener("click", e => {
   if (rf) { loadData(rf.dataset.refresh, true); return; }
 });
 $("askf").addEventListener("submit", e => { e.preventDefault(); const v = $("ask").value.trim(); if (!v) return; sendCmd("text", v.slice(0,300)); $("ask").value = ""; });
+
+// ---------- push-to-talk: تسجيل صوت وإرساله يشتغل بسماعات اللابتوب (WAV حتى اللابتوب يشغّله مباشرة) ----------
+(function(){
+  const btn = $("talk"), st = $("talk-st");
+  if (!btn) return;
+  let ctx, stream, node, src, chunks, recording = false;
+  function enc(buffers, rate){
+    let len = 0; for (const b of buffers) len += b.length;
+    const pcm = new Float32Array(len); let o = 0; for (const b of buffers){ pcm.set(b, o); o += b.length; }
+    const buf = new ArrayBuffer(44 + pcm.length*2), v = new DataView(buf);
+    const ws = (p,s) => { for (let i=0;i<s.length;i++) v.setUint8(p+i, s.charCodeAt(i)); };
+    ws(0,"RIFF"); v.setUint32(4, 36+pcm.length*2, true); ws(8,"WAVE"); ws(12,"fmt ");
+    v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+    v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+    ws(36,"data"); v.setUint32(40, pcm.length*2, true);
+    let p = 44; for (let i=0;i<pcm.length;i++){ let x = Math.max(-1,Math.min(1,pcm[i])); v.setInt16(p, x<0?x*0x8000:x*0x7fff, true); p += 2; }
+    return new Blob([buf], {type:"audio/wav"});
+  }
+  async function start(){
+    if (recording) return;
+    if (!LIVE) { toast("تجربة: الصوت ما ينرسل فعلاً"); return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    } catch(e){ toast("ما وصلت للمايك. اسمح للموقع يستخدم المايك.", true); return; }
+    ctx = new (window.AudioContext||window.webkitAudioContext)();
+    src = ctx.createMediaStreamSource(stream); node = ctx.createScriptProcessor(4096,1,1);
+    chunks = []; node.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    src.connect(node); node.connect(ctx.destination); recording = true;
+    btn.classList.add("danger"); btn.textContent = "🔴 يسجّل… ارفع إيدك"; st.textContent = "";
+  }
+  async function stop(){
+    if (!recording) return; recording = false;
+    btn.classList.remove("danger"); btn.textContent = "🎙️ دوس وامسك لتحچي";
+    try { node.disconnect(); src.disconnect(); stream.getTracks().forEach(t=>t.stop()); } catch(e){}
+    const rate = ctx.sampleRate; ctx.close();
+    const secs = chunks.reduce((a,b)=>a+b.length,0)/rate;
+    if (secs < 0.4){ st.textContent = "قصيرة، دوس وامسك أطول"; return; }
+    const blob = enc(chunks, rate);
+    if (blob.size > 14*1024*1024){ st.textContent = "طويلة، جرّب أقصر"; return; }
+    st.textContent = "يرسل…";
+    try {
+      const b64 = await new Promise((res,rej)=>{ const r = new FileReader(); r.onerror = rej; r.onload = () => res(r.result.split(",")[1]); r.readAsDataURL(blob); });
+      await api("/office/upload", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({cmd:"voice", name:"رسالة صوتية.wav", b64})});
+      st.textContent = ""; const on = laptopState().cls === "on";
+      toast("🎙️ انرسل الصوت" + (on ? "" : " · ينتظر اللابتوب"));
+    } catch(e){ if (e instanceof NoPin || e instanceof Locked) { st.textContent=""; return; } st.textContent = "ما انرسل"; toast("ما وصل الصوت", true); }
+  }
+  btn.addEventListener("mousedown", start); btn.addEventListener("mouseup", stop); btn.addEventListener("mouseleave", ()=>{ if(recording) stop(); });
+  btn.addEventListener("touchstart", e=>{ e.preventDefault(); start(); }, {passive:false});
+  btn.addEventListener("touchend", e=>{ e.preventDefault(); stop(); }, {passive:false});
+})();
 
 // ---------- uploads ----------
 async function upload(cmd, files){
