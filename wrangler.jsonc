@@ -15,7 +15,7 @@
   "vars": {
     "AQSA_LIVE_ENABLED": "1",
     "AQSA_COMPANY_ID": "aqsa-alfurat",
-    "AQSA_LIVE_ORIGIN": "https://aqsa-bot.companyaqsaalfurat.workers.dev"
+    "AQSA_LIVE_ORIGIN": "https://aqsaalfurat.com,https://www.aqsaalfurat.com,https://aqsa-bot.companyaqsaalfurat.workers.dev"
   },
   "triggers": { "crons": ["*/5 * * * *"] },
   // الأسرار (TG_TOKEN, OWNER_ID, OFFICE_PIN, MANAGER_PIN, API_KEY, PC_KEY...) تبقى بإعدادات الوسيط ولا تنكتب هنا
