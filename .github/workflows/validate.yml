@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install Python test dependencies
+        run: python3 -m pip install -r .github/requirements-ci.txt
       - name: Validate bundled worker and run tests
         run: npm run check
       - name: Check accidental source credentials

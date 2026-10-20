@@ -105,3 +105,11 @@ tests/worker.test.mjs
 - السجلات الجديدة: evidence/merge-check.log وevidence/merge-build.log. السجلات السابقة أعلاه تبقى دليل الزيادة الأصلية قبل دخول تحديثات main.
 
 لا DNS أو نشر أو خدمات مدفوعة أو طباعة أو اتصال بلابتوب حقيقي أثناء الحل. فرع العمل فقط يتحدث؛ حارث يدمج PR #6 بنفسه.
+
+## إصلاح بيئة GitHub Actions النظيفة
+
+بعد رفع حل التعارض، GitHub أكد mergeable=true، لكن validate فشل لأن حزمة docx مو منصّبة على runner جديد. تكرر نفس الفشل داخل venv معزولة بلا system-site-packages. أضيفت خطوة تثبيت `.github/requirements-ci.txt` قبل الفحص، بإصداري python-docx1.2.0 وopenpyxl3.1.5 المختبرين.
+
+داخل venv الجديدة بعد التثبيت: npm run check نجح بـ202 JavaScript، صفر فشل،21 تجاوزاً لاختبارات المتصفح/PowerShell غير المضبوطة؛ Python3/3 والفحص الأمني والترجمة ناجحة. هذا ما يستبدل فحص Chromium المحلي219+3 الموثّق أعلاه. سجل البيئة النظيفة: evidence/ci-python-check.log.
+
+فحص Workers Builds الخارجي رجع failure أيضاً؛ GitHub ما يعرض سبب البناء، فقط رابط Cloudflare، وannotations فارغة. لم نغيّر إعدادات Cloudflare أو نطلب نشر/إعادة نشر؛ لا ندّعي معرفة سبب هالفشل أو نجاح النشر.
