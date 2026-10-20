@@ -1,3 +1,5 @@
+# SUPERSEDED (2026-10-20): the real adapter is the "#region AQSA LIVE adapter" inside bot/laptop/agent.ps1.
+# Kept only as the original mock-only protocol reference from the parallel builder; not shipped or installed.
 # AQSA LIVE isolated poller. NO installation, printing, shell, or factory invocation.
 # Windows PowerShell 5.1+; script must run under the intended Windows account.
 Set-StrictMode -Version Latest

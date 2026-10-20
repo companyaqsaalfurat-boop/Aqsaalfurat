@@ -179,7 +179,7 @@ function Print-BotFile($c) {
 # أوامر المصنع المسموحة بس (المصنع برنامج ثابت منصّب ويه البرنامج)
 function Run-Factory([string[]]$fargs) {
   if (-not $python -or -not (Test-Path $factory)) { throw 'مصنع المناقصات مو منصّب (Python ناقص). أعد التنصيب.' }
-  if (@('build', 'check', 'docs') -notcontains $fargs[0]) { throw "أمر مصنع غير مسموح: $($fargs[0])" }
+  if (@('build', 'check', 'docs', 'draft-request') -notcontains $fargs[0]) { throw "أمر مصنع غير مسموح: $($fargs[0])" }
   $env:PYTHONIOENCODING = 'utf-8'
   $all = @($factory) + $fargs
   if ($dataDir -and ($fargs -notcontains '--data')) { $all += @('--data', $dataDir) }
@@ -880,6 +880,234 @@ function Watch-Power {
   }
 }
 
+#region AQSA LIVE adapter
+# محوّل AQSA LIVE: يسحب مهام الوسيط الجديدة (D1) بطلبات موقّعة بمفتاح جهاز مستقل، وينفّذ بس عمليات ثابتة
+# من مكتبة البرنامج نفسها. ماكو أوامر حرة ولا كود من النموذج. مطفي إلا إذا انضبط live-device.json وlive-device.xml.
+# كل مهمة إلها إيصال دائم بـ live-receipts\ قبل التنفيذ وبعده: إذا انقطع النت بعد التنفيذ، النتيجة تنرسل بعدين،
+# والعملية اللي إلها أثر (مسودة) ما تتعاد أبداً حتى لو الوسيط رجّعها.
+# الفحص: tests/aqsa-adapter-ps.check.mjs يشغّل هذا القسم نفسه (بين #region و#endregion).
+$LiveReadOnly = @('mock_noop', 'device_status', 'printer_list')
+$LiveSideEffect = @('draft_tender_request')
+$LiveDraftKeys = @('tender_id', 'company_id', 'company_key', 'decision_id', 'binding_hash', 'title', 'number', 'entity', 'closing')
+
+function Live-Hex([byte[]]$b) { return -join ($b | ForEach-Object { $_.ToString('x2') }) }
+
+function Live-ToHash($o) {
+  $h = @{}
+  if ($null -eq $o) { return $h }
+  foreach ($p in $o.PSObject.Properties) { $h[$p.Name] = $p.Value }
+  return $h
+}
+
+# $live: @{ origin; deviceId; secret; receipts; handlers; http; allowLoopback }
+function Live-New($origin, $deviceId, $secret, $receipts, $handlers, [switch]$AllowLoopback) {
+  $o = "$origin".TrimEnd('/')
+  $okOrigin = ($o -match '^https://[A-Za-z0-9.-]+(:443)?$') -or ($AllowLoopback -and $o -match '^http://127\.0\.0\.1:\d{2,5}$')
+  if (-not $okOrigin) { throw 'LIVE_HTTPS_ORIGIN_REQUIRED' }
+  if ("$deviceId" -notmatch '^[A-Za-z0-9_-]{1,64}$') { throw 'LIVE_BAD_DEVICE_ID' }
+  if ("$secret".Length -lt 32) { throw 'LIVE_DEVICE_SECRET_TOO_SHORT' }
+  New-Item -ItemType Directory -Force -Path $receipts, (Join-Path $receipts 'done') | Out-Null
+  Add-Type -AssemblyName System.Net.Http
+  try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+  $http = New-Object System.Net.Http.HttpClient
+  $http.Timeout = [TimeSpan]::FromSeconds(20)
+  return @{ origin = $o; deviceId = "$deviceId"; secret = "$secret"; receipts = $receipts; handlers = $handlers; http = $http }
+}
+
+# طلب موقّع: HMAC-SHA256 على POST + المسار + بصمة الجسم + الوقت + nonce (الوسيط يرفض التكرار والوقت البعيد)
+function Live-Request($live, [string]$action, $body) {
+  if ($action -notmatch '^(heartbeat|claim|ack|result)$') { throw 'LIVE_BAD_ACTION' }
+  $path = '/api/aqsa/v1/agent/' + $action
+  $enc = New-Object System.Text.UTF8Encoding($false)
+  $bytes = $enc.GetBytes((ConvertTo-Json -InputObject $body -Compress -Depth 8))
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try { $bh = Live-Hex $sha.ComputeHash($bytes) } finally { $sha.Dispose() }
+  $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
+  $nonce = [Guid]::NewGuid().ToString('N')
+  $hm = [Security.Cryptography.HMACSHA256]::new($enc.GetBytes($live.secret))
+  try { $sig = Live-Hex $hm.ComputeHash($enc.GetBytes("POST`n$path`n$bh`n$ts`n$nonce")) } finally { $hm.Dispose() }
+  $req = New-Object System.Net.Http.HttpRequestMessage ([System.Net.Http.HttpMethod]::Post), ($live.origin + $path)
+  $req.Headers.Add('X-Aqsa-Device-Id', $live.deviceId)
+  $req.Headers.Add('X-Aqsa-Timestamp', $ts)
+  $req.Headers.Add('X-Aqsa-Nonce', $nonce)
+  $req.Headers.Add('X-Aqsa-Signature', $sig)
+  $req.Content = New-Object System.Net.Http.ByteArrayContent (, $bytes)
+  $req.Content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue 'application/json'
+  $resp = $live.http.SendAsync($req).GetAwaiter().GetResult()
+  $text = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+  $obj = $null
+  if ($text) { try { $obj = $text | ConvertFrom-Json } catch { $obj = $null } }
+  return @{ status = [int]$resp.StatusCode; body = $obj }
+}
+
+function Live-ReceiptPath($live, $jobId, [switch]$Done) {
+  $d = $live.receipts
+  if ($Done) { $d = Join-Path $d 'done' }
+  return Join-Path $d ($jobId + '.json')
+}
+
+# كتابة ذرية: ملف مؤقت بنفس المجلد ثم استبدال، حتى الانقطاع ما يخلي إيصال نص مكتوب
+function Live-SaveReceipt($live, $r) {
+  $r.at = (Get-Date).ToString('o')
+  $path = Live-ReceiptPath $live $r.job_id
+  $tmp = $path + '.tmp'
+  [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $r -Depth 8), (New-Object System.Text.UTF8Encoding($false)))
+  if (Test-Path -LiteralPath $path) { [IO.File]::Replace($tmp, $path, [NullString]::Value) } else { [IO.File]::Move($tmp, $path) }
+  if ($r.state -eq 'reported' -or $r.state -eq 'rejected') {
+    $done = Live-ReceiptPath $live $r.job_id -Done
+    if (Test-Path -LiteralPath $done) { Remove-Item -LiteralPath $done -Force }
+    [IO.File]::Move($path, $done)
+  }
+}
+
+function Live-LoadReceipt($live, $jobId) {
+  foreach ($p in @((Live-ReceiptPath $live $jobId), (Live-ReceiptPath $live $jobId -Done))) {
+    if (Test-Path -LiteralPath $p) { return Live-ToHash (Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json) }
+  }
+  return $null
+}
+
+function Live-Report($live, $r) {
+  $resp = Live-Request $live 'result' @{ job_id = $r.job_id; lease_token = $r.lease_token; state = $r.outcome; result = $r.result }
+  if ($resp.status -eq 200) { $r.state = 'reported' }
+  elseif ($resp.status -eq 400 -or $resp.status -eq 409) { $r.state = 'rejected'; $r.reject = $resp.status }
+  else { return $false }   # شبكة أو خطأ بالوسيط: الإيصال يبقى «executed» وينرسل بالدورة الجاية
+  Live-SaveReceipt $live $r
+  return $true
+}
+
+# بعد إعادة تشغيل أو انقطاع: نكمّل من الإيصالات. ما نعيد تنفيذ أي عملية إلها أثر.
+function Live-Resume($live) {
+  foreach ($f in @(Get-ChildItem -LiteralPath $live.receipts -Filter '*.json' -File -ErrorAction SilentlyContinue)) {
+    $r = Live-ToHash (Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json)
+    if ($r.state -eq 'executed') { Live-Report $live $r | Out-Null }
+    elseif ($r.state -eq 'executing') {
+      if ($r.side_effect) {
+        # انقطع وقت التنفيذ: ما نعرف إذا الملف انكتب. نبلّغ «غير مؤكد» حتى حارث يراجع، وما نعيد.
+        $r.outcome = 'uncertain'; $r.result = @{ code = 'INTERRUPTED_DURING_EXECUTION' }; $r.state = 'executed'
+        Live-SaveReceipt $live $r; Live-Report $live $r | Out-Null
+      } else { $r.state = 'abandoned'; Live-SaveReceipt $live $r }
+    }
+    elseif ($r.state -eq 'acking') {
+      # الـ ACK ما تأكد ولا بدينا: نبلّغ إن العملية ما بدت (إذا الوسيط سجّل الـ ACK، هذا يسوّي التسوية)
+      $r.outcome = 'failed'; $r.result = @{ code = 'NOT_STARTED' }; $r.state = 'executed'
+      Live-SaveReceipt $live $r; Live-Report $live $r | Out-Null
+    }
+  }
+}
+
+function Live-CheckParams($type, $p) {
+  $h = Live-ToHash $p
+  $keys = @($h.Keys)
+  if ($type -eq 'mock_noop') {
+    foreach ($k in $keys) { if ($k -ne 'label') { throw 'LIVE_PARAMS' } }
+    return @{}
+  }
+  if ($type -ne 'draft_tender_request') {
+    if ($keys.Count) { throw 'LIVE_PARAMS' }
+    return @{}
+  }
+  if ($keys.Count -ne $LiveDraftKeys.Count) { throw 'LIVE_PARAMS' }
+  foreach ($k in $LiveDraftKeys) {
+    if (-not $h.ContainsKey($k) -or $h[$k] -isnot [string] -or $h[$k].Length -gt 300 -or $h[$k] -match '[\x00-\x1f]') { throw 'LIVE_PARAMS' }
+  }
+  if ($h.binding_hash -notmatch '^[a-f0-9]{64}$') { throw 'LIVE_PARAMS' }
+  foreach ($k in @('tender_id', 'company_id', 'decision_id')) { if ($h[$k] -notmatch '^[A-Za-z0-9_.:-]{1,128}$') { throw 'LIVE_PARAMS' } }
+  if (-not $h.title.Trim() -or -not $h.company_key.Trim()) { throw 'LIVE_PARAMS' }
+  return $h
+}
+
+function Live-Tick($live) {
+  Live-Resume $live
+  $c = Live-Request $live 'claim' @{}
+  if ($c.status -ne 200) { throw "LIVE_CLAIM_HTTP_$($c.status)" }
+  $job = $c.body.job
+  if ($null -eq $job) { return 'idle' }
+  $jid = "$($job.job_id)"
+  if ($jid -notmatch '^job-[0-9a-f-]{36}$') { throw 'LIVE_BAD_JOB_ID' }
+  $type = "$($job.type)"
+  $side = $LiveSideEffect -contains $type
+  $r = @{ job_id = $jid; type = $type; side_effect = $side; lease_token = "$($job.lease_token)"; state = 'acking'; outcome = $null; result = $null }
+  $known = ($LiveReadOnly + $LiveSideEffect) -contains $type
+  $params = $null
+  if ($known -and $live.handlers.ContainsKey($type)) {
+    try { $params = Live-CheckParams $type $job.params } catch { $params = $null; $r.result = @{ code = 'INVALID_PARAMS' } }
+  } else { $r.result = @{ code = 'OPERATION_NOT_INSTALLED' } }
+  $prev = Live-LoadReceipt $live $jid
+  if ($side -and $prev -and $prev.state -ne 'acking') {
+    # نفس العملية رجعت تنعرض بعد ما بدينا بيها: ما ننفذها مرة ثانية
+    $params = $null; $r.result = @{ code = 'ALREADY_HANDLED_SEE_RECEIPT' }
+  }
+  Live-SaveReceipt $live $r
+  $a = Live-Request $live 'ack' @{ job_id = $jid; lease_token = $r.lease_token }
+  if ($a.status -ne 200) { return 'ack_failed' }   # الإيصال «acking»: الدورة الجاية تبلّغ إنها ما بدت
+  if ($null -eq $params) {
+    $r.outcome = $(if ($r.result.code -eq 'ALREADY_HANDLED_SEE_RECEIPT') { 'uncertain' } else { 'failed' })
+    $r.state = 'executed'; Live-SaveReceipt $live $r; Live-Report $live $r | Out-Null
+    return 'refused'
+  }
+  $r.state = 'executing'; Live-SaveReceipt $live $r
+  try {
+    $r.result = & $live.handlers[$type] $params
+    $r.outcome = 'completed'
+  } catch {
+    $r.outcome = 'failed'; $r.result = @{ code = 'EXECUTION_FAILED' }
+    if (Get-Command Log -ErrorAction SilentlyContinue) { Log "live $type failed: $_" }
+  }
+  $r.state = 'executed'; Live-SaveReceipt $live $r
+  if (Live-Report $live $r) { return $r.outcome }
+  return 'result_pending'
+}
+
+function Live-Text($v, $n) { $t = "$v"; if ($t.Length -gt $n) { $t = $t.Substring(0, $n) }; return $t }
+
+# العمليات الثابتة: كل وحدة تستدعي دالة موجودة بالبرنامج، والنتيجة بحقول محددة بس
+function Live-DefaultHandlers {
+  return @{
+    'mock_noop' = { param($p) return @{ code = 'MOCK_NOOP_ONLY' } }
+    'device_status' = { param($p)
+      $s = Laptop-Status
+      return @{ computer = (Live-Text $s.computer 120); version = (Live-Text $s.version 120); battery = (Live-Text $s.battery 120)
+        charger = (Live-Text $s.charger 120); default_printer = (Live-Text $s.defaultPrinter 120); word = [bool]$s.word; python = [bool]$s.python
+        google_drive = [bool]$s.googleDrive; print_waiting = [int]$s.printFolderWaiting; tender_jobs_waiting = [int]$s.tenderJobsWaiting
+        up_since = (Live-Text $s.upSince 120); agent_since = (Live-Text $s.agentSince 120)
+        disks = @($s.disks | Select-Object -First 12 | ForEach-Object { @{ drive = (Live-Text $_.drive 4); free_gb = [double]$_.freeGB } }) }
+    }
+    'printer_list' = { param($p)
+      return @{ printers = @(Printer-List | Select-Object -First 20 | ForEach-Object { @{ name = (Live-Text $_.name 120); default = [bool]$_.default; status = (Live-Text $_.status 60); jobs = [int]$_.jobs } }) }
+    }
+    'draft_tender_request' = { param($p)
+      # مسودة «طلب مناقصة» بمجلد «مسودات»: المصنع ما يرقّم ولا يبني ولا يكتب بـ«طلبات»
+      $spec = @{ company = $p.company_key; entity = $p.entity; number = $p.number; title = $p.title; closing = $p.closing; ref = $p.decision_id }
+      $specPath = Join-Path $env:TEMP ('live-' + $p.decision_id + '.json')
+      [IO.File]::WriteAllText($specPath, (ConvertTo-Json -InputObject $spec -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+      try { $out = Run-Factory @('draft-request', $specPath) } finally { Remove-Item -LiteralPath $specPath -Force -ErrorAction SilentlyContinue }
+      if (-not $out.ok) { throw ((@($out.errors) -join '; ')) }
+      return @{ kind = "$($out.kind)"; file = (Live-Text $out.file 160); folder = (Live-Text $out.folder 160); numbered = $false; printed = $false
+        missing = @($out.missing | Select-Object -First 30 | ForEach-Object { Live-Text $_ 80 }) }
+    }
+  }
+}
+#endregion AQSA LIVE adapter
+
+# AQSA LIVE: مطفي إلا إذا حارث ضبط مفتاح الجهاز (live-setup.ps1). كل 15 ثانية دورة وحدة، بنفس الحلقة حتى ما يصير تنفيذين بنفس الوقت.
+$liveState = $null
+$liveCfgFile = Join-Path $dir 'live-device.json'
+$liveKeyFile = Join-Path $dir 'live-device.xml'
+if ((Test-Path -LiteralPath $liveCfgFile) -and (Test-Path -LiteralPath $liveKeyFile)) {
+  try {
+    $lc = Get-Content -LiteralPath $liveCfgFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($lc.enabled -eq $true) {
+      $sec = Import-Clixml -LiteralPath $liveKeyFile
+      $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+      try { $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+      $liveState = Live-New $base $lc.deviceId $plain (Join-Path $dir 'live-receipts') (Live-DefaultHandlers)
+      $plain = $null
+      Log 'live adapter enabled'
+    }
+  } catch { Log "live adapter off: $_" }
+}
+$liveLast = [datetime]::MinValue
 Log 'agent started'
 # نماذج طلبات الأدوات (دراسة كلفة، جدول كميات، القسم الرابع) بمجلد المصنع، ما يكتب فوك موجود
 if ($python -and $dataDir -and (Test-Path $tools)) {
@@ -908,6 +1136,10 @@ while ($true) {
   } catch { Log "poll: $_" }
   # بعد تحديث: نطلع، والـ launcher يشغّل النسخة الجديدة
   if ($restartNow) { Report "⬆️ انحطت النسخة الجديدة، البرنامج يعيد تشغيل نفسه"; exit 0 }
+  if ($liveState -and ((Get-Date) - $liveLast).TotalSeconds -ge 15) {
+    $liveLast = Get-Date
+    try { $lr = Live-Tick $liveState; if ($lr -ne 'idle') { Log "live: $lr" } } catch { Log "live: $_" }
+  }
   Watch-PrintFolder
   Watch-SoundFolder
   Watch-Jobs
