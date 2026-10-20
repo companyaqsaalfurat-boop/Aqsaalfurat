@@ -324,6 +324,50 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
   .marble{padding:18px 12px 16px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* وضع المدير: شاشة المناقصات تبقى الأساس، وسهيل يبرز عند التفاعل فقط. */
+.manager-mode main{max-width:1440px;padding:clamp(12px,2.5vw,30px)}
+.manager-mode #v-tenders{gap:0}
+.manager-mode #v-tenders>:not(#suhail-manager){display:none!important}
+.suhail-manager{min-height:calc(100vh - 170px);display:flex;flex-direction:column;gap:18px;color:#f4f4f0}
+.suhail-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#727b83;font-size:13px}
+.suhail-topline strong{color:#b48b42;letter-spacing:.04em}
+.suhail-surface{position:relative;overflow:hidden;min-height:350px;border:1px solid #ffffff15;border-radius:24px;background:radial-gradient(ellipse at 50% 16%,#284238 0,#1d2829 33%,#181d21 76%);box-shadow:0 20px 55px #1112;transition:opacity .55s ease,transform .55s ease,filter .55s ease}
+.suhail-idle{min-height:350px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:30px 24px;text-align:center;transition:opacity .45s ease,transform .45s ease}
+.suhail-orb-wrap{position:relative;width:148px;height:148px;display:grid;place-items:center;margin-bottom:12px}
+.suhail-orbit{position:absolute;inset:5px;border:1px solid #d9c18a38;border-radius:50%;box-shadow:0 0 0 14px #d9c18a08,0 0 0 30px #d9c18a05}
+.suhail-orb{width:84px;height:84px;border:1px solid #d8d0af;border-radius:50%;background:radial-gradient(circle at 32% 27%,#dce4c9,#829b83 28%,#344e4a 60%,#202b32 82%);box-shadow:inset 0 0 22px #f6f2d173,0 0 42px #a5c89e40;display:grid;place-items:center;color:#f2f3da;font:700 36px var(--display);text-shadow:0 0 16px #f0f3d8}
+.suhail-manager[data-state="idle"] .suhail-orbit{animation:suhail-breathe 6s ease-in-out infinite}
+@keyframes suhail-breathe{50%{transform:scale(1.055);opacity:.62}}
+.suhail-idle h1{font:700 clamp(28px,4vw,42px)/1.25 var(--display);margin:4px 0 8px;color:#f5f2e8}
+.suhail-idle p{margin:0;color:#a9b0ad;font-size:15px}
+.suhail-featured{width:min(720px,100%);margin-top:22px;padding:17px 22px;text-align:start;border-radius:15px;background:#ffffff0b;border:1px solid #ffffff14;transition:opacity .35s ease}
+.suhail-featured.is-changing{opacity:.25}
+.suhail-featured-head{display:flex;justify-content:space-between;gap:10px;color:#d8c591;font-size:12px;margin-bottom:8px}
+.suhail-featured h2{font:600 clamp(16px,2.1vw,21px)/1.6 var(--body);margin:0;color:#f0f1eb}
+.suhail-featured p{margin-top:8px;color:#b9c1be;font-size:13px}
+.suhail-tender-count{color:#9ca7a2;font-size:12px;margin-top:10px}
+.suhail-active{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:clamp(20px,6vw,72px);padding:30px;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .45s ease,transform .45s ease}
+.suhail-manager[data-state="listening"] .suhail-active,.suhail-manager[data-state="understanding"] .suhail-active,.suhail-manager[data-state="speaking"] .suhail-active,.suhail-manager[data-state="working"] .suhail-active,.suhail-manager[data-state="approval"] .suhail-active,.suhail-manager[data-state="clarify"] .suhail-active,.suhail-manager[data-state="error"] .suhail-active{opacity:1;transform:none;pointer-events:auto}
+.suhail-manager[data-state="listening"] .suhail-idle,.suhail-manager[data-state="understanding"] .suhail-idle,.suhail-manager[data-state="speaking"] .suhail-idle,.suhail-manager[data-state="working"] .suhail-idle,.suhail-manager[data-state="approval"] .suhail-idle,.suhail-manager[data-state="clarify"] .suhail-idle,.suhail-manager[data-state="error"] .suhail-idle{opacity:0;transform:scale(.98);pointer-events:none}
+.suhail-manager[data-state="listening"] .suhail-orbit,.suhail-manager[data-state="speaking"] .suhail-orbit{animation:suhail-breathe 1.7s ease-in-out infinite}
+.suhail-manager[data-state="understanding"] .suhail-orb,.suhail-manager[data-state="working"] .suhail-orb{box-shadow:inset 0 0 22px #f6f2d173,0 0 52px #d9c18a6b}
+.suhail-manager[data-state="speaking"] .suhail-orb{box-shadow:inset 0 0 22px #f6f2d173,0 0 56px #a5c89e8a}
+.suhail-active .suhail-orb-wrap{flex:none}
+.suhail-response{width:min(600px,100%);text-align:start}
+.suhail-response h2{font:700 clamp(22px,3vw,32px)/1.4 var(--display);margin:0 0 8px;color:#f4f1e7}
+.suhail-response p{font-size:15px;line-height:1.9;color:#c4cbc6;white-space:pre-line;margin:0}
+.suhail-transcript{margin-top:12px!important;color:#ddc99a!important;font-size:13px!important}
+.suhail-controls{display:flex;align-items:center;justify-content:center;gap:10px;max-width:800px;width:100%;margin-inline:auto}
+.suhail-mic{width:56px;height:56px;border:1px solid #cbb77d;border-radius:50%;background:linear-gradient(145deg,#bd9a55,#80602a);color:white;font-size:22px;cursor:pointer;box-shadow:0 7px 22px #80602a35;flex:none}
+.suhail-mic:hover{filter:brightness(1.08)}
+.suhail-mic[aria-pressed="true"]{background:#31584c;border-color:#a7d6ab;box-shadow:0 0 0 6px #a7d6ab20}
+.suhail-input{height:48px;min-width:0;flex:1;border-radius:13px!important;background:#fff!important;color:#191c1d!important;border:1px solid #c8c7be!important;font-size:15px!important}
+.suhail-send{height:48px;padding:0 17px;border-radius:13px;border:1px solid #bf9d59;background:#262b2b;color:#f4e7c4;font:600 14px var(--body);cursor:pointer}
+.suhail-hint{text-align:center;font-size:12px;color:#89928e;min-height:19px}
+.manager-mode[data-suhail-active="true"] .suhail-surface{background:radial-gradient(ellipse at 35% 40%,#283a37 0,#1c2428 54%,#171b20 100%)}
+@media(max-width:700px){.suhail-surface{min-height:420px}.suhail-idle{min-height:420px;padding:20px}.suhail-active{flex-direction:column;gap:0;padding:22px}.suhail-active .suhail-orb-wrap{height:118px;width:118px;margin:0}.suhail-active .suhail-orb{width:70px;height:70px}.suhail-response{text-align:center}.suhail-featured{padding:14px 16px}.suhail-controls{gap:7px}.suhail-send{padding:0 12px}}
+@media(prefers-reduced-motion:reduce){.suhail-manager[data-state="idle"] .suhail-orbit,.suhail-manager[data-state="listening"] .suhail-orbit,.suhail-manager[data-state="speaking"] .suhail-orbit{animation:none!important}.suhail-surface,.suhail-idle,.suhail-active,.suhail-featured{transition:none!important}}
 </style>
 </head>
 <body>
@@ -497,6 +541,26 @@ dialog .actions{margin-top:16px;justify-content:flex-end}
 
   <!-- المناقصات -->
   <section class="view" id="v-tenders" hidden>
+    <section id="suhail-manager" class="suhail-manager" data-state="idle" data-demo="false" hidden aria-label="مكتب سهيل للمناقصات">
+      <div class="suhail-topline"><strong>أقصى الفرات</strong><span id="suhail-update" aria-live="polite">مناقصات المنصة الرسمية</span><span id="suhail-demo-banner" hidden style="color:#f4d38a">عرض تجريبي — بيانات وهمية</span></div>
+      <div class="suhail-surface">
+        <div class="suhail-idle" id="suhail-idle">
+          <div class="suhail-orb-wrap" aria-hidden="true"><div class="suhail-orbit"></div><div class="suhail-orb">س</div></div>
+          <h1>سهيل</h1><p>مساعد مكتب المدير</p>
+          <article class="suhail-featured" id="suhail-featured-tender"><div class="suhail-featured-head"><span id="suhail-tender-gov">المناقصات المفتوحة</span><span id="suhail-tender-close"></span></div><h2 id="suhail-tender-title">جاري جلب المناقصات…</h2><p id="suhail-tender-entity"></p><div class="suhail-tender-count" id="suhail-tender-count"></div></article>
+        </div>
+        <div class="suhail-active" aria-live="polite">
+          <div class="suhail-orb-wrap" aria-hidden="true"><div class="suhail-orbit"></div><div class="suhail-orb">س</div></div>
+          <div class="suhail-response"><h2 id="suhail-state-label">سهيل جاهز يسمعك</h2><p id="suhail-answer">اضغط المايك واحچي عن المناقصات، أو اكتب سؤالك.</p><p class="suhail-transcript" id="suhail-transcript"></p></div>
+        </div>
+      </div>
+      <form class="suhail-controls" id="suhail-form">
+        <button class="suhail-mic" id="suhail-mic" type="button" aria-label="ابدأ الحچي ويه سهيل" aria-pressed="false">🎙</button>
+        <input class="suhail-input" id="suhail-input" type="text" autocomplete="off" maxlength="240" placeholder="اكتب طلبك أو اضغط المايك" aria-label="اكتب سؤالاً لسهيل">
+        <button class="suhail-send" type="submit">اسأل سهيل</button>
+      </form>
+      <p class="suhail-hint" id="suhail-hint">اضغط المايك حتى يبدأ الاستماع؛ ماكو استماع تلقائي. النتائج من بيانات المناقصات المعروضة.</p>
+    </section>
     <div class="card">
       <div class="card-h"><h2>المناقصات</h2><span class="sp"></span><span class="small muted" id="t-at"></span><button class="btn sm" type="button" id="t-refresh">🔄</button></div>
       <div class="chips" id="t-src" role="group" aria-label="المصدر">
@@ -779,13 +843,18 @@ $("pinf").addEventListener("submit", async e => {
 
 // ---------- status & feed ----------
 async function refreshStatus(){
-  if (!LIVE) { S.status = DEMO.status; renderStatus(); return; }
+  if (!LIVE) { S.status = DEMO.status; S.owner = new URLSearchParams(location.search).get("manager-preview") !== "1"; document.body.classList.toggle("manager-mode", !S.owner); $("suhail-manager").hidden = S.owner; $("suhail-manager").dataset.demo = String(!S.owner); $("suhail-demo-banner").hidden = S.owner; if (!S.owner) startSuhailTicker(); else { clearInterval(suhailTickerTimer); suhailTickerTimer = 0; } renderStatus(); return; }
   S.status = await api("/office/api");
   S.dataOn = !!S.status.data;
   $("logout").hidden = !LIVE;
   // المدير (MANAGER_PIN) يشوف المناقصات بس، والباقي لحارث
   const owner = S.status.role !== "manager";
   S.owner = owner;
+  document.body.classList.toggle("manager-mode", !owner);
+  $("suhail-manager").hidden = owner;
+  $("suhail-manager").dataset.demo = "false";
+  $("suhail-demo-banner").hidden = true;
+  if (!owner) { renderSuhailTenders(); startSuhailTicker(); } else { clearInterval(suhailTickerTimer); suhailTickerTimer = 0; }
   document.querySelectorAll('#nav,#pill').forEach(el => el.hidden = !owner);
   $("hud-logout").hidden = false;
   if (!owner && VIRTUAL) { leaveVirtual(); go("tenders"); }
@@ -1020,7 +1089,7 @@ function renderData(){
   const top = sortTenders(open).slice(0,5);
   $("soon").innerHTML = !haveT && S.itp === false && !S.dataOn ? `<li class="empty">ماكو مصدر مناقصات بعد.</li>` : !haveT ? `<li><div class="skeleton" style="flex:1"></div></li>` :
     top.length ? top.map(t => `<li><span title="${esc(t.title)}">${esc(t.title||t.entity)}</span><span class="tag">${esc(t.gov)}</span>${leftTag(daysLeft(t.closing))}</li>`).join("") : `<li class="empty">ماكو مناقصات مفتوحة.</li>`;
-  renderTenders(); renderRequests();
+  renderTenders(); renderSuhailTenders(); renderRequests();
   if (window.__office3d) { window.__office3d.tenders(open.length, soon.length, top, sortTenders(open), tvStats()); window.__office3d.data(); }
 }
 function renderTenders(){
@@ -1048,6 +1117,101 @@ function renderTenders(){
   const more = rows.length > MAXR ? `<div class="card"><p class="muted">تطلع أول ${MAXR} من ${rows.length}. ضيّق البحث أو اختار محافظة.</p></div>` : "";
   box.innerHTML = rows.length ? rows.slice(0, MAXR).map(t => t.src === "itp" ? itpCard(t) : sheetCard(t)).join("") + more : `<div class="card"><p class="muted">ماكو مناقصات بهذا الفلتر.</p></div>`;
 }
+
+// ---------- واجهة سهيل للمدير (بحث ضمن بيانات المنصة وصوت المتصفح فقط) ----------
+const SUHAIL_LABELS = {idle:"سهيل جاهز يسمعك",listening:"دا أسمعك…",understanding:"دا أفهم طلبك…",speaking:"سهيل دا يحچي…",working:"دا أبحث بالمناقصات…",approval:"موافقة المدير مطلوبة",clarify:"أحتاج توضيح",error:"الصوت مو متاح"};
+let suhailRecognition = null, suhailUtterance = null, suhailReturnTimer = 0, suhailTickerTimer = 0, suhailFeaturedIndex = 0;
+function setSuhailState(state, answer, transcript){
+  const root = $("suhail-manager"); if (!root) return;
+  root.dataset.state = state; $("suhail-state-label").textContent = SUHAIL_LABELS[state] || SUHAIL_LABELS.clarify;
+  if (answer !== undefined) $("suhail-answer").textContent = answer;
+  if (transcript !== undefined) $("suhail-transcript").textContent = transcript ? "سمعتك: «" + transcript + "»" : "";
+  $("suhail-mic").setAttribute("aria-pressed", String(state === "listening")); document.body.dataset.suhailActive = String(state !== "idle");
+  clearTimeout(suhailReturnTimer);
+  if (state !== "idle") suhailReturnTimer = setTimeout(setSuhailIdle, state === "speaking" || state === "listening" ? 42000 : ["clarify","error","approval"].includes(state) ? 22000 : 45000);
+}
+function setSuhailIdle(){
+  clearTimeout(suhailReturnTimer);
+  stopSuhailSpeech();
+  if (suhailRecognition) { try { suhailRecognition.stop(); } catch(e) {} suhailRecognition = null; }
+  setSuhailState("idle", "اضغط المايك واحچي عن المناقصات، أو اكتب سؤالك.", "");
+}
+function stopSuhailSpeech(){ if (window.speechSynthesis) { suhailUtterance = null; window.speechSynthesis.cancel(); } }
+function suhailOpenTenders(){
+  if (!Array.isArray(S.itp)) return [];
+  return sortTenders(S.itp.filter(t => daysLeft(t.closing) === null || daysLeft(t.closing) >= 0));
+}
+function renderSuhailTenders(){
+  const root = $("suhail-manager"); if (!root || root.hidden) return;
+  const list = suhailOpenTenders();
+  $("suhail-update").textContent = root.dataset.demo === "true" ? "عرض تجريبي — مناقصات اصطناعية" : S.itpAt ? "آخر تحديث " + ago(S.itpAt) : "مناقصات المنصة الرسمية";
+  $("suhail-tender-count").textContent = S.itp === false ? "تعذر جلب بيانات المنصة" : list.length ? "مناقصة مفتوحة · " + (S.itpOpen || list.length) + " بالمنصة" : S.itp ? "ماكو مناقصات مفتوحة حالياً" : "جاري جلب المناقصات…";
+  if (!list.length) { $("suhail-tender-gov").textContent = "المناقصات"; $("suhail-tender-close").textContent = ""; $("suhail-tender-title").textContent = S.itp === false ? "تعذر الاتصال بالمنصة" : "ماكو مناقصات معروضة هسه"; $("suhail-tender-entity").textContent = "دوس تحديث من شاشة المناقصات إذا تريد تعيد المحاولة."; return; }
+  suhailFeaturedIndex %= list.length; const t = list[suhailFeaturedIndex];
+  $("suhail-tender-gov").textContent = [t.gov,t.sub].filter(Boolean).join(" · ") || "مناقصة مفتوحة";
+  $("suhail-tender-close").textContent = t.closing ? "الغلق " + t.closing : "";
+  $("suhail-tender-title").textContent = t.title || "بدون عنوان في المصدر";
+  $("suhail-tender-entity").textContent = t.entity || "الجهة غير مذكورة في المصدر";
+}
+function startSuhailTicker(){
+  if (suhailTickerTimer) return;
+  suhailTickerTimer = setInterval(() => {
+    const list = suhailOpenTenders();
+    if (document.hidden || $("suhail-manager").hidden || $("suhail-manager").dataset.state !== "idle" || list.length < 2) return;
+    $("suhail-featured-tender").classList.add("is-changing");
+    setTimeout(() => { if (!$("suhail-manager").hidden && $("suhail-manager").dataset.state === "idle") { suhailFeaturedIndex = (suhailFeaturedIndex + 1) % list.length; renderSuhailTenders(); } $("suhail-featured-tender").classList.remove("is-changing"); }, 350);
+  }, reduced ? 30000 : 18000);
+}
+function normalizeSuhailText(value){ return String(value||"").toLowerCase().replace(/[\u064b-\u065f\u0670]/g,"").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/[ىي]/g,"ي").trim(); }
+function speakSuhail(text, keepState){
+  if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") { setSuhailState("error", "الصوت مو متاح بهذا المتصفح. تكدر تقرأ الجواب المكتوب أو تستخدم الكتابة."); return; }
+  const spoken = String(text||"").slice(0,420).replace(/IQD/gi,"دينار عراقي").replace(/\b([A-Z]{2,})-(\d+)\/(\d{4})\b/g,"$1، رقم $2 لسنة $3");
+  try {
+    const utter = new SpeechSynthesisUtterance(spoken); utter.lang = "ar-IQ"; utter.rate = 0.91; utter.pitch = 1;
+    const voices = window.speechSynthesis.getVoices() || [];
+    utter.voice = voices.find(v => (v.lang||"").toLowerCase() === "ar-iq") || voices.find(v => (v.lang||"").toLowerCase().startsWith("ar")) || null;
+    stopSuhailSpeech(); suhailUtterance = utter;
+    utter.onend = () => { if (suhailUtterance === utter && ["speaking","approval"].includes($("suhail-manager").dataset.state)) setSuhailIdle(); };
+    utter.onerror = () => { if (suhailUtterance === utter && ["speaking","approval"].includes($("suhail-manager").dataset.state)) setSuhailState("error", "ما اشتغل صوت المتصفح؛ الجواب موجود مكتوباً."); };
+    if (!keepState) setSuhailState("speaking", text); window.speechSynthesis.speak(utter);
+  } catch(e) { setSuhailState("error", "ما اشتغل صوت المتصفح؛ الجواب موجود مكتوباً."); }
+}
+function answerSuhail(raw){
+  const input = String(raw||"").trim(); if (!input) { setSuhailState("clarify", "ما وصلني كلام واضح. جرّب مرة ثانية أو اكتب سؤالك."); return; }
+  setSuhailState("working", "دا أبحث ببيانات المناقصات اللي واصلتنا من المنصة…", input);
+  const q = normalizeSuhailText(input), list = suhailOpenTenders();
+  if (/(وافق|موافق|ادخل|ندخل|اعتمد|اطبع|ارسل|نفذ)/.test(q)) { const msg = "هذا الطلب يحتاج قرار المدير. الصوت وحده ما يسجل موافقة، وما نفذت أي إجراء."; setSuhailState("approval", msg, input); speakSuhail(msg, true); return; }
+  if (!Array.isArray(S.itp)) { const msg = "ما عندي بيانات مناقصات من المنصة هسه؛ ما راح أخمن جواب. جرّب التحديث بعدين."; setSuhailState("error", msg, input); speakSuhail(msg); return; }
+  const region = ["كركوك","نينوى","صلاح الدين","بغداد","الانبار"].find(g => q.includes(normalizeSuhailText(g)));
+  if (/(كم|عدد|كل|جميع|المفتوحه|المناقصات|مناقصات)/.test(q) && (region || !/(كركوك|نينوي|بغداد|صلاح|انبار)/.test(q))) {
+    const selected = region ? list.filter(t => normalizeSuhailText([t.gov,t.sub].join(" ")).includes(normalizeSuhailText(region))) : list;
+    const msg = selected.length ? "الموجود هسه " + selected.length + " مناقصة مفتوحة " + (region ? "بـ"+region : "بالبيانات المحمّلة") + ". هاي معلومات المنصة، مو تقييم دخول." : "ماكو مناقصات مفتوحة " + (region ? "بـ"+region : "بالبيانات المحمّلة") + " هسه.";
+    setSuhailState("speaking", msg, input); speakSuhail(msg); return;
+  }
+  const terms = q.replace(/يا سهيل|سهيل|شنو|اريد|اريدلي|وريني|عرض|دزلي|دز|ابحث|دور|عن|مناقصة|مناقصات|المناقصات|المفتوحه|المفتوحة|بالمحافظه|بمحافظه|بمحافظة|بمحافظات|في|من|لو|هسه|اليوم/g," ").split(/\s+/).map(x => x.replace(/^ب(?=كركوك|نينوي|بغداد|صلاح|الانبار)/,"")).filter(x => x.length > 2);
+  const found = terms.length ? list.filter(t => { const hay = normalizeSuhailText([t.title,t.entity,t.number,t.gov,t.sub,t.category].join(" ")); return terms.every(word => hay.includes(word)); }).slice(0,3) : [];
+  if (!found.length) { const msg = "ما لقيت تطابق واضح بالبيانات الحالية. تگدر تذكر المحافظة أو اسم الجهة أو جزء من العنوان؟"; setSuhailState("clarify", msg, input); speakSuhail(msg); return; }
+  const msg = found.length + " نتيجة من المنصة: " + found.map((t,i) => (i+1)+". "+(t.title||"بدون عنوان")+"، "+(t.gov||"المحافظة غير مذكورة")+"، الجهة "+(t.entity||"غير مذكورة")+(t.cost?"، الكلفة التخمينية "+t.cost:"")+(t.closing?"، الغلق "+t.closing:"")).join(". ");
+  $("suhail-tender-title").textContent = found[0].title || "بدون عنوان"; $("suhail-tender-gov").textContent = found[0].gov || "مناقصة"; $("suhail-tender-entity").textContent = found[0].entity || "";
+  setSuhailState("speaking", msg, input); speakSuhail(msg);
+}
+function startSuhailListening(){
+  if (suhailRecognition) { try { suhailRecognition.stop(); } catch(e) {} suhailRecognition = null; setSuhailIdle(); return; }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition || !window.isSecureContext) { const msg = "التعرف الصوتي مو متاح بهذا المتصفح أو الاتصال. اكتب سؤالك بالمربع؛ الرد الصوتي يشتغل إذا المتصفح يدعمه."; setSuhailState("error", msg); $("suhail-hint").textContent = msg; return; }
+  try {
+    const recognition = new Recognition(); suhailRecognition = recognition; recognition.lang = "ar-IQ"; recognition.interimResults = false; recognition.maxAlternatives = 1; recognition.continuous = false;
+    recognition.onstart = () => setSuhailState("listening", "دا أسمعك… احچي هسه.");
+    recognition.onresult = e => { const text = e.results && e.results[0] && e.results[0][0] ? e.results[0][0].transcript : ""; suhailRecognition = null; setSuhailState("understanding", "وصل كلامك، دا أراجع بيانات المناقصات…", text); setTimeout(() => answerSuhail(text), 160); };
+    recognition.onerror = e => { suhailRecognition = null; const msg = e.error === "not-allowed" ? "المتصفح ما سمح باستخدام المايك. فعّله من إعدادات الموقع أو اكتب سؤالك." : "ما التقطت الكلام بوضوح. جرّب مرة ثانية أو اكتب سؤالك."; setSuhailState("error", msg); $("suhail-hint").textContent = msg; };
+    recognition.onend = () => { if (suhailRecognition === recognition) { suhailRecognition = null; setSuhailIdle(); } };
+    recognition.start(); $("suhail-hint").textContent = "الميكروفون يشتغل هسه بطلبك؛ خدمة التعرف تعتمد على المتصفح.";
+  } catch(e) { suhailRecognition = null; setSuhailState("error", "تعذر تشغيل المايك. اكتب سؤالك بالمربع."); }
+}
+$("suhail-mic").addEventListener("click", () => { stopSuhailSpeech(); startSuhailListening(); });
+$("suhail-form").addEventListener("submit", e => { e.preventDefault(); const input = $("suhail-input"), value = input.value.trim(); if (!value) return; stopSuhailSpeech(); input.value = ""; answerSuhail(value); });
+$("suhail-input").addEventListener("focus", () => { if ($("suhail-manager").dataset.state === "idle") setSuhailState("understanding", "اكتب سؤالك عن المناقصات."); });
+window.addEventListener("pagehide", () => { clearInterval(suhailTickerTimer); clearTimeout(suhailReturnTimer); if (suhailRecognition) { try { suhailRecognition.stop(); } catch(e) {} } stopSuhailSpeech(); });
 function itpCard(t){
   const n = daysLeft(t.closing);
   return `<article class="item">
