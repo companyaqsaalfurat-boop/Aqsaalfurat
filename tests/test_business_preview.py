@@ -96,5 +96,28 @@ class BusinessPreviewTests(unittest.TestCase):
             replay = self.run_cli('estimate_history.py',{'action':'save','request':request,'idempotency_key':'legacy-key-0001'},*args)
             self.assertEqual(replay['estimate'],reopened)
 
+    def test_saved_boq_prices_can_be_queried_without_promoting_to_current_prices(self):
+        fixture=json.loads((ROOT/'tests/fixtures/costing-preview.json').read_text())
+        boq=dict(schemaVersion=1,as_of=fixture['as_of'],filename='boq-preview.csv',
+                 csv=(ROOT/'tests/fixtures/boq-preview.csv').read_text(),prices=fixture['prices'])
+        with tempfile.TemporaryDirectory(prefix='aqsa-synthetic-price-history-') as directory:
+            db=Path(directory)/'drafts.sqlite3';args=('--db',str(db))
+            first=self.run_cli('estimate_history.py',dict(action='save_boq',boq=boq,idempotency_key='historical-price-0001'),*args)['estimate']
+            boq['prices'][0]['amount']='125'
+            second=self.run_cli('estimate_history.py',dict(action='save_boq',boq=boq,idempotency_key='historical-price-0002'),*args)['estimate']
+            before=db.read_bytes()
+            result=self.run_cli('price_history.py',dict(material_id='synthetic-example',unit='m',currency='IQD'),*args)['history']
+            self.assertEqual(result['scope'],'recorded_draft_prices_not_current_or_approved')
+            self.assertEqual(result['matching_occurrences'],2)
+            self.assertEqual({entry['price']['amount'] for entry in result['prices']},{'100','125'})
+            ids={occurrence['estimate_id'] for entry in result['prices'] for occurrence in entry['occurrences']}
+            self.assertEqual(ids,{first['id'],second['id']})
+            self.assertTrue(all(occurrence['used_in_calculation'] for entry in result['prices'] for occurrence in entry['occurrences']))
+            self.assertTrue(all(occurrence['boq_source_sha256']==first['source']['sha256'] for entry in result['prices'] for occurrence in entry['occurrences']))
+            self.assertFalse({'current_price','recommended_price','approved'} & result.keys())
+            self.assertEqual(before,db.read_bytes())
+            mismatch=self.run_cli('price_history.py',dict(material_id='synthetic-example',unit='kg'),*args)['history']
+            self.assertEqual(mismatch['prices'],[])
+
 if __name__ == '__main__':
     unittest.main()
