@@ -1,4 +1,5 @@
-import {ApiError,validateOperation} from './validation.mjs';
+import {ApiError,validateOperation,READ_ONLY_OPERATIONS,maxAttemptsFor} from './validation.mjs';
+const READ_ONLY_SQL=[...READ_ONLY_OPERATIONS].map(t=>`'${t}'`).join(',');
 import {fingerprint,randomId} from './crypto.mjs';
 const decode=x=>x===null||x===undefined?null:JSON.parse(x);
 const body=x=>JSON.stringify(x);
@@ -9,7 +10,7 @@ const jobRow=r=>!r?null:({
  jobId:r.job_id,userId:r.user_id,requestId:r.request_id,action:r.action,type:r.type,params:decode(r.params_json),
  title:r.title,state:r.state,createdAt:r.created_at,updatedAt:r.updated_at,leaseUntil:r.lease_until,leaseToken:r.lease_token,
  leaseDevice:r.lease_device,attempts:r.attempts,maxAttempts:r.max_attempts,ackAt:r.ack_at,result:decode(r.result_json),
- error:r.error,uncertain:r.uncertain===1,approvalId:r.approval_id
+ error:r.error,uncertain:r.uncertain===1,approvalId:r.approval_id,reconciledAt:r.reconciled_at??null
 });
 const approvalRow=r=>!r?null:({
  approvalId:r.approval_id,jobId:r.job_id,userId:r.user_id,action:r.action,summary:r.summary,
@@ -46,8 +47,8 @@ export class D1Store {
    const op=validateOperation(type,params);
    const jobId=randomId('job'), approvalId=approvalRequired?randomId('apr'):null;
    const hash=approvalRequired?await fingerprint({type:op.type,params:op.params,action,job_id:jobId}):null;
-   const statements=[this.db.prepare(`INSERT OR IGNORE INTO aqex_jobs(job_id,user_id,request_id,action,type,params_json,title,state,created_at,updated_at,approval_id)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(jobId,userId,requestId,action,op.type,body(op.params),title,approvalRequired?'approval_required':'queued',now,now,approvalId)];
+   const statements=[this.db.prepare(`INSERT OR IGNORE INTO aqex_jobs(job_id,user_id,request_id,action,type,params_json,title,state,created_at,updated_at,approval_id,max_attempts)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind(jobId,userId,requestId,action,op.type,body(op.params),title,approvalRequired?'approval_required':'queued',now,now,approvalId,maxAttemptsFor(op.type))];
    if(approvalRequired)statements.push(this.db.prepare(`INSERT INTO aqex_approvals(approval_id,job_id,user_id,action,summary,fingerprint,state,expires_at,created_at)
       SELECT ?,?,?,?,?,?,'pending',?,? WHERE EXISTS(SELECT 1 FROM aqex_jobs WHERE job_id=?)`)
      .bind(approvalId,jobId,userId,action,summary.slice(0,160),hash,now+ttl,now,jobId));
@@ -102,12 +103,13 @@ export class D1Store {
    await run(this.db,`UPDATE aqex_jobs SET state='offline',updated_at=? WHERE state='queued'`,now);
  }
  async sweepLeases(now){
-   // On uncertain Windows side effects, never automatically retry after a crash.
+   // The device executes only after a successful ACK, so an un-acknowledged lease never ran: re-queue it.
+   // An acknowledged side effect whose lease expired is UNCERTAIN: never retried automatically.
    await run(this.db,`UPDATE aqex_jobs SET state='failed',error='UNCERTAIN_AFTER_LEASE',uncertain=1,updated_at=?
-      WHERE state='running' AND lease_until<=? AND (ack_at IS NOT NULL OR type!='mock_noop')`,now,now);
+      WHERE state='running' AND lease_until<=? AND ack_at IS NOT NULL AND type NOT IN (${READ_ONLY_SQL})`,now,now);
    await run(this.db,`UPDATE aqex_jobs SET state=CASE WHEN attempts>=max_attempts THEN 'failed' ELSE 'queued' END,
-      error=CASE WHEN attempts>=max_attempts THEN 'ATTEMPTS_EXHAUSTED' ELSE NULL END,updated_at=?
-      WHERE state='running' AND lease_until<=? AND ack_at IS NULL AND type='mock_noop'`,now,now);
+      error=CASE WHEN attempts>=max_attempts THEN 'ATTEMPTS_EXHAUSTED' ELSE NULL END,lease_token=CASE WHEN attempts>=max_attempts THEN lease_token ELSE NULL END,updated_at=?
+      WHERE state='running' AND lease_until<=? AND (ack_at IS NULL OR type IN (${READ_ONLY_SQL}))`,now,now);
  }
  async claim(deviceId,now,enabledOperations,leaseSeconds=60){
    await this.sweepLeases(now);
@@ -116,8 +118,8 @@ export class D1Store {
    const token=randomId('lease');
    const r=await first(this.db,`UPDATE aqex_jobs SET state='running', attempts=attempts+1,lease_token=?,lease_device=?,
       lease_until=?,ack_at=NULL,updated_at=?
-      WHERE job_id=(SELECT job_id FROM aqex_jobs WHERE state IN ('queued','offline') AND type IN (${placeholders})
-        ORDER BY created_at,job_id LIMIT 1) AND state IN ('queued','offline') RETURNING *`,
+      WHERE job_id=(SELECT job_id FROM aqex_jobs WHERE state IN ('queued','offline') AND attempts<max_attempts AND type IN (${placeholders})
+        ORDER BY created_at,job_id LIMIT 1) AND state IN ('queued','offline') AND attempts<max_attempts RETURNING *`,
       token,deviceId,now+leaseSeconds,now,...enabledOperations);
    return jobRow(r);
  }
@@ -135,17 +137,67 @@ export class D1Store {
  async complete(jobId,deviceId,leaseToken,outcome,now){
    if(!['completed','failed','uncertain'].includes(outcome.state))throw new ApiError('INVALID_RESULT');
    const error=outcome.state==='completed'?null:outcome.state==='uncertain'?'UNCERTAIN_SIDE_EFFECT':'AGENT_FAILED';
+   const result=outcome.state==='completed'?body(outcome.result??{ok:true}):outcome.result!=null?body(outcome.result):null;
+   // The lease token is unique per lease, so it proves this device held the job even after lease_until passed.
    const r=await first(this.db,`UPDATE aqex_jobs SET state=?,error=?,uncertain=?,result_json=?,updated_at=?
-      WHERE job_id=? AND state='running' AND lease_token=? AND lease_device=? AND lease_until>? AND ack_at IS NOT NULL RETURNING *`,
-     outcome.state==='uncertain'?'failed':outcome.state,error,outcome.state==='uncertain'?1:0,
-     outcome.state==='completed'?body(outcome.result??{ok:true}):null,now,jobId,leaseToken,deviceId,now);
-   if(!r)throw new ApiError('INVALID_LEASE',409);
-   return jobRow(r);
+      WHERE job_id=? AND state='running' AND lease_token=? AND lease_device=? AND ack_at IS NOT NULL RETURNING *`,
+     outcome.state==='uncertain'?'failed':outcome.state,error,outcome.state==='uncertain'?1:0,result,now,jobId,leaseToken,deviceId);
+   if(r)return jobRow(r);
+   // Late result after the server already marked the job uncertain: reconcile from the device receipt.
+   if(outcome.state!=='uncertain'){
+     const late=await first(this.db,`UPDATE aqex_jobs SET state=?,error=?,uncertain=0,result_json=?,updated_at=?,reconciled_at=?
+        WHERE job_id=? AND state='failed' AND uncertain=1 AND error='UNCERTAIN_AFTER_LEASE' AND lease_token=? AND lease_device=? RETURNING *`,
+       outcome.state,outcome.state==='completed'?null:'AGENT_FAILED',result,now,now,jobId,leaseToken,deviceId);
+     if(late){await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('job_reconciled',?,?,?,?)`,jobId,deviceId,now,outcome.state);return jobRow(late);}
+   }
+   const old=await this.readJob(jobId);
+   // Idempotent re-post of the same final result (lost response) returns the stored job.
+   if(old&&old.leaseToken===leaseToken&&old.leaseDevice===deviceId&&old.state===(outcome.state==='uncertain'?'failed':outcome.state)&&body(old.result)===(result??'null'))return old;
+   throw new ApiError('INVALID_LEASE',409);
  }
- async hasApprovedTenderDecision(tenderId){
-   const r=await first(this.db,`SELECT 1 AS ok FROM aqex_approvals a JOIN aqex_jobs j ON j.job_id=a.job_id
-      WHERE a.action='enter_tender' AND a.state='approved' AND json_extract(j.params_json,'$.tender_id')=? LIMIT 1`,tenderId);
-   return Boolean(r);
+ async failLeased(jobId,deviceId,leaseToken,code,now){
+   const r=await first(this.db,`UPDATE aqex_jobs SET state='failed',error=?,updated_at=? WHERE job_id=? AND state='running' AND lease_token=? AND lease_device=? AND ack_at IS NULL RETURNING *`,code,now,jobId,leaseToken,deviceId);
+   if(!r)throw new ApiError('INVALID_LEASE',409);return jobRow(r);
+ }
+ async lockConversation(userId,conversationId,requestId,now,ttl=30){
+   const r=await first(this.db,`INSERT INTO aqex_conversation_locks(user_id,conversation_id,request_id,expires_at) VALUES(?,?,?,?)
+     ON CONFLICT(user_id,conversation_id) DO UPDATE SET request_id=excluded.request_id,expires_at=excluded.expires_at
+     WHERE aqex_conversation_locks.expires_at<=? OR aqex_conversation_locks.request_id=excluded.request_id RETURNING request_id`,userId,conversationId,requestId,now+ttl,now);
+   return r?.request_id===requestId;
+ }
+ async unlockConversation(userId,conversationId,requestId){
+   await run(this.db,'DELETE FROM aqex_conversation_locks WHERE user_id=? AND conversation_id=? AND request_id=?',userId,conversationId,requestId);
+ }
+ async createLiveSession(s){
+   await run(this.db,`INSERT INTO aqsa_live_sessions(sid,user_id,role,company_id,secret_fp,created_at,last_seen) VALUES(?,?,?,?,?,?,?)`,
+     s.sid,s.userId,s.role,s.companyId,s.secretFp,s.createdAt,s.createdAt);
+   await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('session_login',?,?,?,?)`,s.sid.slice(0,12),s.userId,s.createdAt,s.role);
+ }
+ async readLiveSession(sid){
+   const r=await first(this.db,'SELECT * FROM aqsa_live_sessions WHERE sid=?',sid);
+   return r?{sid:r.sid,userId:r.user_id,role:r.role,companyId:r.company_id,secretFp:r.secret_fp,createdAt:r.created_at,lastSeen:r.last_seen,revokedAt:r.revoked_at}:null;
+ }
+ async touchLiveSession(sid,now){await run(this.db,'UPDATE aqsa_live_sessions SET last_seen=? WHERE sid=? AND revoked_at IS NULL',now,sid);}
+ async setLiveSessionCompany(sid,companyId,now){
+   const r=await first(this.db,'UPDATE aqsa_live_sessions SET company_id=?,last_seen=? WHERE sid=? AND revoked_at IS NULL RETURNING sid',companyId,now,sid);
+   if(!r)throw new ApiError('UNAUTHENTICATED',401);
+   await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('session_company',?,?,?,?)`,sid.slice(0,12),'session',now,companyId);
+ }
+ async revokeLiveSession(sid,now){
+   await run(this.db,'UPDATE aqsa_live_sessions SET revoked_at=? WHERE sid=? AND revoked_at IS NULL',now,sid);
+   await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('session_logout',?,?,?,?)`,sid.slice(0,12),'session',now,'revoked');
+ }
+ /** Atomic failed-login counter per bucket and window. Returns failures in the current window after the call. */
+ async loginFailures(bucket,now,windowSeconds,{increment}){
+   if(!increment){
+     const r=await first(this.db,'SELECT failures,window_start FROM aqsa_login_attempts WHERE bucket=?',bucket);
+     return r&&r.window_start>now-windowSeconds?r.failures:0;
+   }
+   const r=await first(this.db,`INSERT INTO aqsa_login_attempts(bucket,window_start,failures) VALUES(?,?,1)
+     ON CONFLICT(bucket) DO UPDATE SET failures=CASE WHEN aqsa_login_attempts.window_start<=? THEN 1 ELSE aqsa_login_attempts.failures+1 END,
+       window_start=CASE WHEN aqsa_login_attempts.window_start<=? THEN excluded.window_start ELSE aqsa_login_attempts.window_start END
+     RETURNING failures`,bucket,now,now-windowSeconds,now-windowSeconds);
+   return r.failures;
  }
  async monthTotal(month){
    const budget=await first(this.db,'SELECT * FROM aqex_budget WHERE month=?',month);

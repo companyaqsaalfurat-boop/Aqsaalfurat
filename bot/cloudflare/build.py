@@ -1,9 +1,13 @@
 """يولّد bot/single/worker.js: الوسيط ويه صفحة المكتب وNEXUS والتطبيق والمكتب 3D بداخله، حتى ينلصق بـ Cloudflare كملف واحد."""
 import json
+import subprocess
+import sys
 from bundle_modules import bundle_named
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
+# بيانات CORE الحقيقية (الشركات وأسعار حارث) تتولّد من مصادرها قبل التجميع
+subprocess.run([sys.executable, str(here.parents[1] / 'scripts' / 'build_core_reference.py')], check=True)
 src = (here / 'worker.js').read_text(encoding='utf-8')
 for name, marker in (('office.html', "'/*OFFICE_HTML*/'"), ('nexus.html', "'/*NEXUS_HTML*/'"), ('hq.html', "'/*HQ_HTML*/'")):
     html = (here / name).read_text(encoding='utf-8')
@@ -25,8 +29,9 @@ for f in sorted((here / 'aqsa-live').rglob('*')):
 assert src.count("'/*LIVE_ASSETS*/'") == 1
 src = src.replace("'/*LIVE_ASSETS*/'", json.dumps(assets, ensure_ascii=False))
 bundled, module_name = bundle_named(here / 'aqsa-integration' / 'worker.mjs')
-assert src.count("import {liveWorkerFetch} from './aqsa-integration/worker.mjs';") == 1
-src = bundled + '\n' + src.replace("import {liveWorkerFetch} from './aqsa-integration/worker.mjs';", 'const {liveWorkerFetch} = ' + module_name + ';')
+live_import = "import {liveWorkerFetch,bindManagerDecision} from './aqsa-integration/worker.mjs';"
+assert src.count(live_import) == 1
+src = bundled + '\n' + src.replace(live_import, 'const {liveWorkerFetch,bindManagerDecision} = ' + module_name + ';')
 out = here.parent / 'single' / 'worker.js'
 out.write_text(src, encoding='utf-8')
 print('wrote', out, out.stat().st_size, 'bytes')

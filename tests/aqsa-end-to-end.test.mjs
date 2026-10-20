@@ -14,8 +14,8 @@ test('real HTTP UI adapter -> authenticated executor -> real CORE -> signed mock
  await api.turn(request('دور مناقصات كركوك'));await api.turn(request('الأولى'));
  const analysis=await api.turn(request('حلللي هاي المناقصة'));assert.equal(analysis.data.details.company_id,'DEMO_CO_A');
  const draft=await api.turn(request('جهزلي كتاب تخويل'));assert.equal(draft.data.spec.preview_metadata.final_file_created,false);
- const entry=await api.turn(request('ندخل المناقصة'));assert.equal(entry.status,'approval_required');
- const spoken=await api.turn(request('نعم موافق'));assert.equal(spoken.status,'clarification');
+ const entry=await api.turn(request('ندخل المناقصة'));assert.equal(entry.status,'clarification');assert.equal(entry.data.kind,'decision_channel');assert.equal(entry.job,null);
+ const spoken=await api.turn(request('نعم موافق'));assert.equal(spoken.status,'clarification');assert.equal(spoken.data.kind,'voice_approval_rejected');
  const pack=await api.turn(request('جهز حزمة مناقصة'));assert.equal(pack.status,'clarification');
  const body=request('افحص اتصال اللابتوب'),queued=await api.turn(body);assert.equal(queued.job.state,'queued');assert.deepEqual(await api.turn(body),queued);
  const offline=await api.job(queued.job.job_id);assert.equal(offline.state,'offline');
@@ -30,6 +30,6 @@ test('real HTTP UI adapter -> authenticated executor -> real CORE -> signed mock
  assert.equal((await signed('result',{job_id:claim.job.job_id,lease_token:claim.job.lease_token,state:'completed',result:{label:'MOCK_NOOP_ONLY'}})).status,200);
  assert.equal((await api.job(queued.job.job_id)).state,'completed');
  assert.equal((await api.job(queued.job.job_id)).result.label,'MOCK_NOOP_ONLY');
- const approve=await fetchImpl('/api/aqsa/v1/approvals/'+entry.approval.approval_id+'/decision',{method:'POST',body:JSON.stringify({decision:'approve'})});assert.equal(approve.status,403);
+ const approve=await fetchImpl('/api/aqsa/v1/approvals/apr-any/decision',{method:'POST',body:JSON.stringify({decision:'approve'})});assert.equal(approve.status,403);
  assert.match(await (await fetchImpl('/aqsa-live/')).text(),/AQSA LIVE/);
 });

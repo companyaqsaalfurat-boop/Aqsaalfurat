@@ -103,31 +103,30 @@ test('printing approval must be fresh, strong and action-bound',async()=>{
  assert.equal((await k.executor.job(outcome.job.job_id,identity())).error,'OPERATION_DISABLED');
  await assert.rejects(()=>k.executor.decision(apr,'approve',identity()),{code:'APPROVAL_REPLAY'});
 });
+const printPorts={resolveDocumentForPrint:async()=>({document_ref:'ref_123',content_sha256:'a'.repeat(64),printer_id:'printer_a'})};
 test('approval expire and cannot be replayed',async()=>{
- const k=kit();await k.executor.turn(request('دور مناقصات كركوك'),identity());
- await k.executor.turn(request('الثانية'),identity());
- await k.executor.turn(request('حلللي هاي المناقصة'),identity());
- const r=await k.executor.turn(request('ندخل هاي المناقصة'),identity());
+ const k=kit(new MemoryStore(),{ports:printPorts});
+ const r=await k.executor.turn(request('اطبع الكتاب'),identity());
  assert.equal(r.status,'approval_required');
  k.clock.t=1301;
  await assert.rejects(()=>k.executor.decision(r.approval.approval_id,'approve',identity('director',{stepUpAt:1301})),{code:'APPROVAL_EXPIRED'});
 });
 test('tampering with approval job action is detected',async()=>{
- const k=kit();await k.executor.turn(request('دور مناقصات كركوك'),identity());
- await k.executor.turn(request('الثانية'),identity());
- await k.executor.turn(request('حلللي هاي المناقصة'),identity());
- const r=await k.executor.turn(request('ندخل هاي المناقصة'),identity());
- k.store.jobs.get(r.job.job_id).params.tender_id='altered';
+ const k=kit(new MemoryStore(),{ports:printPorts});
+ const r=await k.executor.turn(request('اطبع الكتاب'),identity());
+ k.store.jobs.get(r.job.job_id).params.document_ref='altered';
  await assert.rejects(()=>k.executor.decision(r.approval.approval_id,'approve',identity()),{code:'APPROVAL_ACTION_CHANGED'});
 });
-test('management decision first, no tender package before approval',async()=>{
+test('management decision first, no tender package before a bound decision; voice entry creates nothing',async()=>{
  const k=kit();await k.executor.turn(request('دور مناقصات كركوك'),identity());
  await k.executor.turn(request('الثانية'),identity());
  const pkg=await k.executor.turn(request('جهز ملف مناقصة'),identity());
- assert.equal(pkg.status,'clarification');
+ assert.equal(pkg.status,'clarification');assert.equal(pkg.data.kind,'package_blocked');assert.equal(pkg.data.authorization.reason,'not_configured');
  await k.executor.turn(request('حلللي هاي المناقصة'),identity());
  const a=await k.executor.turn(request('ندخل هاي المناقصة'),identity());
- assert.equal(a.status,'approval_required');assert.equal(k.store.jobs.size,1);
+ assert.equal(a.status,'clarification');assert.equal(a.data.kind,'decision_channel');assert.equal(k.store.jobs.size,0);assert.equal(k.store.approvals.size,0);
+ const yes=await k.executor.turn(request('نعم موافق'),identity());
+ assert.equal(yes.data.kind,'voice_approval_rejected');assert.equal(k.store.jobs.size,0);
 });
 test('invalid file path rejected, unknown op forbidden',()=>{
  assert.throws(()=>validateOperation('create_draft',{draft_kind:'authorization_letter',tender_id:'t2',template_ref:'../etc/passwd',output_ref:'valid'}),{code:'INVALID_ID'});
@@ -181,14 +180,60 @@ test('agent cannot complete without ack or with wrong lease',async()=>{
  const wrong=await parse(await k.signed('/api/aqsa/v1/agent/ack',{job_id:lease.job_id,lease_token:'lease-INVALID'}));
  assert.equal(wrong.status,409);
 });
-test('agent timeout after ACK → uncertain no silent retry',async()=>{
- const k=kit();await k.executor.turn(request(),identity());
- const job=(await parse(await k.signed('/api/aqsa/v1/agent/claim'))).body.job;
+const binding={authorized:true,tender_id:'t2',company_id:'co-a',action:'prepare_package',decision_id:'dec-1',binding_hash:'b'.repeat(64),expires_at:5000};
+const draftPorts=(auth=binding)=>({verifyPackageAuthorization:async()=>auth,draftRequestParams:async()=>({tender_id:'t2',company_id:'co-a',company_key:'شركة',decision_id:'dec-1',binding_hash:'b'.repeat(64),title:'مناقصة المقاولات',number:'',entity:'',closing:''})});
+async function queueDraft(k){
+ await k.executor.turn(request('دور مناقصات كركوك'),identity('owner',{companyId:'co-a'}));await k.executor.turn(request('الثانية'),identity('owner',{companyId:'co-a'}));
+ return k.executor.turn(request('جهز ملف مناقصة'),identity('owner',{companyId:'co-a'}));
+}
+test('side effect: timeout after ACK → uncertain, never retried; late device receipt reconciles',async()=>{
+ const k=kit(new MemoryStore(),{ports:draftPorts(),enabledOperations:['draft_tender_request']});
+ const q=await queueDraft(k);assert.equal(q.job.state,'queued');assert.equal(q.data.kind,'draft_job');
+ const job=(await parse(await k.signed('/api/aqsa/v1/agent/claim'))).body.job;assert.equal(job.type,'draft_tender_request');
  await k.signed('/api/aqsa/v1/agent/ack',{job_id:job.job_id,lease_token:job.lease_token});
  k.clock.t+=61;
  const next=await parse(await k.signed('/api/aqsa/v1/agent/claim'));
  assert.equal(next.body.job,null);
- assert.equal((await k.store.readJob(job.job_id)).error,'UNCERTAIN_AFTER_LEASE');
+ const stored=await k.store.readJob(job.job_id);assert.equal(stored.error,'UNCERTAIN_AFTER_LEASE');assert.equal(stored.uncertain,true);
+ const late=await parse(await k.signed('/api/aqsa/v1/agent/result',{job_id:job.job_id,lease_token:job.lease_token,state:'completed',result:{kind:'draft_request',file:'مسودة.json',folder:'مسودات',numbered:false,printed:false,missing:['boq']}}));
+ assert.equal(late.status,200);assert.equal(late.body.state,'completed');
+ const seen=await k.executor.job(job.job_id,identity('owner'));assert.equal(seen.reconciled,true);assert.equal(seen.uncertain,false);
+ const replay=await parse(await k.signed('/api/aqsa/v1/agent/result',{job_id:job.job_id,lease_token:job.lease_token,state:'completed',result:{kind:'draft_request',file:'مسودة.json',folder:'مسودات',numbered:false,printed:false,missing:['boq']}}));
+ assert.equal(replay.status,200,'identical re-post after lost response is idempotent');
+ const other=await parse(await k.signed('/api/aqsa/v1/agent/result',{job_id:job.job_id,lease_token:job.lease_token,state:'failed',result:null}));
+ assert.equal(other.status,409);
+});
+test('side effect: un-acknowledged lease never ran, so it may be offered once more but not after max attempts',async()=>{
+ const k=kit(new MemoryStore(),{ports:draftPorts(),enabledOperations:['draft_tender_request']});await queueDraft(k);
+ const a=(await parse(await k.signed('/api/aqsa/v1/agent/claim'))).body.job;
+ k.clock.t+=61;
+ assert.equal((await parse(await k.signed('/api/aqsa/v1/agent/claim'))).body.job,null,'max_attempts=1 for side effects');
+ assert.equal((await k.store.readJob(a.job_id)).error,'ATTEMPTS_EXHAUSTED');
+});
+test('decision revoked after queueing: claim refuses to hand the draft to the device',async()=>{
+ const auth={...binding};const k=kit(new MemoryStore(),{ports:{...draftPorts(),verifyPackageAuthorization:async()=>auth},enabledOperations:['draft_tender_request']});
+ await queueDraft(k);auth.authorized=false;auth.reason='decision_expired';
+ assert.equal((await parse(await k.signed('/api/aqsa/v1/agent/claim'))).body.job,null);
+ assert.equal([...k.store.jobs.values()][0].error,'AUTHORIZATION_NO_LONGER_VALID');
+});
+test('read-only operation: lease lost after ACK is re-run (bounded), not marked uncertain',async()=>{
+ const k=kit();await k.executor.turn(request(),identity());
+ const a=(await parse(await k.signed('/api/aqsa/v1/agent/claim'))).body.job;
+ await k.signed('/api/aqsa/v1/agent/ack',{job_id:a.job_id,lease_token:a.lease_token});
+ k.clock.t+=61;
+ const b=(await parse(await k.signed('/api/aqsa/v1/agent/claim'))).body.job;
+ assert.equal(b.job_id,a.job_id);assert.notEqual(b.lease_token,a.lease_token);
+ const stale=await parse(await k.signed('/api/aqsa/v1/agent/result',{job_id:a.job_id,lease_token:a.lease_token,state:'completed',result:{}}));
+ assert.equal(stale.status,409,'old lease token is dead after re-lease');
+});
+test('concurrent turns on one conversation are serialized',async()=>{
+ const k=kit();let release;const gate=new Promise(r=>release=r);
+ const slow=createExecutor({store:k.store,now:()=>k.clock.t,ports:{runBusinessTool:async()=>{await gate;return {success:true,data:{items:[]},evidence:[],requires_human_review:true};}}});
+ const first=slow.turn(request('دور مناقصات كركوك','same'),identity());
+ await new Promise(r=>setTimeout(r,5));
+ await assert.rejects(()=>slow.turn(request('الأولى','same'),identity()),{code:'CONVERSATION_BUSY'});
+ release();await first;
+ const after=await slow.turn(request('الأولى','same'),identity());assert.equal(after.status,'clarification');
 });
 test('unacknowledged harmless noop retry bounded',async()=>{
  const k=kit();await k.executor.turn(request(),identity());
@@ -215,6 +260,7 @@ test('budget configured, replay-safe, limit reached, report metadata not transcr
 test('D1 migration and concurrency compare-and-swap with node sqlite compatible adapter',async()=>{
  const db=new DatabaseSync(':memory:');
  db.exec(readFileSync(new URL('../aqsa_executor_001_REVIEW_ONLY.sql',import.meta.url),'utf8'));
+ db.exec(readFileSync(new URL('../aqsa_executor_002_REVIEW_ONLY.sql',import.meta.url),'utf8'));
  const adapter={
    prepare(sql){
      let params=[];return {bind(...p){params=p;return this;},async first(){return db.prepare(sql).get(...params)??null;},

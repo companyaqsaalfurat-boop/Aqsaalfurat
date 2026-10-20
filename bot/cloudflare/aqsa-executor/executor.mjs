@@ -1,4 +1,4 @@
-import {ApiError,clampDisplay,requestBody} from './validation.mjs';
+import {ApiError,clampDisplay,requestBody,DEVICE_OPERATIONS} from './validation.mjs';
 import {fingerprint} from './crypto.mjs';
 import {parseIntent,safeAiIntent} from './intents.mjs';
 import {canRequest,requireApprovalAuthority,requireUser} from './policy.mjs';
@@ -12,7 +12,7 @@ const shownJob=j=>({job_id:j.jobId,state:j.state,title:j.title});
 const shownApproval=a=>({approval_id:a.approvalId,summary:a.summary,expires_at:new Date(a.expiresAt*1000).toISOString()});
 export function createExecutor({store,ports={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000)}) {
  if(!store)throw new Error('STORE_REQUIRED');
- const canExecute=new Set(enabledOperations.filter(t=>['mock_noop','record_decision','create_draft','print_document'].includes(t)));
+ const canExecute=new Set(enabledOperations.filter(t=>['mock_noop','device_status','printer_list','draft_tender_request','record_decision','create_draft','print_document'].includes(t)));
  async function business(tool,args,identity,requestId) {
    if(typeof ports.runBusinessTool!=='function')throw new ApiError('BUSINESS_TOOL_UNAVAILABLE',503);
    const output=await ports.runBusinessTool({tool,args,context:{user_id:identity.userId,request_id:requestId,company_id:identity.companyId}},ports.businessPorts);
@@ -31,6 +31,13 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
    const args=intent.args||{};
    switch(intent.intent) {
      case 'check_laptop_connection':if(!canExecute.has('mock_noop'))return clarification(body,'ربط الجهاز الجديد معطّل إلى حين التحقق من المحوّل الآمن.');return makeJob(body,identity,'connectivity_check','mock_noop',{},'فحص اتصال آمن تجريبي');
+     case 'device_report':{
+       if(identity.role!=='owner')return clarification(body,'أوامر اللابتوب لحارث بس.');
+       const type=args.kind==='printers'?'printer_list':'device_status';
+       if(!canExecute.has(type))return clarification(body,'قراءة حالة اللابتوب من الجهاز معطّلة لحد ما يتفعّل المحوّل على اللابتوب.');
+       return makeJob(body,identity,'device_report',type,{},type==='printer_list'?'قائمة الطابعات من اللابتوب (قراءة فقط)':'تقرير حالة اللابتوب (قراءة فقط)');
+     }
+     case 'voice_approval':return clarification(body,'الموافقة بالكلام ما تسجّل قرار ولا تخوّل أي تنفيذ. قرار الدخول للمدير من شاشة القرارات بس.',{kind:'voice_approval_rejected'});
      case 'get_laptop_status':{
        const status=await store.deviceStatus(now());
        return response(body,'ok',status.online?'الجهاز متصل حسب آخر إشارة.':'الجهاز غير متصل حالياً.','work',{kind:'device_status',online:status.online,last_seen:status.lastSeen});
@@ -91,15 +98,26 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
      }
      case 'prepare_tender_package':{
        if(!session.selectedTenderId)return clarification(body,'حدد المناقصة أولاً.');
-       if(typeof store.hasApprovedTenderDecision!=='function' || !await store.hasApprovedTenderDecision(session.selectedTenderId))
-         return clarification(body,'قبل تجهيز الحزمة لازم قرار إداري موثق بالدخول للمناقصة.');
-       const out=await business('get_document_requirements',{tender_id:session.selectedTenderId},identity,body.request_id);
-       return response(body,'ok','حضّرت المتطلبات الأولية للمراجعة، بدون تقديم رسمي.','work',{kind:'requirements',result:out.data,requires_human_review:true});
+       const ids={tender_id:session.selectedTenderId,company_id:identity.companyId??null};
+       const auth=typeof ports.verifyPackageAuthorization==='function'?await ports.verifyPackageAuthorization(ids):{authorized:false,reason:'not_configured'};
+       const req=await business('get_document_requirements',{tender_id:session.selectedTenderId},identity,body.request_id);
+       const shown={authorized:auth.authorized===true,reason:auth.authorized?null:clampDisplay(auth.reason,60),decision_id:auth.decision_id??null,expires_at:auth.expires_at??null};
+       if(!auth.authorized)return clarification(body,'ما أگدر أجهّز الحزمة: لازم قرار «ندخل» من المدير على نفس المناقصة ونفس الشركة وبعد التحليل، ولسّه صالح.',{kind:'package_blocked',authorization:shown,requirements:req.data});
+       if(identity.role!=='owner')return clarification(body,'القرار موجود، بس تجهيز الحزمة لحارث بس.',{kind:'package_blocked',authorization:shown,requirements:req.data});
+       if(!canExecute.has('draft_tender_request')||typeof ports.draftRequestParams!=='function')
+         return response(body,'ok','القرار صالح. تجهيز المسودة على اللابتوب بعده غير مفعّل، فهاي المتطلبات للمراجعة.','work',{kind:'requirements',authorization:shown,result:req.data,requires_human_review:true});
+       const params=await ports.draftRequestParams({identity,tenderId:session.selectedTenderId,authorization:auth});
+       if(!params)return clarification(body,'ما أگدر أكوّن طلب المسودة من بيانات المناقصة الحالية.');
+       const r=await makeJob(body,identity,'prepare_tender_package','draft_tender_request',params,'مسودة طلب حزمة — بدون رقم صادر ولا طباعة');
+       r.data={kind:'draft_job',authorization:shown,requirements:req.data};r.speech_text='سجلت طلب مسودة غير مرقّمة على اللابتوب. ما راح ينطبع ولا ينرسل.';
+       return r;
      }
      case 'enter_tender':{
-       if(!session.selectedTenderId)return clarification(body,'حدد المناقصة المراد الدخول بيها أولاً.');
-       if(session.analyzedTenderId!==session.selectedTenderId)return clarification(body,'أولاً لازم نحلل المناقصة المختارة قبل قرار الدخول.');
-       return makeJob(body,identity,'enter_tender','record_decision',{tender_id:session.selectedTenderId},'قرار الإدارة بشأن الدخول للمناقصة','قرار مشاركة الإدارة في مناقصة محددة؛ لا يوجد تقديم إلكتروني');
+       // The only decision channel is the manager's /office/decide (the app's decisions screen). No job, no web approval here.
+       const status=session.selectedTenderId&&typeof ports.verifyPackageAuthorization==='function'?
+         await ports.verifyPackageAuthorization({tender_id:session.selectedTenderId,company_id:identity.companyId??null}):null;
+       return clarification(body,'قرار الدخول للمدير بس، من شاشة القرارات بالتطبيق وبعد التحليل. الأوامر الصوتية ما تسجّل قرار.',
+         {kind:'decision_channel',tender_id:session.selectedTenderId??null,package_authorized:status?.authorized===true,reason:status&&!status.authorized?clampDisplay(status.reason,60):null});
      }
      case 'request_print':{
        if(typeof ports.resolveDocumentForPrint!=='function')return clarification(body,'حدد وثيقة محفوظة ومعتمدة للطباعة أولاً.');
@@ -115,6 +133,10 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
    requireUser(identity);
    const body=requestBody(bodyInput);const ts=now();
    const digest=await fingerprint({body,companyId:identity.companyId??null});
+   // One turn at a time per conversation: selection and analysis of concurrent requests cannot interleave.
+   if(typeof store.lockConversation==='function'&&!await store.lockConversation(identity.userId,body.conversation_id,body.request_id,ts))
+     throw new ApiError('CONVERSATION_BUSY',409);
+   try{
    const begun=await store.beginRequest({userId:identity.userId,requestId:body.request_id,hash:digest,now:ts});
    if(begun.state==='replay')return begun.response;
    if(begun.state==='pending')throw new ApiError('REQUEST_PROCESSING',409);
@@ -143,6 +165,23 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
      }
      throw e;
    }
+   }finally{if(typeof store.unlockConversation==='function')await store.unlockConversation(identity.userId,body.conversation_id,body.request_id);}
+ }
+ /** Device claim with a fresh authorization check for package drafts (decision may have expired or changed). */
+ async function claimForDevice(deviceId){
+   const ops=[...canExecute].filter(t=>DEVICE_OPERATIONS.has(t));
+   for(let i=0;i<5;i++){
+     const j=await store.claim(deviceId,now(),ops);
+     if(!j)return null;
+     if(j.type==='draft_tender_request'){
+       const auth=typeof ports.verifyPackageAuthorization==='function'?await ports.verifyPackageAuthorization({tender_id:j.params.tender_id,company_id:j.params.company_id}):{authorized:false};
+       if(!auth.authorized||auth.binding_hash!==j.params.binding_hash||auth.decision_id!==j.params.decision_id){
+         await store.failLeased(j.jobId,deviceId,j.leaseToken,'AUTHORIZATION_NO_LONGER_VALID',now());continue;
+       }
+     }
+     return j;
+   }
+   return null;
  }
  async function job(jobId,identity){
    requireUser(identity);
@@ -151,7 +190,7 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
    await store.updateOffline(now());
    const row=await store.readJob(jobId);
    if(!row || (row.userId!==identity.userId && identity.role!=='owner'))throw new ApiError('NOT_FOUND',404);
-   return {job_id:row.jobId,state:row.state,title:row.title,result:row.result,error:row.error};
+   return {job_id:row.jobId,state:row.state,title:row.title,type:row.type,result:row.result,error:row.error,uncertain:row.uncertain===true,reconciled:!!row.reconciledAt,attempts:row.attempts};
  }
  async function decision(approvalId,choice,identity){
    requireUser(identity);
@@ -168,5 +207,5 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
    const items=(out.data?.items??out.data?.records??[]);
    return {items:Array.isArray(items)?items.slice(0,20).filter(x=>x&&typeof x.id==='string').map(shownTender):[],source:'existing_business_tool',requires_human_review:out.requires_human_review};
  }
- return {turn,job,decision,tenders,store};
+ return {turn,job,decision,tenders,store,claimForDevice};
 }

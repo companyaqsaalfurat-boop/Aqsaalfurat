@@ -7,6 +7,9 @@ export function parseIntent(raw,session={}) {
  if(!s)return {intent:'clarification',reason:'empty'};
  if(negative.test(s))return {intent:'clarification',reason:'negated_action'};
  if(/(?<![\p{L}\p{N}])(?:افحص|جرب|اختبر)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اتصال|ربط)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اللابتوب|الجهاز|الحاسبة)(?![\p{L}\p{N}])/u.test(s))return {intent:'check_laptop_connection',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:تقرير|افحص|فحص)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])حالة(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اللابتوب|الحاسبة|الجهاز)(?![\p{L}\p{N}])/u.test(s))return {intent:'device_report',args:{kind:'status'}};
+ if(/(?<![\p{L}\p{N}])(?:الطابعات|طابعات)(?![\p{L}\p{N}])/u.test(s))return {intent:'device_report',args:{kind:'printers'}};
+ if(/^(?:يا اقصى |يا اقصي )?(?:نعم|اي|ايه|موافق|اوافق|وافقت|تمام|اوكي|ok|نعم موافق|اي موافق|موافق نعم)$/u.test(s))return {intent:'voice_approval',args:{}};
  if(/(?:^|\s)(?:حالة|وين|شوضع)\s*(?:اللابتوب|الحاسبة|الجهاز)/u.test(s))return {intent:'get_laptop_status',args:{}};
  if(/(?:^|\s)(?:حالة|وضع|وين)\s*(?:الطلب|المهمة|العملية|الشغل)/u.test(s))return {intent:'get_job_status',args:{}};
  if(/(?<![\p{L}\p{N}])(?:اطبع|طباعة|للطابعة)(?![\p{L}\p{N}])/u.test(s))return {intent:'request_print',args:{}};
@@ -18,8 +21,8 @@ export function parseIntent(raw,session={}) {
  if(/(?<![\p{L}\p{N}])(?:التكلفة|الكلفة|سعر|احسب)(?![\p{L}\p{N}])/u.test(s))return {intent:'estimate_cost',args:{}};
  if(/(?<![\p{L}\p{N}])(?:مستندات|وثائق|ملفات|ارشيف)(?![\p{L}\p{N}])/u.test(s))return {intent:'search_documents',args:{}};
  if(/(?<![\p{L}\p{N}])(?:حلللي|حلل|تحليل|تفاصيل|اشرح)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:المناقصة|مناقصة|هاي|هذي)(?![\p{L}\p{N}])/u.test(s))return {intent:/(?<![\p{L}\p{N}])(?:حلللي|حلل|تحليل)(?![\p{L}\p{N}])/u.test(s)?'analyze_tender':'get_tender_details',args:{}};
- if(/(?<![\p{L}\p{N}])(?:مناقصات|مناقصة|المناقصات)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:شوف|دور|ابحث|جيب|عرض|اعرض|كركوك|بغداد|البصرة)(?![\p{L}\p{N}])/u.test(s)) {
-   let governorate=/(?<![\p{L}\p{N}])كركوك(?![\p{L}\p{N}])/u.test(s)?'Kirkuk':/(?<![\p{L}\p{N}])بغداد(?![\p{L}\p{N}])/u.test(s)?'Baghdad':/(?<![\p{L}\p{N}])البصرة(?![\p{L}\p{N}])/u.test(s)?'Basra':null;
+ if(/(?<![\p{L}\p{N}])(?:مناقصات|مناقصة|المناقصات)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:شوف|دور|ابحث|جيب|عرض|اعرض|كركوك|بغداد|البصرة|نينوى|نينوي|الموصل|صلاح)(?![\p{L}\p{N}])/u.test(s)) {
+   let governorate=/(?<![\p{L}\p{N}])(?:نينوى|نينوي|الموصل)(?![\p{L}\p{N}])/u.test(s)?'Nineveh':/(?<![\p{L}\p{N}])صلاح الدين(?![\p{L}\p{N}])/u.test(s)?'Salah al-Din':/(?<![\p{L}\p{N}])كركوك(?![\p{L}\p{N}])/u.test(s)?'Kirkuk':/(?<![\p{L}\p{N}])بغداد(?![\p{L}\p{N}])/u.test(s)?'Baghdad':/(?<![\p{L}\p{N}])البصرة(?![\p{L}\p{N}])/u.test(s)?'Basra':null;
    return {intent:'search_tenders',args:{...(governorate?{governorate}:{})}};
  }
  if(/^(?:الثانية|الثاني|رقم اثنين|2)$/u.test(s))return {intent:'select_tender',args:{index:1}};
@@ -32,6 +35,6 @@ export function safeAiIntent(result) {
  if (!result || Object.getPrototypeOf(result)!==Object.prototype || !LLM_ALLOWED_INTENTS.has(result.intent)) return {intent:'clarification',args:{}};
  if(result.args && (Object.getPrototypeOf(result.args)!==Object.prototype||Object.keys(result.args).some(k=>!['governorate'].includes(k)))) return {intent:'clarification',args:{}};
  const gov=result.args?.governorate;
- if(gov!==undefined && !['Kirkuk','Baghdad','Basra'].includes(gov))return {intent:'clarification',args:{}};
+ if(gov!==undefined && !['Kirkuk','Baghdad','Basra','Nineveh','Salah al-Din'].includes(gov))return {intent:'clarification',args:{}};
  return {intent:result.intent,args:gov?{governorate:gov}:{}};
 }

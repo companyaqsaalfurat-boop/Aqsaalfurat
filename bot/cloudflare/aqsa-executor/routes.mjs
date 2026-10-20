@@ -1,4 +1,4 @@
-import {ApiError,safeError,id,isRecord,strictKeys} from './validation.mjs';
+import {ApiError,safeError,id,isRecord,strictKeys,validateResult} from './validation.mjs';
 import {requireUser} from './policy.mjs';
 import {deviceMessage,hmacVerify} from './crypto.mjs';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
@@ -84,7 +84,7 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
        if(path==='/api/aqsa/v1/agent/claim'){
          strictKeys(data,[]);
          await store.heartbeat(deviceId,now());
-         const j=await store.claim(deviceId,now(),enabledOperations);
+         const j=typeof executor.claimForDevice==='function'?await executor.claimForDevice(deviceId):await store.claim(deviceId,now(),enabledOperations);
          return json({job:j?{job_id:j.jobId,request_id:j.requestId,type:j.type,params:j.params,lease_token:j.leaseToken,lease_until:j.leaseUntil,attempt:j.attempts}:null});
        }
        if(path==='/api/aqsa/v1/agent/ack'){
@@ -96,7 +96,10 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
          strictKeys(data,['job_id','lease_token','state','result']);
          if(!['completed','failed','uncertain'].includes(data.state))throw new ApiError('INVALID_RESULT');
          if(data.result!==undefined && JSON.stringify(data.result).length>2048)throw new ApiError('RESULT_TOO_LARGE',413);
-         const j=await store.complete(id(data.job_id),deviceId,id(data.lease_token),{state:data.state,result:data.result??null},now());
+         const current=await store.readJob(id(data.job_id));
+         if(!current||current.leaseDevice!==deviceId||(current.state==='running'&&current.ackAt===null))throw new ApiError('INVALID_LEASE',409);
+         const checked=validateResult(current.type,data.state,data.result??null);
+         const j=await store.complete(current.jobId,deviceId,id(data.lease_token),{state:data.state,result:checked},now());
          return json({job_id:j.jobId,state:j.state});
        }
        throw new ApiError('NOT_FOUND',404);

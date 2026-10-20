@@ -12,6 +12,7 @@ const user=(userId='hussein')=>({verified:true,userId,role:'director',stepUpVeri
 function sqlite(){
  const db=new DatabaseSync(':memory:');
  db.exec(readFileSync(new URL('../aqsa_executor_001_REVIEW_ONLY.sql',import.meta.url),'utf8'));
+ db.exec(readFileSync(new URL('../aqsa_executor_002_REVIEW_ONLY.sql',import.meta.url),'utf8'));
  const adapter={
  prepare(sql){let values=[];return {
   bind(...p){values=p;return this;},
@@ -26,28 +27,25 @@ function sqlite(){
  };
  return {db,store:new D1Store(adapter)};
 }
-test('D1 management approval is atomic and upgrades only exact selected tender',async()=>{
+test('D1 approval decision is atomic; package needs the bound management decision, not a web approval',async()=>{
  const {db,store}=sqlite();
  const resolver=async({tool})=>({success:true,data:tool==='search_tenders'?{items:[{id:'t1',title:'one'},{id:'t2',title:'two'}]}:{documents:[]},evidence:[],requires_human_review:true});
- const engine=createExecutor({store,now:()=>1000,ports:{runBusinessTool:resolver}});
+ let auth={authorized:false,reason:'no_management_decision'};
+ const engine=createExecutor({store,now:()=>1000,ports:{runBusinessTool:resolver,verifyPackageAuthorization:async()=>auth,
+   resolveDocumentForPrint:async()=>({document_ref:'ref_1',content_sha256:'c'.repeat(64),printer_id:'p1'})}});
  const req=(text)=>({request_id:idem(),conversation_id:'a',text,client:'aqsa-live'});
- await engine.turn(req('دور مناقصات كركوك'),user());
- await engine.turn(req('الثانية'),user());
- await engine.turn(req('حلللي هاي المناقصة'),user());
- const a=await engine.turn(req('ندخل هاي المناقصة'),user());
- assert.equal(a.status,'approval_required');
- const first=await engine.decision(a.approval.approval_id,'approve',user());
- assert.equal(first.job.state,'completed');
- const options=await Promise.allSettled([
-  engine.decision(a.approval.approval_id,'approve',user()),
-  engine.decision(a.approval.approval_id,'reject',user())
- ]);
+ const p=await engine.turn(req('اطبع الكتاب'),user());
+ assert.equal(p.status,'approval_required');
+ const first=await engine.decision(p.approval.approval_id,'reject',user());
+ assert.equal(first.job.state,'failed');
+ const options=await Promise.allSettled([engine.decision(p.approval.approval_id,'approve',user()),engine.decision(p.approval.approval_id,'reject',user())]);
  assert.equal(options.filter(x=>x.status==='fulfilled').length,0);
- assert.equal((await store.readJob(first.job.job_id)).result.no_external_submission,true);
- const packagePreview=await engine.turn(req('جهز ملف مناقصة'),user());
- assert.equal(packagePreview.status,'ok');
- assert.equal(packagePreview.data.kind,'requirements');
  assert.equal(db.prepare("SELECT COUNT(*) AS c FROM aqex_audit WHERE event_type='approval_decided'").get().c,1);
+ await engine.turn(req('دور مناقصات كركوك'),user());await engine.turn(req('الثانية'),user());
+ assert.equal((await engine.turn(req('جهز ملف مناقصة'),user())).data.kind,'package_blocked');
+ auth={authorized:true,tender_id:'t2',company_id:null,decision_id:'d',binding_hash:'e'.repeat(64)};
+ const ok=await engine.turn(req('جهز ملف مناقصة'),{...user(),role:'owner'});
+ assert.equal(ok.status,'ok');assert.equal(ok.data.kind,'requirements','draft operation disabled → requirements only');
  db.close();
 });
 test('D1 rejects parallel duplicated idempotency & job claims',async()=>{
@@ -131,7 +129,7 @@ test('durable review queries surface pending requests and uncertain jobs',async(
  db.close();
 });
 
-test('tender entry cannot request an approval before an analysis',async()=>{
+test('tender entry by voice never creates an approval, before or after analysis',async()=>{
  const store=new MemoryStore();
  const engine=createExecutor({store,now:()=>1000,ports:{runBusinessTool:async({tool})=>({
    success:true,data:tool==='search_tenders'?{items:[{id:'t_1',title:'first'}]}:{},
@@ -144,5 +142,5 @@ test('tender entry cannot request an approval before an analysis',async()=>{
  assert.equal(before.status,'clarification');assert.equal(store.approvals.size,0);
  await engine.turn(req('حلللي هاي المناقصة'),user());
  const after=await engine.turn(req('ندخل هاي المناقصة'),user());
- assert.equal(after.status,'approval_required');
+ assert.equal(after.status,'clarification');assert.equal(after.data.kind,'decision_channel');assert.equal(store.approvals.size,0);assert.equal(store.jobs.size,0);
 });

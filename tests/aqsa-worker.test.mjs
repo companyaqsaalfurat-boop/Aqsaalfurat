@@ -19,12 +19,21 @@ test('generated Worker remains independently importable as one file',async()=>{
  try{const path=join(dir,'worker.mjs');await writeFile(path,await readFile(new URL('../bot/single/worker.js',import.meta.url)));const m=await import(pathToFileURL(path));const r=await m.default.fetch(new Request('https://office.test/healthz'),{},ctx);assert.equal(r.status,200);}finally{await rm(dir,{recursive:true,force:true});}
 });
 test('real Worker PIN session reads original cached tenders with correct source mapping, no external calls',async()=>{
- const map=new Map([['itp',JSON.stringify({at:Date.now(),items:[{id:'ITP-1',title:'اختبار ربط المصدر',entity:'جهة اختبار',gov:'كركوك',close:'2099-01-01 13:00',type:'works'}]})]]);
- const env={AQSA_LIVE_ENABLED:'1',AQSA_LIVE_DB:{prepare(){throw Error('Unexpected DB write');},batch(){}},OFFICE_KV:{get:async k=>map.get(k)??null,put:async(k,v)=>map.set(k,v)},AQSA_SESSION_SECRET:'s'.repeat(40),AQSA_COMPANY_ID:'AQSA',AQSA_LIVE_ORIGIN:'https://office.test',OFFICE_PIN:'test-pin'};
+ const {sqliteD1,MemoryKV}=await import('./helpers/d1.mjs');const {db,adapter}=sqliteD1();
+ const kv=new MemoryKV({itp:JSON.stringify({at:Date.now(),items:[{id:'ITP-1',title:'اختبار ربط المصدر',entity:'جهة اختبار',gov:'كركوك',close:'2099-01-01 13:00',type:'works'},{id:'BAD',title:'',close:''}]})});
+ const env={AQSA_LIVE_ENABLED:'1',AQSA_LIVE_DB:adapter,OFFICE_KV:kv,AQSA_SESSION_SECRET:'s'.repeat(40),AQSA_COMPANY_ID:'aqsa-alfurat',AQSA_LIVE_ORIGIN:'https://office.test',OFFICE_PIN:'test-pin'};
+ const realFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('external call')};
+ try{
  const call=(path,opts={})=>worker.fetch(new Request(env.AQSA_LIVE_ORIGIN+path,opts),env,ctx);
  assert.equal((await call('/api/aqsa/v1/tenders')).status,401);
  const login=await call('/api/aqsa/v1/session/login',{method:'POST',headers:{origin:env.AQSA_LIVE_ORIGIN},body:JSON.stringify({pin:'test-pin'})});assert.equal(login.status,200);
  const cookie=login.headers.get('set-cookie').split(';')[0];const response=await call('/api/aqsa/v1/tenders',{headers:{cookie}});assert.equal(response.status,200);
- const data=await response.json();assert.equal(data.items[0].governorate,'Kirkuk');assert.equal(data.items[0].closing_date,'2099-01-01');assert.equal(data.items[0].source_url,'https://itp.iq/BUSINESS/tenders/ITP-1');assert.equal(data.items[0].source_verified,false);assert.equal(data.items[0].is_mock,false);
+ const data=await response.json();assert.equal(data.items.length,1,'record without title/closing date is left out, not guessed');
+ assert.equal(data.items[0].governorate,'Kirkuk');assert.equal(data.items[0].closing_date,'2099-01-01');assert.equal(data.items[0].source_url,'https://itp.iq/BUSINESS/tenders/ITP-1');assert.equal(data.items[0].source_verified,false);assert.equal(data.items[0].is_mock,false);
  assert.equal((await call('/api/aqsa/v1/assistant/turn',{method:'POST',headers:{cookie},body:'{}'})).status,403);
+ }finally{globalThis.fetch=realFetch;db.close();}
+});
+test('company not in the generated reference keeps LIVE closed',async()=>{
+ const env={AQSA_LIVE_ENABLED:'1',AQSA_LIVE_DB:{prepare(){throw Error('no')},batch(){}},OFFICE_KV:{get:async()=>null},AQSA_SESSION_SECRET:'s'.repeat(40),AQSA_COMPANY_ID:'DEMO_CO_A',AQSA_LIVE_ORIGIN:'https://office.test'};
+ const r=await worker.fetch(new Request('https://office.test/api/aqsa/v1/tenders'),env,ctx);assert.equal((await r.json()).error,'LIVE_NOT_CONFIGURED');
 });

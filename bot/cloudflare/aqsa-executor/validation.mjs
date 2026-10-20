@@ -21,9 +21,23 @@ export function requestBody(obj) {
   return {request_id:obj.request_id.toLowerCase(),conversation_id:id(obj.conversation_id),text:text(obj.text,2000),client:'aqsa-live'};
 }
 export const JOB_STATES = new Set(['received','approval_required','queued','running','completed','failed','offline']);
+export const maxAttemptsFor = type => READ_ONLY_OPERATIONS.has(type)?2:1;
+// Read-only device operations may be re-run after a lost lease; anything else is never auto-retried once acknowledged.
+export const READ_ONLY_OPERATIONS = new Set(['mock_noop','device_status','printer_list']);
+export const DEVICE_OPERATIONS = new Set(['mock_noop','device_status','printer_list','draft_tender_request']);
+const DRAFT_REQUEST_KEYS=['tender_id','company_id','company_key','decision_id','binding_hash','title','number','entity','closing'];
 export function validateOperation(type,params={}) {
   const t = text(type,64);
-  strictKeys(params, t==='record_decision'?['tender_id']:t==='mock_noop'?['label']:t==='create_draft'?['draft_kind','tender_id','template_ref','output_ref']:t==='print_document'?['document_ref','content_sha256','printer_id']:[]);
+  strictKeys(params, t==='record_decision'?['tender_id']:t==='mock_noop'?['label']:t==='create_draft'?['draft_kind','tender_id','template_ref','output_ref']:t==='print_document'?['document_ref','content_sha256','printer_id']:t==='draft_tender_request'?DRAFT_REQUEST_KEYS:[]);
+  if(t==='device_status'||t==='printer_list')return {type:t,params:{}};
+  if(t==='draft_tender_request'){
+    if(Object.keys(params).length!==DRAFT_REQUEST_KEYS.length)throw new ApiError('INVALID_SCHEMA');
+    if(typeof params.binding_hash!=='string'||!/^[a-f0-9]{64}$/.test(params.binding_hash))throw new ApiError('INVALID_HASH');
+    const opt=(v,max)=>v===''?'':text(v,max);
+    return {type:t,params:{tender_id:id(params.tender_id),company_id:id(params.company_id),company_key:text(params.company_key,80),
+      decision_id:id(params.decision_id),binding_hash:params.binding_hash,title:text(params.title,300),number:opt(params.number,100),
+      entity:opt(params.entity,300),closing:opt(params.closing,40)}};
+  }
   if(t==='record_decision')return {type:t,params:{tender_id:id(params.tender_id)}};
   if (t==='mock_noop') return {type:t,params:{label:params.label===undefined?'safe connectivity check':text(params.label,80)}};
   if (t==='create_draft') {
@@ -40,3 +54,36 @@ export function safeError(error) {
   return {code:error instanceof ApiError?error.code:'INTERNAL_ERROR', status:error instanceof ApiError?error.status:500};
 }
 export function clampDisplay(value,max=200) { return typeof value==='string'?value.slice(0,max).replace(/[\u0000-\u001f]/g,' '):''; }
+
+/** Device results are data from a machine; only these shapes are stored and shown. */
+export function validateResult(type,state,result){
+  const str=(v,max)=>{if(typeof v!=='string'||v.length>max||/[\u0000-\u001f]/.test(v))throw new ApiError('INVALID_RESULT');return v;};
+  const num=v=>{if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1e7)throw new ApiError('INVALID_RESULT');return v;};
+  if(state!=='completed'){
+    if(result==null)return null;
+    strictKeys(result,['code']);return {code:str(result.code,60)};
+  }
+  if(type==='mock_noop'){if(!isRecord(result)||JSON.stringify(result).length>512)throw new ApiError('INVALID_RESULT');return result;}
+  if(type==='device_status'){
+    const keys=['computer','version','battery','charger','default_printer','word','python','google_drive','disks','print_waiting','tender_jobs_waiting','up_since','agent_since'];
+    strictKeys(result,keys);const out={};
+    for(const k of ['computer','version','battery','charger','default_printer','up_since','agent_since'])if(result[k]!==undefined)out[k]=str(result[k],120);
+    for(const k of ['word','python','google_drive'])if(result[k]!==undefined){if(typeof result[k]!=='boolean')throw new ApiError('INVALID_RESULT');out[k]=result[k];}
+    for(const k of ['print_waiting','tender_jobs_waiting'])if(result[k]!==undefined)out[k]=num(result[k]);
+    if(result.disks!==undefined){if(!Array.isArray(result.disks)||result.disks.length>12)throw new ApiError('INVALID_RESULT');
+      out.disks=result.disks.map(d=>{strictKeys(d,['drive','free_gb']);return {drive:str(d.drive,4),free_gb:num(d.free_gb)};});}
+    return out;
+  }
+  if(type==='printer_list'){
+    strictKeys(result,['printers']);if(!Array.isArray(result.printers)||result.printers.length>20)throw new ApiError('INVALID_RESULT');
+    return {printers:result.printers.map(p=>{strictKeys(p,['name','default','status','jobs']);
+      if(typeof p.default!=='boolean')throw new ApiError('INVALID_RESULT');return {name:str(p.name,120),default:p.default,status:str(p.status,60),jobs:num(p.jobs)};})};
+  }
+  if(type==='draft_tender_request'){
+    strictKeys(result,['kind','file','folder','numbered','printed','missing']);
+    if(!['draft_request','draft_package'].includes(result.kind)||result.numbered!==false||result.printed!==false)throw new ApiError('INVALID_RESULT');
+    if(!Array.isArray(result.missing)||result.missing.length>30)throw new ApiError('INVALID_RESULT');
+    return {kind:result.kind,file:str(result.file,160),folder:str(result.folder,160),numbered:false,printed:false,missing:result.missing.map(m=>str(m,80))};
+  }
+  throw new ApiError('INVALID_RESULT');
+}

@@ -1,4 +1,4 @@
-import {liveWorkerFetch} from './aqsa-integration/worker.mjs';
+import {liveWorkerFetch,bindManagerDecision} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 /**
  * وسيط Cloudflare لبوت أقصى الفرات.
@@ -886,6 +886,11 @@ async function officeDecide(request, env) {
   if (!/^[\w-]{1,64}$/.test(tender) || !DECISIONS[d.decision]) return json({ ok: false, error: 'bad decision' }, 400);
   const rec = { tender, title: String(d.title || '').trim().slice(0, 200), decision: d.decision,
     note: String(d.note || '').trim().slice(0, 500), by: 'manager', at: Date.now() };
+  // AQSA LIVE (إذا مفعّل): نفس القرار ينربط بالمناقصة والشركة والتحليل حتى تجهيز الحزمة يتأكد منه. ماكو طريق ثاني للقرار.
+  try {
+    const bound = await bindManagerDecision(env, { tenderId: tender, decision: d.decision, companyId: typeof d.company === 'string' ? d.company.slice(0, 120) : '' });
+    if (bound) rec.bound = { id: bound.decision_id || null, company: bound.company_id || null, ok: !!bound.bindable, why: bound.reason || (bound.analysis_hash ? null : 'no_analysis') };
+  } catch (e) { rec.bound = { id: null, ok: false, why: 'bind_failed' }; }
   list.unshift(rec);
   await kv.put('dec:list', JSON.stringify(list.slice(0, DEC_MAX)));
   await addFeed(env, 'dec', '⚖️ المدير قرر: ' + DECISIONS[rec.decision] + ' · ' + (rec.title || tender) + (rec.note ? ' (' + rec.note.slice(0, 80) + ')' : ''));

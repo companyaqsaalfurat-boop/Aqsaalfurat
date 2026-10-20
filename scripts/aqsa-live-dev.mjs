@@ -26,7 +26,7 @@ export async function startDevelopmentServer({port=4173,mockLaptop=true}={}){
   }catch{res.writeHead(500,{'content-type':'application/json'});res.end('{"error":"DEV_SERVER_ERROR"}');}
  });
  await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));origin='http://127.0.0.1:'+server.address().port;
- service=createLiveService({store,businessPorts:createMemoryPorts(fixture),secret:crypto.randomUUID()+crypto.randomUUID(),origin,secure:false,development:true,deviceSecrets:{dev_mock:deviceSecret},resolvePin:async pin=>pin==='DEV-ONLY'?{userId:'dev-owner',role:'owner',companyId:'DEMO_CO_A'}:null});
+ service=createLiveService({store,businessPorts:createMemoryPorts(fixture),secret:crypto.randomUUID()+crypto.randomUUID(),origin,secure:false,development:true,deviceSecrets:{dev_mock:deviceSecret},resolvePin:async pin=>pin==='DEV-ONLY'?{userId:'dev-owner',role:'owner',companyId:'DEMO_CO_A',secretFp:'dev-only'}:null,currentFp:async()=> 'dev-only',companies:['DEMO_CO_A','DEMO_CO_B']});
  async function signed(action,data={}){
   const path='/api/aqsa/v1/agent/'+action,body=JSON.stringify(data),timestamp=String(Math.floor(Date.now()/1000)),nonce=crypto.randomUUID();
   const signature=await signDevice({secret:deviceSecret,method:'POST',path,body,timestamp,nonce});

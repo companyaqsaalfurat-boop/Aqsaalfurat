@@ -44,6 +44,8 @@ export function documentRequirements(tender,company,asOf) {
   return {tender_id:tender.id,company_id:company.id,as_of:asOf,checklist,
     missing_mandatory:checklist.filter(x=>x.mandatory&&!x.present).map(x=>x.code)};
 }
+const STUDY_ITEMS=['similar_work','liquidity','manufacturer_authorization','certificates','grade_cost_ceiling',
+  'payment_terms','penalties','duration','guarantees','document_contradictions'];
 export function analyzeTender(tender,company,asOf) {
   validateTender(tender);validateCompany(company);isoDate(asOf);
   const flags=[];const review=[];
@@ -90,11 +92,15 @@ export function analyzeTender(tender,company,asOf) {
     }
   }
   if(!tender.boq || tender.boq.length===0)flags.push({code:'missing_boq',severity:'review',field:'boq'});
+  // The company's study list (CLAUDE.md «حللها أول»): each item needs the tender document, not the short announcement.
+  const known=tender.conditions&&typeof tender.conditions==='object'?tender.conditions:{};
+  const study_checklist=STUDY_ITEMS.map(code=>({code,status:Object.hasOwn(known,code)?'recorded_needs_review':'not_in_announcement'}));
   const companyMatch= !flags.some(f=>f.code==='company_identity_mismatch');
   return {tender_id:tender.id,company_id:company.id,as_of:asOf,assessment:'preliminary_structured_rules_only',
     deadline_status:tender.deadline<asOf?'expired':'not_expired_at_date',
     company_match:companyMatch,documents:docs,flags,needs_interpretation:review,
     historical_indicators:historical, // informational history, no inferred eligibility
+    study_checklist,eligibility_verdict:'not_decidable_from_announcement',
     missing_information:uniq(flags.filter(x=>x.severity==='review').map(x=>x.code)),
     entry_decision:'management_required',package_authorized:false,
     can_submit:false,review_all_conditions:false,
