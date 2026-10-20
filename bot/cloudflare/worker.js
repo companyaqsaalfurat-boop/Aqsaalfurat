@@ -1,3 +1,5 @@
+import { liveJobsRoute } from './live-jobs.js';
+
 /**
  * وسيط Cloudflare لبوت أقصى الفرات.
  *
@@ -141,6 +143,14 @@ const FILE_TTL = 3 * 24 * 3600; // ملف الطباعة ينمسح من KV وح
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // A separately gated, noop-only development protocol. Never reaches the legacy queue.
+    if (url.pathname === '/live/jobs' || url.pathname.startsWith('/live/jobs/')) {
+      return liveJobsRoute(request, env, url, async req => {
+        const pin = req.headers.get('X-Office-Pin');
+        const denied = await pinGate(req, env, pin);
+        return denied || laptopDenied(env, pin);
+      });
+    }
     // Development-only, read-only office display. No calls to the laptop queue.
     if (url.pathname === '/live' || url.pathname.startsWith('/live/')) return livePreview(request, env, url);
     // AQSA NEXUS Command V2: independent new interface; legacy office and nexus stay intact.
@@ -440,8 +450,9 @@ async function livePreview(request, env, url) {
       }));
       const now = Date.now();
       const seen = pinRole(env, pin) === 'owner' ? Number(await env.OFFICE_KV.get('seen')) || 0 : null;
+      const tasks = pinRole(env, pin) === 'owner' ? await liveTaskSnapshot(env.OFFICE_KV, now) : null;
       return json({ ok: true, demo: false, source: 'cached-itp', at: Number(cached.at) || null, now,
-        total: cached.items.length, items, laptop: seen === null ? null : { seen, online: seen > 0 && seen <= now && now - seen < OFFLINE_AFTER } });
+        total: cached.items.length, items, tasks, laptop: seen === null ? null : { seen, online: seen > 0 && seen <= now && now - seen < OFFLINE_AFTER } });
     } catch { return json({ error: 'tender cache unavailable' }, 503); }
   }
   const assets = {
@@ -457,6 +468,23 @@ async function livePreview(request, env, url) {
     'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
     'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
   } });
+}
+
+// NEXUS states are assistant-reported metadata, never verified Windows execution receipts.
+// Keep private bodies/results/paths out of the shared display's response.
+async function liveTaskSnapshot(kv, now) {
+  try {
+    const raw = await kv.get('ai:jobs');
+    const jobs = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(jobs)) throw new Error('invalid task store');
+    const items = jobs.filter(j => j && typeof j === 'object' && /^a[a-z0-9]{1,60}$/.test(j.id) && typeof j.title === 'string')
+      .slice(0, 30).map(j => ({
+        id: j.id, title: j.title.slice(0, 200),
+        status: ['new', 'working', 'done', 'cancel'].includes(j.status) ? j.status : 'unknown',
+        updated: Number.isFinite(j.upd) && j.upd > 0 && j.upd <= now ? j.upd : null
+      }));
+    return { available: true, source: 'nexus-reported', items };
+  } catch { return { available: false, source: 'nexus-reported', items: [] }; }
 }
 
 const LIVE_HTML = '/*LIVE_HTML*/';

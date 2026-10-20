@@ -1,0 +1,12 @@
+{
+  "name": "aqsa-live-security-development-increment",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated AQSA LIVE approval and harmless noop proof; NOT production integration",
+  "engines": {"node": ">=22.13.0"},
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node scripts/demo.mjs"
+  }
+}

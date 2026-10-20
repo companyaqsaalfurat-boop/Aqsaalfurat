@@ -6,8 +6,17 @@
   "description": "AQSA NEXUS — source-compatible premium command center on Cloudflare Workers",
   "scripts": {
     "build": "python3 bot/build.py && python3 bot/cloudflare/build.py",
-    "check": "node --check bot/single/worker.js && node --test tests/*.test.mjs && python3 scripts/safety_scan.py",
-    "test": "node --test tests/*.test.mjs"
+    "check": "node --check bot/single/worker.js && npm run test:aqsa-security && node --test tests/*.test.mjs && npm run test:agent && npm run test:costing && npm run test:business && npm run test:quotes && npm run test:prices && npm run test:catalogue && python3 scripts/safety_scan.py",
+    "test": "node --test tests/*.test.mjs",
+    "test:agent": "python3 -m unittest discover -s tests -p test_live_noop_agent.py -v",
+    "test:costing": "python3 -m unittest discover -s tests -p test_costing.py -v",
+    "test:jobs:e2e": "python3 -m unittest discover -s tests -p test_live_noop_e2e.py -v",
+    "test:live:browser": "python3 tests/_live_browser_check.py",
+    "test:business": "python3 -m unittest discover -s tests -p test_boq.py -v && python3 -m unittest discover -s tests -p test_estimate_history.py -v && python3 -m unittest discover -s tests -p test_history_sources.py -v && python3 -m unittest discover -s tests -p test_boq_evidence.py -v && python3 -m unittest discover -s tests -p test_boq_archive.py -v && python3 -m unittest discover -s tests -p test_business_workspace.py -v && python3 -m unittest discover -s tests -p test_business_preview.py -v",
+    "test:quotes": "python3 -m unittest discover -s tests -p test_quotation_compare.py -v",
+    "test:prices": "python3 -m unittest discover -s tests -p test_price_history.py -v",
+    "test:catalogue": "python3 -m unittest discover -s tests -p test_price_catalogue.py -v",
+    "test:aqsa-security": "cd aqsa_live_security && npm test"
   },
   "engines": {
     "node": ">=20"

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "currency": "IQD",
+  "as_of": "2026-10-20",
+  "lines": [
+    {"id": "example-line", "material_id": "synthetic-example", "category": "materials", "unit": "m", "quantity": "2", "price_id": "synthetic-price"}
+  ],
+  "prices": [
+    {
+      "id": "synthetic-price",
+      "material_id": "synthetic-example",
+      "unit": "m",
+      "currency": "IQD",
+      "amount": "100",
+      "source": "SYNTHETIC TEST ONLY — not a market price or supplier quote",
+      "observed_on": "2026-10-19",
+      "location": "fictional test location",
+      "verification": "verified",
+      "verified_by": "harith"
+    }
+  ],
+  "options": {"overhead_pct": "0", "risk_pct": "0", "profit_pct": "0", "profit_mode": "markup"}
+}

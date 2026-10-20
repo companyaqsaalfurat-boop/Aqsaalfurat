@@ -1,0 +1,12 @@
+AQSA LIVE security increment — repository recheck, 2026-10-20
+Branch head before this change: 1050cbac95dad00f60fa9d2039ab72d3d966d80f
+Current runtime: Node 24.19.0, npm 10.9.2, Linux.
+
+Isolated package npm test: 96 passed / 0 failed.
+Isolated package npm run demo: passed; test data and noop only.
+Existing repository npm run build: passed.
+Final npm run check after wiring package tests: passed (190 Node: 96 isolated package + 94 repository; 127 Python); source safety scan passed.
+Existing repository npm run test:jobs:e2e: passed (1).
+Python factory py_compile: passed.
+
+The package is isolated from Worker runtime and does not create an endpoint, D1 binding, live migration, paid provider call, laptop operation, document, or print. Existing noop/read-only modules already exist in the branch; approval/outbox schemas in this package remain a candidate and are not a second production queue. The added package test is part of root npm run check and passed.

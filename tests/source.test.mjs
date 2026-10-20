@@ -5,6 +5,7 @@ const file=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('bundled build has no unreplaced HTML markers',()=>{
   const generated=file('bot/single/worker.js');
   assert.doesNotMatch(generated,/'\/\*(OFFICE|NEXUS|HQ)_HTML\*\/'/);
+  assert.doesNotMatch(generated,/from ['"]\.\/live-jobs\.js['"]/);
   assert.match(generated,/مركز قيادة واحد/);
 });
 test('existing laptop and Apps Script source retained',()=>{

@@ -4,6 +4,12 @@ from pathlib import Path
 
 here = Path(__file__).resolve().parent
 src = (here / 'worker.js').read_text(encoding='utf-8')
+# Preserve the standalone Worker upload workflow while keeping the protocol modular.
+job_import = "import { liveJobsRoute } from './live-jobs.js';"
+assert src.count(job_import) == 1, 'job module import missing'
+job_module = (here / 'live-jobs.js').read_text(encoding='utf-8')
+assert job_module.count('export async function liveJobsRoute') == 1
+src = src.replace(job_import, job_module.replace('export async function liveJobsRoute', 'async function liveJobsRoute'))
 for name, marker in (('office.html', "'/*OFFICE_HTML*/'"), ('nexus.html', "'/*NEXUS_HTML*/'"), ('hq.html', "'/*HQ_HTML*/'")):
     html = (here / name).read_text(encoding='utf-8')
     assert src.count(marker) == 1, 'marker missing: ' + marker

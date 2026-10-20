@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "as_of": "2026-10-20",
+  "lines": [
+    {
+      "id": "example-line",
+      "material_id": "synthetic-example",
+      "category": "materials",
+      "unit": "m",
+      "quantity": "2",
+      "price_id": "synthetic-price"
+    }
+  ],
+  "quotes": [
+    {
+      "id": "synthetic-a",
+      "supplier": "SYNTHETIC SUPPLIER a",
+      "reference": "SYNTHETIC TEST ONLY a",
+      "kind": "supplier_quote",
+      "valid_until": "2026-10-25",
+      "terms": {
+        "delivery": "included",
+        "tax": "unknown"
+      },
+      "prices": [
+        {
+          "id": "synthetic-price",
+          "material_id": "synthetic-example",
+          "unit": "m",
+          "currency": "IQD",
+          "amount": "100",
+          "source": "SYNTHETIC TEST ONLY — not a market price or supplier quote",
+          "observed_on": "2026-10-19",
+          "location": "fictional test location",
+          "verification": "verified",
+          "verified_by": "harith"
+        }
+      ]
+    },
+    {
+      "id": "synthetic-b",
+      "supplier": "SYNTHETIC SUPPLIER b",
+      "reference": "SYNTHETIC TEST ONLY b",
+      "kind": "supplier_quote",
+      "valid_until": "2026-10-25",
+      "terms": {
+        "delivery": "unknown",
+        "tax": "unknown"
+      },
+      "prices": [
+        {
+          "id": "synthetic-price",
+          "material_id": "synthetic-example",
+          "unit": "m",
+          "currency": "IQD",
+          "amount": "125",
+          "source": "SYNTHETIC TEST ONLY — not a market price or supplier quote",
+          "observed_on": "2026-10-19",
+          "location": "fictional test location",
+          "verification": "verified",
+          "verified_by": "harith"
+        }
+      ]
+    },
+    {
+      "id": "synthetic-expired",
+      "supplier": "SYNTHETIC SUPPLIER expired",
+      "reference": "SYNTHETIC TEST ONLY expired",
+      "kind": "supplier_quote",
+      "valid_until": "2026-10-19",
+      "terms": {
+        "delivery": "excluded",
+        "tax": "unknown"
+      },
+      "prices": [
+        {
+          "id": "synthetic-price",
+          "material_id": "synthetic-example",
+          "unit": "m",
+          "currency": "IQD",
+          "amount": "90",
+          "source": "SYNTHETIC TEST ONLY — not a market price or supplier quote",
+          "observed_on": "2026-10-19",
+          "location": "fictional test location",
+          "verification": "verified",
+          "verified_by": "harith"
+        }
+      ]
+    }
+  ]
+}

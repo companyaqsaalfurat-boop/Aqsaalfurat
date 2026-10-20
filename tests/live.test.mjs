@@ -23,6 +23,8 @@ test('LIVE cache read returns minimal tender metadata without laptop data to man
 test('LIVE owner heartbeat is observation, never task completion',async()=>{
   const d=await (await worker.fetch(request('/live/data','owner-test'),environment(),{})).json();
   assert.equal(d.laptop.online,true);assert.equal(d.jobs,undefined);
+  assert.equal(d.capabilities,undefined,'Cloudflare must not advertise a local Python capability');
+  for(const path of ['/live/costing','/live/costing/import','/live/costing/compare'])assert.equal((await worker.fetch(request(path,'owner-test',{method:'POST',body:'{}'}),environment(),{})).status,405);
 });
 test('LIVE denies missing credentials, cross-site reads and all writes',async()=>{
   let env=environment();env.OFFICE_KV={...env.OFFICE_KV,put:async()=>{}};
