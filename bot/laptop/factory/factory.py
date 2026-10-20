@@ -2,7 +2,8 @@
 """مصنع مناقصات أقصى الفرات: يبني الحزمة كاملة بدون Claude (بدون توكنز).
 
     python factory.py init  <مجلد_البيانات>            يسوي ملفات البيانات أول مرة (ما يكتب فوك الموجود)
-    python factory.py build <طلب.xlsx|طلب.json> [--data DIR] [--dry]
+    python factory.py build <طلب.xlsx|طلب.json> [--data DIR] [--dry | --draft]
+    python factory.py draft-request <مواصفات.json> --data DIR   طلب مناقصة (xlsx) مسودة بمجلد «مسودات»، بلا رقم ولا بناء
     python factory.py check <طلب.xlsx|طلب.json> [--data DIR]   فحص بس، بدون بناء
     python factory.py docs  [--data DIR]               المستمسكات المنتهية أو اللي قربت تنتهي
 
@@ -40,6 +41,8 @@ sys.path.insert(0, HERE)
 import wording as W  # noqa: E402
 from tafqit import tafqit, money  # noqa: E402
 
+DRAFT_MARK = 'مسودة — بدون رقم'
+DRAFT_DIR = 'مسودات'
 YES = ('نعم', 'اي', 'إي', 'ايه', 'yes', 'y', 'true', '1', 'صح')
 
 # عناوين نموذج الطلب ← المفاتيح الداخلية
@@ -295,8 +298,11 @@ def find_archive():
 # ----------------------------------------------------------------------- البناء
 
 class Builder:
-    def __init__(self, data, job, dry=False, log=print):
+    def __init__(self, data, job, dry=False, log=print, draft=False):
         self.data, self.job, self.dry, self.log = data, job, dry, log
+        # التجربة والمسودة ما ترقّم: الكتاب ينكتب بيه «مسودة» بدل العدد، والرقم الصادر ما يتحرك
+        self.draft = draft
+        self.unnumbered = dry or draft
         self.warnings, self.errors = [], []
         self.remaining = []
         self.numbers = []
@@ -434,7 +440,9 @@ class Builder:
         for el in els:
             insert_before(doc, anchor, el)
         no = None
-        if number:
+        if number and self.unnumbered:
+            set_number(doc, DRAFT_MARK)
+        elif number:
             no = self.next_number()
             if not set_number(doc, no):
                 self.warnings.append('ما لكيت سطر «العدد» بنموذج الكتاب، الرقم %s ما انكتب بـ%s' % (no, fname))
@@ -808,7 +816,8 @@ def append_xlsx(path, head, rows):
 def cmd_build(args, check_only=False):
     data = Data(args.data)
     job = read_job(args.job)
-    b = Builder(data, job, dry=args.dry)
+    draft = bool(getattr(args, 'draft', False))
+    b = Builder(data, job, dry=args.dry, draft=draft)
     out_root = os.path.join(os.environ.get('TEMP') or '/tmp', 'aqsa-factory')
     os.makedirs(out_root, exist_ok=True)
     out_dir = os.path.join(out_root, dt.datetime.now().strftime('%Y%m%d-%H%M%S'))
@@ -825,11 +834,17 @@ def cmd_build(args, check_only=False):
         if b.errors:
             result = {'ok': False, 'errors': b.errors, 'warnings': b.warnings, 'out': out_dir}
             return result
-        dest = out_dir if args.dry else b.commit(out_dir)
+        if draft:
+            # مسودة للمراجعة: تنحفظ بمجلد «مسودات» بمجلد البيانات، ما تروح للأرشيف ولا تحدّث الأرقام أو السجلات
+            dest = unique_path(os.path.join(data.p(DRAFT_DIR), 'مسودة - %s - %s' % (safe_part(b.ctx['number']), b.company_key)))
+            shutil.copytree(out_dir, dest)
+        else:
+            dest = out_dir if args.dry else b.commit(out_dir)
         final_pdf = os.path.join(dest, os.path.basename(b.full_pdf)) if dest else b.full_pdf
         result = {'ok': True, 'folder': dest, 'pdf': final_pdf, 'pages': b.pages, 'numbers': b.numbers,
                   'total': money(b.total), 'total_words': tafqit(b.total), 'warnings': b.warnings,
                   'remaining': list(dict.fromkeys(b.remaining)), 'engine': b.engine, 'dry': bool(args.dry),
+                  'draft': draft, 'numbered': bool(b.numbers),
                   'company': b.company_key, 'number': b.ctx['number'], 'title': b.ctx['title']}
         return result
     except (JobError, Exception) as e:
@@ -837,6 +852,54 @@ def cmd_build(args, check_only=False):
             traceback.print_exc()
         result = {'ok': False, 'errors': [str(e)], 'warnings': b.warnings}
         return result
+
+
+def safe_part(text):
+    return re.sub(r'[\\/:*?"<>|]+', '-', s(text))[:60].strip(' .-') or 'بدون رقم'
+
+
+def unique_path(base, ext=''):
+    path, n = base + ext, 2
+    while os.path.exists(path):
+        path = '%s (%d)%s' % (base, n, ext)
+        n += 1
+    return path
+
+
+DRAFT_FIELDS = ('company', 'entity', 'number', 'title', 'closing')
+
+
+def cmd_draft_request(args):
+    """مسودة «طلب مناقصة.xlsx» من مواصفات ثابتة (JSON) جايه من AQSA LIVE بعد قرار المدير.
+    الشركة لازم تطابق اسمها بالشركات.json حرفياً. ما ترقّم، ما تبني، ما تكتب بـ«طلبات» (حتى ما تنبني لحالها)."""
+    from seed import job_template
+    from openpyxl import load_workbook
+    data = Data(args.data)
+    spec = load_json(args.spec)
+    if not isinstance(spec, dict) or set(spec) - set(DRAFT_FIELDS + ('ref',)):
+        raise JobError('مواصفات المسودة بيها حقول مو معروفة')
+    company = s(spec.get('company'))
+    if company not in data.companies:
+        raise JobError('الشركة «%s» مو موجودة بالشركات.json بنفس الاسم' % company)
+    if not s(spec.get('title')):
+        raise JobError('عنوان المناقصة ناقص')
+    folder = data.p(DRAFT_DIR)
+    os.makedirs(folder, exist_ok=True)
+    path = unique_path(os.path.join(folder, 'مسودة طلب - %s - %s' % (safe_part(spec.get('number') or spec.get('title')), company)), '.xlsx')
+    job_template(path)
+    wb = load_workbook(path)
+    ws = wb['البيانات']
+    keys = {k: ar for ar, k, _ in JOB_KEYS}
+    rows = {str(r[0].value).strip(): r[1] for r in ws.iter_rows(min_row=2) if r[0].value}
+    for key in DRAFT_FIELDS:
+        if key in keys and keys[key] in rows:
+            rows[keys[key]].value = s(spec.get(key))
+    if keys.get('notes') in rows:
+        rows[keys['notes']].value = 'مسودة من AQSA LIVE بعد قرار المدير %s — بدون رقم صادر. كمّل المواد والأسعار وراجعها قبل ما تحطها بـ«طلبات».' % s(spec.get('ref'))
+    wb.save(path)
+    missing = ['items', 'prices_or_percent'] + [k for k in DRAFT_FIELDS if not s(spec.get(k))]
+    return {'ok': True, 'kind': 'draft_request', 'file': os.path.basename(path), 'folder': DRAFT_DIR,
+            'numbered': False, 'printed': False, 'missing': missing}
 
 
 def cmd_docs(args):
@@ -865,6 +928,10 @@ def main(argv=None):
         p.add_argument('job')
         p.add_argument('--data', default=os.environ.get('AQSA_FACTORY_DATA', ''))
         p.add_argument('--dry', action='store_true', help='تجربة: ما يرقّم ولا يرفع للأرشيف')
+        p.add_argument('--draft', action='store_true', help='مسودة: بلا رقم، تنحفظ بمجلد «مسودات» للمراجعة')
+    p = sub.add_parser('draft-request')
+    p.add_argument('spec')
+    p.add_argument('--data', default=os.environ.get('AQSA_FACTORY_DATA', ''))
     p = sub.add_parser('docs')
     p.add_argument('--data', default=os.environ.get('AQSA_FACTORY_DATA', ''))
     p.add_argument('--days', default=30)
@@ -877,6 +944,11 @@ def main(argv=None):
         res = cmd_build(args, check_only=True)
     elif args.cmd == 'docs':
         res = cmd_docs(args)
+    elif args.cmd == 'draft-request':
+        try:
+            res = cmd_draft_request(args)
+        except JobError as e:
+            res = {'ok': False, 'errors': [str(e)]}
     else:
         res = cmd_init(args)
     print(json.dumps(res, ensure_ascii=False, default=str))

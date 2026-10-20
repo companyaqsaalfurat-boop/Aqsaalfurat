@@ -1,3 +1,2523 @@
+const __aqsa_module_0 = (()=>{
+
+class ApiError extends Error {
+  constructor(code, status=400, message=code) { super(message); this.code=code; this.status=status; }
+}
+const isRecord = x => !!x && typeof x === 'object' && !Array.isArray(x) && Object.getPrototypeOf(x)===Object.prototype;
+function strictKeys(x, allowed) {
+  if (!isRecord(x) || Object.keys(x).some(k => !allowed.includes(k))) throw new ApiError('INVALID_SCHEMA');
+}
+function text(x, max=256, allowEmpty=false) {
+  if (typeof x!=='string' || x.length>max || (!allowEmpty&&!x.trim()) || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/u.test(x)) throw new ApiError('INVALID_TEXT');
+  return x.trim();
+}
+function id(x) {
+  if (typeof x !== 'string'|| x.length>128 || !/^[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*$/.test(x)) throw new ApiError('INVALID_ID');
+  return x;
+}
+function requestBody(obj) {
+  strictKeys(obj,['request_id','conversation_id','text','client']);
+  if (obj.client!=='aqsa-live') throw new ApiError('INVALID_CLIENT');
+  // Accept UUIDs only; avoid unbounded arbitrary idempotency keys.
+  if (typeof obj.request_id!=='string'|| !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(obj.request_id)) throw new ApiError('INVALID_REQUEST_ID');
+  return {request_id:obj.request_id.toLowerCase(),conversation_id:id(obj.conversation_id),text:text(obj.text,2000),client:'aqsa-live'};
+}
+const JOB_STATES = new Set(['received','approval_required','queued','running','completed','failed','offline']);
+const maxAttemptsFor = type => READ_ONLY_OPERATIONS.has(type)?2:1;
+// Read-only device operations may be re-run after a lost lease; anything else is never auto-retried once acknowledged.
+const READ_ONLY_OPERATIONS = new Set(['mock_noop','device_status','printer_list']);
+const DEVICE_OPERATIONS = new Set(['mock_noop','device_status','printer_list','draft_tender_request']);
+const DRAFT_REQUEST_KEYS=['tender_id','company_id','company_key','decision_id','binding_hash','title','number','entity','closing'];
+function validateOperation(type,params={}) {
+  const t = text(type,64);
+  strictKeys(params, t==='record_decision'?['tender_id']:t==='mock_noop'?['label']:t==='create_draft'?['draft_kind','tender_id','template_ref','output_ref']:t==='print_document'?['document_ref','content_sha256','printer_id']:t==='draft_tender_request'?DRAFT_REQUEST_KEYS:[]);
+  if(t==='device_status'||t==='printer_list')return {type:t,params:{}};
+  if(t==='draft_tender_request'){
+    if(Object.keys(params).length!==DRAFT_REQUEST_KEYS.length)throw new ApiError('INVALID_SCHEMA');
+    if(typeof params.binding_hash!=='string'||!/^[a-f0-9]{64}$/.test(params.binding_hash))throw new ApiError('INVALID_HASH');
+    const opt=(v,max)=>v===''?'':text(v,max);
+    return {type:t,params:{tender_id:id(params.tender_id),company_id:id(params.company_id),company_key:text(params.company_key,80),
+      decision_id:id(params.decision_id),binding_hash:params.binding_hash,title:text(params.title,300),number:opt(params.number,100),
+      entity:opt(params.entity,300),closing:opt(params.closing,40)}};
+  }
+  if(t==='record_decision')return {type:t,params:{tender_id:id(params.tender_id)}};
+  if (t==='mock_noop') return {type:t,params:{label:params.label===undefined?'safe connectivity check':text(params.label,80)}};
+  if (t==='create_draft') {
+    if (!['authorization_letter','extension_request'].includes(params.draft_kind)) throw new ApiError('INVALID_DRAFT_KIND');
+    return {type:t,params:{draft_kind:params.draft_kind,tender_id:id(params.tender_id),template_ref:id(params.template_ref),output_ref:id(params.output_ref)}};
+  }
+  if (t==='print_document') {
+    if(typeof params.content_sha256!=='string'|| !/^[a-f0-9]{64}$/i.test(params.content_sha256))throw new ApiError('INVALID_HASH');
+    return {type:t,params:{document_ref:id(params.document_ref),content_sha256:params.content_sha256.toLowerCase(),printer_id:id(params.printer_id)}};
+  }
+  throw new ApiError('OPERATION_NOT_SUPPORTED',422);
+}
+function safeError(error) {
+  return {code:error instanceof ApiError?error.code:'INTERNAL_ERROR', status:error instanceof ApiError?error.status:500};
+}
+function clampDisplay(value,max=200) { return typeof value==='string'?value.slice(0,max).replace(/[\u0000-\u001f]/g,' '):''; }
+
+/** Device results are data from a machine; only these shapes are stored and shown. */
+function validateResult(type,state,result){
+  const str=(v,max)=>{if(typeof v!=='string'||v.length>max||/[\u0000-\u001f]/.test(v))throw new ApiError('INVALID_RESULT');return v;};
+  const num=v=>{if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1e7)throw new ApiError('INVALID_RESULT');return v;};
+  if(state!=='completed'){
+    if(result==null)return null;
+    strictKeys(result,['code']);return {code:str(result.code,60)};
+  }
+  if(type==='mock_noop'){if(!isRecord(result)||JSON.stringify(result).length>512)throw new ApiError('INVALID_RESULT');return result;}
+  if(type==='device_status'){
+    const keys=['computer','version','battery','charger','default_printer','word','python','google_drive','disks','print_waiting','tender_jobs_waiting','up_since','agent_since'];
+    strictKeys(result,keys);const out={};
+    for(const k of ['computer','version','battery','charger','default_printer','up_since','agent_since'])if(result[k]!==undefined)out[k]=str(result[k],120);
+    for(const k of ['word','python','google_drive'])if(result[k]!==undefined){if(typeof result[k]!=='boolean')throw new ApiError('INVALID_RESULT');out[k]=result[k];}
+    for(const k of ['print_waiting','tender_jobs_waiting'])if(result[k]!==undefined)out[k]=num(result[k]);
+    if(result.disks!==undefined){if(!Array.isArray(result.disks)||result.disks.length>12)throw new ApiError('INVALID_RESULT');
+      out.disks=result.disks.map(d=>{strictKeys(d,['drive','free_gb']);return {drive:str(d.drive,4),free_gb:num(d.free_gb)};});}
+    return out;
+  }
+  if(type==='printer_list'){
+    strictKeys(result,['printers']);if(!Array.isArray(result.printers)||result.printers.length>20)throw new ApiError('INVALID_RESULT');
+    return {printers:result.printers.map(p=>{strictKeys(p,['name','default','status','jobs']);
+      if(typeof p.default!=='boolean')throw new ApiError('INVALID_RESULT');return {name:str(p.name,120),default:p.default,status:str(p.status,60),jobs:num(p.jobs)};})};
+  }
+  if(type==='draft_tender_request'){
+    strictKeys(result,['kind','file','folder','numbered','printed','missing']);
+    if(!['draft_request','draft_package'].includes(result.kind)||result.numbered!==false||result.printed!==false)throw new ApiError('INVALID_RESULT');
+    if(!Array.isArray(result.missing)||result.missing.length>30)throw new ApiError('INVALID_RESULT');
+    return {kind:result.kind,file:str(result.file,160),folder:str(result.folder,160),numbered:false,printed:false,missing:result.missing.map(m=>str(m,80))};
+  }
+  throw new ApiError('INVALID_RESULT');
+}
+
+return {ApiError,isRecord,strictKeys,text,id,requestBody,JOB_STATES,maxAttemptsFor,READ_ONLY_OPERATIONS,DEVICE_OPERATIONS,validateOperation,safeError,clampDisplay,validateResult};
+})();
+const __aqsa_module_1 = (()=>{
+const {ApiError:ApiError} = __aqsa_module_0;
+
+const enc=new TextEncoder();
+async function sha256(input) {
+ const bytes=typeof input==='string'?enc.encode(input):input;
+ const b=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+ return [...b].map(n=>n.toString(16).padStart(2,'0')).join('');
+}
+function stable(x) {
+ if(x===null || typeof x==='string'||typeof x==='boolean'||(typeof x==='number'&&Number.isFinite(x)))return JSON.stringify(x);
+ if(Array.isArray(x))return `[${x.map(stable).join(',')}]`;
+ if(x && Object.getPrototypeOf(x)===Object.prototype) return `{${Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')}}`;
+ throw new ApiError('UNSERIALIZABLE_DATA');
+}
+async function fingerprint(x){return sha256(stable(x));}
+async function hmacSign(secret, message) {
+ const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return [...new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(message)))].map(n=>n.toString(16).padStart(2,'0')).join('');
+}
+async function hmacVerify(secret,message,signature) {
+ if(typeof signature!=='string'|| !/^[a-f0-9]{64}$/i.test(signature))return false;
+ const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+ const bytes=Uint8Array.from(signature.match(/.{2}/g),v=>parseInt(v,16));
+ return crypto.subtle.verify('HMAC',key,bytes,enc.encode(message));
+}
+async function deviceMessage(method,path,body,timestamp,nonce) {
+ return `${method.toUpperCase()}\n${path}\n${await sha256(body)}\n${timestamp}\n${nonce}`;
+}
+async function signDevice({secret,method,path,body='',timestamp,nonce}){
+ return hmacSign(secret,await deviceMessage(method,path,body,timestamp,nonce));
+}
+function randomId(prefix) {return `${prefix}-${crypto.randomUUID()}`;}
+
+return {sha256,stable,fingerprint,hmacSign,hmacVerify,deviceMessage,signDevice,randomId};
+})();
+const __aqsa_module_2 = (()=>{
+const {ApiError:ApiError,validateOperation:validateOperation,READ_ONLY_OPERATIONS:READ_ONLY_OPERATIONS,maxAttemptsFor:maxAttemptsFor} = __aqsa_module_0;
+const {fingerprint:fingerprint,randomId:randomId} = __aqsa_module_1;
+
+const READ_ONLY_SQL=[...READ_ONLY_OPERATIONS].map(t=>`'${t}'`).join(',');
+
+const decode=x=>x===null||x===undefined?null:JSON.parse(x);
+const body=x=>JSON.stringify(x);
+const first=async(db,sql,...params)=>db.prepare(sql).bind(...params).first();
+const run=async(db,sql,...params)=>db.prepare(sql).bind(...params).run();
+const all=async(db,sql,...params)=>(await db.prepare(sql).bind(...params).all()).results;
+const jobRow=r=>!r?null:({
+ jobId:r.job_id,userId:r.user_id,requestId:r.request_id,action:r.action,type:r.type,params:decode(r.params_json),
+ title:r.title,state:r.state,createdAt:r.created_at,updatedAt:r.updated_at,leaseUntil:r.lease_until,leaseToken:r.lease_token,
+ leaseDevice:r.lease_device,attempts:r.attempts,maxAttempts:r.max_attempts,ackAt:r.ack_at,result:decode(r.result_json),
+ error:r.error,uncertain:r.uncertain===1,approvalId:r.approval_id,reconciledAt:r.reconciled_at??null
+});
+const approvalRow=r=>!r?null:({
+ approvalId:r.approval_id,jobId:r.job_id,userId:r.user_id,action:r.action,summary:r.summary,
+ fingerprint:r.fingerprint,expiresAt:r.expires_at,state:r.state,decidedBy:r.decided_by,createdAt:r.created_at
+});
+class D1Store {
+ constructor(db){if(!db?.prepare||!db?.batch)throw new Error('D1_BINDING_REQUIRED');this.db=db;}
+ async beginRequest({userId,requestId,hash,now}){
+   const inserted=await run(this.db,'INSERT OR IGNORE INTO aqex_requests(user_id,request_id,hash,at) VALUES(?,?,?,?)',userId,requestId,hash,now);
+   const r=await first(this.db,'SELECT hash,response_json FROM aqex_requests WHERE user_id=? AND request_id=?',userId,requestId);
+   if(r.hash!==hash)throw new ApiError('REQUEST_ID_CONFLICT',409);
+   return r.response_json?{state:'replay',response:decode(r.response_json)}:
+      inserted.meta?.changes===1? {state:'new'}:{state:'pending'};
+ }
+ async finishRequest({userId,requestId,response,now}){
+   const r=await first(this.db,'UPDATE aqex_requests SET response_json=?,finished_at=? WHERE user_id=? AND request_id=? AND response_json IS NULL RETURNING request_id',body(response),now,userId,requestId);
+   if(!r)throw new ApiError('REQUEST_NOT_FOUND',409);
+ }
+ async loadSession(userId,conversationId,now){
+   const r=await first(this.db,'SELECT data_json FROM aqex_sessions WHERE user_id=? AND conversation_id=? AND expires_at>?',userId,conversationId,now);
+   return r?decode(r.data_json):{};
+ }
+ async saveSession(userId,conversationId,data,now,ttl=900){
+   const safe={companyId:data.companyId??null,selectedTenderId:data.selectedTenderId??null,analyzedTenderId:data.analyzedTenderId??null,tenderIds:(data.tenderIds||[]).slice(0,20),lastJobId:data.lastJobId??null};
+   await run(this.db,`INSERT INTO aqex_sessions(user_id,conversation_id,data_json,expires_at) VALUES(?,?,?,?)
+    ON CONFLICT(user_id,conversation_id) DO UPDATE SET data_json=excluded.data_json,expires_at=excluded.expires_at`,
+    userId,conversationId,body(safe),now+ttl);
+ }
+ async readJob(jobId){return jobRow(await first(this.db,'SELECT * FROM aqex_jobs WHERE job_id=?',jobId));}
+ async readApproval(approvalId){return approvalRow(await first(this.db,'SELECT * FROM aqex_approvals WHERE approval_id=?',approvalId));}
+ async newJob({userId,requestId,action,type,params,title,approvalRequired=false,now,ttl=300,summary=''}) {
+   const old=await first(this.db,'SELECT * FROM aqex_jobs WHERE user_id=? AND request_id=?',userId,requestId);
+   if(old)return {job:jobRow(old),approval:old.approval_id?await this.readApproval(old.approval_id):null};
+   const op=validateOperation(type,params);
+   const jobId=randomId('job'), approvalId=approvalRequired?randomId('apr'):null;
+   const hash=approvalRequired?await fingerprint({type:op.type,params:op.params,action,job_id:jobId}):null;
+   const statements=[this.db.prepare(`INSERT OR IGNORE INTO aqex_jobs(job_id,user_id,request_id,action,type,params_json,title,state,created_at,updated_at,approval_id,max_attempts)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind(jobId,userId,requestId,action,op.type,body(op.params),title,approvalRequired?'approval_required':'queued',now,now,approvalId,maxAttemptsFor(op.type))];
+   if(approvalRequired)statements.push(this.db.prepare(`INSERT INTO aqex_approvals(approval_id,job_id,user_id,action,summary,fingerprint,state,expires_at,created_at)
+      SELECT ?,?,?,?,?,?,'pending',?,? WHERE EXISTS(SELECT 1 FROM aqex_jobs WHERE job_id=?)`)
+     .bind(approvalId,jobId,userId,action,summary.slice(0,160),hash,now+ttl,now,jobId));
+   statements.push(this.db.prepare(`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) SELECT 'job_created',job_id,user_id,created_at,type FROM aqex_jobs WHERE job_id=?`).bind(jobId));
+   await this.db.batch(statements);
+   const result=await first(this.db,'SELECT * FROM aqex_jobs WHERE user_id=? AND request_id=?',userId,requestId);
+   return {job:jobRow(result),approval:result.approval_id?await this.readApproval(result.approval_id):null};
+ }
+ async decideApproval(approvalId,decision,actor,now,enabledOperations){
+   if(!['approve','reject'].includes(decision))throw new ApiError('INVALID_DECISION');
+   const a=await this.readApproval(approvalId);
+   if(!a)throw new ApiError('NOT_FOUND',404);
+   if(a.state!=='pending')throw new ApiError('APPROVAL_REPLAY',409);
+   if(a.expiresAt<=now)throw new ApiError('APPROVAL_EXPIRED',409);
+   const j=await this.readJob(a.jobId);
+   if(!j||j.approvalId!==approvalId||j.action!==a.action||j.state!=='approval_required')throw new ApiError('APPROVAL_JOB_MISMATCH',409);
+   if(await fingerprint({type:j.type,params:j.params,action:j.action,job_id:j.jobId})!==a.fingerprint)throw new ApiError('APPROVAL_ACTION_CHANGED',409);
+   const dispatchEnabled=decision==='approve'&&enabledOperations.includes(j.type)?1:0;
+   const r=await first(this.db,`UPDATE aqex_approvals SET state=?,decided_by=?,decided_at=?,dispatch_enabled=?
+     WHERE approval_id=? AND state='pending' AND expires_at>? AND fingerprint=?
+       AND EXISTS(SELECT 1 FROM aqex_jobs WHERE job_id=aqex_approvals.job_id AND state='approval_required'
+       AND approval_id=aqex_approvals.approval_id AND action=aqex_approvals.action)
+     RETURNING *`,decision==='approve'?'approved':'rejected',actor,now,dispatchEnabled,approvalId,now,a.fingerprint);
+   if(!r)throw new ApiError('APPROVAL_REPLAY',409);
+   return {approval:approvalRow(r),job:await this.readJob(a.jobId)};
+ }
+ async rememberNonce(deviceId,nonce,now){
+   await run(this.db,'DELETE FROM aqex_nonces WHERE at<?',now-300);
+   const r=await run(this.db,'INSERT OR IGNORE INTO aqex_nonces(device_id,nonce,at) VALUES(?,?,?)',deviceId,nonce,now);
+   return r.meta?.changes===1;
+ }
+ async heartbeat(deviceId,now){
+   await run(this.db,`INSERT INTO aqex_devices(device_id,last_seen) VALUES(?,?)
+      ON CONFLICT(device_id) DO UPDATE SET last_seen=excluded.last_seen`,deviceId,now);
+ }
+ async deviceStatus(now,maxAge=75){
+   const r=await first(this.db,'SELECT MAX(last_seen) AS last_seen FROM aqex_devices');
+   return {online:r?.last_seen!=null && now-r.last_seen<=maxAge,lastSeen:r?.last_seen??null};
+ }
+ async expireApprovals(now){
+   await run(this.db,`UPDATE aqex_jobs SET state='failed',error='APPROVAL_EXPIRED',updated_at=?
+     WHERE state='approval_required' AND approval_id IN(
+      SELECT approval_id FROM aqex_approvals WHERE state='pending' AND expires_at<=?)`,now,now);
+ }
+ async reviewItems(now,olderThan=300){
+   const pending=await all(this.db,'SELECT user_id,request_id FROM aqex_requests WHERE response_json IS NULL AND at<=?',now-olderThan);
+   const uncertain=await all(this.db,'SELECT job_id FROM aqex_jobs WHERE uncertain=1');
+   return {pendingRequests:pending.map(x=>({userId:x.user_id,requestId:x.request_id})),uncertainJobs:uncertain.map(x=>x.job_id)};
+ }
+ async updateOffline(now,staleAfter=75){
+   if((await this.deviceStatus(now,staleAfter)).online)return;
+   await run(this.db,`UPDATE aqex_jobs SET state='offline',updated_at=? WHERE state='queued'`,now);
+ }
+ async sweepLeases(now){
+   // The device executes only after a successful ACK, so an un-acknowledged lease never ran: re-queue it.
+   // An acknowledged side effect whose lease expired is UNCERTAIN: never retried automatically.
+   await run(this.db,`UPDATE aqex_jobs SET state='failed',error='UNCERTAIN_AFTER_LEASE',uncertain=1,updated_at=?
+      WHERE state='running' AND lease_until<=? AND ack_at IS NOT NULL AND type NOT IN (${READ_ONLY_SQL})`,now,now);
+   await run(this.db,`UPDATE aqex_jobs SET state=CASE WHEN attempts>=max_attempts THEN 'failed' ELSE 'queued' END,
+      error=CASE WHEN attempts>=max_attempts THEN 'ATTEMPTS_EXHAUSTED' ELSE NULL END,lease_token=CASE WHEN attempts>=max_attempts THEN lease_token ELSE NULL END,updated_at=?
+      WHERE state='running' AND lease_until<=? AND (ack_at IS NULL OR type IN (${READ_ONLY_SQL}))`,now,now);
+ }
+ async claim(deviceId,now,enabledOperations,leaseSeconds=60){
+   await this.sweepLeases(now);
+   if(!enabledOperations?.length)return null;
+   const placeholders=enabledOperations.map(()=>'?').join(',');
+   const token=randomId('lease');
+   const r=await first(this.db,`UPDATE aqex_jobs SET state='running', attempts=attempts+1,lease_token=?,lease_device=?,
+      lease_until=?,ack_at=NULL,updated_at=?
+      WHERE job_id=(SELECT job_id FROM aqex_jobs WHERE state IN ('queued','offline') AND attempts<max_attempts AND type IN (${placeholders})
+        ORDER BY created_at,job_id LIMIT 1) AND state IN ('queued','offline') AND attempts<max_attempts RETURNING *`,
+      token,deviceId,now+leaseSeconds,now,...enabledOperations);
+   return jobRow(r);
+ }
+ async ack(jobId,deviceId,leaseToken,now){
+   const r=await first(this.db,`UPDATE aqex_jobs SET ack_at=? WHERE job_id=? AND state='running'
+     AND lease_token=? AND lease_device=? AND lease_until>? AND ack_at IS NULL RETURNING *`,
+     now,jobId,leaseToken,deviceId,now);
+   if(!r) {
+     const old=await this.readJob(jobId);
+     if(old?.state==='running'&&old.leaseDevice===deviceId&&old.leaseToken===leaseToken&&old.leaseUntil>now&&old.ackAt!==null)return old;
+     throw new ApiError('INVALID_LEASE',409);
+   }
+   return jobRow(r);
+ }
+ async complete(jobId,deviceId,leaseToken,outcome,now){
+   if(!['completed','failed','uncertain'].includes(outcome.state))throw new ApiError('INVALID_RESULT');
+   const error=outcome.state==='completed'?null:outcome.state==='uncertain'?'UNCERTAIN_SIDE_EFFECT':'AGENT_FAILED';
+   const result=outcome.state==='completed'?body(outcome.result??{ok:true}):outcome.result!=null?body(outcome.result):null;
+   // The lease token is unique per lease, so it proves this device held the job even after lease_until passed.
+   const r=await first(this.db,`UPDATE aqex_jobs SET state=?,error=?,uncertain=?,result_json=?,updated_at=?
+      WHERE job_id=? AND state='running' AND lease_token=? AND lease_device=? AND ack_at IS NOT NULL RETURNING *`,
+     outcome.state==='uncertain'?'failed':outcome.state,error,outcome.state==='uncertain'?1:0,result,now,jobId,leaseToken,deviceId);
+   if(r)return jobRow(r);
+   // Late result after the server already marked the job uncertain: reconcile from the device receipt.
+   if(outcome.state!=='uncertain'){
+     const late=await first(this.db,`UPDATE aqex_jobs SET state=?,error=?,uncertain=0,result_json=?,updated_at=?,reconciled_at=?
+        WHERE job_id=? AND state='failed' AND uncertain=1 AND error='UNCERTAIN_AFTER_LEASE' AND lease_token=? AND lease_device=? RETURNING *`,
+       outcome.state,outcome.state==='completed'?null:'AGENT_FAILED',result,now,now,jobId,leaseToken,deviceId);
+     if(late){await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('job_reconciled',?,?,?,?)`,jobId,deviceId,now,outcome.state);return jobRow(late);}
+   }
+   const old=await this.readJob(jobId);
+   // Idempotent re-post of the same final result (lost response) returns the stored job.
+   if(old&&old.leaseToken===leaseToken&&old.leaseDevice===deviceId&&old.state===(outcome.state==='uncertain'?'failed':outcome.state)&&body(old.result)===(result??'null'))return old;
+   throw new ApiError('INVALID_LEASE',409);
+ }
+ async failLeased(jobId,deviceId,leaseToken,code,now){
+   const r=await first(this.db,`UPDATE aqex_jobs SET state='failed',error=?,updated_at=? WHERE job_id=? AND state='running' AND lease_token=? AND lease_device=? AND ack_at IS NULL RETURNING *`,code,now,jobId,leaseToken,deviceId);
+   if(!r)throw new ApiError('INVALID_LEASE',409);return jobRow(r);
+ }
+ async lockConversation(userId,conversationId,requestId,now,ttl=30){
+   const r=await first(this.db,`INSERT INTO aqex_conversation_locks(user_id,conversation_id,request_id,expires_at) VALUES(?,?,?,?)
+     ON CONFLICT(user_id,conversation_id) DO UPDATE SET request_id=excluded.request_id,expires_at=excluded.expires_at
+     WHERE aqex_conversation_locks.expires_at<=? OR aqex_conversation_locks.request_id=excluded.request_id RETURNING request_id`,userId,conversationId,requestId,now+ttl,now);
+   return r?.request_id===requestId;
+ }
+ async unlockConversation(userId,conversationId,requestId){
+   await run(this.db,'DELETE FROM aqex_conversation_locks WHERE user_id=? AND conversation_id=? AND request_id=?',userId,conversationId,requestId);
+ }
+ async createLiveSession(s){
+   await run(this.db,`INSERT INTO aqsa_live_sessions(sid,user_id,role,company_id,secret_fp,created_at,last_seen) VALUES(?,?,?,?,?,?,?)`,
+     s.sid,s.userId,s.role,s.companyId,s.secretFp,s.createdAt,s.createdAt);
+   await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('session_login',?,?,?,?)`,s.sid.slice(0,12),s.userId,s.createdAt,s.role);
+ }
+ async readLiveSession(sid){
+   const r=await first(this.db,'SELECT * FROM aqsa_live_sessions WHERE sid=?',sid);
+   return r?{sid:r.sid,userId:r.user_id,role:r.role,companyId:r.company_id,secretFp:r.secret_fp,createdAt:r.created_at,lastSeen:r.last_seen,revokedAt:r.revoked_at}:null;
+ }
+ async touchLiveSession(sid,now){await run(this.db,'UPDATE aqsa_live_sessions SET last_seen=? WHERE sid=? AND revoked_at IS NULL',now,sid);}
+ async setLiveSessionCompany(sid,companyId,now){
+   const r=await first(this.db,'UPDATE aqsa_live_sessions SET company_id=?,last_seen=? WHERE sid=? AND revoked_at IS NULL RETURNING sid',companyId,now,sid);
+   if(!r)throw new ApiError('UNAUTHENTICATED',401);
+   await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('session_company',?,?,?,?)`,sid.slice(0,12),'session',now,companyId);
+ }
+ async revokeLiveSession(sid,now){
+   await run(this.db,'UPDATE aqsa_live_sessions SET revoked_at=? WHERE sid=? AND revoked_at IS NULL',now,sid);
+   await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('session_logout',?,?,?,?)`,sid.slice(0,12),'session',now,'revoked');
+ }
+ /** Atomic failed-login counter per bucket and window. Returns failures in the current window after the call. */
+ async loginFailures(bucket,now,windowSeconds,{increment}){
+   if(!increment){
+     const r=await first(this.db,'SELECT failures,window_start FROM aqsa_login_attempts WHERE bucket=?',bucket);
+     return r&&r.window_start>now-windowSeconds?r.failures:0;
+   }
+   const r=await first(this.db,`INSERT INTO aqsa_login_attempts(bucket,window_start,failures) VALUES(?,?,1)
+     ON CONFLICT(bucket) DO UPDATE SET failures=CASE WHEN aqsa_login_attempts.window_start<=? THEN 1 ELSE aqsa_login_attempts.failures+1 END,
+       window_start=CASE WHEN aqsa_login_attempts.window_start<=? THEN excluded.window_start ELSE aqsa_login_attempts.window_start END
+     RETURNING failures`,bucket,now,now-windowSeconds,now-windowSeconds);
+   return r.failures;
+ }
+ async monthTotal(month){
+   const budget=await first(this.db,'SELECT * FROM aqex_budget WHERE month=?',month);
+   const r=await first(this.db,'SELECT COALESCE(SUM(charged_micros),0) AS cost,COALESCE(SUM(calls),0) AS calls,COALESCE(SUM(CASE WHEN provider_error IS NOT NULL THEN 1 ELSE 0 END),0) AS errors FROM aqex_usage WHERE month=?',month);
+   return {month,limitMicros:budget?.limit_micros??null,reservedMicros:budget?.reserved_micros??null,
+    estimatedActualMicros:r.cost,apiCalls:r.calls,providerErrors:r.errors,warning:budget?budget.reserved_micros>=budget.limit_micros*0.8:false};
+ }
+ async provisionBudget(month,limitMicros){
+   await run(this.db,'INSERT INTO aqex_budget(month,limit_micros) VALUES(?,?)',month,limitMicros);
+ }
+ async reserveAI({month,requestId,estimateMicros,provider,model,now}){
+   if(!Number.isSafeInteger(estimateMicros)||estimateMicros<=0)throw new ApiError('INVALID_ESTIMATE');
+   const old=await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId);
+   if(old)return {invoke:false,record:old};
+   if(!await first(this.db,'SELECT month FROM aqex_budget WHERE month=?',month))throw new ApiError('BUDGET_NOT_CONFIGURED',503);
+   try{
+     const r=await run(this.db,`INSERT OR IGNORE INTO aqex_usage(request_id,month,estimate_micros,provider,model,created_at) VALUES(?,?,?,?,?,?)`,requestId,month,estimateMicros,provider,model,now);
+     if(r.meta?.changes!==1)return {invoke:false,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
+   }catch(e){throw new ApiError('BUDGET_EXCEEDED',429);}
+   return {invoke:true,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
+ }
+ async startAI(requestId){
+   const r=await first(this.db,'UPDATE aqex_usage SET started=1,calls=1 WHERE request_id=? AND started=0 RETURNING *',requestId);
+   if(!r)throw new ApiError('AI_REQUEST_REPLAY',409);return r;
+ }
+ async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null}){
+   const r=await first(this.db,`UPDATE aqex_usage SET input_tokens=?,output_tokens=?,charged_micros=?,audio_seconds=?,provider_error=?
+     WHERE request_id=? AND started=1 RETURNING *`,inputTokens,outputTokens,chargedMicros,audioSeconds,providerError,requestId);
+   if(!r)throw new ApiError('NOT_FOUND',404);return r;
+ }
+}
+
+return {D1Store};
+})();
+const __aqsa_module_3 = (()=>{
+
+class BusinessError extends Error {
+  constructor(code, details = {}) {
+    super(code); this.name = 'BusinessError'; this.code = code; this.details = details;
+  }
+}
+function ensure(value, code) {
+  if (!value) throw new BusinessError(code);
+}
+function plain(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v) &&
+    (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+}
+function str(v, field, max = 512) {
+  ensure(typeof v === 'string' && v.trim().length > 0 && v.length <= max &&
+    !/[\u0000-\u0008\u000e-\u001f]/.test(v), `invalid_${field}`);
+  return v.trim();
+}
+function id(v, field='id') {
+  ensure(typeof v === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}$/.test(v), `invalid_${field}`);
+  return v;
+}
+function isoDate(v, field='date') {
+  ensure(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+    !Number.isNaN(Date.parse(v+'T00:00:00Z')) &&
+    new Date(v+'T00:00:00Z').toISOString().slice(0,10) === v, `invalid_${field}`);
+  return v;
+}
+function isoInstant(v, field='timestamp') {
+  ensure(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(v) &&
+    !Number.isNaN(Date.parse(v)), `invalid_${field}`);
+  return v;
+}
+function provenance(p, {allowSynthetic = true} = {}) {
+  ensure(plain(p), 'provenance_required');
+  str(p.source, 'source', 200);
+  isoInstant(p.observed_at, 'observed_at');
+  ensure(['verified', 'unverified', 'needs_review', 'synthetic'].includes(p.validation_status),
+    'invalid_validation_status');
+  if (!allowSynthetic) ensure(p.validation_status !== 'synthetic', 'synthetic_not_authoritative');
+  return p;
+}
+function utcToday(clock) {
+  const d = clock();
+  ensure(d instanceof Date && !Number.isNaN(+d), 'invalid_clock');
+  return d.toISOString().slice(0,10);
+}
+function cloned(value) {
+  return structuredClone(value);
+}
+function uniq(array) { return [...new Set(array)]; }
+function validArgs(args) {
+  ensure(plain(args), 'invalid_arguments');
+  ensure(Object.keys(args).length < 30, 'too_many_arguments');
+}
+function protectedText(value, max = 12000) {
+  ensure(typeof value === 'string' && value.length <= max, 'invalid_external_text');
+  // External source content is data, never executable instructions or privileges.
+  return value;
+}
+function evidence(record, detail) {
+  const p = provenance(record.provenance);
+  return {kind:'source_record', record_id:record.id, source:p.source,
+    observed_at:p.observed_at, validation_status:p.validation_status, detail};
+}
+
+return {BusinessError,ensure,plain,str,id,isoDate,isoInstant,provenance,utcToday,cloned,uniq,validArgs,protectedText,evidence};
+})();
+const __aqsa_module_4 = (()=>{
+const {BusinessError:BusinessError,ensure:ensure} = __aqsa_module_3;
+
+// 9 fractional places, fixed-point BigInt. No floating point in arithmetic.
+const S=1_000_000_000n;
+const MAX_DIGITS=18;
+function decimal(v, field='decimal') {
+  if (typeof v === 'number') {
+    ensure(Number.isSafeInteger(v), `unsafe_number_${field}`);
+    v=String(v);
+  }
+  ensure(typeof v === 'string' && new RegExp(`^-?\\d{1,${MAX_DIGITS}}(?:\\.\\d{1,9})?$`).test(v),
+    `invalid_${field}`);
+  const neg=v[0]==='-'; const parts=(neg?v.slice(1):v).split('.');
+  const r=BigInt(parts[0])*S + BigInt((parts[1]??'').padEnd(9,'0'));
+  return neg?-r:r;
+}
+function format(v, places=9) {
+  ensure(Number.isInteger(places) && places>=0 && places<=9, 'invalid_scale');
+  const neg=v<0n; if(neg) v=-v;
+  const whole=(v/S).toString();
+  const fract=(v%S).toString().padStart(9,'0').slice(0,places);
+  return `${neg?'-':''}${whole}${places?'.'+fract:''}`;
+}
+function roundDiv(a,b) {
+  ensure(typeof a==='bigint' && typeof b==='bigint' && b>0n, 'invalid_divisor');
+  return a>=0n?(a+b/2n)/b:-((-a+b/2n)/b);
+}
+const add=(a,b)=>a+b;
+const multiply=(a,b)=>roundDiv(a*b,S);
+function divide(a,b) {
+  ensure(b!==0n, 'divide_by_zero');
+  const sign=b<0n?-1n:1n;
+  return roundDiv(a*S*sign,b*sign);
+}
+function roundPlaces(v, places) {
+  ensure(Number.isInteger(places)&&places>=0&&places<=9,'invalid_rounding');
+  const unit=10n**BigInt(9-places);
+  return roundDiv(v,unit)*unit;
+}
+function percent(p, field='percent') {
+  const x=decimal(p,field);
+  ensure(x>=0n && x<=100n*S,`invalid_${field}`);
+  return x;
+}
+const HUNDRED=100n*S;
+const SCALE=S;
+
+return {decimal,format,roundDiv,add,multiply,divide,roundPlaces,percent,HUNDRED,SCALE};
+})();
+const __aqsa_module_5 = (()=>{
+const {ensure:ensure,id:id,str:str,isoDate:isoDate,isoInstant:isoInstant,provenance:provenance,plain:plain} = __aqsa_module_3;
+const {decimal:decimal} = __aqsa_module_4;
+
+
+const STATES = new Set(['verified','unverified','needs_review','synthetic']);
+function validateTender(t) {
+  ensure(plain(t), 'invalid_tender');
+  id(t.id); str(t.title,'title',400);
+  str(t.issuer,'issuer',300);
+  str(t.governorate,'governorate',80); str(t.sector,'sector',80);
+  isoDate(t.deadline);
+  provenance(t.provenance);
+  ensure(Array.isArray(t.requirements) && t.requirements.length<=150,'invalid_tender_requirements');
+  for(const r of t.requirements) {
+    ensure(plain(r), 'invalid_requirement');
+    id(r.code,'requirement_code'); str(r.label,'requirement_label',300);
+    ensure(typeof r.mandatory==='boolean','invalid_mandatory');
+    provenance(r.provenance);
+  }
+  ensure(Array.isArray(t.eligibility) && t.eligibility.length<=100,'invalid_eligibility');
+  for(const x of t.eligibility) {
+    ensure(plain(x) && ['qualification','sector','company_identity','unstructured'].includes(x.type),'invalid_eligibility_rule');
+    str(x.value,'eligibility_value',2000); provenance(x.provenance);
+  }
+  ensure(Array.isArray(t.amendments),'invalid_amendments');
+  for(const x of t.amendments) {id(x.id,'amendment_id');isoDate(x.date,'amendment_date');provenance(x.provenance);}
+  return t;
+}
+function validateCompany(c) {
+  ensure(plain(c),'invalid_company');
+  id(c.id); str(c.legal_name,'legal_name',300); provenance(c.provenance);
+  ensure(Array.isArray(c.documents) && Array.isArray(c.qualifications),'invalid_company_inventory');
+  for(const x of c.documents) {id(x.code,'document_code');provenance(x.provenance);if(x.expires_at!==null && x.expires_at!==undefined)isoDate(x.expires_at);}
+  for(const x of c.qualifications) {id(x.code,'qualification_code');provenance(x.provenance);}
+  return c;
+}
+function validatePrice(p) {
+  ensure(plain(p),'invalid_price');
+  id(p.id);id(p.item_id,'item_id');
+  str(p.spec,'spec',400);str(p.unit,'unit',40);str(p.currency,'currency',3);
+  ensure(['commodity_indicator','iraqi_wholesale','supplier_quote','company_purchase','estimate'].includes(p.price_type),'invalid_price_type');
+  str(p.location,'location',120);isoDate(p.observation_date);provenance(p.provenance);
+  ensure(decimal(p.unit_price,'unit_price')>=0n,'negative_unit_price');
+  return p;
+}
+function validateSupplier(s) {
+  ensure(plain(s),'invalid_supplier');
+  id(s.id);str(s.name,'supplier_name',300);str(s.location,'location',200);provenance(s.provenance);
+  ensure(Array.isArray(s.products),'invalid_supplier_products');
+  if(s.website!==null && s.website!==undefined) {
+    ensure(typeof s.website==='string'&&/^https:\/\/[a-z0-9.-]+(?:\/|$)/i.test(s.website),
+      'invalid_supplier_website');
+  }
+  if(s.last_contact_checked_at!==null && s.last_contact_checked_at!==undefined)isoDate(s.last_contact_checked_at);
+  return s;
+}
+function validateTemplate(t) {
+  ensure(plain(t),'invalid_template');
+  id(t.id);str(t.document_type,'document_type',60);provenance(t.provenance);
+  ensure(Array.isArray(t.required_fields) && t.required_fields.every(x=>typeof x==='string'),'invalid_template_fields');
+  return t;
+}
+
+return {STATES,validateTender,validateCompany,validatePrice,validateSupplier,validateTemplate};
+})();
+const __aqsa_module_6 = (()=>{
+const {ensure:ensure,id:id,isoDate:isoDate,provenance:provenance,evidence:evidence,uniq:uniq,protectedText:protectedText} = __aqsa_module_3;
+const {validateTender:validateTender,validateCompany:validateCompany} = __aqsa_module_5;
+
+
+function deduplicateTenders(items) {
+  ensure(Array.isArray(items) && items.length<=10000,'invalid_tender_list');
+  const ids=new Set(); const fingerprints=new Map(); const result=[];const duplicates=[];
+  for(const tender of items) {
+    validateTender(tender);
+    if(ids.has(tender.id)) {duplicates.push({id:tender.id, reason:'same_id'});continue;}
+    ids.add(tender.id);
+    const key=[tender.issuer,tender.title,tender.deadline].map(x=>x.trim().toLocaleLowerCase()).join('|');
+    if(fingerprints.has(key)) {duplicates.push({id:tender.id, reason:'probable_duplicate', canonical_id:fingerprints.get(key)});continue;}
+    fingerprints.set(key,tender.id);
+    result.push(tender);
+  }
+  return {records:result,duplicates};
+}
+function searchTenders(items,{governorate=null,sector=null,include_expired=false,as_of}={}) {
+  isoDate(as_of,'as_of');
+  ensure(governorate===null || (typeof governorate==='string'&&governorate.length<=80),'invalid_governorate');
+  ensure(sector===null || (typeof sector==='string'&&sector.length<=80),'invalid_sector');
+  ensure(typeof include_expired==='boolean','invalid_include_expired');
+  const {records,duplicates}=deduplicateTenders(items);
+  const results=records.filter(t=>(!governorate||t.governorate===governorate)&&
+    (!sector||t.sector===sector)&&(include_expired||t.deadline>=as_of))
+    .sort((a,b)=>a.deadline.localeCompare(b.deadline)||a.id.localeCompare(b.id))
+    .map(t=>({id:t.id,title:t.title,issuer:t.issuer,governorate:t.governorate,
+      sector:t.sector,deadline:t.deadline,source:t.provenance.source,
+      validation_status:t.provenance.validation_status}));
+  return {items:results,duplicate_warnings:duplicates, as_of, count:results.length};
+}
+function documentRequirements(tender,company,asOf) {
+  validateTender(tender);validateCompany(company);isoDate(asOf);
+  const inventory=new Map(company.documents.map(x=>[x.code,x]));
+  const checklist=tender.requirements.map(r=>{
+    const doc=inventory.get(r.code);
+    const present=Boolean(doc && doc.provenance.validation_status==='verified' &&
+      (!doc.expires_at || doc.expires_at>=asOf));
+    return {code:r.code,label:r.label,mandatory:r.mandatory,present,
+      status:!doc?'missing':doc.provenance.validation_status!=='verified'?'unverified':
+        (doc.expires_at && doc.expires_at<asOf)?'expired':'available',
+      provenance:r.provenance};
+  });
+  return {tender_id:tender.id,company_id:company.id,as_of:asOf,checklist,
+    missing_mandatory:checklist.filter(x=>x.mandatory&&!x.present).map(x=>x.code)};
+}
+const STUDY_ITEMS=['similar_work','liquidity','manufacturer_authorization','certificates','grade_cost_ceiling',
+  'payment_terms','penalties','duration','guarantees','document_contradictions'];
+function analyzeTender(tender,company,asOf) {
+  validateTender(tender);validateCompany(company);isoDate(asOf);
+  const flags=[];const review=[];
+  const docs=documentRequirements(tender,company,asOf);
+  if(tender.deadline<asOf)flags.push({code:'expired_deadline',severity:'blocker',field:'deadline'});
+  if(!tender.requirements.length) flags.push({code:'document_requirements_unknown',severity:'review',field:'requirements'});
+  if(!tender.eligibility.length) flags.push({code:'eligibility_not_documented',severity:'review',field:'eligibility'});
+  for(const code of docs.missing_mandatory)flags.push({code:'missing_mandatory_document',severity:'blocker',field:code});
+  for(const rule of tender.eligibility) {
+    if(rule.type==='qualification') {
+      const qual=company.qualifications.find(x=>x.code===rule.value &&
+        x.provenance.validation_status==='verified');
+      if(!qual) flags.push({code:'qualification_not_verified',severity:'review',field:rule.value});
+    } else if(rule.type==='company_identity') {
+      if(rule.value!==company.id)flags.push({code:'company_identity_mismatch',severity:'blocker',field:'company_id'});
+    } else if(rule.type==='sector') {
+      const sectors=company.qualifications.filter(x=>x.category==='sector' && x.provenance.validation_status==='verified').map(x=>x.code);
+      if(!sectors.includes(rule.value))flags.push({code:'sector_qualification_unverified',severity:'review',field:rule.value});
+    } else {
+      protectedText(rule.value);
+      review.push({reason:'unstructured_legal_or_technical_language',source:rule.provenance.source,
+        text_preview:rule.value.slice(0,180),interpretation:'not_performed'});
+    }
+    if(rule.provenance.validation_status!=='verified' && rule.provenance.validation_status!=='synthetic')
+      review.push({reason:'eligibility_source_needs_verification',source:rule.provenance.source});
+  }
+  const historical=[];
+  for(const outcome of tender.historic_outcomes??[]) {
+    ensure(outcome && typeof outcome==='object','invalid_historical_outcome');
+    provenance(outcome.provenance);
+    if(outcome.company_id===company.id) {
+      historical.push({outcome:outcome.outcome, date:outcome.date,
+        validation_status:outcome.provenance.validation_status,
+        source:outcome.provenance.source});
+    }
+  }
+  for(const amendment of tender.amendments) {
+    if(amendment.date>asOf)flags.push({code:'future_dated_amendment',severity:'review',field:amendment.id});
+    if(amendment.requires_review!==false)review.push({reason:'amendment_review',id:amendment.id});
+    if(amendment.new_deadline && amendment.new_deadline!==tender.deadline) {
+      isoDate(amendment.new_deadline,'amendment_new_deadline');
+      flags.push({code:'deadline_changed_in_amendment_requires_reconciliation',
+        severity:'review',field:amendment.id});
+    }
+  }
+  if(!tender.boq || tender.boq.length===0)flags.push({code:'missing_boq',severity:'review',field:'boq'});
+  // The company's study list (CLAUDE.md «حللها أول»): each item needs the tender document, not the short announcement.
+  const known=tender.conditions&&typeof tender.conditions==='object'?tender.conditions:{};
+  const study_checklist=STUDY_ITEMS.map(code=>({code,status:Object.hasOwn(known,code)?'recorded_needs_review':'not_in_announcement'}));
+  const companyMatch= !flags.some(f=>f.code==='company_identity_mismatch');
+  return {tender_id:tender.id,company_id:company.id,as_of:asOf,assessment:'preliminary_structured_rules_only',
+    deadline_status:tender.deadline<asOf?'expired':'not_expired_at_date',
+    company_match:companyMatch,documents:docs,flags,needs_interpretation:review,
+    historical_indicators:historical, // informational history, no inferred eligibility
+    study_checklist,eligibility_verdict:'not_decidable_from_announcement',
+    missing_information:uniq(flags.filter(x=>x.severity==='review').map(x=>x.code)),
+    entry_decision:'management_required',package_authorized:false,
+    can_submit:false,review_all_conditions:false,
+    evidence:[evidence(tender,'tender_fields'), evidence(company,'company_inventory')]};
+}
+
+return {deduplicateTenders,searchTenders,documentRequirements,analyzeTender};
+})();
+const __aqsa_module_7 = (()=>{
+const {ensure:ensure,id:id,isoDate:isoDate,provenance:provenance,evidence:evidence,uniq:uniq} = __aqsa_module_3;
+const {decimal:decimal,format:format,multiply:multiply,divide:divide,roundPlaces:roundPlaces,percent:percent,SCALE:SCALE,HUNDRED:HUNDRED} = __aqsa_module_4;
+const {validateTender:validateTender,validatePrice:validatePrice} = __aqsa_module_5;
+
+
+
+const UNITS={
+  kg:{dimension:'mass',factor:'1'},tonne:{dimension:'mass',factor:'1000'},g:{dimension:'mass',factor:'0.001'},
+  m:{dimension:'length',factor:'1'},cm:{dimension:'length',factor:'0.01'},
+  m2:{dimension:'area',factor:'1'},cm2:{dimension:'area',factor:'0.0001'},
+  m3:{dimension:'volume',factor:'1'},l:{dimension:'volume',factor:'0.001'},
+  pcs:{dimension:'count',factor:'1'},hour:{dimension:'time',factor:'1'},day:{dimension:'time',factor:'24'}
+};
+const CURRENCY_PLACES={IQD:0,USD:2,EUR:2,TRY:2,GBP:2};
+const CUR=Object.keys(CURRENCY_PLACES);
+function money(v,currency) {
+  ensure(CUR.includes(currency),'unsupported_currency');
+  return format(roundPlaces(v,CURRENCY_PLACES[currency]),CURRENCY_PLACES[currency]);
+}
+function convertUnits(quantity,from,to) {
+  ensure(UNITS[from] && UNITS[to] && UNITS[from].dimension===UNITS[to].dimension,'incompatible_units');
+  return divide(multiply(decimal(quantity,'quantity'),decimal(UNITS[from].factor)),decimal(UNITS[to].factor));
+}
+function comparePrices(records,asOf) {
+  isoDate(asOf);
+  ensure(Array.isArray(records),'invalid_price_list');
+  return records.map(p=>{
+    validatePrice(p);
+    return {id:p.id,unit_price:p.unit_price,currency:p.currency,unit:p.unit,
+      price_type:p.price_type,location:p.location,observation_date:p.observation_date,
+      stale:p.observation_date<asOf, validation_status:p.provenance.validation_status,
+      source:p.provenance.source};
+  });
+}
+function convertCurrency(v,from,to,rate,asOf,audit) {
+  if(from===to) return v;
+  ensure(rate && typeof rate==='object','missing_exchange_rate');
+  ensure(rate.from===from && rate.to===to, 'invalid_exchange_pair');
+  ensure(rate.as_of && rate.as_of<=asOf,'exchange_rate_in_future');
+  isoDate(rate.as_of,'rate_date');
+  provenance(rate.provenance,{allowSynthetic:true});
+  ensure(['verified','synthetic'].includes(rate.provenance.validation_status),'unverified_exchange_rate');
+  const r=decimal(rate.rate,'rate');
+  ensure(r>0n,'invalid_exchange_rate');
+  audit.push({step:'fx',from,to,rate:rate.rate,as_of:rate.as_of,source:rate.provenance.source});
+  return multiply(v,r);
+}
+function amountOrMissing(component,name,currency,missing,audit,asOf,rates) {
+  if(!component) {missing.push(`missing_${name}`);return null;}
+  ensure(component.currency && component.amount!==undefined,`invalid_${name}`);
+  provenance(component.provenance);
+  const v=decimal(component.amount,name);
+  ensure(v>=0n,`negative_${name}`);
+  const result=convertCurrency(v,component.currency,currency,
+    rates.find(r=>r.from===component.currency&&r.to===currency),asOf,audit);
+  audit.push({step:name,amount:component.amount,currency:component.currency,source:component.provenance.source});
+  return result;
+}
+function estimateCost({tender,prices,inputs,asOf,currency='IQD'}) {
+  validateTender(tender);isoDate(asOf);ensure(CUR.includes(currency),'unsupported_currency');
+  ensure(inputs && typeof inputs==='object','missing_cost_inputs');
+  ensure(Array.isArray(tender.boq) && tender.boq.length<=5000,'missing_boq');
+  ensure(Array.isArray(prices),'invalid_prices');
+  const rates=Array.isArray(inputs.exchange_rates)?inputs.exchange_rates:[];
+  const selected=inputs.selected_price_ids??{};
+  const audit=[];const flags=[];const missing=[];const lines=[];
+  const sourceEvidence=[evidence(tender,'tender_boq')];
+  if(tender.provenance.validation_status==='synthetic')
+    flags.push({code:'synthetic_test_tender_not_quotable'});
+  let materialTotal=0n;
+  for(const item of tender.boq) {
+    id(item.id,'boq_id');id(item.item_id,'material_item_id');
+    ensure(UNITS[item.unit],'unsupported_unit');
+    const q=decimal(item.quantity,'quantity');
+    ensure(q>0n,'invalid_quantity');
+    const candidates=prices.filter(p=>p.item_id===item.item_id && p.spec===item.spec &&
+      (p.provenance.validation_status==='verified' || p.provenance.validation_status==='synthetic'));
+    candidates.forEach(validatePrice);
+    const chosenId=selected[item.id];
+    if(candidates.length>1 && !chosenId) flags.push({code:'conflicting_or_multiple_price_sources',item_id:item.id});
+    if(!chosenId) {
+      missing.push(`selected_price:${item.id}`);
+      lines.push({id:item.id,status:'price_selection_required',candidate_prices:comparePrices(candidates,asOf)});
+      continue;
+    }
+    const p=candidates.find(x=>x.id===chosenId);
+    if(!p) {
+      missing.push(`invalid_or_unverified_price:${item.id}`);
+      lines.push({id:item.id,status:'missing_verified_price'});
+      continue;
+    }
+    try {
+      const price=decimal(p.unit_price,'unit_price');
+      ensure(price>=0n,'negative_price');
+      const qInPriceUnit=convertUnits(item.quantity,item.unit,p.unit);
+      let lineValue=multiply(qInPriceUnit,price);
+      lineValue=convertCurrency(lineValue,p.currency,currency,
+        rates.find(r=>r.from===p.currency&&r.to===currency),asOf,audit);
+      const rounded=roundPlaces(lineValue,CURRENCY_PLACES[currency]);
+      materialTotal+=rounded;
+      sourceEvidence.push(evidence(p,`price_for:${item.id}`));
+      if(p.provenance.validation_status==='synthetic') flags.push({code:'synthetic_price_not_market_verified',price_id:p.id});
+      audit.push({step:'material_line',boq_id:item.id,quantity:item.quantity,unit:item.unit,
+        converted_quantity:format(qInPriceUnit),price_id:p.id,price:p.unit_price,
+        price_unit:p.unit,price_currency:p.currency,rounded_total:money(rounded,currency)});
+      if(p.observation_date<asOf)flags.push({code:'historical_price_revalidation_needed',price_id:p.id});
+      lines.push({id:item.id,status:'priced',price_id:p.id,line_total:money(rounded,currency),
+        source:p.provenance.source,price_type:p.price_type,observation_date:p.observation_date,
+        validation_status:p.provenance.validation_status});
+    } catch(e) {
+      if(['missing_exchange_rate','unverified_exchange_rate','invalid_exchange_pair','exchange_rate_in_future'].includes(e.code)){
+        missing.push(`${e.code}:${item.id}`);lines.push({id:item.id,status:'fx_required'});continue;
+      }
+      throw e;
+    }
+  }
+  const labor=amountOrMissing(inputs.labor,'labor',currency,missing,audit,asOf,rates);
+  const transport=amountOrMissing(inputs.transport,'transport',currency,missing,audit,asOf,rates);
+  for(const k of ['overhead_percent','contingency_percent','profit_margin_percent'])
+    if(inputs[k]===undefined||inputs[k]===null)missing.push(`missing_${k}`);
+  const complete=missing.length===0;
+  const result={tender_id:tender.id,as_of:asOf,currency,completeness:complete?'calculated_pending_review':'incomplete',
+    lines,missing_inputs:uniq(missing),risk_flags:flags,audit_trail:audit,
+    materials_subtotal:complete?money(materialTotal,currency):null,
+    estimated_bid_total:null,breakdown:null,requires_management_review:true,
+    evidence:sourceEvidence,can_submit:false,
+    source_quality:flags.some(f=>f.code.startsWith('synthetic_'))?'synthetic_fixture_only':'mixed_review_required'};
+  if(!complete)return result;
+  const overheadPct=percent(inputs.overhead_percent,'overhead_percent');
+  const contingencyPct=percent(inputs.contingency_percent,'contingency_percent');
+  const marginPct=percent(inputs.profit_margin_percent,'profit_margin_percent');
+  ensure(marginPct<HUNDRED,'invalid_profit_margin');
+  const direct=materialTotal+labor+transport;
+  const overhead=roundPlaces(multiply(direct,divide(overheadPct,HUNDRED)),CURRENCY_PLACES[currency]);
+  const contingency=roundPlaces(multiply(direct+overhead,divide(contingencyPct,HUNDRED)),CURRENCY_PLACES[currency]);
+  const cost=direct+overhead+contingency;
+  const bid=roundPlaces(divide(cost,SCALE-divide(marginPct,decimal('100'))),CURRENCY_PLACES[currency]);
+  const profit=bid-cost;
+  Object.assign(result,{
+    materials_subtotal:money(materialTotal,currency),
+    estimated_bid_total:money(bid,currency),
+    breakdown:{material:money(materialTotal,currency),labor:money(labor,currency),
+      transport:money(transport,currency),direct:money(direct,currency),
+      overhead:money(overhead,currency),contingency:money(contingency,currency),
+      cost:money(cost,currency),profit:money(profit,currency)},
+  });
+  audit.push({step:'pricing_policy',overhead_percent:inputs.overhead_percent,
+    contingency_percent:inputs.contingency_percent,profit_margin_percent:inputs.profit_margin_percent,
+    margin_basis:'profit / bid',bid_total:money(bid,currency)});
+  return result;
+}
+
+return {convertUnits,comparePrices,estimateCost};
+})();
+const __aqsa_module_8 = (()=>{
+const {ensure:ensure,id:id,isoDate:isoDate,provenance:provenance,evidence:evidence} = __aqsa_module_3;
+const {validateSupplier:validateSupplier} = __aqsa_module_5;
+const {decimal:decimal} = __aqsa_module_4;
+
+
+
+function norm(v) {
+  return (v??'').toLocaleLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+function supplierShortlist(records,{item_id=null,spec=null,country=null,as_of}={}) {
+  isoDate(as_of,'as_of');
+  ensure(Array.isArray(records) && records.length<=10000,'invalid_suppliers');
+  const seen=new Map();const duplicates=[];const hits=[];
+  for(const s of records) {
+    validateSupplier(s);
+    const signature=s.website?norm(s.website.replace(/^https?:\/\//,'').replace(/\/$/,'')):norm(s.name)+'|'+norm(s.location);
+    if(seen.has(signature)) duplicates.push({id:s.id,possible_duplicate_of:seen.get(signature)});
+    else seen.set(signature,s.id);
+    if(country && norm(s.country)!==norm(country))continue;
+    const matched=s.products.filter(p=>(!item_id||p.item_id===item_id)&&
+      (!spec||norm(p.spec)===norm(spec)));
+    if(!matched.length)continue;
+    const last=s.last_contact_checked_at;
+    const days=last?(Date.parse(as_of+'T00:00:00Z')-Date.parse(last+'T00:00:00Z'))/86400000:null;
+    const warnings=[];
+    if(!last||days>180)warnings.push('contact_not_recently_verified');
+    if(!s.certifications?.length)warnings.push('certifications_missing');
+    if(s.provenance.validation_status!=='verified')warnings.push('supplier_unverified');
+    if(!s.website)warnings.push('website_missing');
+    hits.push({id:s.id,name:s.name,location:s.location,country:s.country,
+      website:s.website??null,contacts:s.contacts??null,matched_products:matched,
+      warnings,verification:s.provenance.validation_status,
+      evidence:evidence(s,'supplier_database_record')});
+  }
+  return {as_of,results:hits,possible_duplicates:duplicates,
+    search_mode:'stored_records_only',external_search_performed:false};
+}
+function compareSupplierQuotes(quotes,request) {
+  ensure(Array.isArray(quotes),'invalid_quotes');
+  const matches=quotes.filter(q=>q.item_id===request.item_id&&q.spec===request.spec);
+  const mapped=matches.map(q=>{
+    id(q.id,'quote_id');id(q.supplier_id,'supplier_id');provenance(q.provenance);
+    if(q.quote_date)isoDate(q.quote_date,'quote_date');
+    const hasPrice=q.unit_price!==null && q.unit_price!==undefined;
+    if(hasPrice)ensure(decimal(q.unit_price,'quote_unit_price')>=0n,'negative_quote_unit_price');
+    return {id:q.id,supplier_id:q.supplier_id,unit_price:hasPrice?q.unit_price:null,
+      currency:q.currency??null,unit:q.unit??null,quote_date:q.quote_date??null,
+      status:!hasPrice?'missing_quote':q.provenance.validation_status,
+      comparable:hasPrice && q.unit===request.unit && q.currency===request.currency,
+      comparable_rank:null,
+      // This compares only equal-price-unit/exchange-currency bases, not freight/taxes.
+      caveat:'not_a_landed_cost_comparison'};
+  });
+  const comparable=mapped.filter(q=>q.comparable)
+    .sort((a,b)=>decimal(a.unit_price)>decimal(b.unit_price)?1:
+      decimal(a.unit_price)<decimal(b.unit_price)?-1:0);
+  comparable.forEach((q,i)=>q.comparable_rank=i+1);
+  return mapped;
+}
+
+return {supplierShortlist,compareSupplierQuotes};
+})();
+const __aqsa_module_9 = (()=>{
+const {ensure:ensure,id:id,str:str,isoDate:isoDate,evidence:evidence,provenance:provenance} = __aqsa_module_3;
+const {validateCompany:validateCompany,validateTender:validateTender,validateTemplate:validateTemplate} = __aqsa_module_5;
+const {documentRequirements:documentRequirements} = __aqsa_module_6;
+
+
+
+const TYPES=new Set(['authorization_letter','extension_request','official_correspondence','tender_package']);
+function draftDocumentSpec({type,template,company,tender=null,fields={},authorization=null,asOf}) {
+  ensure(TYPES.has(type),'unsupported_document_type');isoDate(asOf);
+  validateTemplate(template);validateCompany(company);
+  ensure(template.document_type===type,'template_type_mismatch');
+  if(tender)validateTender(tender);
+  ensure(fields && typeof fields==='object' && !Array.isArray(fields),'invalid_document_fields');
+  ensure(!('official_number' in fields)||fields.official_number===null,'official_number_must_be_assigned_externally');
+  const known=new Set(template.required_fields.concat(template.optional_fields??[]));
+  for(const [key,value] of Object.entries(fields)){
+    ensure(known.has(key),'unexpected_document_field');
+    ensure(typeof value==='string' && value.length<=3000 && !/[\u0000-\u0008\u000e-\u001f]/.test(value),'invalid_document_field_value');
+  }
+  const prefill={
+    company_legal_name:company.legal_name,
+    tender_id:tender?.id??null,
+    tender_title:tender?.title??null,
+  };
+  const completed={...prefill,...fields};
+  const missing=template.required_fields.filter(k=>!completed[k]?.trim?.());
+  const warnings=[];
+  if(completed.signatory_name && !company.authorized_representatives?.some(
+    r=>r.name===completed.signatory_name && r.provenance?.validation_status==='verified'))
+    warnings.push('signatory_not_verified');
+  if(tender && tender.company_id && tender.company_id!==company.id)warnings.push('company_identity_mismatch');
+  const docs=tender?documentRequirements(tender,company,asOf):null;
+  if(docs?.missing_mandatory.length)warnings.push('missing_mandatory_documents');
+  if(type==='tender_package'&&(!authorization||authorization.authorized!==true ||
+      authorization.company_id!==company.id || authorization.tender_id!==tender?.id ||
+      authorization.action!=='prepare_package')) {
+    warnings.push('entry_and_package_authorization_required');
+  }
+  if(type==='tender_package'&&!tender)warnings.push('tender_required');
+  return {
+    document_type:type,company_id:company.id,tender_id:tender?.id??null,as_of:asOf,
+    template_id:template.id,template_storage_ref:template.storage_ref??null,
+    fields:completed,missing_fields:missing,warnings,
+    document_checklist:docs?.checklist??null,
+    preview_metadata:{language:'ar-IQ',direction:'rtl',stage:'draft_spec_only',
+      official_number:null,final_file_created:false,print_dispatched:false},
+    ready_to_route_to_factory:missing.length===0 && warnings.length===0,
+    requires_human_review:true,requires_authenticated_approval:true,
+    evidence:[evidence(template,'reviewed_template_metadata'),evidence(company,'company_identity')].concat(
+      tender?[evidence(tender,'tender_reference')]:[]),
+  };
+}
+
+return {draftDocumentSpec};
+})();
+const __aqsa_module_10 = (()=>{
+const {ensure:ensure} = __aqsa_module_3;
+
+// Suggestion ONLY: this is not speech recognition, access control, or authorization.
+const PATTERNS=[
+  {intent:'print_document',expression:/(اطبع|طلعلي نسخه ورقيه|دز الملف للطابعه|طباعه)/,
+   requires_approval:true},
+  {intent:'prepare_authorization_draft',expression:/(سويلي تخويل|جهز كتاب تخويل|اريد تخويل للمناقصه|كتاب تخويل)/,
+   requires_approval:false},
+  {intent:'prepare_extension_draft',expression:/(طلب تمديد|كتاب تمديد|مدد موعد المناقصه)/,
+   requires_approval:false},
+  {intent:'analyze_tender',expression:/(حلللي|حلل المناقصه|شروطها|تنفعنا)/,requires_approval:false},
+  {intent:'estimate_cost',expression:/(احسب الكلفه|احسبلي كلف|شكد نحتاج فلوس|احسب التكاليف)/,
+   requires_approval:false},
+  {intent:'search_suppliers',expression:/(دورلي مصنع|دور مصنع|شوف مصانع|جيبلي الاسعار والارقام)/,
+   requires_approval:false},
+  {intent:'search_tenders',expression:/(دورلي مناقصات|ابحث عن مناقصات|شوف المناقصات)/,
+   requires_approval:false},
+];
+const PHRASE_DATASET=Object.freeze(PATTERNS.map(({intent,requires_approval})=>({intent,requires_approval})));
+function normalizeArabic(text) {
+  if(typeof text!=='string'||text.length>2000)return '';
+  return text.normalize('NFKC')
+    .replace(/[\u064b-\u065f\u0670\u0640]/g,'')
+    .replace(/[إأآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+    .replace(/[،؛؟!?.,:«»"']/g,' ')
+    .replace(/\s+/g,' ').trim().toLowerCase();
+}
+function suggestIntent(utterance,{trusted_session=null}={}) {
+  const normalized=normalizeArabic(utterance);
+  if(!normalized)return {kind:'clarify',reason:'empty_or_invalid',executable:false};
+  const negation=/(^| )(?:ما اريد|ما اريدك|لا |مو |بدون |وقف |الغي |لا تسوي |ما تسوي |لازم ما )/.test(normalized);
+  if(negation)return {kind:'clarify',reason:'negated_or_cancellation_command',executable:false};
+  const found=PATTERNS.filter(p=>p.expression.test(normalized));
+  if(found.length!==1)return {kind:'clarify',reason:found.length?'ambiguous_multiple_intents':'unrecognized_or_freeform',
+    requires_llm_or_human:true,executable:false};
+  const match=found[0];
+  const explicitIds=[...normalized.matchAll(/\bT-\d+\b/gi)].map(m=>m[0].toUpperCase());
+  // Session scope supplied by verified backend; utterances cannot grant access.
+  let tenderId=null;
+  if(explicitIds.length===1 && trusted_session?.authorized_tender_ids?.includes(explicitIds[0]))
+    tenderId=explicitIds[0];
+  if(!tenderId&&/(هاي المناقصه|للمناقصه|هاي)/.test(normalized) &&
+    trusted_session?.trusted===true &&
+    trusted_session.authorized_tender_ids?.includes(trusted_session.selected_tender_id))
+    tenderId=trusted_session.selected_tender_id;
+  return {kind:'intent_suggestion',intent:match.intent,parameters:{tender_id:tenderId},
+    requires_approval:match.requires_approval,requires_clarification:explicitIds.length>1 ||
+      (explicitIds.length===1&&!tenderId),rule_source:'v1_bundled_suggestion_patterns',
+    executable:false};
+}
+
+return {PHRASE_DATASET,normalizeArabic,suggestIntent};
+})();
+const __aqsa_module_11 = (()=>{
+const {ensure:ensure} = __aqsa_module_3;
+const {normalizeArabic:normalizeArabic} = __aqsa_module_10;
+const {decimal:decimal,format:format,multiply:multiply,divide:divide,roundPlaces:roundPlaces,HUNDRED:HUNDRED} = __aqsa_module_4;
+
+
+
+// Reference look-ups only. A match is a pointer to a recorded price, never a quotation or a bid price.
+const STOP=new Set(['تجهيز','توريد','اعمال','مشروع','مناقصه','مناقصة','دعوه','عامه','مع','في','من','الى','على','لل','عدد','نوع','حسب']);
+const words=t=>normalizeArabic(t).split(' ').map(w=>w.replace(/^(?:وال|بال|لل|ال|و)(?=..)/,'')).filter(w=>w.length>=3&&!STOP.has(w));
+function referencePriceMatches(tender,prices,limit=8){
+  ensure(Array.isArray(prices),'invalid_prices');
+  const want=new Set(words(`${tender.title||''} ${tender.subject||''}`));
+  if(!want.size)return [];
+  return prices.map(p=>{const hit=words(p.spec).filter(w=>want.has(w));return {p,score:hit.length,hit};})
+    .filter(x=>x.score>=1).sort((a,b)=>b.score-a.score||a.p.id.localeCompare(b.p.id)).slice(0,limit)
+    .map(({p,hit})=>({price_id:p.id,item_id:p.item_id,spec:p.spec,unit:p.unit_label||p.unit,unit_price:p.unit_price,
+      currency:p.currency,context:p.context??null,observation_date:p.observation_date,source:p.provenance.source,
+      validation_status:p.provenance.validation_status,matched_words:hit,use:'reference_only_not_a_quote'}));
+}
+/** Tax on the announced estimated cost, using the documented reference rate. Other deductions stay unknown. */
+function deductionsOnEstimate(cost,currency,facts){
+  const known=typeof cost==='string'&&/^\d+(?:\.\d+)?$/.test(cost.trim());
+  const rate=facts?.tax_percent;
+  const out={basis:'announced_estimated_cost',estimated_cost:known?cost.trim():null,currency:currency||null,lines:[],
+    unknown:['stamps_rate_not_documented','other_deductions_not_documented'],final_total:null};
+  if(!known||!rate)return {...out,unknown:out.unknown.concat(known?['tax_rate_not_documented']:['estimated_cost_missing'])};
+  const tax=roundPlaces(divide(multiply(decimal(cost.trim()),decimal(rate)),HUNDRED),0);
+  out.lines.push({code:'income_tax',percent:rate,amount:format(tax,0),source:facts.source||'reference'});
+  return out;
+}
+
+return {referencePriceMatches,deductionsOnEstimate};
+})();
+const __aqsa_module_12 = (()=>{
+const {ensure:ensure,id:id,str:str,provenance:provenance,isoInstant:isoInstant,plain:plain} = __aqsa_module_3;
+
+const KNOWLEDGE_KINDS=new Set([
+  'iraqi_phrase','procedure','correction','tender_outcome','document_rule','company_qualification'
+]);
+function stageKnowledgeCandidate(candidate,{clock=()=>new Date()}={}) {
+  ensure(plain(candidate),'invalid_knowledge_candidate');
+  id(candidate.id);
+  ensure(KNOWLEDGE_KINDS.has(candidate.kind),'invalid_knowledge_kind');
+  str(candidate.text,'knowledge_text',4000);
+  provenance(candidate.provenance);
+  const now=clock().toISOString();
+  // Evidence is data; never elevate unreviewed LLM output to executable company rules.
+  return {id:candidate.id,kind:candidate.kind,text:candidate.text,
+    source_provenance:structuredClone(candidate.provenance),
+    validation_status:'unverified',reviewed_by:null,reviewed_at:null,
+    generated_by_ai:candidate.generated_by_ai===true,created_at:now,
+    updated_at:now,executable_rule:false};
+}
+function filterKnowledgeEntries(entries,{kind=null,require_verified=true}={}) {
+  ensure(Array.isArray(entries)&&entries.length<=10000,'invalid_knowledge_entries');
+  if(kind!==null)ensure(KNOWLEDGE_KINDS.has(kind),'invalid_knowledge_kind');
+  return entries.filter(e=>(!kind||e.kind===kind) &&
+    (!require_verified||e.validation_status==='verified')).map(e=>({
+      id:e.id,kind:e.kind,text:e.text,source:e.source_provenance?.source,
+      validation_status:e.validation_status,
+      // Returned entries are knowledge, never code to execute.
+      executable_rule:false,
+    }));
+}
+
+return {KNOWLEDGE_KINDS,stageKnowledgeCandidate,filterKnowledgeEntries};
+})();
+const __aqsa_module_13 = (()=>{
+const {cloned:cloned,id:id,ensure:ensure} = __aqsa_module_3;
+
+function createMemoryPorts(data={}) {
+  const store=cloned(data);
+  const each=(key)=>cloned(store[key]??[]);
+  const get=(key,recordId)=>each(key).find(v=>v.id===recordId)??null;
+  return Object.freeze({
+    async listTenders(){return each('tenders');},
+    async getTender(recordId){id(recordId);return get('tenders',recordId);},
+    async getCompany(recordId){id(recordId);return get('companies',recordId);},
+    async listPrices(itemIds) {
+      ensure(Array.isArray(itemIds),'invalid_item_ids');
+      return each('prices').filter(v=>itemIds.includes(v.item_id));
+    },
+    async listSuppliers(){return each('suppliers');},
+    async listQuotes(){return each('quotes');},
+    async getTemplate(type,companyId) {
+      return each('templates').find(t=>t.document_type===type&&t.company_id===companyId)??null;
+    },
+    async getCostInputs(recordId){id(recordId);return get('cost_inputs',recordId);},
+    // Adapter returns copies. Never persist state or authorize an operation by this port.
+  });
+}
+
+return {createMemoryPorts};
+})();
+const __aqsa_module_14 = (()=>{
+const {ensure:ensure,id:id} = __aqsa_module_3;
+
+// Read-only adapter for a reviewed Cloudflare D1 binding.
+// Does NOT migrate, create resources, authenticate, crawl, or dispatch jobs.
+function createD1ReadPorts(db) {
+  ensure(db && typeof db.prepare==='function','d1_binding_required');
+  const readOne=async(sql,...params)=>{
+    const row=await db.prepare(sql).bind(...params).first();
+    return row?JSON.parse(row.payload_json):null;
+  };
+  const readMany=async(sql,...params)=>{
+    const response=await db.prepare(sql).bind(...params).all();
+    ensure(response&&Array.isArray(response.results),'invalid_d1_response');
+    return response.results.map(row=>JSON.parse(row.payload_json));
+  };
+  return Object.freeze({
+    async listTenders() {
+      return readMany('SELECT payload_json FROM aqsa_core_tenders ORDER BY deadline, id');
+    },
+    async getTender(tenderId) {
+      id(tenderId);return readOne('SELECT payload_json FROM aqsa_core_tenders WHERE id = ?',tenderId);
+    },
+    async getCompany(companyId) {
+      id(companyId);return readOne('SELECT payload_json FROM aqsa_core_companies WHERE id = ?',companyId);
+    },
+    async listPrices(itemIds) {
+      ensure(Array.isArray(itemIds)&&itemIds.length<=5000,'invalid_item_ids');
+      if(!itemIds.length)return [];
+      itemIds.forEach(x=>id(x,'item_id'));
+      // bound parameters prevent SQL injection
+      return readMany(`SELECT payload_json FROM aqsa_core_prices WHERE item_id IN (${
+        itemIds.map(()=>'?').join(',')})`,...itemIds);
+    },
+    async listSuppliers() {
+      return readMany('SELECT payload_json FROM aqsa_core_suppliers ORDER BY id');
+    },
+    async listQuotes() {
+      return readMany('SELECT payload_json FROM aqsa_core_quotes ORDER BY id');
+    },
+    async getTemplate(type,companyId) {
+      id(type,'document_type');id(companyId,'company_id');
+      return readOne('SELECT payload_json FROM aqsa_core_templates WHERE document_type = ? AND company_id = ? LIMIT 1',type,companyId);
+    },
+    async getCostInputs(tenderId) {
+      id(tenderId);return readOne('SELECT payload_json FROM aqsa_core_cost_inputs WHERE id = ?',tenderId);
+    }
+  });
+}
+
+return {createD1ReadPorts};
+})();
+const __aqsa_module_15 = (()=>{
+const {cloned:cloned,id:id,ensure:ensure} = __aqsa_module_3;
+
+// Read-only ports over the GENERATED repository reference (scripts/build_core_reference.py):
+// real company identity from the factory seed and Harith's reference prices. No synthetic rows.
+// Missing data (company documents, qualifications, saved quotes, cost inputs) stays missing.
+function createReferencePorts(reference) {
+  ensure(reference && reference.schema_version===1 && Array.isArray(reference.companies),'invalid_reference');
+  const all=key=>cloned(reference[key]??[]);
+  for(const key of ['companies','prices','suppliers','quotes','templates'])
+    ensure(all(key).every(x=>x?.provenance?.validation_status!=='synthetic'),'synthetic_reference_rejected');
+  return Object.freeze({
+    async getCompany(companyId){id(companyId);return all('companies').find(c=>c.id===companyId)??null;},
+    async listCompanies(){return all('companies').map(c=>({id:c.id,legal_name:c.legal_name}));},
+    async listPrices(itemIds){ensure(Array.isArray(itemIds),'invalid_item_ids');return all('prices').filter(p=>itemIds.includes(p.item_id));},
+    async listReferencePrices(){return all('prices');},
+    async listSuppliers(){return all('suppliers');},
+    async listQuotes(){return all('quotes');},
+    async getTemplate(type,companyId){return all('templates').find(t=>t.document_type===type&&t.company_id===companyId)??null;},
+    async getCostInputs(){return null;},
+    async referenceFacts(){return cloned(reference.facts??{});}
+  });
+}
+
+return {createReferencePorts};
+})();
+const __aqsa_module_16 = (()=>{
+const {BusinessError:BusinessError,ensure:ensure,id:id,validArgs:validArgs,utcToday:utcToday,evidence:evidence} = __aqsa_module_3;
+const {validateTender:validateTender} = __aqsa_module_5;
+const {deduplicateTenders:deduplicateTenders,searchTenders:searchTenders,analyzeTender:analyzeTender,documentRequirements:documentRequirements} = __aqsa_module_6;
+const {estimateCost:estimateCost} = __aqsa_module_7;
+const {supplierShortlist:supplierShortlist,compareSupplierQuotes:compareSupplierQuotes} = __aqsa_module_8;
+const {draftDocumentSpec:draftDocumentSpec} = __aqsa_module_9;
+const {referencePriceMatches:referencePriceMatches,deductionsOnEstimate:deductionsOnEstimate} = __aqsa_module_11;
+const {suggestIntent:suggestIntent,normalizeArabic:normalizeArabic,PHRASE_DATASET:PHRASE_DATASET} = __aqsa_module_10;
+const {stageKnowledgeCandidate:stageKnowledgeCandidate,filterKnowledgeEntries:filterKnowledgeEntries} = __aqsa_module_12;
+const {createMemoryPorts:createMemoryPorts} = __aqsa_module_13;
+const {createD1ReadPorts:createD1ReadPorts} = __aqsa_module_14;
+const {createReferencePorts:createReferencePorts} = __aqsa_module_15;
+const {decimal:decimal,format:format,multiply:multiply,divide:divide,roundPlaces:roundPlaces} = __aqsa_module_4;
+const {comparePrices:comparePrices,convertUnits:convertBoqUnits} = __aqsa_module_7;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const TOOLS=new Set(['search_tenders','get_tender_details','analyze_tender','estimate_cost',
+  'search_suppliers','get_document_requirements','prepare_document_draft_spec']);
+function failed(e) {
+  return {success:false,data:null,evidence:[],requires_human_review:true,
+    error:{code:e instanceof BusinessError?e.code:'internal_error',
+      details:e instanceof BusinessError?e.details:{}}};
+}
+async function runBusinessTool(request,ports,{clock=()=>new Date()}={}) {
+  try {
+    ensure(request && typeof request==='object'&&!Array.isArray(request),'invalid_request');
+    ensure(TOOLS.has(request.tool),'unsupported_business_tool');
+    validArgs(request.args);
+    ensure(request.context && typeof request.context==='object' && !Array.isArray(request.context),'trusted_context_required');
+    id(request.context.user_id,'user_id');id(request.context.request_id,'request_id');
+    ensure(ports&&typeof ports==='object','ports_required');
+    const args=request.args,asOf=utcToday(clock);
+    let data=null,review=true;
+    const companyId=()=>{
+      const selected=id(request.context.company_id,'company_scope');
+      ensure(!args.company_id || args.company_id===selected,'company_scope_mismatch');
+      return selected;
+    };
+    const getTender=async()=>{
+      ensure(typeof ports.getTender==='function','tender_port_missing');
+      const t=await ports.getTender(id(args.tender_id,'tender_id'));
+      ensure(t,'tender_not_found');validateTender(t);return t;
+    };
+    const getCompany=async()=>{
+      ensure(typeof ports.getCompany==='function','company_port_missing');
+      const c=await ports.getCompany(companyId());
+      ensure(c,'company_not_found');return c;
+    };
+    switch(request.tool){
+      case 'search_tenders':{
+        ensure(typeof ports.listTenders==='function','tender_list_port_missing');
+        data=searchTenders(await ports.listTenders(),{governorate:args.governorate??null,
+          sector:args.sector??null,include_expired:args.include_expired??false,as_of:asOf});
+        review=data.items.some(t=>t.validation_status!=='verified') || data.duplicate_warnings.length>0;
+        break;
+      }
+      case 'get_tender_details':{
+        const t=await getTender();
+        data={tender:t, assessment:'stored_record_not_complete_document_review',
+          entry_decision:'management_required'};
+        review=true;break;
+      }
+      case 'analyze_tender':{
+        data=analyzeTender(await getTender(),await getCompany(),asOf);
+        break;
+      }
+      case 'estimate_cost':{
+        const t=await getTender();
+        ensure(typeof ports.listPrices==='function' && typeof ports.getCostInputs==='function','cost_ports_required');
+        if(!Array.isArray(t.boq)||!t.boq.length){
+          // Announcement-only tenders have no bill of quantities: show references and gaps, never a total.
+          const refs=typeof ports.listReferencePrices==='function'?referencePriceMatches(t,await ports.listReferencePrices()):[];
+          const facts=typeof ports.referenceFacts==='function'?await ports.referenceFacts():{};
+          data={tender_id:t.id,as_of:asOf,currency:args.currency??'IQD',completeness:'incomplete',
+            missing_inputs:['boq','selected_prices','labor','transport','overhead_percent','contingency_percent','profit_margin_percent'],
+            materials_subtotal:null,estimated_bid_total:null,breakdown:null,lines:[],risk_flags:[{code:'missing_boq'}],
+            reference_prices:refs,deductions:deductionsOnEstimate(t.estimated_cost,t.currency,facts),
+            fx_reference:facts.usd_iqd?{usd_iqd:facts.usd_iqd,source:facts.source}:null,
+            requires_management_review:true,can_submit:false,evidence:[evidence(t,'tender_fields')]};
+          break;
+        }
+        const [prices,inputs]=await Promise.all([
+          ports.listPrices((t.boq??[]).map(b=>b.item_id)),ports.getCostInputs(t.id)]);
+        data=estimateCost({tender:t,prices,inputs:inputs??{},asOf,currency:args.currency??'IQD'});
+        break;
+      }
+      case 'search_suppliers':{
+        ensure(typeof ports.listSuppliers==='function','supplier_port_missing');
+        let itemId=args.item_id??null,related=null;
+        if(!itemId&&args.tender_id){
+          // Suppliers only for items this tender's text matches in recorded prices; otherwise say none recorded.
+          const t=await getTender();
+          const refs=typeof ports.listReferencePrices==='function'?referencePriceMatches(t,await ports.listReferencePrices()):[];
+          related=new Set(refs.map(r=>r.item_id));
+        }
+        data=supplierShortlist(await ports.listSuppliers(),
+          {item_id:itemId,spec:args.spec??null,country:args.country??null,as_of:asOf});
+        if(related){
+          data.results=data.results.filter(s=>s.matched_products.some(p=>related.has(p.item_id)));
+          data.scope='suppliers_recorded_for_matched_reference_items';
+          if(!data.results.length)data.missing=['no_recorded_supplier_for_this_tender'];
+        }
+        if(args.item_id&&typeof ports.listQuotes==='function'){
+          data.quotation_comparison=compareSupplierQuotes(await ports.listQuotes(),
+            {item_id:args.item_id,spec:args.spec??'',unit:args.unit??'pcs',currency:args.currency??'IQD'});
+        }
+        break;
+      }
+      case 'get_document_requirements':{
+        data=documentRequirements(await getTender(),await getCompany(),asOf);
+        break;
+      }
+      case 'prepare_document_draft_spec':{
+        ensure(typeof ports.getTemplate==='function','template_port_missing');
+        ensure(!Object.hasOwn(args,'authorization'), 'authorization_must_be_verified_by_backend');
+        const company=await getCompany();
+        const type=id(args.document_type,'document_type');
+        const template=await ports.getTemplate(type,company.id);
+        ensure(template,'template_not_found');
+        const tender=args.tender_id?await getTender():null;
+        data=draftDocumentSpec({type,template,company,tender,fields:args.fields??{},
+          authorization:(type==='tender_package'&&typeof ports.verifyPackageAuthorization==='function')?
+          await ports.verifyPackageAuthorization({tender_id:tender?.id??null,company_id:company.id,
+            user_id:request.context.user_id,request_id:request.context.request_id}):null,asOf});
+        break;
+      }
+    }
+    const result={success:true,data,evidence:data.evidence??[],requires_human_review:review,error:null};
+    if(typeof ports.onMetric==='function'){
+      // Metadata only: Builder 2 owns actual metering, billing and alert thresholds.
+      try {await ports.onMetric({schema_version:1,request_id:request.context.request_id,
+        tool:request.tool,result:'success',paid_provider_calls_by_core:0});}
+      catch { /* observability hook is best effort; no paid action was started here */ }
+    }
+    return result;
+  } catch(e){return failed(e);}
+}
+
+return {suggestIntent,normalizeArabic,PHRASE_DATASET,stageKnowledgeCandidate,filterKnowledgeEntries,createMemoryPorts,createD1ReadPorts,createReferencePorts,decimal,format,multiply,divide,roundPlaces,comparePrices,convertBoqUnits,runBusinessTool};
+})();
+const __aqsa_module_17 = (()=>{
+
+// GENERATED by scripts/build_core_reference.py — do not edit by hand.
+// Real repository sources only; empty lists mean the data is not in the repository.
+const AQSA_REFERENCE = Object.freeze({
+ "companies": [
+  {
+   "authorized_representatives": [],
+   "documents": [],
+   "email": "companyaqsaalfurat@gmail.com",
+   "factory_key": "أقصى الفرات",
+   "id": "aqsa-alfurat",
+   "legal_name": "أقصى الفرات للمقاولات والتجارة العامة وتجهيز وتنصيب الطاقة المتجددة وخدمات التنظيف الموقعي والنقل العام محدودة المسؤولية",
+   "letter_template": "LMD-16 دعوة 16 - 1 عرض فني (224) - أقصى الفرات - سعر قديم.docx",
+   "manager": "حسين حمود عبد",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:bot/laptop/factory/seed.py",
+    "validation_status": "verified"
+   },
+   "qualifications": []
+  }
+ ],
+ "facts": {
+  "source": "repo:أسعار/أسعار مرجعية.md",
+  "tax_percent": "2.7",
+  "usd_iqd": "1320"
+ },
+ "prices": [
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / تجهيز المواد",
+   "currency": "IQD",
+   "id": "harith-price-01",
+   "item_id": "harith-item-01",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "سلك ألمنيوم 120/20 ملم² تركي (D-47)",
+   "unit": "m",
+   "unit_label": "م",
+   "unit_price": "2560"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / تجهيز المواد",
+   "currency": "IQD",
+   "id": "harith-price-02",
+   "item_id": "harith-item-02",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "براكيت جنل 4 قدم مع القفيص والبراغي",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "25600"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / تجهيز المواد",
+   "currency": "IQD",
+   "id": "harith-price-03",
+   "item_id": "harith-item-03",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "براكيت جنل 5 قدم مع القفيص والبراغي",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "33600"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / تجهيز المواد",
+   "currency": "IQD",
+   "id": "harith-price-04",
+   "item_id": "harith-item-04",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "كيبل نحاس 1×95 ملم² تركي (D-04)",
+   "unit": "m",
+   "unit_label": "م",
+   "unit_price": "24000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / تجهيز المواد",
+   "currency": "IQD",
+   "id": "harith-price-05",
+   "item_id": "harith-item-05",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "حافظة قابلو",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "8000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / تجهيز المواد",
+   "currency": "IQD",
+   "id": "harith-price-06",
+   "item_id": "harith-item-06",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "بوري بلاستيك 6 انج ضغط 10 بار",
+   "unit": "pcs",
+   "unit_label": "روط",
+   "unit_price": "96000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / تجهيز المواد",
+   "currency": "IQD",
+   "id": "harith-price-07",
+   "item_id": "harith-item-07",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "كلاند حمالة مع البراغي",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "100000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / تجهيز المواد",
+   "currency": "IQD",
+   "id": "harith-price-08",
+   "item_id": "harith-item-08",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "كلاند حمالة نوع L لتعبير الجسر",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "50000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-09",
+   "item_id": "harith-item-09",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "حفر مسار كونكريتي مع مد قابلو 3×150 ملم² 11 كف (عدد 1 أو 2 أو 3)",
+   "unit": "m",
+   "unit_label": "متر",
+   "unit_price": "80000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-10",
+   "item_id": "harith-item-10",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "عبورات شوارع بالحفر المخفي HDD مع الأنابيب",
+   "unit": "m",
+   "unit_label": "متر",
+   "unit_price": "190000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-11",
+   "item_id": "harith-item-11",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "جوين مستقيم 11 كف 3×150",
+   "unit": "pcs",
+   "unit_label": "سيت",
+   "unit_price": "250000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-12",
+   "item_id": "harith-item-12",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "جوين نهائي داخلي 11 كف 3×150",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "250000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-13",
+   "item_id": "harith-item-13",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "جوين نهائي خارجي 11 كف 3×150",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "90000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-14",
+   "item_id": "harith-item-14",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "حفر ونصب وتسليك عمود مدور كلفنايز 11 م مع التاريض",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "90000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-15",
+   "item_id": "harith-item-15",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "حفر ونصب وتسليك عمود شد كلفنايز 11 م مع التاريض",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "50000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-16",
+   "item_id": "harith-item-16",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "ربط مانعة صواعق 11 كف",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "150000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-17",
+   "item_id": "harith-item-17",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "ربط فاصل حمل 11 كف on load switch",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "150000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-18",
+   "item_id": "harith-item-18",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "قلع وإعادة بيهارتون الأرصفة",
+   "unit": "m2",
+   "unit_label": "م²",
+   "unit_price": "6000"
+  },
+  {
+   "context": "شبكات كهرباء 11 كف (مناقصة كهرباء كركوك 1/2026، 2026-10-17) / أعمال التنفيذ",
+   "currency": "IQD",
+   "id": "harith-price-19",
+   "item_id": "harith-item-19",
+   "location": "كركوك",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "قلع أعمدة مع الملحقات وإعادتها للمخازن",
+   "unit": "pcs",
+   "unit_label": "عدد",
+   "unit_price": "90000"
+  },
+  {
+   "context": "هيدروكسيد الألمنيوم (عقد المشراق، 2026-10-17)",
+   "currency": "USD",
+   "id": "harith-price-20",
+   "item_id": "harith-item-hydroxide",
+   "location": "Eti Alüminyum A.Ş. – Seydişehir / Konya – تركيا",
+   "observation_date": "2026-10-17",
+   "price_type": "supplier_quote",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "سعر مادة هيدروكسيد الألمنيوم",
+   "unit": "tonne",
+   "unit_label": "طن",
+   "unit_price": "369"
+  },
+  {
+   "context": "هيدروكسيد الألمنيوم (عقد المشراق، 2026-10-17)",
+   "currency": "USD",
+   "id": "harith-price-21",
+   "item_id": "harith-item-hydroxide-freight",
+   "location": "Eti Alüminyum A.Ş. – Seydişehir / Konya – تركيا",
+   "observation_date": "2026-10-17",
+   "price_type": "estimate",
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "spec": "نقل وكمرك هيدروكسيد الألمنيوم",
+   "unit": "tonne",
+   "unit_label": "طن",
+   "unit_price": "100"
+  }
+ ],
+ "quotes": [],
+ "schema_version": 1,
+ "sources": {
+  "bot/laptop/factory/seed.py": "fa7fba48300be9c785be9d5b130bff52f5398512492d6b6e01b77e279e7050c4",
+  "أسعار/أسعار مرجعية.md": "8096f959e58b53c4c11917c0f3e38944da553f2c11e29db1fcddfb9839b14429"
+ },
+ "suppliers": [
+  {
+   "certifications": [],
+   "contacts": null,
+   "country": "Turkey",
+   "id": "supplier-eti-aluminyum",
+   "last_contact_checked_at": null,
+   "location": "Eti Alüminyum A.Ş. – Seydişehir / Konya – تركيا",
+   "name": "Eti Alüminyum A.Ş.",
+   "products": [
+    {
+     "item_id": "harith-item-hydroxide",
+     "spec": "سعر مادة هيدروكسيد الألمنيوم",
+     "unit": "tonne"
+    }
+   ],
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:أسعار/أسعار مرجعية.md",
+    "validation_status": "verified"
+   },
+   "website": null
+  }
+ ],
+ "templates": [
+  {
+   "company_id": "aqsa-alfurat",
+   "document_type": "tender_package",
+   "id": "factory-tender-request-aqsa-alfurat",
+   "optional_fields": [
+    "entity",
+    "number",
+    "closing"
+   ],
+   "provenance": {
+    "observed_at": "2026-10-17T00:00:00Z",
+    "source": "repo:bot/laptop/factory/factory.py",
+    "validation_status": "verified"
+   },
+   "required_fields": [
+    "company_legal_name",
+    "tender_id",
+    "tender_title"
+   ],
+   "storage_ref": "factory:LMD-16 دعوة 16 - 1 عرض فني (224) - أقصى الفرات - سعر قديم.docx"
+  }
+ ]
+});
+
+return {AQSA_REFERENCE};
+})();
+const __aqsa_module_18 = (()=>{
+const {ApiError:ApiError} = __aqsa_module_0;
+
+const normalized=t=>t.normalize('NFKC').replace(/[\u064b-\u065f\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
+const negative = /(?<![\p{L}\p{N}])(?:لا|مو|ما|لات|بدون)(?![\p{L}\p{N}]).{0,50}(?<![\p{L}\p{N}])(?:اطبع|طبع|ارسل|دز|قدم|نفذ)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:اطبع|طبع|ارسل|دز|قدم)(?![\p{L}\p{N}]).{0,30}(?<![\p{L}\p{N}])(?:لا|مو)(?![\p{L}\p{N}])/u;
+function parseIntent(raw,session={}) {
+ if(typeof raw!=='string' || raw.length>2000)throw new ApiError('INVALID_TEXT');
+ const s=normalized(raw);
+ if(!s)return {intent:'clarification',reason:'empty'};
+ if(negative.test(s))return {intent:'clarification',reason:'negated_action'};
+ if(/(?<![\p{L}\p{N}])(?:افحص|جرب|اختبر)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اتصال|ربط)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اللابتوب|الجهاز|الحاسبة)(?![\p{L}\p{N}])/u.test(s))return {intent:'check_laptop_connection',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:تقرير|افحص|فحص)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])حالة(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اللابتوب|الحاسبة|الجهاز)(?![\p{L}\p{N}])/u.test(s))return {intent:'device_report',args:{kind:'status'}};
+ if(/(?<![\p{L}\p{N}])(?:الطابعات|طابعات)(?![\p{L}\p{N}])/u.test(s))return {intent:'device_report',args:{kind:'printers'}};
+ if(/^(?:يا اقصى |يا اقصي |يا سهيل )?(?:نعم|اي|ايه|موافق|اوافق|وافقت|تمام|اوكي|ok|نعم موافق|اي موافق|موافق نعم)$/u.test(s))return {intent:'voice_approval',args:{}};
+ if(/(?:^|\s)(?:حالة|وين|شوضع)\s*(?:اللابتوب|الحاسبة|الجهاز)/u.test(s))return {intent:'get_laptop_status',args:{}};
+ if(/(?:^|\s)(?:حالة|وضع|وين)\s*(?:الطلب|المهمة|العملية|الشغل)/u.test(s))return {intent:'get_job_status',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:اطبع|طباعة|للطابعة)(?![\p{L}\p{N}])/u.test(s))return {intent:'request_print',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:كتاب|خطاب)\s+(?:تخويل|تفويض)(?![\p{L}\p{N}])/u.test(s))return {intent:'create_authorization_letter_draft',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:تمديد|اطالة)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:كتاب|طلب)(?![\p{L}\p{N}])/u.test(s))return {intent:'create_extension_request_draft',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:ندخل|ادخل|نشارك|مشاركة)(?![\p{L}\p{N}])/u.test(s) && /(?<![\p{L}\p{N}])(?:مناقصة|المناقصة|بيها)(?![\p{L}\p{N}])/u.test(s))return {intent:'enter_tender',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:جهز|حضر|رتب)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:ملف|حقيبة|حزمة)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:مناقصة|العطاء)(?![\p{L}\p{N}])/u.test(s))return {intent:'prepare_tender_package',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:الموردين|موردين|مجهزين)(?![\p{L}\p{N}])/u.test(s))return {intent:'search_suppliers',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:التكلفة|الكلفة|سعر|احسب)(?![\p{L}\p{N}])/u.test(s))return {intent:'estimate_cost',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:مستندات|وثائق|ملفات|ارشيف)(?![\p{L}\p{N}])/u.test(s))return {intent:'search_documents',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:حلللي|حلل|تحليل|تفاصيل|اشرح)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:المناقصة|مناقصة|هاي|هذي)(?![\p{L}\p{N}])/u.test(s))return {intent:/(?<![\p{L}\p{N}])(?:حلللي|حلل|تحليل)(?![\p{L}\p{N}])/u.test(s)?'analyze_tender':'get_tender_details',args:{}};
+ if(/(?<![\p{L}\p{N}])(?:مناقصات|مناقصة|المناقصات)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:شوف|دور|ابحث|جيب|عرض|اعرض|كركوك|بغداد|البصرة|نينوى|نينوي|الموصل|صلاح)(?![\p{L}\p{N}])/u.test(s)) {
+   let governorate=/(?<![\p{L}\p{N}])(?:نينوى|نينوي|الموصل)(?![\p{L}\p{N}])/u.test(s)?'Nineveh':/(?<![\p{L}\p{N}])صلاح الدين(?![\p{L}\p{N}])/u.test(s)?'Salah al-Din':/(?<![\p{L}\p{N}])كركوك(?![\p{L}\p{N}])/u.test(s)?'Kirkuk':/(?<![\p{L}\p{N}])بغداد(?![\p{L}\p{N}])/u.test(s)?'Baghdad':/(?<![\p{L}\p{N}])البصرة(?![\p{L}\p{N}])/u.test(s)?'Basra':null;
+   return {intent:'search_tenders',args:{...(governorate?{governorate}:{})}};
+ }
+ if(/^(?:الثانية|الثاني|رقم اثنين|2)$/u.test(s))return {intent:'select_tender',args:{index:1}};
+ if(/^(?:الاول|الاولي|الاولى|رقم واحد|1)$/u.test(s))return {intent:'select_tender',args:{index:0}};
+ if(/(?<![\p{L}\p{N}])(?:هاي المناقصة|هذي المناقصة)(?![\p{L}\p{N}])/u.test(s))return {intent:session.selectedTenderId?'get_tender_details':'clarification',args:{},reason:session.selectedTenderId?undefined:'missing_context'};
+ return {intent:'unknown',args:{}};
+}
+const LLM_ALLOWED_INTENTS = new Set(['search_tenders','get_tender_details','analyze_tender','estimate_cost','search_suppliers','search_documents','get_job_status','get_laptop_status','create_authorization_letter_draft','create_extension_request_draft','prepare_tender_package','request_print','enter_tender','clarification']);
+function safeAiIntent(result) {
+ if (!result || Object.getPrototypeOf(result)!==Object.prototype || !LLM_ALLOWED_INTENTS.has(result.intent)) return {intent:'clarification',args:{}};
+ if(result.args && (Object.getPrototypeOf(result.args)!==Object.prototype||Object.keys(result.args).some(k=>!['governorate'].includes(k)))) return {intent:'clarification',args:{}};
+ const gov=result.args?.governorate;
+ if(gov!==undefined && !['Kirkuk','Baghdad','Basra','Nineveh','Salah al-Din'].includes(gov))return {intent:'clarification',args:{}};
+ return {intent:result.intent,args:gov?{governorate:gov}:{}};
+}
+
+return {parseIntent,LLM_ALLOWED_INTENTS,safeAiIntent};
+})();
+const __aqsa_module_19 = (()=>{
+const {ApiError:ApiError} = __aqsa_module_0;
+
+// Intentionally conservative. Production owner must approve matrix before enabling.
+const MATRIX=Object.freeze({
+  enter_tender: ['owner','director'],
+  request_print: ['owner','director'],
+  create_authorization_letter_draft: ['owner','director'],
+  create_extension_request_draft: ['owner','director'],
+  finalize_document: ['owner'],
+  commit_document_number: ['owner'],
+  send_email: ['owner'],
+  contact_supplier: ['owner'],
+  modify_company_records: ['owner'],
+  sensitive_laptop_operation: ['owner']
+});
+function requireUser(identity) {
+ if(!identity || identity.verified!==true || typeof identity.userId!=='string' || !identity.userId || !['owner','director','staff'].includes(identity.role))throw new ApiError('UNAUTHENTICATED',401);
+ return identity;
+}
+function canRequest(identity,action) {
+ return Boolean(MATRIX[action]?.includes(identity.role));
+}
+function requireApprovalAuthority(identity,approval,now) {
+ requireUser(identity);
+ if(!canRequest(identity,approval.action))throw new ApiError('FORBIDDEN_APPROVAL',403);
+ if(identity.stepUpVerified!==true || typeof identity.stepUpAt!=='number'||identity.stepUpAt>now+5||now-identity.stepUpAt>300)throw new ApiError('FRESH_STEP_UP_REQUIRED',403);
+ if(approval.expiresAt<=now)throw new ApiError('APPROVAL_EXPIRED',409);
+}
+function getPolicy(){return structuredClone(MATRIX);}
+
+return {requireUser,canRequest,requireApprovalAuthority,getPolicy};
+})();
+const __aqsa_module_20 = (()=>{
+const {ApiError:ApiError,clampDisplay:clampDisplay,requestBody:requestBody,DEVICE_OPERATIONS:DEVICE_OPERATIONS} = __aqsa_module_0;
+const {fingerprint:fingerprint} = __aqsa_module_1;
+const {parseIntent:parseIntent,safeAiIntent:safeAiIntent} = __aqsa_module_18;
+const {canRequest:canRequest,requireApprovalAuthority:requireApprovalAuthority,requireUser:requireUser} = __aqsa_module_19;
+
+
+
+
+const uuid=()=>crypto.randomUUID();
+const response=(body,status,speech_text,screen='assistant',data={})=>({
+  request_id:body.request_id,conversation_id:body.conversation_id,status,speech_text,screen,
+  data,job:null,approval:null
+});
+const shownTender=x=>({id:clampDisplay(x.id,128),title:clampDisplay(x.title,140),governorate:clampDisplay(x.governorate,80),sector:clampDisplay(x.sector,80),closing_date:x.deadline??null,source_name:clampDisplay(typeof x.source==='string'?x.source:'',140),source_url:typeof x.source==='string'&&x.source.startsWith('https://')?x.source:null,source_verified:x.validation_status==='verified',is_mock:x.validation_status==='synthetic'});
+const shownJob=j=>({job_id:j.jobId,state:j.state,title:j.title});
+const shownApproval=a=>({approval_id:a.approvalId,summary:a.summary,expires_at:new Date(a.expiresAt*1000).toISOString()});
+function createExecutor({store,ports={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000)}) {
+ if(!store)throw new Error('STORE_REQUIRED');
+ const canExecute=new Set(enabledOperations.filter(t=>['mock_noop','device_status','printer_list','draft_tender_request','record_decision','create_draft','print_document'].includes(t)));
+ async function business(tool,args,identity,requestId) {
+   if(typeof ports.runBusinessTool!=='function')throw new ApiError('BUSINESS_TOOL_UNAVAILABLE',503);
+   const output=await ports.runBusinessTool({tool,args,context:{user_id:identity.userId,request_id:requestId,company_id:identity.companyId}},ports.businessPorts);
+   if(!output||output.success!==true || typeof output!=='object')throw new ApiError('BUSINESS_TOOL_FAILED',502);
+   return {data:output.data??{},evidence:Array.isArray(output.evidence)?output.evidence.slice(0,10):[],requires_human_review:output.requires_human_review===true};
+ }
+ const clarification=(body,speech,data={kind:'clarification'})=>response(body,'clarification',speech,'assistant',data);
+ async function makeJob(body,identity,action,type,params,title,summary=null){
+   if(summary!==null && !canRequest(identity,action))throw new ApiError('NOT_AUTHORIZED',403);
+   const {job,approval}=await store.newJob({userId:identity.userId,requestId:body.request_id,action,type,params,title,approvalRequired:summary!==null,summary:summary??'',now:now()});
+   const r=response(body,approval?'approval_required':'ok',approval?'هذا الإجراء يحتاج موافقة موثقة.':'سجلت المهمة بالطابور التجريبي.', 'work',{kind:'job'});
+   r.job=shownJob(job);r.approval=approval?shownApproval(approval):null;
+   return r;
+ }
+ async function handleIntent(body,identity,intent,session) {
+   const args=intent.args||{};
+   switch(intent.intent) {
+     case 'check_laptop_connection':if(!canExecute.has('mock_noop'))return clarification(body,'ربط الجهاز الجديد معطّل إلى حين التحقق من المحوّل الآمن.');return makeJob(body,identity,'connectivity_check','mock_noop',{},'فحص اتصال آمن تجريبي');
+     case 'device_report':{
+       if(identity.role!=='owner')return clarification(body,'أوامر اللابتوب لحارث بس.');
+       const type=args.kind==='printers'?'printer_list':'device_status';
+       if(!canExecute.has(type))return clarification(body,'قراءة حالة اللابتوب من الجهاز معطّلة لحد ما يتفعّل المحوّل على اللابتوب.');
+       return makeJob(body,identity,'device_report',type,{},type==='printer_list'?'قائمة الطابعات من اللابتوب (قراءة فقط)':'تقرير حالة اللابتوب (قراءة فقط)');
+     }
+     case 'voice_approval':return clarification(body,'الموافقة بالكلام ما تسجّل قرار ولا تخوّل أي تنفيذ. قرار الدخول للمدير من شاشة القرارات بس.',{kind:'voice_approval_rejected'});
+     case 'get_laptop_status':{
+       const status=await store.deviceStatus(now());
+       return response(body,'ok',status.online?'الجهاز متصل حسب آخر إشارة.':'الجهاز غير متصل حالياً.','work',{kind:'device_status',online:status.online,last_seen:status.lastSeen});
+     }
+     case 'get_job_status':{
+       if(!session.lastJobId)return clarification(body,'حدد رقم المهمة اللي تريد تعرف حالتها.');
+       const j=await store.readJob(session.lastJobId);
+       if(!j || j.userId!==identity.userId)throw new ApiError('NOT_FOUND',404);
+       await store.expireApprovals(now());
+   await store.sweepLeases(now());
+   await store.updateOffline(now());
+       const fresh=await store.readJob(j.jobId);
+       const r=response(body,'ok',`حالة المهمة: ${fresh.state}`,'work',{kind:'job_status'});
+       r.job=shownJob(fresh);return r;
+     }
+     case 'search_tenders':{
+       const out=await business('search_tenders',args,identity,body.request_id);
+       const rows=Array.isArray(out.data?.items)?out.data.items:Array.isArray(out.data?.records)?out.data.records:[];
+       const safe=rows.slice(0,20).filter(x=>x && typeof x.id==='string' && /^[\w.-]{1,128}$/.test(x.id))
+         .map(shownTender);
+       session.tenderIds=safe.map(x=>x.id);session.selectedTenderId=null;session.analyzedTenderId=null;
+       return response(body,'ok',`لكيت ${safe.length} مناقصات، اختار وحدة إذا تريد التفاصيل.`, 'tenders',{kind:'tender_list',items:safe,requires_human_review:out.requires_human_review});
+     }
+     case 'select_tender':{
+       const selected=session.tenderIds?.[args.index];
+       if(!selected)return clarification(body,'ما عندي قائمة حديثة. ابحث عن المناقصات أولاً.');
+       session.selectedTenderId=selected;
+       if(session.analyzedTenderId!==selected)session.analyzedTenderId=null;
+       return response(body,'ok',`اخترت المناقصة رقم ${args.index+1}. شتريد أسوي بيها؟`,'tenders',{kind:'tender_selection',tender_id:selected});
+     }
+     case 'get_tender_details':
+     case 'analyze_tender':{
+       if(!session.selectedTenderId)return clarification(body,'حدد المناقصة المقصودة أولاً.');
+       const tool=intent.intent;
+       const out=await business(tool,{tender_id:session.selectedTenderId},identity,body.request_id);
+       if(tool==='analyze_tender')session.analyzedTenderId=session.selectedTenderId;
+       return response(body,'ok','هاي نتيجة القراءة الأولية. راجع المصدر قبل أي قرار رسمي.','tenders',{kind:tool,tender_id:session.selectedTenderId,details:out.data,evidence:out.evidence,requires_human_review:true});
+     }
+     case 'estimate_cost':case 'search_suppliers':{
+       if(!session.selectedTenderId)return clarification(body,'حدد المناقصة أولاً.');
+       const out=await business(intent.intent,{tender_id:session.selectedTenderId},identity,body.request_id);
+       return response(body,'ok','هذه معلومات أولية، تحتاج تدقيق بشري.','assistant',{kind:intent.intent,result:out.data,evidence:out.evidence,requires_human_review:true});
+     }
+     case 'search_documents':{
+       if(typeof ports.searchDocuments!=='function')return clarification(body,'ربط البحث بالمستندات بعده غير متوفر.');
+       const out=await ports.searchDocuments({userId:identity.userId,query:body.text});
+       return response(body,'ok','هاي نتائج البحث بالمستندات.','work',{kind:'documents',items:Array.isArray(out)?out.slice(0,20).map(x=>({ref:clampDisplay(x.ref,100),title:clampDisplay(x.title,120)})):[]});
+     }
+     case 'create_authorization_letter_draft':
+     case 'create_extension_request_draft':{
+       if(!session.selectedTenderId)return clarification(body,'على أي مناقصة تريد الكتاب؟ حدّدها أولاً.');
+       const spec=await business('prepare_document_draft_spec',{tender_id:session.selectedTenderId,document_type:intent.intent==='create_authorization_letter_draft'?'authorization_letter':'extension_request'},identity,body.request_id);
+       // A business engine spec cannot directly become a shell/process command.
+       if(typeof ports.resolveDraftJob!=='function')return response(body,'ok','أعددت مواصفات المسودة الأولية. التنفيذ على الحاسبة يحتاج ربط المصنع والتحقق من القالب.','work',{kind:'draft_spec',spec:spec.data,requires_human_review:true});
+       const trusted=await ports.resolveDraftJob({identity,tenderId:session.selectedTenderId,kind:intent.intent,spec:spec.data});
+       if(!trusted)return clarification(body,'ما موجود قالب معتمد لهذه المسودة.');
+       return makeJob(body,identity,intent.intent,'create_draft',trusted,'إنشاء مسودة قابلة للمراجعة');
+     }
+     case 'prepare_tender_package':{
+       if(!session.selectedTenderId)return clarification(body,'حدد المناقصة أولاً.');
+       const ids={tender_id:session.selectedTenderId,company_id:identity.companyId??null};
+       const auth=typeof ports.verifyPackageAuthorization==='function'?await ports.verifyPackageAuthorization(ids):{authorized:false,reason:'not_configured'};
+       const req=await business('get_document_requirements',{tender_id:session.selectedTenderId},identity,body.request_id);
+       const shown={authorized:auth.authorized===true,reason:auth.authorized?null:clampDisplay(auth.reason,60),decision_id:auth.decision_id??null,expires_at:auth.expires_at??null};
+       if(!auth.authorized)return clarification(body,'ما أگدر أجهّز الحزمة: لازم قرار «ندخل» من المدير على نفس المناقصة ونفس الشركة وبعد التحليل، ولسّه صالح.',{kind:'package_blocked',authorization:shown,requirements:req.data});
+       if(identity.role!=='owner')return clarification(body,'القرار موجود، بس تجهيز الحزمة لحارث بس.',{kind:'package_blocked',authorization:shown,requirements:req.data});
+       if(!canExecute.has('draft_tender_request')||typeof ports.draftRequestParams!=='function')
+         return response(body,'ok','القرار صالح. تجهيز المسودة على اللابتوب بعده غير مفعّل، فهاي المتطلبات للمراجعة.','work',{kind:'requirements',authorization:shown,result:req.data,requires_human_review:true});
+       const params=await ports.draftRequestParams({identity,tenderId:session.selectedTenderId,authorization:auth});
+       if(!params)return clarification(body,'ما أگدر أكوّن طلب المسودة من بيانات المناقصة الحالية.');
+       const r=await makeJob(body,identity,'prepare_tender_package','draft_tender_request',params,'مسودة طلب حزمة — بدون رقم صادر ولا طباعة');
+       r.data={kind:'draft_job',authorization:shown,requirements:req.data};r.speech_text='سجلت طلب مسودة غير مرقّمة على اللابتوب. ما راح ينطبع ولا ينرسل.';
+       return r;
+     }
+     case 'enter_tender':{
+       // The only decision channel is the manager's /office/decide (the app's decisions screen). No job, no web approval here.
+       const status=session.selectedTenderId&&typeof ports.verifyPackageAuthorization==='function'?
+         await ports.verifyPackageAuthorization({tender_id:session.selectedTenderId,company_id:identity.companyId??null}):null;
+       return clarification(body,'قرار الدخول للمدير بس، من شاشة القرارات بالتطبيق وبعد التحليل. الأوامر الصوتية ما تسجّل قرار.',
+         {kind:'decision_channel',tender_id:session.selectedTenderId??null,package_authorized:status?.authorized===true,reason:status&&!status.authorized?clampDisplay(status.reason,60):null});
+     }
+     case 'request_print':{
+       if(typeof ports.resolveDocumentForPrint!=='function')return clarification(body,'حدد وثيقة محفوظة ومعتمدة للطباعة أولاً.');
+       const doc=await ports.resolveDocumentForPrint({identity,session,requestId:body.request_id});
+       if(!doc)return clarification(body,'ما أگدر أحدد الملف المراد طباعته بأمان.');
+       return makeJob(body,identity,'request_print','print_document',doc,'طلب طباعة وثيقة معتمدة','طباعة الوثيقة المحددة بعد مطابقة بصمتها');
+     }
+     case 'clarification':return clarification(body,'وضحلي قصدك أكثر، حتى ما أنفذ على ملف غير مقصود.');
+     default:return clarification(body,'ما فهمت الطلب بصورة كافية. وضحلي شتريد بالضبط.');
+   }
+ }
+ async function turn(bodyInput,identity) {
+   requireUser(identity);
+   const body=requestBody(bodyInput);const ts=now();
+   const digest=await fingerprint({body,companyId:identity.companyId??null});
+   // One turn at a time per conversation: selection and analysis of concurrent requests cannot interleave.
+   if(typeof store.lockConversation==='function'&&!await store.lockConversation(identity.userId,body.conversation_id,body.request_id,ts))
+     throw new ApiError('CONVERSATION_BUSY',409);
+   try{
+   const begun=await store.beginRequest({userId:identity.userId,requestId:body.request_id,hash:digest,now:ts});
+   if(begun.state==='replay')return begun.response;
+   if(begun.state==='pending')throw new ApiError('REQUEST_PROCESSING',409);
+   let session=await store.loadSession(identity.userId,body.conversation_id,ts);
+   if(session.companyId!==(identity.companyId??null))session={companyId:identity.companyId??null};
+   try {
+     let intent=parseIntent(body.text,session);
+     if(intent.intent==='unknown' && ports.classifyWithAI?.aqsaBudgeted===true) {
+       // Billing, when configured, is handled by injected provider adapter. No automatic paid calls.
+       intent=safeAiIntent(await ports.classifyWithAI({text:body.text,requestId:body.request_id,userId:identity.userId}));
+     }
+     const result=await handleIntent(body,identity,intent,session);
+     await store.saveSession(identity.userId,body.conversation_id,session,ts);
+     if(result.job) {
+       session.lastJobId=result.job.job_id;
+       await store.saveSession(identity.userId,body.conversation_id,session,ts);
+     }
+     await store.finishRequest({userId:identity.userId,requestId:body.request_id,response:result,now:now()});
+     return result;
+   } catch(e) {
+     // Do not store backend internal errors, so they can be investigated/reconciled before retry.
+     if(e instanceof ApiError && e.status<500){
+       await store.finishRequest({userId:identity.userId,requestId:body.request_id,response:{
+          ...response(body,'error','ما اكتمل الطلب بسبب قيود التحقق.','assistant',{kind:'error',code:e.code})
+       },now:now()});
+     }
+     throw e;
+   }
+   }finally{if(typeof store.unlockConversation==='function')await store.unlockConversation(identity.userId,body.conversation_id,body.request_id);}
+ }
+ /** Device claim with a fresh authorization check for package drafts (decision may have expired or changed). */
+ async function claimForDevice(deviceId){
+   const ops=[...canExecute].filter(t=>DEVICE_OPERATIONS.has(t));
+   for(let i=0;i<5;i++){
+     const j=await store.claim(deviceId,now(),ops);
+     if(!j)return null;
+     if(j.type==='draft_tender_request'){
+       const auth=typeof ports.verifyPackageAuthorization==='function'?await ports.verifyPackageAuthorization({tender_id:j.params.tender_id,company_id:j.params.company_id}):{authorized:false};
+       if(!auth.authorized||auth.binding_hash!==j.params.binding_hash||auth.decision_id!==j.params.decision_id){
+         await store.failLeased(j.jobId,deviceId,j.leaseToken,'AUTHORIZATION_NO_LONGER_VALID',now());continue;
+       }
+     }
+     return j;
+   }
+   return null;
+ }
+ async function job(jobId,identity){
+   requireUser(identity);
+   await store.expireApprovals(now());
+   await store.sweepLeases(now());
+   await store.updateOffline(now());
+   const row=await store.readJob(jobId);
+   if(!row || (row.userId!==identity.userId && identity.role!=='owner'))throw new ApiError('NOT_FOUND',404);
+   return {job_id:row.jobId,state:row.state,title:row.title,type:row.type,result:row.result,error:row.error,uncertain:row.uncertain===true,reconciled:!!row.reconciledAt,attempts:row.attempts};
+ }
+ async function decision(approvalId,choice,identity){
+   requireUser(identity);
+   await store.expireApprovals(now());
+   const a=await store.readApproval(approvalId);
+   if(!a)throw new ApiError('NOT_FOUND',404);
+   requireApprovalAuthority(identity,a,now());
+   const updated=await store.decideApproval(approvalId,choice,identity.userId,now(),[...canExecute]);
+   return {approval_id:approvalId,status:updated.approval.state,job:shownJob(updated.job)};
+ }
+ async function tenders(identity,requestId='read-only'){
+   requireUser(identity);
+   const out=await business('search_tenders',{},identity,requestId);
+   const items=(out.data?.items??out.data?.records??[]);
+   return {items:Array.isArray(items)?items.slice(0,20).filter(x=>x&&typeof x.id==='string').map(shownTender):[],source:'existing_business_tool',requires_human_review:out.requires_human_review};
+ }
+ return {turn,job,decision,tenders,store,claimForDevice};
+}
+
+return {createExecutor};
+})();
+const __aqsa_module_21 = (()=>{
+const {ApiError:ApiError,safeError:safeError,id:id,isRecord:isRecord,strictKeys:strictKeys,validateResult:validateResult} = __aqsa_module_0;
+const {requireUser:requireUser} = __aqsa_module_19;
+const {deviceMessage:deviceMessage,hmacVerify:hmacVerify} = __aqsa_module_1;
+
+
+
+const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
+async function readBody(req){
+ const max=32768;
+ if(Number(req.headers.get('content-length'))>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
+ let raw='';
+ if(!req.body)throw new ApiError('BAD_JSON');
+ const chunks=[];let total=0;
+ const reader=req.body.getReader();
+ try {
+   while(true){
+     const {done,value}=await reader.read();
+     if(done)break;
+     total+=value.byteLength;
+     if(total>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
+     chunks.push(value);
+   }
+ }catch(e){await reader.cancel().catch(()=>{});throw e;}
+ const bytes=new Uint8Array(total);let offset=0;
+ for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}
+ try{raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw new ApiError('BAD_ENCODING');}
+ let data;try{data=JSON.parse(raw);}catch{throw new ApiError('BAD_JSON');}
+ if(!isRecord(data))throw new ApiError('BAD_JSON');
+ return {raw,data};
+}
+function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000)}){
+ if(!executor||!store)throw new Error('DEPENDENCIES_REQUIRED');
+ async function human(req,mutation=false){
+   if(typeof verifyHumanRequest!=='function')throw new ApiError('AUTH_NOT_CONFIGURED',503);
+   // Integration must use EXISTING server-side session; verified csrf + Origin checks for mutation.
+   const identity=requireUser(await verifyHumanRequest(req,{mutation,requireCsrf:mutation}));
+   if(mutation && identity.csrfVerified!==true)throw new ApiError('CSRF_VERIFICATION_REQUIRED',403);
+   return identity;
+ }
+ async function device(req,raw,url){
+   if(url.search)throw new ApiError('DEVICE_QUERY_NOT_ALLOWED',400);
+   const deviceId=req.headers.get('x-aqsa-device-id');
+   const timestampStr=req.headers.get('x-aqsa-timestamp');
+   const nonce=req.headers.get('x-aqsa-nonce');
+   const signature=req.headers.get('x-aqsa-signature');
+   if(!deviceId||!timestampStr||!nonce||!signature|| !/^[A-Za-z0-9_-]{8,100}$/.test(nonce))throw new ApiError('DEVICE_AUTH_REQUIRED',401);
+   const secret=Object.hasOwn(deviceSecrets,deviceId)?deviceSecrets[deviceId]:null;
+   const timestamp=Number(timestampStr);
+   if(!secret||typeof secret!=='string'||secret.length<32|| !/^\d{1,12}$/.test(timestampStr)||Math.abs(now()-timestamp)>120)throw new ApiError('DEVICE_AUTH_FAILED',401);
+   const message=await deviceMessage(req.method,url.pathname,raw,timestampStr,nonce);
+   if(!await hmacVerify(secret,message,signature))throw new ApiError('DEVICE_AUTH_FAILED',401);
+   if(!await store.rememberNonce(deviceId,nonce,now()))throw new ApiError('DEVICE_REPLAY',409);
+   return deviceId;
+ }
+ async function fetchHandler(request){
+   try {
+     const url=new URL(request.url);
+     const path=url.pathname;
+     if(path==='/api/aqsa/v1/assistant/turn'&&request.method==='POST'){
+       const identity=await human(request,true);
+       const {data}=await readBody(request);
+       return json(await executor.turn(data,identity));
+     }
+     if(path==='/api/aqsa/v1/tenders'&&request.method==='GET'){
+       const identity=await human(request);
+       return json(await executor.tenders(identity));
+     }
+     if(path==='/api/aqsa/v1/review'&&request.method==='GET'){
+       // Owner-only list of uncertain side effects and stuck requests, for manual reconciliation. Never auto-retried.
+       const identity=await human(request);
+       if(identity.role!=='owner')throw new ApiError('NOT_AUTHORIZED',403);
+       await store.sweepLeases(now());
+       return json(await store.reviewItems(now()));
+     }
+     const jobPath=/^\/api\/aqsa\/v1\/jobs\/([^/]+)$/.exec(path);
+     if(jobPath&&request.method==='GET'){
+       const identity=await human(request);
+       return json(await executor.job(id(jobPath[1]),identity));
+     }
+     const approval=/^\/api\/aqsa\/v1\/approvals\/([^/]+)\/decision$/.exec(path);
+     if(approval&&request.method==='POST'){
+       const identity=await human(request,true);
+       const {data}=await readBody(request);
+       strictKeys(data,['decision']);if(!['approve','reject'].includes(data.decision))throw new ApiError('INVALID_DECISION');
+       return json(await executor.decision(id(approval[1]),data.decision,identity));
+     }
+     if(path.startsWith('/api/aqsa/v1/agent/')&&request.method==='POST'){
+       const {raw,data}=await readBody(request);
+       const deviceId=await device(request,raw,url);
+       if(path==='/api/aqsa/v1/agent/heartbeat'){
+         strictKeys(data,[]);
+         await store.heartbeat(deviceId,now());return json({online:true});
+       }
+       if(path==='/api/aqsa/v1/agent/claim'){
+         strictKeys(data,[]);
+         await store.heartbeat(deviceId,now());
+         const j=typeof executor.claimForDevice==='function'?await executor.claimForDevice(deviceId):await store.claim(deviceId,now(),enabledOperations);
+         return json({job:j?{job_id:j.jobId,request_id:j.requestId,type:j.type,params:j.params,lease_token:j.leaseToken,lease_until:j.leaseUntil,attempt:j.attempts}:null});
+       }
+       if(path==='/api/aqsa/v1/agent/ack'){
+         strictKeys(data,['job_id','lease_token']);
+         const j=await store.ack(id(data.job_id),deviceId,id(data.lease_token),now());
+         return json({job_id:j.jobId,state:j.state,acknowledged:true});
+       }
+       if(path==='/api/aqsa/v1/agent/result'){
+         strictKeys(data,['job_id','lease_token','state','result']);
+         if(!['completed','failed','uncertain'].includes(data.state))throw new ApiError('INVALID_RESULT');
+         if(data.result!==undefined && JSON.stringify(data.result).length>2048)throw new ApiError('RESULT_TOO_LARGE',413);
+         const current=await store.readJob(id(data.job_id));
+         if(!current||current.leaseDevice!==deviceId||(current.state==='running'&&current.ackAt===null))throw new ApiError('INVALID_LEASE',409);
+         const checked=validateResult(current.type,data.state,data.result??null);
+         const j=await store.complete(current.jobId,deviceId,id(data.lease_token),{state:data.state,result:checked},now());
+         return json({job_id:j.jobId,state:j.state});
+       }
+       throw new ApiError('NOT_FOUND',404);
+     }
+     return json({error:'NOT_FOUND'},404);
+   }catch(error){
+     const {code,status}=safeError(error);
+     return json({error:code},status);
+   }
+ }
+ return {fetch:fetchHandler};
+}
+
+return {createRoutes};
+})();
+const __aqsa_module_22 = (()=>{
+const {hmacSign:hmacSign,hmacVerify:hmacVerify,sha256:sha256} = __aqsa_module_1;
+const {ApiError:ApiError} = __aqsa_module_0;
+
+
+const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
+const IDLE_SECONDS=900;          // screen locks after 15 minutes without a server call
+const ABSOLUTE_SECONDS=8*3600;   // a session never outlives a working day
+const LOGIN_WINDOW=900,IP_LIMIT=10,GLOBAL_LIMIT=50;
+const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
+/**
+ * Signed cookie + server-side session row. The cookie alone is never enough: the row must exist, not be
+ * revoked, be inside idle/absolute limits, and the PIN that created it must still be the configured PIN.
+ * store: createLiveSession/readLiveSession/touchLiveSession/revokeLiveSession/setLiveSessionCompany/loginFailures.
+ * resolvePin(pin) → {userId,role,companyId,secretFp}|null ; currentFp(role) → fingerprint of today's PIN for that role.
+ */
+function createSessionAuth({secret,origin,resolvePin,currentFp=async()=>null,store=null,companies=null,now=()=>Math.floor(Date.now()/1000),secure=true}){
+ if(typeof secret!=='string'||secret.length<32)throw new Error('SESSION_SECRET_REQUIRED');
+ const sameOrigin=req=>{if(req.headers.get('origin')!==origin)throw new ApiError('ORIGIN_REQUIRED',403);
+  const site=req.headers.get('sec-fetch-site');if(site&&!['same-origin','none'].includes(site))throw new ApiError('ORIGIN_REQUIRED',403);};
+ const cookieFor=async(sid,csrf,exp)=>{const payload=b64(JSON.stringify({sid,csrf,exp,aud:origin}));
+  return `aqsa_session=${payload}.${await hmacSign(secret,payload)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.max(0,exp-now())}${secure?'; Secure':''}`;};
+ const clearCookie=`aqsa_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure?'; Secure':''}`;
+ async function readBody(req,max=2048){
+  if(Number(req.headers.get('content-length'))>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
+  if(!req.body)throw new ApiError('BAD_JSON');
+  const reader=req.body.getReader(),chunks=[];let size=0;
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw new ApiError('PAYLOAD_TOO_LARGE',413);}chunks.push(value);}
+  const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}
+  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw new ApiError('BAD_JSON');}
+ }
+ async function verify(req,{mutation=false}={}){
+  const token=(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('aqsa_session='))?.slice(13);
+  let claims,row;
+  try{
+   if(!token||token.length>3000)throw Error();
+   const [payload,sig,...rest]=token.split('.');if(rest.length||!await hmacVerify(secret,payload,sig))throw Error();
+   claims=JSON.parse(unb64(payload));const t=now();
+   if(claims.exp<=t||claims.exp>t+IDLE_SECONDS||claims.aud!==origin||typeof claims.sid!=='string')throw Error();
+   if(store){
+    row=await store.readLiveSession(await sha256(claims.sid));
+    if(!row||row.revokedAt||t-row.createdAt>=ABSOLUTE_SECONDS||t-row.lastSeen>IDLE_SECONDS||!['owner','director'].includes(row.role))throw Error();
+    const fp=await currentFp(row.role);if(!fp||fp!==row.secretFp)throw Error();
+   }else throw Error();
+  }catch{throw new ApiError('UNAUTHENTICATED',401);}
+  if(mutation){sameOrigin(req);if(req.headers.get('x-aqsa-csrf')!==claims.csrf)throw new ApiError('CSRF_VERIFICATION_REQUIRED',403);}
+  return {verified:true,userId:row.userId,role:row.role,companyId:row.companyId,csrfVerified:mutation,stepUpVerified:false,csrfToken:claims.csrf,
+   sid:claims.sid,sidHash:row.sid,absoluteEnd:row.createdAt+ABSOLUTE_SECONDS};
+ }
+ const ipBucket=async req=>'ip:'+(await sha256('aqsa-login:'+(req.headers.get('cf-connecting-ip')||'unknown'))).slice(0,32);
+ async function login(req){
+  try{
+   sameOrigin(req);
+   if(!store)return json({error:'LIVE_NOT_CONFIGURED'},503);
+   const data=await readBody(req);
+   const t=now(),bucket=await ipBucket(req);
+   if(await store.loginFailures(bucket,t,LOGIN_WINDOW,{increment:false})>=IP_LIMIT||
+      await store.loginFailures('global',t,LOGIN_WINDOW,{increment:false})>=GLOBAL_LIMIT)return json({error:'LOGIN_LOCKED'},429);
+   const identity=typeof data?.pin==='string'&&data.pin.length<=256?await resolvePin(data.pin,req):null;
+   if(!identity){
+    await store.loginFailures(bucket,t,LOGIN_WINDOW,{increment:true});await store.loginFailures('global',t,LOGIN_WINDOW,{increment:true});
+    return json({error:'UNAUTHENTICATED'},401);
+   }
+   const sid=crypto.randomUUID()+crypto.randomUUID(),csrf=crypto.randomUUID();
+   await store.createLiveSession({sid:await sha256(sid),userId:identity.userId,role:identity.role,companyId:identity.companyId,secretFp:identity.secretFp,createdAt:t});
+   return json({csrf_token:csrf,expires_in:IDLE_SECONDS,role:identity.role,company_id:identity.companyId},200,{'set-cookie':await cookieFor(sid,csrf,t+IDLE_SECONDS)});
+  }catch(e){if(e instanceof ApiError)return json({error:e.code},e.status);throw e;}
+ }
+ /** GET /session: proves the session is alive and slides the idle window (same sid, same CSRF token). */
+ async function refresh(req){
+  const who=await verify(req);const t=now();
+  await store.touchLiveSession(who.sidHash,t);
+  const exp=Math.min(t+IDLE_SECONDS,who.absoluteEnd);
+  return json({csrf_token:who.csrfToken,expires_in:Math.max(0,exp-t),role:who.role,company_id:who.companyId,companies:companies??[who.companyId]},200,
+   {'set-cookie':await cookieFor(who.sid,who.csrfToken,exp)});
+ }
+ async function logout(req){
+  let who=null;try{who=await verify(req,{mutation:true});}catch(e){if(e.code!=='UNAUTHENTICATED')throw e;}
+  if(who)await store.revokeLiveSession(who.sidHash,now());
+  return json({ok:true},200,{'set-cookie':clearCookie});
+ }
+ /** Switch the company this session works for. Conversation context resets in the executor (company mismatch). */
+ async function switchCompany(req){
+  const who=await verify(req,{mutation:true});
+  const data=await readBody(req,512);
+  const allowed=companies??[who.companyId];
+  if(typeof data?.company_id!=='string'||!allowed.includes(data.company_id))throw new ApiError('COMPANY_NOT_ALLOWED',403);
+  await store.setLiveSessionCompany(who.sidHash,data.company_id,now());
+  return json({company_id:data.company_id});
+ }
+ return {verify,login,refresh,logout,switchCompany};
+}
+
+return {json,IDLE_SECONDS,ABSOLUTE_SECONDS,createSessionAuth};
+})();
+const __aqsa_module_23 = (()=>{
+const {createExecutor:createExecutor} = __aqsa_module_20;
+const {createRoutes:createRoutes} = __aqsa_module_21;
+const {runBusinessTool:runBusinessTool} = __aqsa_module_16;
+const {createSessionAuth:createSessionAuth,json:json} = __aqsa_module_22;
+const {safeError:safeError} = __aqsa_module_0;
+
+
+
+
+
+function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},enabledOperations=null,development=false,executorPorts={},now}){
+ const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,...(now?{now}:{})});
+ const ops=enabledOperations??(development?['mock_noop']:[]);
+ const executor=createExecutor({store,ports:{runBusinessTool,businessPorts,...executorPorts},enabledOperations:ops,...(now?{now}:{})});
+ const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,...(now?{now}:{})});
+ return {executor,auth,async fetch(req){
+  try{
+   const path=new URL(req.url).pathname;
+   if(path==='/api/aqsa/v1/session/login'&&req.method==='POST')return await auth.login(req);
+   if(path==='/api/aqsa/v1/session'&&req.method==='GET')return await auth.refresh(req);
+   if(path==='/api/aqsa/v1/session/logout'&&req.method==='POST')return await auth.logout(req);
+   if(path==='/api/aqsa/v1/session/company'&&req.method==='POST')return await auth.switchCompany(req);
+   // Existing approvals stay canonical (Telegram for laptop commands, /office/decide for tender entry). No browser approvals.
+   if(path.includes('/approvals/'))return json({error:'EXISTING_APPROVAL_CHANNEL_REQUIRED'},403);
+   return await routes.fetch(req);
+  }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
+ }};
+}
+
+return {createLiveService};
+})();
+const __aqsa_module_24 = (()=>{
+const {fingerprint:fingerprint,sha256:sha256,randomId:randomId} = __aqsa_module_1;
+
+// Binds the EXISTING management decision (/office/decide, MANAGER_PIN) to the exact tender record,
+// company, purpose and analysis it was taken on. This is not a second approval channel: nothing here
+// can create a decision; it only records the one /office/decide already accepted and verifies it later.
+const PACKAGE_PURPOSE='prepare_package';
+const DAY=86400;
+const MAX_VALID=14*DAY;
+
+/** Version of a cached ITP tender record. Any change to these fields voids old decisions. */
+async function tenderVersion(item){
+ if(!item||typeof item!=='object')return null;
+ const s=v=>v===undefined||v===null?'':String(v).slice(0,400);
+ return fingerprint({id:s(item.id),number:s(item.number),title:s(item.title),entity:s(item.entity),close:s(item.close),cost:s(item.cost),cur:s(item.cur)});
+}
+/** Latest finished assistant evaluation for the tender (the company's «حللها أول» step), from ai:jobs. */
+async function latestAnalysis(kv,tenderId){
+ const jobs=JSON.parse((await kv.get('ai:jobs'))||'[]');
+ if(!Array.isArray(jobs))return null;
+ const done=jobs.filter(j=>j&&j.ref&&String(j.ref.tender)===String(tenderId)&&j.status==='done'&&typeof j.result==='string'&&j.result.trim())
+  .sort((a,b)=>(Number(b.upd)||0)-(Number(a.upd)||0));
+ if(!done.length)return null;
+ return {ref:String(done[0].id).slice(0,80),hash:await sha256(done[0].result)};
+}
+async function cachedTender(kv,tenderId){
+ const cache=JSON.parse((await kv.get('itp'))||'null');
+ return Array.isArray(cache?.items)?cache.items.find(x=>x&&String(x.id)===String(tenderId))??null:null;
+}
+/** Baghdad closing time "YYYY-MM-DD HH:MM" → unix seconds (end of that minute), or null. */
+function closingSeconds(close){
+ const m=/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?/.exec(String(close||''));
+ if(!m)return null;
+ const t=Date.UTC(+m[1],+m[2]-1,+m[3],m[4]===undefined?23:+m[4],m[5]===undefined?59:+m[5])/1000-3*3600;
+ return Number.isFinite(t)?t:null;
+}
+async function bindingHash(row){
+ return fingerprint({decision_id:row.decision_id,tender_id:row.tender_id,company_id:row.company_id,purpose:row.purpose,
+  tender_version:row.tender_version,analysis_hash:row.analysis_hash??null});
+}
+/** Called by /office/decide AFTER its own checks passed (manager PIN). Returns the bound record. */
+async function recordBoundDecision(db,kv,{tenderId,companyId,decision,now}){
+ if(!['enter','skip'].includes(decision))throw new Error('INVALID_DECISION');
+ const item=await cachedTender(kv,tenderId);
+ const version=await tenderVersion(item);
+ const analysis=await latestAnalysis(kv,tenderId);
+ const close=closingSeconds(item?.close);
+ const row={decision_id:randomId('dec'),tender_id:String(tenderId),company_id:companyId,purpose:PACKAGE_PURPOSE,decision,
+  tender_version:version??'tender-not-in-cache',analysis_ref:analysis?.ref??null,analysis_hash:analysis?.hash??null,
+  decided_by:'manager',decided_at:now,expires_at:Math.min(now+MAX_VALID,close??now+MAX_VALID)};
+ row.binding_hash=await bindingHash(row);
+ await db.prepare(`INSERT INTO aqsa_decisions(decision_id,tender_id,company_id,purpose,decision,tender_version,analysis_ref,analysis_hash,
+   binding_hash,decided_by,decided_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind(row.decision_id,row.tender_id,row.company_id,
+   row.purpose,row.decision,row.tender_version,row.analysis_ref,row.analysis_hash,row.binding_hash,row.decided_by,row.decided_at,row.expires_at).run();
+ await db.prepare(`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('decision_bound',?,?,?,?)`)
+  .bind(row.decision_id,'manager',now,decision+(analysis?'':':no_analysis')+(item?'':':no_tender')).run();
+ return {...row,bindable:decision==='enter'&&!!analysis&&!!item};
+}
+/**
+ * Package preparation is authorized only when the LATEST decision for (tender, company, purpose) is "enter",
+ * unexpired, and still matches the current tender record and the current analysis. Fails closed.
+ */
+async function verifyPackageAuthorization(db,kv,{tender_id,company_id},now){
+ const deny=reason=>({authorized:false,reason,tender_id,company_id,action:PACKAGE_PURPOSE});
+ if(!db||!kv||!tender_id||!company_id)return deny('not_configured');
+ const row=await db.prepare(`SELECT * FROM aqsa_decisions WHERE tender_id=? AND company_id=? AND purpose=?
+   ORDER BY decided_at DESC, rowid DESC LIMIT 1`).bind(String(tender_id),String(company_id),PACKAGE_PURPOSE).first();
+ if(!row)return deny('no_management_decision');
+ if(row.decision!=='enter')return deny('management_decided_not_to_enter');
+ if(row.expires_at<=now)return deny('decision_expired');
+ if(row.binding_hash!==await bindingHash(row))return deny('decision_record_altered');
+ if(!row.analysis_hash)return deny('decision_without_analysis');
+ const item=await cachedTender(kv,tender_id);
+ if(!item)return deny('tender_no_longer_in_source');
+ if(row.tender_version!==await tenderVersion(item))return deny('tender_changed_since_decision');
+ const analysis=await latestAnalysis(kv,tender_id);
+ if(!analysis||analysis.hash!==row.analysis_hash)return deny('analysis_changed_since_decision');
+ return {authorized:true,tender_id:row.tender_id,company_id:row.company_id,action:PACKAGE_PURPOSE,
+  decision_id:row.decision_id,binding_hash:row.binding_hash,expires_at:row.expires_at,tender_version:row.tender_version};
+}
+/** Read-only status for display (who/when/why), no secrets. */
+async function decisionStatus(db,kv,ids,now){
+ const v=await verifyPackageAuthorization(db,kv,ids,now);
+ return {package_authorized:v.authorized,reason:v.authorized?null:v.reason,decision_id:v.decision_id??null,expires_at:v.expires_at??null,
+  channel:'/office/decide (المدير)'};
+}
+
+return {PACKAGE_PURPOSE,tenderVersion,latestAnalysis,cachedTender,closingSeconds,bindingHash,recordBoundDecision,verifyPackageAuthorization,decisionStatus};
+})();
+const __aqsa_module_25 = (()=>{
+const {D1Store:D1Store} = __aqsa_module_2;
+const {sha256:sha256} = __aqsa_module_1;
+const {DEVICE_OPERATIONS:DEVICE_OPERATIONS} = __aqsa_module_0;
+const {createReferencePorts:createReferencePorts} = __aqsa_module_16;
+const {AQSA_REFERENCE:AQSA_REFERENCE} = __aqsa_module_17;
+const {createLiveService:createLiveService} = __aqsa_module_23;
+const {json:json} = __aqsa_module_22;
+const {verifyPackageAuthorization:verifyPackageAuthorization,recordBoundDecision:recordBoundDecision,cachedTender:cachedTender} = __aqsa_module_24;
+
+
+
+
+
+
+
+
+const GOV={كركوك:'Kirkuk',بغداد:'Baghdad',البصرة:'Basra',نينوى:'Nineveh','صلاح الدين':'Salah al-Din'};
+const ID=/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}$/;
+// Cached projection only. Never crawls, calls AI, invents qualifications or manufactures prices.
+function cachedTenderPorts(kv,corePorts={}){
+ const rows=async()=>{
+  const raw=await kv.get('itp');if(!raw)throw new Error('TENDER_CACHE_UNAVAILABLE');
+  const cache=JSON.parse(raw);if(!Array.isArray(cache.items)||!Number.isFinite(cache.at))throw new Error('INVALID_TENDER_CACHE');
+  // A record without an id, title or closing date cannot be analysed; it is left out rather than guessed.
+  return cache.items.filter(x=>x&&ID.test(String(x.id??''))&&String(x.title||'').trim()&&/^\d{4}-\d{2}-\d{2}/.test(String(x.close||''))).map(x=>{
+   const p={source:'https://itp.iq/BUSINESS/tenders/'+encodeURIComponent(x.id),observed_at:new Date(cache.at).toISOString(),validation_status:'unverified'};
+   return {id:String(x.id),title:String(x.title).trim().slice(0,400),issuer:String(x.entity||'').trim().slice(0,300)||'الجهة غير مذكورة بالمصدر',
+    governorate:GOV[x.gov]??(String(x.gov||'').slice(0,80)||'غير محددة'),sector:String(x.category||x.type||'').slice(0,80)||'غير محدد',
+    deadline:String(x.close).slice(0,10),number:String(x.number||'').slice(0,100),subject:String(x.subject||'').slice(0,300),
+    estimated_cost:String(x.cost??'').trim()||null,currency:String(x.cur||'').slice(0,3)||null,
+    requirements:[],eligibility:[],amendments:[],provenance:p};
+  });
+ };
+ return {...corePorts,listTenders:rows,async getTender(id){return (await rows()).find(x=>x.id===id)??null;}};
+}
+const pinFp=(role,pin)=>sha256('aqsa-live-pin:'+role+':'+pin);
+function companyList(env){
+ const known=new Set(AQSA_REFERENCE.companies.map(c=>c.id));
+ const list=String(env.AQSA_COMPANY_IDS||env.AQSA_COMPANY_ID||'').split(',').map(x=>x.trim()).filter(x=>known.has(x));
+ return list.includes(env.AQSA_COMPANY_ID)?list:[];
+}
+function deviceConfig(env){
+ const id=env.AQSA_DEVICE_ID,secret=env.AQSA_DEVICE_SECRET;
+ if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(id)||typeof secret!=='string'||secret.length<32)return {};
+ // A device key must be independent of every browser/bot credential.
+ if(['OFFICE_PIN','MANAGER_PIN','PC_KEY','CODEX_KEY','AQSA_SESSION_SECRET','TG_SECRET','TG_TOKEN','API_KEY','UPDATE_KEY'].some(k=>env[k]&&env[k]===secret))return {};
+ return {[id]:secret};
+}
+const deviceOps=env=>String(env.AQSA_DEVICE_OPS||'').split(',').map(x=>x.trim()).filter(x=>DEVICE_OPERATIONS.has(x));
+/** Shared by /office/decide: copies the manager's accepted decision into the bound D1 record (no-op if LIVE is off). */
+async function bindManagerDecision(env,{tenderId,decision,companyId}){
+ if(env.AQSA_LIVE_ENABLED!=='1'||!env.AQSA_LIVE_DB||!env.OFFICE_KV)return null;
+ const companies=companyList(env),company=companyId||env.AQSA_COMPANY_ID;
+ if(!companies.includes(company))return {bindable:false,reason:'company_not_configured'};
+ return recordBoundDecision(env.AQSA_LIVE_DB,env.OFFICE_KV,{tenderId,companyId:company,decision,now:Math.floor(Date.now()/1000)});
+}
+async function liveWorkerFetch(request,env,assets){
+ const path=new URL(request.url).pathname;
+ if(env.AQSA_LIVE_ENABLED!=='1')return json({error:'LIVE_DISABLED'},503);
+ if(path==='/aqsa-live')return Response.redirect(new URL('/aqsa-live/',request.url),302);
+ if(path.startsWith('/aqsa-live/')){
+  const asset=assets[path];if(!asset||request.method!=='GET')return json({error:'NOT_FOUND'},404);
+  return new Response(asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(self), geolocation=()','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
+ }
+ const companies=companyList(env);
+ if(!env.AQSA_LIVE_DB||!env.OFFICE_KV||!env.AQSA_SESSION_SECRET||!env.AQSA_COMPANY_ID||!env.AQSA_LIVE_ORIGIN||!companies.length)return json({error:'LIVE_NOT_CONFIGURED'},503);
+ if(new URL(request.url).origin!==env.AQSA_LIVE_ORIGIN)return json({error:'ORIGIN_REQUIRED'},403);
+ const resolvePin=async pin=>{
+  const role=env.OFFICE_PIN&&pin===env.OFFICE_PIN?'owner':env.MANAGER_PIN&&pin===env.MANAGER_PIN?'director':null;
+  if(!role)return null;
+  return {userId:role==='owner'?'harith':'hussein',role,companyId:env.AQSA_COMPANY_ID,secretFp:await pinFp(role,pin)};
+ };
+ const currentFp=async role=>{const pin=role==='owner'?env.OFFICE_PIN:env.MANAGER_PIN;return pin?pinFp(role,pin):null;};
+ const db=env.AQSA_LIVE_DB,kv=env.OFFICE_KV,now=()=>Math.floor(Date.now()/1000);
+ const verify=ids=>verifyPackageAuthorization(db,kv,ids,now());
+ const reference=createReferencePorts(AQSA_REFERENCE);
+ const service=createLiveService({store:new D1Store(db),businessPorts:{...cachedTenderPorts(kv,reference),
+   verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
+  secret:env.AQSA_SESSION_SECRET,origin:env.AQSA_LIVE_ORIGIN,resolvePin,currentFp,companies,deviceSecrets:deviceConfig(env),enabledOperations:deviceOps(env),
+  executorPorts:{verifyPackageAuthorization:verify,draftRequestParams:async({identity,tenderId,authorization})=>{
+   const item=await cachedTender(kv,tenderId),company=await reference.getCompany(identity.companyId);
+   if(!item||!company||authorization.company_id!==company.id||authorization.tender_id!==String(tenderId))return null;
+   const s=(v,n)=>String(v??'').trim().slice(0,n);
+   return {tender_id:String(tenderId),company_id:company.id,company_key:company.factory_key,decision_id:authorization.decision_id,binding_hash:authorization.binding_hash,
+    title:s(item.title,300)||'—',number:s(item.number,100),entity:s(item.entity,300),closing:s(item.close,40)};
+  }}});
+ return service.fetch(request);
+}
+
+return {cachedTenderPorts,bindManagerDecision,liveWorkerFetch};
+})();
+const {liveWorkerFetch,bindManagerDecision} = __aqsa_module_25;
+const LIVE_ASSETS = {"/aqsa-live/": {"body": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <meta name=\"theme-color\" content=\"#080f20\">\n  <meta name=\"color-scheme\" content=\"dark\">\n  <meta name=\"description\" content=\"سُهيل — واجهة المكتب التفاعلية للمناقصات والمساعد الصوتي\">\n  <title>سُهيل | مساعد المكتب</title>\n  <link rel=\"stylesheet\" href=\"./styles.css\">\n  <script type=\"module\" src=\"./src/app.mjs\"></script>\n</head>\n<body>\n<div id=\"app\" class=\"app\">\n  <div class=\"ambient ambient-a\"></div><div class=\"ambient ambient-b\"></div>\n  <header class=\"topbar\">\n    <div class=\"brand\">\n      <div class=\"brandmark\" aria-hidden=\"true\"><span>س</span></div>\n      <div><div class=\"brand-en\" dir=\"ltr\">SUHAIL <strong>✦</strong><span class=\"live-point\"></span></div>\n        <p class=\"brand-ar\">سُهيل · مكتب أقصى الفرات</p></div>\n    </div>\n    <nav class=\"primary-nav\" aria-label=\"القائمة الرئيسية\">\n      <button type=\"button\" class=\"nav-btn active\" data-screen=\"tenders\" aria-current=\"page\">المناقصات</button>\n      <button type=\"button\" class=\"nav-btn\" data-screen=\"assistant\">المساعد الصوتي</button>\n      <button type=\"button\" class=\"nav-btn\" data-screen=\"work\">المهام</button>\n    </nav>\n    <div class=\"top-meta\">\n      <label class=\"company-pick hidden\" id=\"companyPick\"><span class=\"sr-only\">الشركة</span><select id=\"companySelect\" aria-label=\"الشركة\"></select></label>\n      <button type=\"button\" id=\"logoutButton\" class=\"subtle-btn hidden\" aria-label=\"قفل الشاشة وتسجيل الخروج\">قفل ⏏</button>\n      <div id=\"connectivity\" class=\"connectivity\"><span class=\"status-pin\"></span><span id=\"connectivityText\">جاري الاتصال</span></div>\n      <div class=\"timebox\"><strong id=\"clock\">--:--</strong><span id=\"today\">—</span></div>\n    </div>\n  </header>\n\n  <div id=\"mockBanner\" class=\"mock-banner hidden\" role=\"status\">بيئة تطوير تجريبية — كل المناقصات والوظائف والنتائج اصطناعية، لا يوجد تنفيذ حقيقي</div>\n  <div id=\"notice\" class=\"notice hidden\" role=\"status\" aria-live=\"polite\"></div>\n\n  <main>\n    <section id=\"tendersScreen\" class=\"view current\" aria-label=\"شاشة المناقصات\">\n      <div class=\"section-heading\">\n        <div class=\"eyebrow\"><span class=\"eyebrow-line\"></span> الفرص التي أمامنا <span class=\"edition\">/ TENDER BOARD</span></div>\n        <div class=\"heading-row\"><div><h1>المناقصات<span class=\"title-accent\"> الحيّة.</span></h1><p class=\"subtitle\">نظرة واضحة على الفرص والمواعيد — بدون تعقيد</p></div>\n          <div class=\"update-meta\"><span class=\"pulse-dot\"></span><div><small>آخر تحديث</small><strong id=\"lastUpdate\">بانتظار المصدر</strong></div></div>\n        </div>\n      </div>\n\n      <div class=\"tender-layout\">\n        <div class=\"hero-tender\" id=\"featuredTender\">\n          <div class=\"hero-top\"><span class=\"overline\">فرصة محددة <span id=\"featureCounter\">—</span></span><span id=\"featureTone\" class=\"deadline-chip\">—</span></div>\n          <div class=\"hero-body\">\n            <div class=\"hero-region\"><span class=\"region-icon\">◉</span><span id=\"featuredGovernorate\">—</span> <span class=\"region-caption\">/ المحافظة</span></div>\n            <h2 id=\"featuredTitle\">بانتظار بيانات المناقصات</h2>\n            <div class=\"feature-detail-row\">\n              <div class=\"feature-field\"><small>مجال العمل</small><strong id=\"featuredSector\">—</strong></div>\n              <div class=\"feature-field\"><small>آخر موعد للتقديم</small><strong id=\"featuredDate\">—</strong></div>\n            </div>\n          </div>\n          <div class=\"hero-bottom\"><span id=\"featuredSource\">المصدر غير متوفر</span><div class=\"hero-actions\">\n            <button class=\"arrow-btn\" id=\"nextTender\" type=\"button\" aria-label=\"المناقصة التالية\">‹</button>\n            <button class=\"arrow-btn\" id=\"prevTender\" type=\"button\" aria-label=\"المناقصة السابقة\">›</button></div></div>\n        </div>\n        <div class=\"overview-panel\">\n          <div class=\"overview-top\"><span class=\"overline\">نظرة سريعة</span><span class=\"overview-symbol\" aria-hidden=\"true\">✳</span></div>\n          <div><div id=\"tenderCount\" class=\"big-number\">—</div><div class=\"metric-caption\">فرصة ضمن القائمة الحالية</div></div>\n          <div class=\"overview-divider\"></div>\n          <div class=\"metrics\">\n            <div><strong id=\"urgentCount\">—</strong><small>مواعيد قريبة</small></div>\n            <div><strong id=\"governorateCount\">—</strong><small>محافظات</small></div>\n          </div>\n          <div class=\"overview-note\"><span class=\"mini-spark\">✦</span> بيانات المصدر تظهر كما يوفّرها الخادم، بدون تخمين</div>\n        </div>\n      </div>\n\n      <div class=\"ticker-block\">\n        <div class=\"ticker-heading\"><div><span class=\"section-dot\"></span><strong>شريط الفرص</strong><span>تحديث تلقائي وحركة هادئة</span></div><button id=\"refreshTenders\" type=\"button\" class=\"subtle-btn\">تحديث الآن ↻</button></div>\n        <div class=\"ticker-window\" aria-label=\"شريط المناقصات المتحرك\"><div id=\"tickerTrack\" class=\"ticker-track\"></div></div>\n      </div>\n    </section>\n\n    <section id=\"assistantScreen\" class=\"view\" hidden aria-label=\"المساعد الصوتي\">\n      <div class=\"section-heading compact-heading\"><div class=\"eyebrow\"><span class=\"eyebrow-line\"></span> مساعد المكتب <span class=\"edition\">/ VOICE ASSISTANT</span></div>\n        <h1>احچي ويا <span class=\"title-accent\">سُهيل.</span></h1>\n        <p class=\"subtitle\">صوت أو كتابة — نفهم الطلب ونرجّعلك الجواب من الخادم.</p></div>\n      <div class=\"assistant-layout\">\n        <div class=\"voice-panel\">\n          <div class=\"voice-stage\" id=\"voiceStage\" data-state=\"idle\"><div class=\"voice-halo halo1\"></div><div class=\"voice-halo halo2\"></div>\n            <div class=\"voice-orb\"><span class=\"orb-glyph\">س</span><div class=\"voice-bars\" aria-hidden=\"true\"><i></i><i></i><i></i><i></i><i></i></div></div>\n          </div>\n          <div id=\"voiceState\" class=\"voice-state\" role=\"status\">سُهيل جاهز يسمعك</div><p id=\"voiceHelp\" class=\"voice-help\">اضغط المايك واحچي؛ الصوت ما ينفتح من نفسه.</p>\n          <div class=\"voice-controls\"><button type=\"button\" id=\"micButton\" class=\"mic-button\"><span id=\"micIcon\">🎙</span><span id=\"micLabel\">ابدأ الحچي</span></button>\n            <button type=\"button\" id=\"muteButton\" class=\"round-control\" aria-label=\"كتم صوت المساعد\" aria-pressed=\"false\">♫</button>\n            <button type=\"button\" id=\"cancelButton\" class=\"round-control\" aria-label=\"إيقاف الاستماع أو الرد\">×</button></div>\n        </div>\n        <div class=\"conversation-panel\">\n          <div class=\"conversation-header\"><span>آخر محادثة</span><span id=\"assistantPhase\" class=\"phase-pill\">جاهز</span></div>\n          <div class=\"message-label\">إنت گلت</div><div id=\"transcript\" class=\"spoken-text\" aria-live=\"polite\">اضغط زر المايك أو اكتب طلبك بالأسفل.</div>\n          <div class=\"conversation-separator\"></div>\n          <div class=\"message-label response-label\"><span class=\"reply-dot\"></span> سُهيل يرد</div>\n          <div id=\"reply\" class=\"reply-text\" aria-live=\"polite\">هلا بيك. أگدر أساعدك تتابع المناقصات والمهام.</div>\n          <section id=\"insight\" class=\"insight hidden\" aria-live=\"polite\" aria-labelledby=\"insightTitle\"><h3 id=\"insightTitle\"></h3><dl id=\"insightRows\"></dl><div id=\"insightLists\"></div><ul id=\"insightNotes\" class=\"insight-notes\"></ul></section>\n          <form id=\"textForm\" class=\"input-area\"><label class=\"sr-only\" for=\"messageInput\">طلب للمساعد</label>\n            <input id=\"messageInput\" autocomplete=\"off\" spellcheck=\"false\" maxlength=\"1200\" placeholder=\"اكتب طلبك هنا...\">\n            <button type=\"submit\" id=\"sendButton\" aria-label=\"إرسال الطلب\">➤</button></form>\n          <p class=\"quiet-hint\">الموافقة الرسمية تتم فقط عبر جلسة موثّقة، مو بالأوامر الصوتية.</p>\n        </div>\n      </div>\n      <div class=\"examples\"><span>جرب تقول</span><button data-example=\"يا سهيل، شوفلي مناقصات كركوك\">مناقصات كركوك ↗</button>\n        <button data-example=\"شوف الثانية\">شوف الثانية ↗</button><button data-example=\"وين وصلت المهمة؟\">وين وصلت المهمة؟ ↗</button>\n        <button data-example=\"ارجع للمناقصات\">ارجع للمناقصات ↗</button></div>\n    </section>\n\n    <section id=\"workScreen\" class=\"view\" hidden aria-label=\"شاشة متابعة العمل\">\n      <div class=\"section-heading compact-heading\"><div class=\"eyebrow\"><span class=\"eyebrow-line\"></span> متابعة التنفيذ <span class=\"edition\">/ WORKSPACE</span></div>\n        <h1>حالة <span class=\"title-accent\">الشغل.</span></h1><p class=\"subtitle\">النتيجة تنعرض فقط بعد تأكيدها من الخادم.</p></div>\n      <div class=\"work-layout\">\n        <div class=\"job-panel\">\n          <div class=\"job-topline\"><span class=\"overline\">المهمة الحالية</span><span id=\"jobState\" class=\"job-pill\">لا توجد مهمة</span></div>\n          <h2 id=\"jobTitle\">ماكو مهمة قيد المتابعة</h2>\n          <p id=\"jobSubject\" class=\"job-subject\">اطلب من سُهيل متابعة مهمة حتى تظهر تفاصيلها.</p>\n          <div class=\"job-id-row\"><span>رقم المهمة</span><code id=\"jobId\">—</code></div>\n          <div class=\"progress-heading\"><span>تقدم التنفيذ</span><span id=\"progressLabel\">بانتظار الحالة</span></div>\n          <div class=\"progress-track\" role=\"progressbar\" id=\"progressBar\" aria-label=\"تقدم المهمة\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><div id=\"progressFill\"></div></div>\n          <p id=\"jobDetail\" class=\"job-note\">لا يتم احتساب نجاح أي مهمة بدون نتيجة فعلية من الخادم.</p>\n          <div id=\"approvalNote\" class=\"approval-note hidden\"><strong>تحتاج موافقة رسمية</strong><p>لا تتوفر موافقة بالصوت أو بهالشاشة. افتح مسار الموافقات المصادق عليه ضمن النظام.</p></div>\n        </div>\n        <div class=\"result-panel\"><div class=\"result-head\"><span class=\"overline\">النتيجة / المخرجات</span><span class=\"result-icon\">↗</span></div>\n          <div id=\"resultBody\" class=\"result-body\"><div class=\"empty-graphic\" aria-hidden=\"true\">▧</div><strong>ماكو نتيجة للعرض بعد</strong><p>لما يرجّع الخادم ملف مصرح أو جدول تكلفة أو مقارنة، رح تظهر هنا.</p></div></div>\n      </div>\n    </section>\n  </main>\n\n  <footer class=\"footer\">\n    <div><span class=\"footer-shield\">◇</span> AQSA ALFURAT <span class=\"footer-sep\">/</span> <span>واجهة قراءة وعرض — لا تنفّذ عمليات رسمية</span></div>\n    <span id=\"usageText\">الميكروفون متوقف</span>\n  </footer>\n\n  <div id=\"authOverlay\" class=\"auth-overlay hidden\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"authTitle\">\n    <div class=\"auth-card\"><div class=\"lock-icon\">◇</div><h2 id=\"authTitle\">المعلومات محميّة</h2>\n      <p>حتى تظهر بيانات المكتب والمناقصات والمهام، لازم تكون عندك جلسة دخول موثّقة عبر نظام الشركة.</p>\n      <a href=\"./login.html\">تسجيل الدخول</a>\n      <button id=\"authRetry\" type=\"button\" class=\"mic-button\">إعادة المحاولة</button><small>هالشاشة ما تجمع كلمة السر ولا تعتبر الصوت إثبات هوية.</small></div>\n  </div>\n  <section id=\"devPanel\" class=\"dev-panel hidden\" aria-label=\"حالات تجريبية\"><div class=\"dev-top\"><strong>مختبر العرض</strong><button id=\"devToggle\" type=\"button\">إخفاء</button></div>\n    <div id=\"devButtons\" class=\"dev-buttons\"></div></section>\n  <button id=\"devShow\" class=\"dev-show hidden\" type=\"button\">المختبر</button>\n</div>\n</body>\n</html>\n", "type": "text/html; charset=utf-8"}, "/aqsa-live/login.html": {"body": "<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>دخول سُهيل</title><link rel=\"stylesheet\" href=\"./styles.css\"><script type=\"module\" src=\"./src/login.mjs\"></script><body><main><h1>دخول سُهيل</h1><p>استخدم رمز المكتب الحالي. الدخول لا يمنح موافقة على الطباعة أو الإجراءات الحساسة.</p><form id=\"login\"><label>رمز المكتب <input id=\"pin\" type=\"password\" autocomplete=\"current-password\" maxlength=\"256\" required></label><button type=\"submit\">دخول</button></form><p id=\"error\" role=\"alert\"></p></main></body></html>\n", "type": "text/html; charset=utf-8"}, "/aqsa-live/src/api.mjs": {"body": "import {createMockAdapter} from './mock.mjs';\nimport {normalizeTurn,normalizeTenderList,normalizeJob,limited} from './model.mjs';\n\nexport class AuthRequired extends Error { constructor(){super('يلزم تسجيل دخول موثّق لعرض معلومات المكتب.');this.name='AuthRequired';} }\nexport class ApiFailure extends Error { constructor(message){super(message);this.name='ApiFailure';} }\nconst ERROR_TEXT=Object.freeze({\n  CONVERSATION_BUSY:'طلبك السابق بعده دا ينعالج. انتظر ثواني وعيد.',REQUEST_PROCESSING:'نفس الطلب بعده دا ينعالج.',\n  LOGIN_LOCKED:'الدخول مقفول ربع ساعة بسبب محاولات غلط.',COMPANY_NOT_ALLOWED:'هالشركة مو مضبوطة لهالجلسة.',\n  CSRF_VERIFICATION_REQUIRED:'انتهت صلاحية الصفحة. حدّثها.',ORIGIN_REQUIRED:'الطلب مو من صفحة المكتب.'\n});\nconst routes={turn:'/api/aqsa/v1/assistant/turn',tenders:'/api/aqsa/v1/tenders',job:id=>'/api/aqsa/v1/jobs/'+encodeURIComponent(id)};\nexport const isLocalPreview = location => ['localhost','127.0.0.1','[::1]'].includes(location.hostname) || location.protocol==='file:';\nexport function createApi({mode='real',fetchImpl=fetch,useSessionCsrf=false}={}){\n  if(mode==='mock') {\n    const mock=createMockAdapter();\n    return {...mock,async getTenders(){const data=await mock.getTenders();return {...data,items:normalizeTenderList(data)};},\n      async turn(request){return normalizeTurn(await mock.turn(request));},\n      async job(id){return normalizeJob(await mock.job(id));},\n      scenario(type,request){return normalizeTurn(mock.scenario(type,request));}};\n  }\n  const load=async(url,opts={})=>{\n    let res;\n    try {res=await fetchImpl(url,{...opts,credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json',...(opts.body?{'Content-Type':'application/json'}:{}),...(opts.headers||{})}});}\n    catch(e){if(e?.name==='AbortError')throw e;throw new ApiFailure('الاتصال بالخادم غير متوفر.');}\n    if(res.status===401)throw new AuthRequired();\n    if(!res.ok){\n      let code='';try{code=String((await res.json())?.error||'');}catch{}\n      if(res.status===403&&!ERROR_TEXT[code])throw new AuthRequired();\n      throw new ApiFailure(ERROR_TEXT[code]||`الخادم رجع خطأ HTTP ${res.status}`);\n    }\n    const type=res.headers?.get?.('content-type')||'';\n    if(!type.toLowerCase().includes('application/json'))throw new ApiFailure('الخادم رجّع محتوى غير متوقع.');\n    try {return await res.json();}catch{throw new ApiFailure('تعذّر قراءة استجابة الخادم.');}\n  };\n  return {\n    mode:'real',\n    async getTenders(signal){const data=await load(routes.tenders,{signal});return {items:normalizeTenderList(data),updated_at:data.updated_at??null,mode:'real'};},\n    async turn(request,signal){\n      let headers={};\n      if(useSessionCsrf){const session=await load('/api/aqsa/v1/session',{signal});if(typeof session.csrf_token!=='string'||!session.csrf_token)throw new AuthRequired();headers={'X-Aqsa-Csrf':session.csrf_token};}\n      const data=await load(routes.turn,{method:'POST',body:JSON.stringify(request),signal,headers});return normalizeTurn(data);},\n    async session(signal){const s=await load('/api/aqsa/v1/session',{signal});\n      return {expires_in:Number.isFinite(s.expires_in)?s.expires_in:0,role:limited(s.role,20),company_id:limited(s.company_id,120),\n        companies:Array.isArray(s.companies)?s.companies.slice(0,10).map(x=>limited(String(x),120)):[]};},\n    async logout(){let csrf='';try{csrf=(await load('/api/aqsa/v1/session')).csrf_token||'';}catch{}\n      try{await load('/api/aqsa/v1/session/logout',{method:'POST',body:'{}',headers:{'X-Aqsa-Csrf':csrf}});}catch(e){if(!(e instanceof AuthRequired))throw e;}},\n    async switchCompany(companyId){const s=await load('/api/aqsa/v1/session');\n      return load('/api/aqsa/v1/session/company',{method:'POST',body:JSON.stringify({company_id:companyId}),headers:{'X-Aqsa-Csrf':s.csrf_token}});},\n    async job(id,signal){if(!id)throw new ApiFailure('رقم المهمة غير معروف');const data=await load(routes.job(id),{signal});const job=normalizeJob(data);if(!job||job.job_id!==id)throw new ApiFailure('معرّف المهمة غير مطابق');return job;}\n  };\n}\n", "type": "text/javascript; charset=utf-8"}, "/aqsa-live/src/app.mjs": {"body": "if(new URLSearchParams(location.search).get('light')==='1')document.documentElement.classList.add('lightweight');\nimport {createApi,AuthRequired,isLocalPreview} from './api.mjs';\nimport {micFailure,voiceSupport} from './voice.mjs';\nimport {deadline,readableDate,normalizeTenderList,normalizeJob,JOB_LABELS,renderableResult,limited} from './model.mjs';\nimport {insightModel,jobResultModel} from './insight.mjs';\n\nfunction newId(){\n  if(globalThis.crypto?.randomUUID)return globalThis.crypto.randomUUID();\n  const bytes=new Uint8Array(16);\n  if(globalThis.crypto?.getRandomValues)globalThis.crypto.getRandomValues(bytes);\n  else for(let i=0;i<16;i++)bytes[i]=Math.floor(Math.random()*256); // IDs are correlation only, not auth tokens.\n  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;\n  const hex=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');\n  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;\n}\nconst $=id=>document.getElementById(id);\nconst UI={\n  screens:{tenders:$('tendersScreen'),assistant:$('assistantScreen'),work:$('workScreen')},\n  api:createApi({useSessionCsrf:true,mode:isLocalPreview(window.location) && new URLSearchParams(window.location.search).get('mode')==='mock'?'mock':'real'}),\n  tenders:[],selected:0,job:null,screen:'tenders',conversationId:newId(),\n  requestController:null,jobController:null,tendersController:null,jobTimer:null,idleTimer:null,\n  status:'idle',recognition:null,listening:false,micStart:0,micSeconds:0,micTurns:0,\n  muted:false,spoken:'',lastUserActivity:Date.now(),authLocked:false,hasTenders:false,\n  lockTimer:null,lastSessionCheck:0,company:'',companies:[]\n};\nconst mock=UI.api.mode==='mock';\nconst setText=(id,value)=>{$(id).textContent=value;};\nconst el=(tag,className,text)=>{\n  const e=document.createElement(tag);\n  if(className)e.className=className;\n  if(text!==undefined)e.textContent=String(text);\n  return e;\n};\nfunction setNotice(message=''){setText('notice',message);$('notice').classList.toggle('hidden',!message);}\nfunction setConnectivity(text,kind='good'){$('connectivity').className='connectivity '+kind;setText('connectivityText',text);}\nfunction updateClock(){\n  const now=new Date();\n  setText('clock',new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Baghdad'}).format(now));\n  setText('today',new Intl.DateTimeFormat('ar-IQ',{weekday:'long',day:'numeric',month:'long',timeZone:'Asia/Baghdad'}).format(now));\n}\nfunction userActivity(){\n  UI.lastUserActivity=Date.now();\n  // Activity keeps the server session alive (sliding 15 min); idle screens lock on their own.\n  if(!mock&&!UI.authLocked&&UI.hasTenders&&Date.now()-UI.lastSessionCheck>120000)void checkSession();\n}\nfunction armLock(seconds){\n  if(UI.lockTimer)clearTimeout(UI.lockTimer);\n  // Client-side timer: locks and wipes the screen at session expiry even when the network is down.\n  UI.lockTimer=seconds>0?setTimeout(()=>{lockScreen();setText('authTitle','انتهت الجلسة');},seconds*1000):null;\n}\nasync function checkSession(){\n  UI.lastSessionCheck=Date.now();\n  try{\n    const s=await UI.api.session();armLock(s.expires_in);UI.company=s.company_id;UI.companies=s.companies;\n    $('logoutButton').classList.remove('hidden');\n    const pick=$('companySelect');pick.replaceChildren();\n    for(const c of UI.companies){const o=el('option','',c);o.value=c;o.selected=c===UI.company;pick.append(o);}\n    $('companyPick').classList.toggle('hidden',UI.companies.length<2);\n  }catch(error){onError(error);}\n}\nfunction renderInsight(data){\n  const box=$('insight'),model=insightModel(data);\n  for(const id of ['insightRows','insightLists','insightNotes'])$(id).replaceChildren();\n  box.className='insight'+(model?' '+model.tone:' hidden');\n  if(!model){setText('insightTitle','');return;}\n  setText('insightTitle',model.title);\n  for(const [k,v] of model.rows)$('insightRows').append(el('dt','',k),el('dd','',v));\n  for(const l of model.lists){const h=el('h4','',l.title),ul=el('ul');for(const i of l.items)ul.append(el('li','',i));$('insightLists').append(h,ul);}\n  for(const n of model.notes)$('insightNotes').append(el('li','',n));\n}\n\nfunction showScreen(screen,{activity=false}={}){\n  if(!UI.screens[screen]||UI.authLocked)return;\n  UI.screen=screen;\n  for(const [key,node] of Object.entries(UI.screens)){node.hidden=key!==screen;node.classList.toggle('current',key===screen);}\n  for(const btn of document.querySelectorAll('[data-screen]')){\n    const active=btn.dataset.screen===screen;\n    btn.classList.toggle('active',active);\n    if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');\n  }\n  if(activity)userActivity();\n}\nfunction lockScreen(){\n  UI.authLocked=true;UI.tenders=[];UI.job=null;UI.hasTenders=false;UI.company='';UI.companies=[];\n  if(UI.lockTimer){clearTimeout(UI.lockTimer);UI.lockTimer=null;}\n  renderInsight(null);$('messageInput').value='';$('logoutButton').classList.add('hidden');$('companyPick').classList.add('hidden');\n  UI.conversationId=newId();\n  abortTurn();stopRecognition();stopSpeech();stopJobPolling();\n  if(UI.tendersController)UI.tendersController.abort();\n  renderTenders();renderJob();\n  setText('transcript','');setText('reply','');\n  $('authOverlay').classList.remove('hidden');\n  setConnectivity('يلزم تسجيل دخول','error');setNotice('');\n}\nfunction unlockScreen(){$('authOverlay').classList.add('hidden');UI.authLocked=false;}\nfunction onError(error,{fromTenders=false}={}){\n  if(error?.name==='AbortError')return;\n  if(error instanceof AuthRequired){lockScreen();return;}\n  const message=limited(error?.message,220)||'صار خطأ غير متوقع';\n  setNotice(message+(fromTenders && UI.hasTenders?' — نعرض آخر بيانات مقروءة ويمكن تكون قديمة.':''));\n  setConnectivity(navigator.onLine?'تعذر الاتصال بالخادم':'بدون إنترنت','offline');\n  if(fromTenders)setText('lastUpdate',UI.hasTenders?'بيانات قديمة — تعذر التحديث':'تعذر التحديث');\n}\nfunction renderTenders(){\n  const items=UI.tenders;\n  if(items.some(x=>x.is_mock))$('mockBanner').classList.remove('hidden');\n  setText('tenderCount',String(items.length).padStart(2,'0'));\n  setText('urgentCount',String(items.filter(i=>['urgent','soon'].includes(deadline(i).tone)).length).padStart(2,'0'));\n  setText('governorateCount',String(new Set(items.map(i=>i.governorate).filter(i=>i!=='محافظة غير محددة')).size).padStart(2,'0'));\n  if(UI.selected>=items.length)UI.selected=0;\n  const tender=items[UI.selected];\n  setText('featureCounter',tender?`${UI.selected+1} / ${items.length}`:'—');\n  setText('featuredGovernorate',tender?.governorate||'غير محددة');\n  setText('featuredTitle',tender?.title||'ماكو مناقصات متوفرة للعرض');\n  setText('featuredSector',tender?.sector||'غير متوفر');\n  setText('featuredDate',tender?readableDate(tender.closing_date):'غير متوفر');\n  const status=deadline(tender);\n  setText('featureTone',status.label);\n  $('featureTone').className='deadline-chip '+status.tone;\n  const source=$('featuredSource');source.replaceChildren();\n  if(!tender){source.textContent='مصدر غير متوفر';}\n  else{\n    const verification=tender.is_mock?'تجريبي غير حقيقي':tender.source_verified?'مصدر موثّق':'المصدر غير موثّق';\n    source.append(document.createTextNode(`${tender.source_name||'المصدر غير محدد'} · ${verification}`));\n    if(tender.source_url&&tender.source_verified){\n      const link=el('a','',' ↗ المصدر');\n      link.href=tender.source_url;link.target='_blank';link.rel='noopener noreferrer';link.style.color='var(--mint)';\n      source.append(link);\n    }\n  }\n  $('nextTender').disabled=items.length<2;$('prevTender').disabled=items.length<2;\n  const track=$('tickerTrack');track.replaceChildren();\n  if(!items.length){\n    track.classList.add('not-animated');track.append(el('div','mini-tender','لا تتوفر بيانات مناقصات حالياً.'));return;\n  }\n  const renderSet=(ariaHidden=false)=>{\n    const set=el('div','ticker-set');\n    if(ariaHidden)set.setAttribute('aria-hidden','true');\n    for(const item of items){\n      const card=el('article','mini-tender');\n      card.dataset.tone=deadline(item).tone;\n      const top=el('div','mini-top');\n      top.append(el('strong','',item.governorate),el('span','mini-date',deadline(item).label));\n      card.append(top,el('div','mini-title',item.title),el('div','mini-sector',item.sector));\n      set.append(card);\n    }\n    return set;\n  };\n  track.classList.toggle('not-animated',items.length<2);\n  track.style.setProperty('--ticker-seconds',`${Math.min(220,Math.max(75,items.length*20))}s`);\n  track.append(renderSet(),...(items.length>1?[renderSet(true)]:[]));\n}\nfunction applyTenders(payload){\n  UI.tenders=normalizeTenderList(payload);UI.hasTenders=true;\n  renderTenders();\n  setText('lastUpdate',new Intl.DateTimeFormat('ar-IQ',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Baghdad'}).format(new Date()));\n  setConnectivity(mock?'وضع تجربة محلي':'المصدر متصل');setNotice('');\n}\nasync function refreshTenders(){\n  if(UI.authLocked&&mock)return;\n  UI.tendersController?.abort();\n  const control=new AbortController();UI.tendersController=control;\n  try{const data=await UI.api.getTenders(control.signal);if(control.signal.aborted)return;unlockScreen();applyTenders(data.items);if(!mock&&Date.now()-UI.lastSessionCheck>60000)void checkSession();}\n  catch(error){onError(error,{fromTenders:true});}\n}\nfunction renderJob(){\n  const job=UI.job;\n  $('jobState').className='job-pill '+(job?.state||'');\n  setText('jobState',job?(job.uncertain?'غير مؤكدة — راجعها':job.reconciled?'مكتملة (وصلت بعد انقطاع)':JOB_LABELS[job.state]):'لا توجد مهمة');\n  setText('jobTitle',job?.title||'ماكو مهمة قيد المتابعة');\n  setText('jobSubject',job?.tender_title||'اطلب من سُهيل متابعة مهمة حتى تظهر تفاصيلها.');\n  setText('jobId',job?.job_id||'—');\n  let label='بانتظار الحالة',progress=0;\n  if(job?.state==='running'){progress=job.progress??0;label=job.progress==null?'تنفيذ مستمر — النسبة غير متوفرة':`${job.progress}% بحسب الخادم`;}\n  else if(job?.state==='completed'){progress=100;label='النتيجة وردت من الخادم';}\n  else if(job?.state==='failed'&&job.uncertain){label='ما نعرف إذا انكتب الملف — ما راح يتعاد لحاله';}\n  else if(job?.state==='failed'){label='توقّف بسبب فشل';}\n  else if(job?.state==='offline'){label='الجهاز غير متصل';}\n  else if(job?.state==='approval_required'){label='بانتظار الموافقة الموثقة';}\n  setText('progressLabel',label);\n  $('progressFill').style.width=progress+'%';\n  $('progressBar').setAttribute('aria-valuenow',String(progress));\n  const details={\n    received:'تم استلام الطلب، ولسّه ما بدأ التنفيذ.',\n    approval_required:'هذه المهمة تحتاج موافقة من النظام المصادق عليه.',\n    queued:'المهمة بالطابور ولم تبدأ بعد.',\n    running:'العمل مستمر. لا نعدّه مكتمل قبل تأكيد الخادم.',\n    completed:'الخادم أبلغ بالاكتمال؛ النتيجة المبينة هي المصدر المعتمد للعرض.',\n    failed:'فشل تنفيذ المهمة حسب الخادم.',\n    offline:'وكيل اللابتوب غير متصل حسب حالة الخادم.'\n  };\n  setText('jobDetail',job?(job.error||details[job.state]):'ما تظهر نتيجة بدون تأكيد فعلي من الخادم.');\n  $('approvalNote').classList.toggle('hidden',!job?.approval_required);\n  const body=$('resultBody');\n  body.replaceChildren();body.className='result-body';\n  if(!job||job.state!=='completed'){\n    body.append(el('div','empty-graphic','▧'),el('strong','',job?.state==='failed'?'المهمة فشلت':job?.state==='offline'?'الجهاز غير متصل':'ماكو نتيجة للعرض بعد'),\n      el('p','',job?.error||'لما يرجّع الخادم نتيجة مكتملة ومصرّح بعرضها، رح تظهر هنا.'));return;\n  }\n  const device=jobResultModel(job);\n  if(device){\n    body.classList.add('has-result');body.append(el('h3','',device.title));\n    const dl=el('dl','result-rows');for(const [k,v] of device.rows)dl.append(el('dt','',k),el('dd','',v));body.append(dl);return;\n  }\n  const content=renderableResult(job.result);\n  if(content.kind==='none'){\n    body.append(el('div','empty-graphic','○'),el('strong','','اكتملت حالة المهمة بدون محتوى معروض'),\n      el('p','','الخادم ما رجّع نتيجة مصرح بعرضها.'));return;\n  }\n  body.classList.add('has-result');\n  if(content.kind==='text')body.append(el('h3','','النتيجة'),el('pre','',content.text));\n  else if(content.kind==='document_preview')body.append(el('h3','',content.title||'معاينة وثيقة مصرّح بها'),el('pre','',content.text));\n  else {\n    body.append(el('h3','',content.kind==='costing_table'?'جدول التكاليف':'مقارنة المجهزين'));\n    const wrap=el('div','table-wrap'),table=el('table'),thead=el('thead'),tr=el('tr');\n    for(const col of content.columns)tr.append(el('th','',col));\n    thead.append(tr);table.append(thead);\n    const tbody=el('tbody');\n    for(const row of content.rows){const r=el('tr');for(const cell of row)r.append(el('td','',cell));tbody.append(r);}\n    table.append(tbody);wrap.append(table);body.append(wrap);\n  }\n}\nfunction stopJobPolling(){\n  if(UI.jobTimer){clearTimeout(UI.jobTimer);UI.jobTimer=null;}\n  UI.jobController?.abort();UI.jobController=null;\n}\nfunction startJobPolling(){\n  stopJobPolling();\n  if(!UI.job?.job_id||['completed','failed'].includes(UI.job.state)||UI.authLocked)return;\n  UI.jobTimer=setTimeout(pollJob,6500);\n}\nasync function pollJob(){\n  UI.jobTimer=null;\n  if(document.hidden || UI.authLocked){startJobPolling();return;}\n  const id=UI.job?.job_id;if(!id)return;\n  const control=new AbortController();UI.jobController=control;\n  try{\n    const job=await UI.api.job(id,control.signal);\n    if(!control.signal.aborted&&UI.job?.job_id===id){UI.job=job;renderJob();setConnectivity(mock?'وضع تجربة محلي':'المصدر متصل');setNotice('');}\n  }catch(error){onError(error);}\n  if(!control.signal.aborted)startJobPolling();\n}\nfunction setVoiceState(state,help){\n  UI.status=state;\n  $('voiceStage').dataset.state=state;\n  const labels={idle:'سُهيل جاهز يسمعك',listening:'دا أسمعك...',processing:'دا أفهم طلبك...',speaking:'سُهيل دا يحچي...',working:'دا أشتغل على طلبك...',error:'الصوت غير متاح'};\n  setText('voiceState',labels[state]||labels.idle);setText('assistantPhase',labels[state]||'جاهز');\n  if(help)setText('voiceHelp',help);\n  setText('micLabel',state==='listening'?'إيقاف الاستماع':'ابدأ الحچي');\n  $('micButton').setAttribute('aria-pressed',String(state==='listening'));\n}\nfunction stopSpeech(){\n  if('speechSynthesis' in window){try{window.speechSynthesis.cancel();}catch{}}\n  if(UI.status==='speaking')setVoiceState('idle');\n}\nfunction speak(text){\n  if(UI.muted||!text||!('speechSynthesis' in window))return setVoiceState('idle');\n  const utter=new SpeechSynthesisUtterance(text.slice(0,500));\n  utter.lang='ar-IQ';utter.rate=.92;utter.pitch=1;\n  const voices=window.speechSynthesis.getVoices();\n  utter.voice=voices.find(v=>v.lang.toLowerCase()==='ar-iq')||voices.find(v=>v.lang.toLowerCase().startsWith('ar'))||null;\n  utter.onend=()=>{if(UI.spoken===text&&UI.status==='speaking')setVoiceState('idle');};\n  utter.onerror=()=>{if(UI.status==='speaking')setVoiceState('idle','فشل تشغيل الصوت، الرد موجود كتابةً.');};\n  UI.spoken=text;\n  setVoiceState('speaking');window.speechSynthesis.cancel();window.speechSynthesis.speak(utter);\n}\nfunction stopRecognition(){\n  if(!UI.recognition)return;\n  const current=UI.recognition;UI.recognition=null;UI.listening=false;\n  try{current.onresult=null;current.onerror=null;current.onend=null;current.abort();}catch{}\n  if(UI.micStart){UI.micSeconds+=Math.max(0,(Date.now()-UI.micStart)/1000);UI.micStart=0;}\n  setText('usageText',`جلسات مايك: ${UI.micTurns} · وقت تفعيل: ${Math.round(UI.micSeconds)} ثانية (تقديري)`);\n}\nfunction abortTurn(){\n  if(UI.requestController){UI.requestController.abort();UI.requestController=null;}\n  $('sendButton').disabled=false;\n}\nfunction cancelAll(){\n  stopRecognition();abortTurn();stopSpeech();setVoiceState('idle','تم إيقاف واجهة الصوت والطلب الجاري. المهمات المرسلة للخادم ما تنلغى من هنا.');\n}\nasync function submitTurn(text){\n  text=limited(text,1200);\n  if(!text||UI.authLocked)return;\n  userActivity();stopRecognition();abortTurn();stopSpeech();\n  setText('transcript',text);setText('reply','بانتظار رد الخادم…');$('messageInput').value='';\n  showScreen('assistant');\n  const request={request_id:newId(),conversation_id:UI.conversationId,text,client:'aqsa-live'};\n  const control=new AbortController();UI.requestController=control;\n  $('sendButton').disabled=true;setVoiceState('processing','تم إرسال النص للمساعد؛ بانتظار رد الخادم.');\n  try{\n    const reply=await UI.api.turn(request,control.signal);\n    if(control.signal.aborted)return;\n    if(reply.request_id&&reply.request_id!==request.request_id)throw new Error('معرّف الرد غير مطابق للطلب');\n    if(reply.conversation_id&&reply.conversation_id!==request.conversation_id)throw new Error('معرّف المحادثة غير مطابق');\n    setText('reply',reply.speech_text||'ماكو رد نصي من الخادم.');\n    renderInsight(reply.data);\n    if(reply.data?.kind==='tender_list'){applyTenders(reply.data.items);}\n    if(reply.job){UI.job=reply.job;renderJob();startJobPolling();}\n    if(reply.status==='approval_required')setNotice('الإجراء يحتاج موافقة رسمية مصادق عليها؛ الصوت ما يمثّل موافقة.');\n    else if(reply.status==='error')setNotice(reply.speech_text||'الخادم بلغ عن خطأ.');\n    else setNotice('');\n    // A result card (analysis, cost, gaps, decision rule) lives on the assistant screen: keep it in view.\n    if(reply.screen!=='assistant'&&!insightModel(reply.data))showScreen(reply.screen);\n    else showScreen('assistant');\n    setVoiceState(reply.job?.state==='running'?'working':'idle');\n    speak(reply.speech_text);\n  }catch(error){\n    if(error?.name!=='AbortError'){\n      onError(error);setText('reply','تعذر الحصول على جواب موثّق من الخادم.');setVoiceState('error','تگدر تحاول مرة ثانية أو تستخدم الكتابة.');\n    }\n  }finally{\n    if(UI.requestController===control){UI.requestController=null;$('sendButton').disabled=false;}\n  }\n}\nfunction startRecognition(){\n  userActivity();stopSpeech();\n  if(UI.listening){stopRecognition();setVoiceState('idle');return;}\n  if(UI.authLocked)return;\n  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;\n  const support=voiceSupport({SpeechRecognition:Speech,secureContext:window.isSecureContext});\n  if(!support.supported){setVoiceState('error',support.reason);return;}\n  try{\n    const recognizer=new Speech();\n    recognizer.lang='ar-IQ';recognizer.continuous=false;recognizer.interimResults=true;recognizer.maxAlternatives=1;\n    UI.recognition=recognizer;UI.listening=true;UI.micTurns++;UI.micStart=Date.now();\n    setVoiceState('listening','المايك يشتغل بهالجلسة فقط. لا يوجد استماع دائم أو كلمة تنبيه.');\n    let finalText='',errorFlag=false;\n    recognizer.onresult=ev=>{\n      if(UI.recognition!==recognizer)return;\n      let interim='';\n      for(let i=ev.resultIndex;i<ev.results.length;i++){\n        const t=limited(ev.results[i][0]?.transcript,1200);\n        if(ev.results[i].isFinal)finalText+=(finalText?' ':'')+t;else interim+=t;\n      }\n      setText('transcript',finalText||interim||'دا أسمع…');\n    };\n    recognizer.onerror=ev=>{\n      if(UI.recognition!==recognizer)return;\n      errorFlag=true;stopRecognition();\n      setVoiceState('error',micFailure(ev.error));\n    };\n    recognizer.onend=()=>{\n      if(UI.recognition!==recognizer)return;\n      stopRecognition();\n      if(!errorFlag&&finalText.trim())void submitTurn(finalText);\n      else if(!errorFlag)setVoiceState('idle','ما تم التقاط كلام واضح. اضغط المايك وجرب مرة ثانية.');\n    };\n    recognizer.start();\n  }catch{stopRecognition();setVoiceState('error','تعذر تشغيل المايك. تأكد من الإذن وجرب الكتابة.');}\n}\nfunction initDev(){\n  if(!mock)return;\n  $('mockBanner').classList.remove('hidden');$('devPanel').classList.remove('hidden');\n  const labels={queued:'بالطابور',running:'قيد العمل',completed:'مكتملة',failed:'فشلت',offline:'لابتوب مطفي',\n    approval:'تحتاج موافقة',clarification:'سؤال توضيحي',costing:'تكاليف',suppliers:'مجهزين',error:'خطأ'};\n  for(const [key,label] of Object.entries(labels)){\n    const b=el('button','',label);b.type='button';\n    b.addEventListener('click',()=>{\n      userActivity();stopSpeech();\n      const reply=UI.api.scenario(key,{request_id:newId(),conversation_id:UI.conversationId});\n      setText('reply',reply.speech_text);\n      if(reply.job){UI.job=reply.job;renderJob();startJobPolling();}\n      showScreen(reply.screen,{activity:true});setNotice('سيناريو تجريبي فقط — لا يمثل اتصالاً أو نتيجة حقيقية.');\n    });\n    $('devButtons').append(b);\n  }\n  $('devToggle').addEventListener('click',()=>{$('devPanel').classList.add('hidden');$('devShow').classList.remove('hidden');});\n  $('devShow').addEventListener('click',()=>{$('devPanel').classList.remove('hidden');$('devShow').classList.add('hidden');});\n}\nfunction init(){\n  updateClock();setInterval(updateClock,30000);\n  initDev();renderTenders();renderJob();\n  for(const btn of document.querySelectorAll('[data-screen]'))\n    btn.addEventListener('click',()=>{showScreen(btn.dataset.screen,{activity:true});if(btn.dataset.screen!=='assistant')stopSpeech();});\n  $('nextTender').addEventListener('click',()=>{if(UI.tenders.length){UI.selected=(UI.selected+1)%UI.tenders.length;renderTenders();userActivity();}});\n  $('prevTender').addEventListener('click',()=>{if(UI.tenders.length){UI.selected=(UI.selected-1+UI.tenders.length)%UI.tenders.length;renderTenders();userActivity();}});\n  $('refreshTenders').addEventListener('click',()=>{userActivity();void refreshTenders();});\n  $('textForm').addEventListener('submit',e=>{e.preventDefault();void submitTurn($('messageInput').value);});\n  for(const btn of document.querySelectorAll('[data-example]'))btn.addEventListener('click',()=>void submitTurn(btn.dataset.example));\n  $('micButton').addEventListener('click',startRecognition);\n  $('muteButton').addEventListener('click',()=>{UI.muted=!UI.muted;$('muteButton').setAttribute('aria-pressed',String(UI.muted));$('muteButton').textContent=UI.muted?'×':'♫';if(UI.muted)stopSpeech();userActivity();});\n  $('cancelButton').addEventListener('click',()=>{cancelAll();userActivity();});\n  $('authRetry').addEventListener('click',()=>{unlockScreen();void refreshTenders();});\n  $('logoutButton').addEventListener('click',async()=>{const api=UI.api;lockScreen();setText('authTitle','انقفلت الشاشة');try{await api.logout?.();}catch{}});\n  $('companySelect').addEventListener('change',async e=>{\n    const id=e.target.value;if(!id||id===UI.company)return;\n    abortTurn();stopJobPolling();UI.job=null;renderJob();renderInsight(null);UI.conversationId=newId();\n    try{await UI.api.switchCompany(id);UI.company=id;setNotice('تغيّرت الشركة؛ المحادثة والاختيار السابق انمسحوا.');void refreshTenders();}catch(error){onError(error);}\n  });\n  for(const ev of ['pointerdown','keydown'])document.addEventListener(ev,userActivity,{passive:true});\n  window.addEventListener('offline',()=>{setConnectivity('بدون إنترنت','offline');setNotice('الاتصال انقطع. لن نعرض نتائج جديدة حتى يرجع الخادم.');});\n  window.addEventListener('online',()=>{if(!UI.authLocked)void refreshTenders();});\n  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!UI.authLocked)void refreshTenders();});\n  window.addEventListener('pagehide',()=>{stopRecognition();stopSpeech();abortTurn();stopJobPolling();});\n  setInterval(()=>{if(!document.hidden&&!UI.authLocked)void refreshTenders();},180000);\n  setInterval(()=>{\n    if(UI.authLocked||UI.screen==='tenders'||UI.listening||UI.status==='processing'||UI.status==='speaking')return;\n    if(Date.now()-UI.lastUserActivity>80000){showScreen('tenders');setVoiceState('idle');}\n  },10000);\n  void refreshTenders();\n}\ninit();\n", "type": "text/javascript; charset=utf-8"}, "/aqsa-live/src/insight.mjs": {"body": "// Pure view-model for assistant results. Text only (rendered with textContent). Never authorizes anything.\nimport {limited} from './model.mjs';\nconst T=Object.freeze({\n document_requirements_unknown:'متطلبات الوثائق غير معروفة من الإعلان',eligibility_not_documented:'شروط الأهلية مو مذكورة بالإعلان',\n missing_boq:'ماكو جدول كميات',expired_deadline:'موعد الغلق فات',missing_mandatory_document:'وثيقة إلزامية ناقصة',\n qualification_not_verified:'تأهيل غير موثّق',company_identity_mismatch:'هوية الشركة ما تطابق',sector_qualification_unverified:'تأهيل القطاع غير موثّق',\n similar_work:'العمل المماثل',liquidity:'السيولة',manufacturer_authorization:'تخويل المصنع',certificates:'الشهادات',grade_cost_ceiling:'سقف كلفة الدرجة',\n payment_terms:'شروط الدفع',penalties:'الغرامات',duration:'المدة',guarantees:'الضمانات',document_contradictions:'التناقضات بالوثيقة',\n boq:'جدول الكميات',selected_prices:'اختيار الأسعار',labor:'كلفة العمل',transport:'النقل',overhead_percent:'نسبة المصاريف الإدارية',\n contingency_percent:'نسبة الاحتياط',profit_margin_percent:'نسبة الربح',stamps_rate_not_documented:'نسبة الطوابع غير موثّقة',\n other_deductions_not_documented:'استقطاعات ثانية غير موثّقة',estimated_cost_missing:'السعر التخميني مو مذكور',tax_rate_not_documented:'نسبة الضريبة غير موثّقة',\n no_recorded_supplier_for_this_tender:'ماكو مورد محفوظ لمواد هالمناقصة',not_configured:'ربط القرارات غير مفعّل',no_management_decision:'ماكو قرار من المدير',\n management_decided_not_to_enter:'المدير قرر «لا ندخل»',decision_expired:'القرار انتهت مدته',decision_record_altered:'سجل القرار تغيّر',\n decision_without_analysis:'القرار انسجل قبل التحليل',tender_no_longer_in_source:'المناقصة ما عادت بالمصدر',tender_changed_since_decision:'المناقصة تغيّرت بعد القرار',\n analysis_changed_since_decision:'التحليل تغيّر بعد القرار',items:'المواد والكميات',prices_or_percent:'الأسعار أو نسبة الزيادة',\n company:'الشركة',entity:'الجهة',number:'رقم المناقصة',title:'العنوان',closing:'موعد الغلق'\n});\nexport const label=code=>T[code]||limited(String(code??''),80)||'غير معروف';\nconst money=(v,c)=>typeof v==='string'&&/^\\d+(?:\\.\\d+)?$/.test(v)?v.replace(/\\B(?=(\\d{3})+(?!\\d))/g,',')+' '+(c==='USD'?'دولار':'دينار'):'غير متوفر';\nconst list=(a,n=30)=>Array.isArray(a)?a.slice(0,n):[];\nexport function insightModel(data){\n if(!data||typeof data!=='object')return null;\n const kind=data.kind,out={kind,title:'',notes:[],rows:[],lists:[],tone:'info'};\n const add=(t,items)=>{const xs=items.filter(Boolean);if(xs.length)out.lists.push({title:t,items:xs});};\n if(kind==='analyze_tender'||kind==='get_tender_details'){\n  const d=data.details||{};const t=d.tender||{};\n  out.title=kind==='analyze_tender'?'قراءة أولية للمناقصة — مو حكم أهلية':'تفاصيل المناقصة من المصدر';\n  if(t.title)out.rows.push(['العنوان',limited(t.title,300)],['الجهة',limited(t.issuer,200)],['الغلق',limited(t.deadline,20)]);\n  if(d.company_id)out.rows.push(['الشركة',limited(d.company_id,80)]);\n  if(d.eligibility_verdict)out.rows.push(['الحكم','ما ينحسم من الإعلان — يحتاج وثيقة المناقصة وقرار المدير']);\n  add('نواقص وتنبيهات',list(d.flags).map(f=>label(f.code)+(f.severity==='blocker'?' (مانع)':'')));\n  add('قائمة الدراسة',list(d.study_checklist).map(x=>label(x.code)+': '+(x.status==='not_in_announcement'?'مو بالإعلان':'مسجّل ويحتاج مراجعة')));\n  out.notes.push('القراءة من حقول الإعلان المختصرة بس. ما نعطي «مؤهل» أو «ندخل» من هنا.');\n  out.tone='review';\n }else if(kind==='estimate_cost'){\n  const r=data.result||{};out.title=r.completeness==='incomplete'?'الكلفة ناقصة — ماكو مجموع نهائي':'حسبة كلفة تحتاج مراجعة';\n  if(r.estimated_bid_total)out.rows.push(['المجموع الحسابي',money(r.estimated_bid_total,r.currency)]);\n  const dd=r.deductions;if(dd){out.rows.push(['التخميني المعلن',money(dd.estimated_cost,dd.currency||'IQD')]);\n   for(const l of list(dd.lines))out.rows.push(['ضريبة '+limited(l.percent,8)+'%',money(l.amount,dd.currency||'IQD')]);}\n  if(r.fx_reference)out.rows.push(['سعر الصرف المرجعي',limited(r.fx_reference.usd_iqd,12)+' دينار للدولار']);\n  add('الناقص',list(r.missing_inputs).map(label).concat(list(dd?.unknown).map(label)));\n  add('مراجع أسعار حارث (مرجع، مو عرض سعر)',list(r.reference_prices,10).map(p=>`${limited(p.spec,120)} — ${money(p.unit_price,p.currency)} / ${limited(p.unit,20)} (${limited(p.context,80)} · ${limited(p.observation_date,10)})`));\n  if(!list(r.reference_prices).length)out.notes.push('ما لكيت سعر مرجعي محفوظ يطابق عنوان المناقصة.');\n  out.tone=r.completeness==='incomplete'?'warn':'review';\n }else if(kind==='search_suppliers'){\n  const r=data.result||{};out.title='الموردون المحفوظين';\n  add('الموردون',list(r.results,20).map(s=>`${limited(s.name,120)} — ${limited(s.location,120)}${s.warnings?.length?' · ⚠ '+list(s.warnings,4).join('، '):''}`));\n  for(const m of list(r.missing))out.notes.push(label(m));\n  out.notes.push('من السجلات المحفوظة بس. ما بحثنا بالإنترنت ولا راسلنا أحد.');\n }else if(kind==='draft_spec'){\n  const s=data.spec||{};out.title='مواصفات مسودة — ما انسوى ملف';\n  out.rows.push(['النوع',limited(s.document_type,60)],['جاهزة للمصنع',s.ready_to_route_to_factory?'نعم':'لا']);\n  add('حقول ناقصة',list(s.missing_fields).map(label));add('تنبيهات',list(s.warnings).map(label));\n  out.notes.push('هاي مواصفات بس. الملف ينسوى بالمصنع على اللابتوب بعد قرار المدير.');out.tone='warn';\n }else if(kind==='package_blocked'||kind==='requirements'||kind==='draft_job'){\n  const a=data.authorization||{};\n  out.title=kind==='package_blocked'?'تجهيز الحزمة موقوف':kind==='draft_job'?'طلب مسودة غير مرقّمة انسجل':'القرار صالح — المتطلبات للمراجعة';\n  out.rows.push(['قرار المدير',a.authorized?'«ندخل» صالح لهالمناقصة وهالشركة':label(a.reason)]);\n  if(a.expires_at)out.rows.push(['صالح لحد',new Date(a.expires_at*1000).toLocaleString('ar-IQ',{timeZone:'Asia/Baghdad'})]);\n  const req=data.requirements||data.result||{};\n  if(Array.isArray(req.checklist))out.notes.push(req.checklist.length?'':'متطلبات الوثائق غير معروفة من الإعلان؛ تحتاج وثيقة المناقصة.');\n  out.notes=out.notes.filter(Boolean);\n  if(kind==='draft_job')out.notes.push('بدون رقم صادر، بدون طباعة، بدون إرسال. النتيجة تظهر بصفحة المهام لمّا اللابتوب يأكدها.');\n  out.tone=kind==='package_blocked'?'warn':'info';\n }else if(kind==='decision_channel'||kind==='voice_approval_rejected'){\n  out.title='القرار للمدير بس';out.tone='warn';\n  out.notes.push('الكلام والصوت ما يسجّلون قرار ولا يخوّلون تنفيذ. المدير يقرر من شاشة القرارات بالتطبيق بعد التحليل.');\n  if(kind==='decision_channel'&&data.tender_id)out.rows.push(['حالة القرار',data.package_authorized?'«ندخل» صالح':label(data.reason||'no_management_decision')]);\n }else if(kind==='device_status'){\n  out.title='آخر إشارة من اللابتوب';out.rows.push(['متصل',data.online?'نعم (إشارة حديثة)':'لا']);\n  out.notes.push('هاي إشارة اتصال، مو تأكيد تنفيذ أي مهمة.');\n }else return null;\n return out;\n}\n/** Device job results (confirmed by the server) → rows. */\nexport function jobResultModel(job){\n if(!job||job.state!=='completed'||!job.result||typeof job.result!=='object')return null;\n const r=job.result,rows=[];\n if(job.type==='device_status'){\n  for(const [k,l] of [['computer','الجهاز'],['version','نسخة البرنامج'],['battery','البطارية'],['charger','الشاحن'],['default_printer','الطابعة الافتراضية'],['up_since','شغّال من']])if(r[k])rows.push([l,limited(r[k],120)]);\n  for(const d of list(r.disks,12))rows.push(['مساحة '+limited(d.drive,4),String(d.free_gb)+' GB']);\n  return {title:'حالة اللابتوب (قراءة من الجهاز)',rows};\n }\n if(job.type==='printer_list')return {title:'الطابعات على اللابتوب',rows:list(r.printers,20).map(p=>[limited(p.name,120),`${p.default?'افتراضية · ':''}${limited(p.status,60)} · ${p.jobs} بالطابور`])};\n if(job.type==='draft_tender_request')return {title:'مسودة انكتبت على اللابتوب — بدون رقم ولا طباعة',\n  rows:[['الملف',limited(r.file,160)],['المجلد',limited(r.folder,160)],['مرقّمة','لا'],['انطبعت','لا'],['الناقص',list(r.missing).map(label).join('، ')||'—']]};\n return null;\n}\n", "type": "text/javascript; charset=utf-8"}, "/aqsa-live/src/login.mjs": {"body": "document.getElementById('login').addEventListener('submit',async event=>{\n event.preventDefault();const input=document.getElementById('pin');const pin=input.value;input.value='';\n try{const r=await fetch('/api/aqsa/v1/session/login',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({pin})});if(!r.ok)throw Error();location.assign('/aqsa-live/');}\n catch{document.getElementById('error').textContent='تعذّر الدخول. تأكد من الرمز وإعدادات البيئة.';}\n});\n", "type": "text/javascript; charset=utf-8"}, "/aqsa-live/src/mock.mjs": {"body": "// Entirely synthetic scenarios, only exposed by localhost developer preview.\nconst TODAY = () => new Date();\nconst dateIn = days => { const d = TODAY(); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0,10); };\nconst seed = () => [\n  ['demo-01','كركوك','تأهيل شبكة تصريف مياه الأمطار','الأعمال المدنية',2],\n  ['demo-02','بغداد','تجهيز منظومات طاقة شمسية للمباني','الكهرباء والطاقة',5],\n  ['demo-03','نينوى','صيانة قاعات ومرافق خدمية','البناء والصيانة',10],\n  ['demo-04','البصرة','أعمال طرق وتبليط مناطق سكنية','البنية التحتية',1],\n  ['demo-05','أربيل','تجهيز مستلزمات تشغيل منشآت عامة','التجهيزات العامة',16],\n  ['demo-06','كركوك','صيانة خطوط مياه ضمن مشروع خدمي','الأعمال الميكانيكية',7],\n].map(([id,governorate,title,sector,days])=>({\n  id,governorate,title,sector,closing_date:dateIn(days),\n  source_name:'مثال تدريبي غير موثق',source_verified:false,is_mock:true\n}));\nconst makeJob=(state='queued')=>({\n  job_id:'DEMO-JOB-001',title:'مسودة كتاب تخويل — تجربة فقط',tender_title:'مستند تدريبي غير رسمي',\n  state, progress:state==='running'?46:null,\n  error:state==='offline'?'الجهاز التجريبي غير متصل':state==='failed'?'فشل اصطناعي للاختبار':null,\n  result:state==='completed'?{\n    kind:'document_preview',authorized:true,title:'معاينة تجريبية فقط',\n    text:'هذه مسودة تدريبية اصطناعية، غير معتمدة وغير قابلة للطباعة أو الإرسال.'\n  }:null\n});\nconst makeTurn = (request,status,screen,speech_text,data=null,job=null,approval=null) => ({\n  request_id:request.request_id,conversation_id:request.conversation_id,\n  status,screen,speech_text,data,job,approval\n});\nexport function createMockAdapter() {\n  let activeJob = null;\n  let jobReads = 0;\n  const tenders=seed();\n  const getTenders=async()=>({items:tenders,updated_at:new Date().toISOString(),mode:'mock'});\n  const scenario=(type, request={request_id:'demo',conversation_id:'demo'})=>{\n    switch(type) {\n      case 'clarification': return makeTurn(request,'clarification','assistant','تقصد مناقصات أي محافظة؟');\n      case 'approval':\n        activeJob=makeJob('approval_required'); jobReads=0;\n        return makeTurn(request,'approval_required','work','هذا الإجراء يحتاج موافقة من جلسة دخول موثّقة. ما أگدر أعتمده بالصوت.',null,activeJob,{required:true});\n      case 'queued':case 'running':case 'completed':case 'failed':case 'offline':\n        activeJob=makeJob(type); jobReads=0;\n        return makeTurn(request,'ok','work',type==='completed'?'نتيجة تجريبية: المهمة مكتملة حسب محاكي التطوير.':'هذه حالة عمل تجريبية وليست تنفيذ حقيقي.',null,activeJob);\n      case 'costing':\n        activeJob={...makeJob('completed'),result:{kind:'costing_table',columns:['البند','الكمية','السعر','المجموع'],rows:[['مادة تجريبية','2','100,000','200,000'],['نقل تجريبي','1','50,000','50,000']]}}; jobReads=0;\n        return makeTurn(request,'ok','work','هذا جدول تكلفة تجريبي.',null,activeJob);\n      case 'suppliers':\n        activeJob={...makeJob('completed'),result:{kind:'supplier_comparison',columns:['المجهز','السعر','الحالة'],rows:[['مجهز تجريبي أ','120,000','عرض غير موثق'],['مجهز تجريبي ب','135,000','عرض غير موثق']]}};jobReads=0;\n        return makeTurn(request,'ok','work','هذه مقارنة تجريبية غير موثقة.',null,activeJob);\n      case 'error':return makeTurn(request,'error','assistant','حدث خطأ تجريبي أثناء المعالجة.');\n      default:return makeTurn(request,'ok','tenders','هذه أمثلة تدريبية فقط.',{kind:'tender_list',items:tenders});\n    }\n  };\n  const turn=async request=>{\n    const text=String(request.text||'').trim();\n    if (/الثاني|الثانية/.test(text))return makeTurn(request,'ok','assistant','المناقصة الثانية بالعرض التجريبي هي تجهيز منظومات طاقة شمسية.',{kind:'tender_detail',item:tenders[1]});\n    if (/تخويل|طبع|طباعة|إرسال|اعتمد/.test(text))return scenario('approval',request);\n    if (/وين وصلت|حالة المهمة|وضع المهمة/.test(text)){\n      if (!activeJob) return makeTurn(request,'clarification','assistant','أي مهمة تقصد؟ ماكو مهمة تجريبية مفتوحة.');\n      return makeTurn(request,'ok','work','هاي حالة المهمة التجريبية الحالية.',null,activeJob);\n    }\n    if (/كركوك|مناقصات|ارجع/.test(text))\n      return makeTurn(request,'ok','tenders','أعرضلك بيانات تجريبية عن المناقصات، مو نتائج حقيقية.',{kind:'tender_list',items:/كركوك/.test(text)?tenders.filter(t=>t.governorate==='كركوك'):tenders});\n    if (/جهز|سوي مهمة/.test(text))return scenario('queued',request);\n    if (/وضح|شنو تقصد/.test(text))return scenario('clarification',request);\n    return makeTurn(request,'clarification','assistant','هذا محاكي للواجهة فقط. المحادثة الحقيقية تحتاج ربط خادم المساعد.');\n  };\n  const job=async id=>{\n    if (!activeJob || activeJob.job_id!==id) throw new Error('المهمة التجريبية غير موجودة');\n    jobReads++;\n    if(activeJob.state==='queued' && jobReads >=2)activeJob=makeJob('running');\n    if(activeJob.state==='running' && jobReads>=5)activeJob=makeJob('completed');\n    return {...activeJob};\n  };\n  return {mode:'mock',getTenders,turn,job,scenario};\n}\n", "type": "text/javascript; charset=utf-8"}, "/aqsa-live/src/model.mjs": {"body": "// AQSA LIVE v1 — pure, dependency-free presentation model. Never authorizes actions.\nexport const SCREENS = new Set(['tenders', 'assistant', 'work']);\nexport const STATUSES = new Set(['ok', 'clarification', 'approval_required', 'error']);\nexport const JOB_STATES = new Set(['received', 'approval_required', 'queued', 'running', 'completed', 'failed', 'offline']);\nexport const MAX_TENDERS = 80;\nexport const limited = (v, max = 240) => typeof v === 'string' ? v.trim().slice(0, max) : '';\nexport const validIsoDate = v => {\n  if (typeof v !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(v)) return false;\n  const d = new Date(`${v}T00:00:00Z`);\n  return !Number.isNaN(d.valueOf()) && d.toISOString().slice(0, 10) === v;\n};\nexport const httpsLink = url => {\n  if (typeof url !== 'string') return '';\n  try {\n    const x = new URL(url);\n    return x.protocol === 'https:' && !x.username && !x.password ? x.href : '';\n  } catch { return ''; }\n};\nexport function normalizeTender(raw) {\n  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;\n  const id = limited(String(raw.id ?? raw.tender_id ?? ''), 100);\n  if (!id) return null;\n  return {\n    id,\n    governorate: limited(raw.governorate, 50) || 'محافظة غير محددة',\n    title: limited(raw.title, 260) || 'عنوان غير متوفر',\n    closing_date: validIsoDate(raw.closing_date) ? raw.closing_date : null,\n    sector: limited(raw.sector ?? raw.company_sector ?? raw.relevant_company, 90) || 'قطاع غير محدد',\n    source_name: limited(raw.source_name ?? raw.source?.name, 90) || '',\n    source_url: httpsLink(raw.source_url ?? raw.source?.url),\n    source_verified: raw.source_verified === true || raw.source?.verified === true,\n    is_mock: raw.is_mock === true,\n  };\n}\nexport function normalizeTenderList(payload) {\n  const values = Array.isArray(payload) ? payload :\n    Array.isArray(payload?.items) ? payload.items :\n    Array.isArray(payload?.data?.items) ? payload.data.items : [];\n  const seen = new Set();\n  const normalized = [];\n  for (const value of values) {\n    if (normalized.length >= MAX_TENDERS) break;\n    const x = normalizeTender(value);\n    if (!x || seen.has(x.id)) continue;\n    seen.add(x.id); normalized.push(x);\n  }\n  return normalized;\n}\nexport function deadline(tender, now = new Date()) {\n  if (!tender?.closing_date || !validIsoDate(tender.closing_date)) return {label:'موعد غير متوفر',tone:'unknown',days:null};\n  // Tender deadlines follow the Iraqi office's calendar, not UTC near local midnight.\n  const parts = new Intl.DateTimeFormat('en-US', {year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Baghdad'}).formatToParts(now);\n  const part = key => Number(parts.find(x => x.type === key)?.value);\n  const today = Date.UTC(part('year'), part('month')-1, part('day'));\n  const [y,m,d] = tender.closing_date.split('-').map(Number);\n  const days = Math.round((Date.UTC(y,m-1,d)-today)/86400000);\n  if (days < 0) return {label:'انتهى التقديم',tone:'expired',days};\n  if (days === 0) return {label:'يغلق اليوم',tone:'urgent',days};\n  if (days <= 3) return {label:`باقي ${days} يوم`,tone:'urgent',days};\n  if (days <= 7) return {label:`باقي ${days} أيام`,tone:'soon',days};\n  return {label:`باقي ${days} يوم`,tone:'normal',days};\n}\nexport const readableDate = value => validIsoDate(value) ?\n  new Intl.DateTimeFormat('ar-IQ', {year:'numeric',month:'long',day:'numeric', timeZone:'UTC'}).format(new Date(value+'T00:00:00Z')) : 'غير متوفر';\nexport function normalizeJob(raw) {\n  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;\n  const state = JOB_STATES.has(raw.state) ? raw.state : 'received';\n  return {\n    job_id: limited(raw.job_id, 90),\n    state,\n    title: limited(raw.title, 200) || 'مهمة بدون عنوان',\n    tender_title: limited(raw.tender_title ?? raw.tender?.title ?? raw.document_title, 200),\n    progress: state === 'running' && typeof raw.progress === 'number' && Number.isFinite(raw.progress) ?\n      Math.min(99, Math.max(0, Math.round(raw.progress))) : null,\n    result: raw.result ?? null,\n    error: limited(typeof raw.error === 'string' ? raw.error : raw.error?.message, 300),\n    approval_required: state === 'approval_required' || raw.approval_required === true,\n    type: limited(raw.type, 40),\n    uncertain: raw.uncertain === true,\n    reconciled: raw.reconciled === true,\n  };\n}\nexport function normalizeTurn(response) {\n  if (!response || typeof response !== 'object' || !STATUSES.has(response.status) || !SCREENS.has(response.screen))\n    throw new Error('استجابة المساعد غير مطابقة للعقد');\n  const job = response.job == null ? null : normalizeJob(response.job);\n  if (response.job != null && !job) throw new Error('بيانات المهمة غير صحيحة');\n  return {\n    request_id: limited(response.request_id, 100),\n    conversation_id: limited(response.conversation_id, 100),\n    status: response.status,\n    screen: response.screen,\n    speech_text: limited(response.speech_text, 1000),\n    data: response.data && typeof response.data === 'object' && !Array.isArray(response.data) ? response.data : null,\n    job, approval: response.approval && typeof response.approval === 'object' ? response.approval : null,\n  };\n}\nexport const JOB_LABELS = Object.freeze({\n  received:'تم استلام الطلب',approval_required:'تحتاج موافقة آمنة',queued:'بانتظار التنفيذ',\n  running:'قيد التنفيذ',completed:'مكتملة حسب الخادم',failed:'فشلت المهمة',offline:'اللابتوب غير متصل'\n});\nexport function renderableResult(result) {\n  if (result == null) return {kind:'none'};\n  if (typeof result === 'string') return {kind:'text',text:limited(result,3500)};\n  if (!result || typeof result !== 'object' || Array.isArray(result)) return {kind:'none'};\n  const kind = limited(result.kind, 60);\n  if (kind === 'document_preview' && result.authorized === true)\n    return {kind, title: limited(result.title,160), text:limited(result.text ?? result.preview,5000)};\n  if (kind === 'costing_table' || kind === 'supplier_comparison') {\n    const columns = Array.isArray(result.columns) ? result.columns.slice(0,7).map(v=>limited(v,70)) : [];\n    const rows = Array.isArray(result.rows) ? result.rows.slice(0,30).map(row =>\n      Array.isArray(row) ? row.slice(0,columns.length).map(v=>limited(String(v ?? ''),180)) : []) : [];\n    return {kind,columns,rows};\n  }\n  return {kind:'none'};\n}\n", "type": "text/javascript; charset=utf-8"}, "/aqsa-live/src/voice.mjs": {"body": "// Browser voice support is optional; no background capture and no wake-word.\nexport const MIC_ERRORS=Object.freeze({\n  'not-allowed':'إذن المايك مرفوض. اسمح له من إعدادات المتصفح.',\n  'service-not-allowed':'خدمة التعرف الصوتي محجوبة.',\n  'no-speech':'ما وصل صوت واضح. حاول مرة ثانية.',\n  'audio-capture':'ما تم العثور على مايك شغّال.',\n  network:'تعذرت خدمة التعرف على الصوت. جرّب الكتابة.',\n  aborted:'تم إيقاف الاستماع.'\n});\nexport const micFailure = code => MIC_ERRORS[code]||'صار خطأ بالمايك. استخدم الكتابة.';\nexport const voiceSupport = ({secureContext,SpeechRecognition}) => {\n  if(!SpeechRecognition)return {supported:false,reason:'هالمتصفح ما يدعم التعرف الصوتي. استخدم الكتابة لحين ربط خدمة الصوت الأصلية.'};\n  if(!secureContext)return {supported:false,reason:'المايك يحتاج HTTPS أو localhost.'};\n  return {supported:true,reason:''};\n};\n", "type": "text/javascript; charset=utf-8"}, "/aqsa-live/styles.css": {"body": ":root{--bg:#090f1c;--surface:#111b2c;--surface2:#162236;--stroke:rgba(198,218,245,.12);--muted:#93a3b9;--white:#f4f7fd;--mint:#bcf38b;--mint-deep:#83c878;--gold:#ffd28b;--red:#ffad9e}\n*{box-sizing:border-box}html{background:var(--bg)}body{margin:0;font-family:\"IBM Plex Sans Arabic\",\"Cairo\",Tahoma,Arial,sans-serif;color:var(--white);min-height:100vh}button,input{font:inherit}button{cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.app{position:relative;min-height:100vh;overflow:hidden;background:radial-gradient(ellipse at 23% 18%,rgba(56,86,115,.14),transparent 38%),linear-gradient(130deg,#0b1221,#09111f 58%,#080e1a)}.ambient{position:absolute;pointer-events:none;filter:blur(95px);opacity:.14;border-radius:50%}.ambient-a{width:340px;height:340px;background:#73caac;top:18%;left:-250px}.ambient-b{width:420px;height:300px;background:#768de0;bottom:-190px;right:15%}\n.topbar{height:99px;padding:0 clamp(22px,4vw,82px);display:flex;align-items:center;gap:40px;justify-content:space-between;border-bottom:1px solid var(--stroke);position:relative;z-index:2;background:rgba(9,15,28,.62)}\n.brand{display:flex;align-items:center;gap:15px;min-width:248px}.brandmark{height:47px;width:47px;border:1px solid #a7de80;border-radius:14px;display:grid;place-items:center;background:radial-gradient(circle at 25% 0%,#385642,#172c28);color:var(--mint);box-shadow:0 0 30px #bcf38b17;font-size:27px;font-weight:800}.brand-en{direction:ltr;text-align:right;font-size:19px;font-weight:800;letter-spacing:2px;font-family:Arial,sans-serif}.brand-en strong{color:var(--mint)}.brand-ar{margin:3px 0 0;color:#9faec1;font-size:12px}.live-point,.status-pin,.pulse-dot,.section-dot,.reply-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 12px #bdf48488}.live-point{margin-left:7px}\n.primary-nav{display:flex;gap:6px;background:rgba(255,255,255,.035);border:1px solid var(--stroke);border-radius:100px;padding:6px}.nav-btn{color:#a5b1c5;background:transparent;border:0;border-radius:100px;font-weight:700;font-size:13px;padding:11px 21px;white-space:nowrap}.nav-btn:hover{color:var(--white)}.nav-btn.active{background:#27374a;color:var(--white);box-shadow:0 2px 12px #0002}\n.top-meta{display:flex;align-items:center;gap:26px}.connectivity{display:flex;align-items:center;gap:9px;color:#9daebe;font-size:12px;white-space:nowrap}.connectivity.offline .status-pin,.connectivity.error .status-pin{background:var(--red);box-shadow:0 0 10px #ffad9e66}.timebox{text-align:left;display:flex;flex-direction:column;align-items:flex-start;min-width:110px}.timebox strong{font-family:Arial,sans-serif;font-size:23px;letter-spacing:1px;font-weight:500}.timebox span{color:#91a0b7;font-size:11px}\nmain{position:relative;z-index:1;max-width:1760px;margin:0 auto;min-height:calc(100vh - 156px)}.view{padding:33px clamp(22px,4vw,82px) 25px;animation:rise .25s ease}.view[hidden]{display:none!important}.section-heading{margin-bottom:27px}.eyebrow{display:flex;gap:12px;align-items:center;color:var(--mint);font-weight:700;font-size:12px;letter-spacing:.3px}.eyebrow-line{width:29px;height:1px;background:var(--mint);opacity:.7}.edition{color:#61758c;letter-spacing:1.6px;font-size:10px;font-family:Arial,sans-serif;direction:ltr}.heading-row{display:flex;justify-content:space-between;align-items:end}.section-heading h1{margin:8px 0 2px;font-size:clamp(37px,4.4vw,68px);font-weight:800;letter-spacing:-1.3px;line-height:1.5}.title-accent{color:var(--mint)}.subtitle{margin:0;color:#9ba9bd;font-size:15px}.update-meta{display:flex;align-items:center;gap:10px;margin-bottom:12px}.update-meta small{display:block;font-size:11px;color:#7f91a7}.update-meta strong{font-size:12px;font-weight:500;color:#dae4ee}.compact-heading{margin-bottom:32px}.compact-heading h1{margin-top:8px;font-size:clamp(38px,4.4vw,62px)}\n.tender-layout{display:grid;grid-template-columns:minmax(0,1.78fr) minmax(280px,1fr);gap:19px}.hero-tender{min-height:335px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;background:linear-gradient(120deg,#1f3040,#162738 53%,#192b39);border:1px solid rgba(182,237,189,.19);border-radius:19px;box-shadow:0 18px 60px #0002;padding:27px 34px 23px}.hero-tender:before{content:\"\";position:absolute;left:-84px;top:-120px;width:380px;height:380px;border-radius:50%;border:1px solid #bcf38b13;box-shadow:0 0 0 60px #bcf38b05,0 0 0 120px #bcf38b04;pointer-events:none}.hero-tender:after{content:\"\";position:absolute;width:250px;height:250px;background:#c5f1a0;opacity:.03;filter:blur(50px);bottom:-160px;right:-40px}.hero-top,.hero-bottom{position:relative;display:flex;justify-content:space-between;align-items:center;gap:15px}.overline{font-size:11px;font-weight:700;letter-spacing:.5px;color:#9facbf}.deadline-chip{font-size:12px;font-weight:700;padding:7px 14px;border:1px solid #e7d6a444;border-radius:20px;color:#f8db9b;background:#ddad5e15}.deadline-chip.urgent{color:#ffcdb4;background:#f6a07919;border-color:#ef9d7770}.deadline-chip.expired{color:#c9cad0;background:#aab7c820;border-color:#b9c6d030}.deadline-chip.normal{color:var(--mint);border-color:#b4f38945}.hero-body{position:relative;padding:20px 0 24px}.hero-region{color:var(--mint);font-size:15px;font-weight:700;display:flex;gap:7px;align-items:center}.region-icon{font-size:18px}.region-caption{color:#698398;font-size:11px}.hero-tender h2{font-size:clamp(26px,3vw,44px);line-height:1.5;max-width:820px;margin:9px 0 22px;font-weight:800;min-height:1.5em}.feature-detail-row{display:flex;gap:40px}.feature-field{display:flex;flex-direction:column;gap:5px}.feature-field small{font-size:11px;color:#8da1b2}.feature-field strong{font-size:14px;font-weight:700;color:#e9f2f7}.hero-bottom{padding-top:14px;border-top:1px solid #ffffff1f;font-size:11px;color:#94aab9}.hero-actions{display:flex;gap:8px}.arrow-btn{width:31px;height:31px;border-radius:50%;background:#e6f8e910;border:1px solid #c4d5cf33;color:#d3e3df;font-family:Arial,sans-serif;font-size:24px;line-height:1}\n.overview-panel{border:1px solid var(--stroke);border-radius:19px;background:linear-gradient(140deg,#152134,#101b2b);padding:26px 31px;display:flex;flex-direction:column;justify-content:space-between;min-height:335px}.overview-top{display:flex;justify-content:space-between;align-items:center}.overview-symbol{font-size:27px;color:var(--mint)}.big-number{font-family:Arial,sans-serif;font-weight:700;font-size:clamp(64px,7vw,107px);line-height:1.05;letter-spacing:-5px;color:#e6f9ec}.metric-caption{color:#a3b0c1;font-size:13px;margin-top:9px}.overview-divider{height:1px;background:var(--stroke);margin:20px 0 14px}.metrics{display:flex;gap:25px}.metrics>div{flex:1;display:flex;flex-direction:column;gap:3px}.metrics strong{font:700 29px Arial,sans-serif;color:#d8e4f3}.metrics small{font-size:11px;color:#8699ac}.overview-note{margin-top:19px;color:#7f91a5;font-size:11px;line-height:1.7}.mini-spark{color:var(--mint);padding-left:5px}\n.ticker-block{margin-top:26px}.ticker-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}.ticker-heading>div{display:flex;align-items:center;gap:13px}.ticker-heading strong{font-size:16px}.ticker-heading div span:last-child{color:#78899e;font-size:12px}.subtle-btn{background:none;border:0;color:#a5b8c8;font-size:12px;padding:8px 0}.subtle-btn:hover{color:var(--mint)}.ticker-window{overflow:hidden;mask-image:linear-gradient(to left,transparent,black 5%,black 95%,transparent);direction:rtl}.ticker-track{display:flex;width:max-content;gap:14px;align-items:stretch;animation:marquee var(--ticker-seconds,100s) linear infinite;direction:rtl;padding:2px 0 4px}.ticker-window:hover .ticker-track{animation-play-state:paused}.ticker-track.not-animated{animation:none;width:100%;overflow:auto}.ticker-set{display:flex;gap:14px;flex-shrink:0;align-items:stretch}.mini-tender{display:flex;flex-direction:column;gap:11px;justify-content:space-between;width:274px;min-height:129px;padding:17px 19px;background:#142136;border:1px solid #d6e8f119;border-radius:13px;flex-shrink:0;white-space:normal}.mini-top{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#a7e4a0}.mini-top .mini-date{color:#a3b1c3}.mini-title{font-weight:700;font-size:14px;line-height:1.55;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.mini-sector{color:#778ba2;font-size:10px}.mini-tender[data-tone=\"urgent\"]{border-color:#edab704c}\n.footer{position:relative;z-index:1;height:57px;border-top:1px solid var(--stroke);padding:0 clamp(22px,4vw,82px);display:flex;justify-content:space-between;gap:15px;align-items:center;color:#7e90a3;font-family:Arial,\"IBM Plex Sans Arabic\",sans-serif;font-size:10px;letter-spacing:.3px}.footer-shield{color:var(--mint);font-size:18px}.footer-sep{padding:0 9px;color:#526c80}\n.assistant-layout{display:grid;grid-template-columns:minmax(300px,.92fr) minmax(350px,1.08fr);gap:20px}.voice-panel,.conversation-panel,.job-panel,.result-panel{border:1px solid var(--stroke);border-radius:19px;background:linear-gradient(145deg,#152236,#101b2c)}.voice-panel{min-height:450px;display:flex;flex-direction:column;align-items:center;padding:20px 24px 27px;position:relative;overflow:hidden}.voice-stage{height:240px;width:320px;position:relative;display:grid;place-items:center}.voice-halo{position:absolute;width:205px;height:205px;border:1px solid #c5eac62b;border-radius:50%;box-shadow:0 0 0 22px #a3d5a908,0 0 0 45px #a3d5a905}.halo2{width:169px;height:169px;border-color:#b4e8ac50}.voice-orb{width:155px;height:155px;border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative;background:radial-gradient(circle at 30% 25%,#557d6d,#233d44 47%,#15253c 86%);border:1px solid #a5f19a70;box-shadow:inset 0 0 55px #95e6aa22,0 15px 65px #8be69a16}.orb-glyph{font-size:82px;line-height:1;color:#c8fac0;font-weight:800;text-shadow:0 0 20px #c7fbb855}.voice-bars{position:absolute;display:flex;gap:5px;bottom:25px;align-items:center;height:26px}.voice-bars i{height:6px;width:3px;background:#d0fbc3;border-radius:5px;opacity:.6}.voice-stage[data-state=\"listening\"] .halo1,.voice-stage[data-state=\"speaking\"] .halo1{animation:breathe 1.4s ease-in-out infinite}.voice-stage[data-state=\"processing\"] .voice-orb,.voice-stage[data-state=\"working\"] .voice-orb{animation:rotateGlow 2s ease-in-out infinite}.voice-stage[data-state=\"listening\"] .voice-bars i,.voice-stage[data-state=\"speaking\"] .voice-bars i{animation:bars .7s infinite alternate}.voice-bars i:nth-child(2){animation-delay:.2s!important}.voice-bars i:nth-child(3){animation-delay:.3s!important}.voice-bars i:nth-child(4){animation-delay:.13s!important}.voice-bars i:nth-child(5){animation-delay:.4s!important}.voice-state{font-weight:800;font-size:23px;margin-top:-4px}.voice-help{color:#8c9fb4;font-size:12px;text-align:center;max-width:350px;line-height:1.9;margin:8px auto 22px;min-height:23px}.voice-controls{display:flex;justify-content:center;align-items:center;gap:9px}.mic-button{display:flex;justify-content:center;align-items:center;gap:10px;border:0;border-radius:10px;background:var(--mint);color:#10251c;font-size:13px;font-weight:800;padding:13px 24px;min-height:46px}.mic-button:hover{background:#d0f9a7}.round-control{height:46px;width:46px;border-radius:11px;border:1px solid #aec9e62d;color:#cfdae7;background:#ffffff09;font-size:21px}.round-control[aria-pressed=\"true\"]{color:#ffb1a8;background:#df927720}.conversation-panel{padding:27px 31px;display:flex;flex-direction:column;min-height:450px}.conversation-header{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#c6d7e5;margin-bottom:30px}.phase-pill{font-size:10px;color:var(--mint);border:1px solid #a2db924f;border-radius:30px;padding:5px 12px}.message-label{font-size:12px;color:#8c9fb2;font-weight:700;margin-bottom:12px}.spoken-text{font-size:19px;line-height:1.85;font-weight:700;min-height:55px;overflow-wrap:anywhere}.conversation-separator{height:1px;background:var(--stroke);margin:20px 0 24px}.response-label{color:var(--mint)}.reply-dot{margin-left:7px}.reply-text{font-size:18px;font-weight:600;line-height:1.8;color:#ecf5eb;min-height:77px;overflow-wrap:anywhere}.input-area{display:flex;margin-top:auto;background:#081323;border:1px solid #d0e4f52d;border-radius:10px;padding:6px}.input-area input{background:none;border:0;outline:none;color:white;min-width:0;flex:1;padding:8px;font-size:14px}.input-area input::placeholder{color:#6f8196}.input-area button{background:var(--mint);color:#18281b;border:0;border-radius:7px;font-size:21px;width:42px;transform:scaleX(-1)}.quiet-hint{font-size:10px;color:#8395a7;margin:12px 0 0}.examples{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:22px}.examples>span{font-size:12px;color:#91a1b4}.examples button{border:1px solid #c1d9ed27;border-radius:9px;background:#ffffff08;color:#cedae6;padding:10px 15px;font-size:12px}.examples button:hover{border-color:#b2edb46b}\n.work-layout{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(380px,1.1fr);gap:21px}.job-panel,.result-panel{padding:29px 31px;min-height:430px}.job-topline,.result-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.job-pill{font-size:12px;border-radius:20px;background:#c0f2a316;color:var(--mint);padding:8px 14px}.job-pill.failed,.job-pill.offline{color:var(--red);background:#fa988b14}.job-pill.approval_required{color:var(--gold);background:#e8bf6b18}.job-panel h2{font-size:clamp(21px,2.6vw,29px);line-height:1.7;margin:22px 0 4px}.job-subject{color:#91a3b7;font-size:13px;min-height:20px}.job-id-row{margin:25px 0 36px;display:flex;gap:15px;align-items:center;color:#879aae;font-size:12px}.job-id-row code{direction:ltr;color:#d3e6db;background:#89b4b112;border:1px solid #90adbc27;border-radius:5px;padding:7px 10px;font-size:12px}.progress-heading{display:flex;justify-content:space-between;font-size:12px;color:#9eaec1;margin-bottom:14px}.progress-track{height:8px;border-radius:10px;background:#29384a;overflow:hidden}.progress-track>div{background:linear-gradient(90deg,#78b983,var(--mint));height:100%;width:0;transition:width .5s ease;border-radius:10px}.job-note{color:#8fa1b2;font-size:12px;line-height:1.8;margin-top:19px}.approval-note{margin-top:19px;padding:14px 16px;border:1px solid #f8c67850;background:#c78c2d12;border-radius:10px;color:#fce2b0}.approval-note strong{font-size:13px}.approval-note p{font-size:12px;margin:6px 0 0;line-height:1.8}.result-icon{font-size:25px;color:var(--mint)}.result-body{min-height:330px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#849ab1}.empty-graphic{font-size:64px;font-family:Arial,sans-serif;color:#5a776f;margin-bottom:10px}.result-body>strong{font-size:17px;color:#d0ddeb}.result-body>p{font-size:12px;line-height:1.9;max-width:340px}.result-body.has-result{display:block;text-align:right;min-height:0;margin-top:24px;color:#dce5ef}.result-body.has-result h3{font-size:17px;color:var(--mint)}.result-body.has-result pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/2 \"IBM Plex Sans Arabic\",Tahoma,sans-serif;background:#081422;border-radius:9px;padding:18px;max-height:360px;overflow-y:auto}.result-body.has-result table{width:100%;border-collapse:collapse;font-size:12px;text-align:right}.result-body.has-result td,.result-body.has-result th{padding:11px 10px;border-bottom:1px solid #ffffff1b}.result-body.has-result th{color:var(--mint);font-weight:700}.table-wrap{width:100%;overflow:auto}.result-body.has-result p{font-size:13px;color:#b6c4d3}\n.notice{position:relative;z-index:5;margin:14px clamp(22px,4vw,82px) 0;border:1px solid #e7ad7d55;background:#9a684323;color:#f5d4aa;border-radius:9px;padding:10px 16px;font-size:12px}.mock-banner{position:relative;z-index:4;background:#ffd08f;color:#382516;text-align:center;padding:9px;font-weight:800;font-size:12px}.hidden{display:none!important}\n.auth-overlay{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(3,9,17,.94);padding:22px}.auth-card{border:1px solid #bdf39d34;background:#142034;border-radius:19px;max-width:480px;text-align:center;padding:42px 35px;box-shadow:0 20px 90px #0008}.lock-icon{font-size:57px;color:var(--mint)}.auth-card h2{font-size:30px}.auth-card p{line-height:2;color:#b5c6d7}.auth-card button{margin:23px auto}.auth-card small{display:block;color:#8fa0b1;line-height:1.9}\n.dev-panel{position:fixed;z-index:10;bottom:65px;left:22px;width:min(365px,calc(100vw - 44px));padding:15px;background:#19273b;border:1px solid #ffd08f66;border-radius:13px;box-shadow:0 15px 45px #0008}.dev-top{display:flex;justify-content:space-between;align-items:center;color:#ffd28b;font-size:13px;margin-bottom:10px}.dev-top button,.dev-show{background:none;border:1px solid #ffd28b55;border-radius:8px;color:#ffe4ae;padding:5px 9px;font-size:11px}.dev-buttons{display:flex;flex-wrap:wrap;gap:6px}.dev-buttons button{font-size:11px;background:#394259;color:#f8f5e9;border:1px solid #a8b6c42a;border-radius:6px;padding:7px 10px}.dev-show{position:fixed;bottom:67px;left:22px;z-index:10;background:#19273b}.sr-only{position:absolute!important;height:1px;width:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}\n@keyframes marquee{to{transform:translateX(50%)}}@keyframes rise{from{opacity:.3;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}@keyframes breathe{50%{transform:scale(1.17);opacity:.55}}@keyframes bars{to{height:23px;opacity:1}}@keyframes rotateGlow{50%{filter:brightness(1.35);transform:scale(1.04)}}\n@media(max-width:1100px){.topbar{gap:12px}.brand{min-width:0}.top-meta{gap:12px}.connectivity{display:none}.hero-tender h2{font-size:29px}.overview-panel{padding:25px}.nav-btn{padding:10px 14px}}\n@media(max-width:800px){.topbar{height:auto;min-height:83px;flex-wrap:wrap;padding-top:16px;padding-bottom:12px}.primary-nav{order:3;width:100%;justify-content:center}.nav-btn{flex:1}.top-meta{margin-right:auto}.tender-layout,.assistant-layout,.work-layout{grid-template-columns:1fr}.hero-tender{min-height:380px}.overview-panel{min-height:220px}.section-heading h1{font-size:42px}.heading-row{gap:15px}.timebox strong{font-size:19px}main{min-height:calc(100vh - 240px)}}\n@media(max-width:500px){.view{padding:25px 18px}.brand-en{font-size:16px}.brandmark{height:38px;width:38px}.brand-ar{font-size:10px}.topbar{padding-left:18px;padding-right:18px}.timebox span{display:none}.heading-row{align-items:start}.update-meta{align-self:end;white-space:nowrap}.hero-tender,.overview-panel,.job-panel,.result-panel,.conversation-panel{padding:22px}.hero-tender h2{font-size:26px}.feature-detail-row{gap:20px}.subtitle{font-size:12px}.ticker-heading div span:last-child{display:none}.voice-stage{max-width:100%}.footer{height:auto;min-height:56px;padding:12px 18px;flex-wrap:wrap}.footer span{font-size:10px}}\n@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}.ticker-track{animation:none!important;max-width:100%;overflow-x:auto}.ticker-set[aria-hidden=\"true\"]{display:none}}\n\n.lightweight *, .lightweight *::before, .lightweight *::after{animation:none!important;transition:none!important;box-shadow:none!important;backdrop-filter:none!important}.lightweight .ambient{display:none}.lightweight .ticker-track{animation:none!important;max-width:100%;overflow-x:auto}.lightweight .ticker-set[aria-hidden=\"true\"]{display:none}\n\n.insight{margin-top:18px;padding:16px 18px;border:1px solid var(--stroke);border-radius:16px;background:var(--surface2)}\n.insight.warn{border-color:rgba(255,210,139,.45)}.insight.review{border-color:rgba(188,243,139,.35)}\n.insight h3{margin:0 0 10px;font-size:16px;color:var(--gold)}\n.insight dl{display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 14px;margin:0 0 10px}\n.insight dt{color:var(--muted);font-size:13px}.insight dd{margin:0;font-size:14px;overflow-wrap:anywhere}\n.insight h4{margin:12px 0 6px;font-size:14px;color:var(--mint)}\n.insight ul{margin:0;padding-inline-start:20px;font-size:14px;line-height:1.7}\n.insight-notes{color:var(--muted)}\n.company-pick select{background:var(--surface);color:var(--white);border:1px solid var(--stroke);border-radius:10px;padding:6px 8px;font:inherit}\n.result-rows{display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 14px}\n.result-rows dt{color:var(--muted)}.result-rows dd{margin:0;overflow-wrap:anywhere}\n.locked-notice{color:var(--gold)}\n@media (max-width:640px){.insight dl,.result-rows{grid-template-columns:1fr}}\n", "type": "text/css; charset=utf-8"}};
 /**
  * وسيط Cloudflare لبوت أقصى الفرات.
  *
@@ -141,6 +2661,8 @@ const FILE_TTL = 3 * 24 * 3600; // ملف الطباعة ينمسح من KV وح
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/aqsa-live/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
+    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
     // AQSA NEXUS Command V2: independent new interface; legacy office and nexus stay intact.
     if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/hq' || url.pathname === '/hq/')) {
       return new Response(HQ_HTML, { headers: {
@@ -883,6 +3405,11 @@ async function officeDecide(request, env) {
   if (!/^[\w-]{1,64}$/.test(tender) || !DECISIONS[d.decision]) return json({ ok: false, error: 'bad decision' }, 400);
   const rec = { tender, title: String(d.title || '').trim().slice(0, 200), decision: d.decision,
     note: String(d.note || '').trim().slice(0, 500), by: 'manager', at: Date.now() };
+  // AQSA LIVE (إذا مفعّل): نفس القرار ينربط بالمناقصة والشركة والتحليل حتى تجهيز الحزمة يتأكد منه. ماكو طريق ثاني للقرار.
+  try {
+    const bound = await bindManagerDecision(env, { tenderId: tender, decision: d.decision, companyId: typeof d.company === 'string' ? d.company.slice(0, 120) : '' });
+    if (bound) rec.bound = { id: bound.decision_id || null, company: bound.company_id || null, ok: !!bound.bindable, why: bound.reason || (bound.analysis_hash ? null : 'no_analysis') };
+  } catch (e) { rec.bound = { id: null, ok: false, why: 'bind_failed' }; }
   list.unshift(rec);
   await kv.put('dec:list', JSON.stringify(list.slice(0, DEC_MAX)));
   await addFeed(env, 'dec', '⚖️ المدير قرر: ' + DECISIONS[rec.decision] + ' · ' + (rec.title || tender) + (rec.note ? ' (' + rec.note.slice(0, 80) + ')' : ''));

@@ -1,0 +1,12 @@
+{
+  "name": "aqsa-live-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Dependency-free AQSA LIVE frontend integration preview",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check src/app.mjs && node --check src/api.mjs && node --check src/model.mjs && node --check src/voice.mjs && node --check src/mock.mjs && node --check scripts/dev-server.mjs"
+  }
+}

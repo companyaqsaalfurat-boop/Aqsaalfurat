@@ -1,0 +1,10 @@
+{
+  // LOCAL CHECK ONLY (scripts/wrangler_local_check.mjs). Not the production config (that is /wrangler.jsonc).
+  // Never deploy with this file: the D1 id is a placeholder and --local keeps everything in .wrangler/.
+  "name": "aqsa-live-local-check",
+  "main": "../../bot/single/worker.js",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": false,
+  "d1_databases": [{ "binding": "AQSA_LIVE_DB", "database_name": "aqsa-live-local", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "kv_namespaces": [{ "binding": "OFFICE_KV", "id": "local-only-office-kv" }]
+}
