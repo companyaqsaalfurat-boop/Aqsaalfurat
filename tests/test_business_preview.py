@@ -1,5 +1,7 @@
 """Real local CLI chain: synthetic CSV -> Decimal -> durable draft, no devices."""
 import json
+import hashlib
+import sqlite3
 from pathlib import Path
 import subprocess
 import sys
@@ -39,6 +41,60 @@ class BusinessPreviewTests(unittest.TestCase):
             self.assertEqual(listed[0]['id'], saved['id'])
             reopened = self.run_cli('estimate_history.py', {'action':'get','estimate_id':saved['id']}, *args)
             self.assertEqual(reopened['estimate'], saved)
+
+    def test_boq_source_is_derived_by_cli_and_survives_restart(self):
+        fixture = json.loads((ROOT/'tests/fixtures/costing-preview.json').read_text())
+        source = dict(schemaVersion=1, as_of=fixture['as_of'], filename='boq-preview.csv',
+                      csv='\ufeff'+(ROOT/'tests/fixtures/boq-preview.csv').read_text(), prices=fixture['prices'])
+        with tempfile.TemporaryDirectory(prefix='aqsa-synthetic-source-') as directory:
+            args = ('--db', str(Path(directory)/'drafts.sqlite3'))
+            payload = dict(action='save_boq', boq=source, idempotency_key='synthetic-source-0001')
+            saved = self.run_cli('estimate_history.py', payload, *args)['estimate']
+            self.assertEqual(saved['report']['estimate_total'], '200')
+            self.assertEqual(saved['source']['filename'], 'boq-preview.csv')
+            self.assertEqual(saved['source']['sha256'], hashlib.sha256(source['csv'].encode()).hexdigest())
+            self.assertEqual(saved['source']['rows'], [{'id':'example-line','line':2}])
+            self.assertNotIn('csv',saved['source'])
+            self.assertEqual(self.run_cli('estimate_history.py', payload, *args)['estimate'], saved)
+            source['csv'] = source['csv'].removeprefix('\ufeff')
+            conflict = self.run_cli('estimate_history.py', payload, *args, status=1)
+            self.assertEqual(conflict, {'ok':False,'error':'idempotency_conflict'})
+            summaries = self.run_cli('estimate_history.py', {'action':'list'}, *args)['estimates']
+            self.assertEqual(summaries[0]['has_source'], True)
+            self.assertNotIn('source', summaries[0])
+            self.assertNotIn('filename', summaries[0])
+            detail = self.run_cli('estimate_history.py', {'action':'get','estimate_id':saved['id']}, *args)
+            self.assertEqual(detail['estimate'], saved)
+
+    def test_frozen_v1_database_requires_explicit_cli_migration(self):
+        from bot.laptop.factory.costing import estimate
+        request = json.loads((ROOT/'tests/fixtures/costing-preview.json').read_text())
+        canonical = lambda value: json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'))
+        request_json, report_json = canonical(request), canonical(estimate(request))
+        draft_id = '00000000-0000-4000-8000-000000000001'
+        with tempfile.TemporaryDirectory(prefix='aqsa-synthetic-migration-') as directory:
+            db = Path(directory)/'legacy.sqlite3'
+            with sqlite3.connect(db) as connection:
+                connection.executescript((ROOT/'tests/fixtures/history-v1.sql').read_text())
+                connection.execute('INSERT INTO estimates VALUES (?,?,?,?,?,?,?,?)', (draft_id,'legacy-key-0001',
+                    '2026-10-20T00:00:00.000000Z','draft',request_json,report_json,
+                    hashlib.sha256(request_json.encode()).hexdigest(),hashlib.sha256(report_json.encode()).hexdigest()))
+            args = ('--db',str(db))
+            before = db.read_bytes()
+            error = self.run_cli('estimate_history.py',{'action':'list'},*args,status=1)
+            self.assertEqual(error,{'ok':False,'error':'migration_required'})
+            self.assertEqual(before,db.read_bytes())
+            self.assertTrue(self.run_cli('estimate_history.py',{'action':'migrate'},*args)['ok'])
+            self.assertTrue(self.run_cli('estimate_history.py',{'action':'migrate'},*args)['ok'])
+            reopened = self.run_cli('estimate_history.py',{'action':'get','estimate_id':draft_id},*args)['estimate']
+            self.assertEqual(reopened['request'],request)
+            self.assertEqual(reopened['report'],json.loads(report_json))
+            self.assertEqual(reopened['id'],draft_id)
+            self.assertEqual(reopened['created_at'],'2026-10-20T00:00:00.000000Z')
+            self.assertIsNone(reopened['source'])
+            self.assertIsNone(reopened['source_sha256'])
+            replay = self.run_cli('estimate_history.py',{'action':'save','request':request,'idempotency_key':'legacy-key-0001'},*args)
+            self.assertEqual(replay['estimate'],reopened)
 
 if __name__ == '__main__':
     unittest.main()

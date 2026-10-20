@@ -12,7 +12,7 @@
     "test:costing": "python3 -m unittest discover -s tests -p test_costing.py -v",
     "test:jobs:e2e": "python3 -m unittest discover -s tests -p test_live_noop_e2e.py -v",
     "test:live:browser": "python3 tests/_live_browser_check.py",
-    "test:business": "python3 -m unittest discover -s tests -p test_boq.py -v && python3 -m unittest discover -s tests -p test_estimate_history.py -v && python3 -m unittest discover -s tests -p test_business_preview.py -v"
+    "test:business": "python3 -m unittest discover -s tests -p test_boq.py -v && python3 -m unittest discover -s tests -p test_estimate_history.py -v && python3 -m unittest discover -s tests -p test_history_sources.py -v && python3 -m unittest discover -s tests -p test_business_preview.py -v"
   },
   "engines": {
     "node": ">=20"

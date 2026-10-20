@@ -76,7 +76,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(get_estimate(self.db, saved['id']), saved)
     def test_foreign_database_permissions_and_corrupt_app_marker_remain_unchanged(self):
         list_estimates(self.db)
-        with sqlite3.connect(self.db) as db: db.execute("UPDATE history_meta SET version=2")
+        with sqlite3.connect(self.db) as db: db.execute("UPDATE history_meta SET version=99")
         os.chmod(self.db, 0o640)
         before = self.db.read_bytes()
         with self.assertRaises(HistoryError) as context: list_estimates(self.db)
