@@ -75,6 +75,9 @@ export function normalizeJob(raw) {
     result: raw.result ?? null,
     error: limited(typeof raw.error === 'string' ? raw.error : raw.error?.message, 300),
     approval_required: state === 'approval_required' || raw.approval_required === true,
+    type: limited(raw.type, 40),
+    uncertain: raw.uncertain === true,
+    reconciled: raw.reconciled === true,
   };
 }
 export function normalizeTurn(response) {

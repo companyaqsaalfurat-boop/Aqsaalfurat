@@ -25,6 +25,8 @@
       <button type="button" class="nav-btn" data-screen="work">المهام</button>
     </nav>
     <div class="top-meta">
+      <label class="company-pick hidden" id="companyPick"><span class="sr-only">الشركة</span><select id="companySelect" aria-label="الشركة"></select></label>
+      <button type="button" id="logoutButton" class="subtle-btn hidden" aria-label="قفل الشاشة وتسجيل الخروج">قفل ⏏</button>
       <div id="connectivity" class="connectivity"><span class="status-pin"></span><span id="connectivityText">جاري الاتصال</span></div>
       <div class="timebox"><strong id="clock">--:--</strong><span id="today">—</span></div>
     </div>
@@ -95,6 +97,7 @@
           <div class="conversation-separator"></div>
           <div class="message-label response-label"><span class="reply-dot"></span> أقصى ترد</div>
           <div id="reply" class="reply-text" aria-live="polite">هلا بيك. أگدر أساعدك تتابع المناقصات والمهام.</div>
+          <section id="insight" class="insight hidden" aria-live="polite" aria-labelledby="insightTitle"><h3 id="insightTitle"></h3><dl id="insightRows"></dl><div id="insightLists"></div><ul id="insightNotes" class="insight-notes"></ul></section>
           <form id="textForm" class="input-area"><label class="sr-only" for="messageInput">طلب للمساعد</label>
             <input id="messageInput" autocomplete="off" spellcheck="false" maxlength="1200" placeholder="اكتب طلبك هنا...">
             <button type="submit" id="sendButton" aria-label="إرسال الطلب">➤</button></form>

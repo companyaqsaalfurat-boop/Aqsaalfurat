@@ -10,7 +10,8 @@
     "test": "node --test tests/*.test.mjs",
     "test:live": "node --test tests/aqsa-*.test.mjs bot/aqsa-core/test/*.test.mjs bot/cloudflare/aqsa-executor/test/*.test.mjs bot/cloudflare/aqsa-live/test/*.test.mjs",
     "live:dev": "npm run build && node scripts/aqsa-live-dev.mjs",
-    "test:ps": "AQSA_PWSH=${AQSA_PWSH:-pwsh} node --test tests/aqsa-adapter-ps.test.mjs"
+    "test:ps": "AQSA_PWSH=${AQSA_PWSH:-pwsh} node --test tests/aqsa-adapter-ps.test.mjs",
+    "test:browser": "node --test tests/aqsa-live-browser.test.mjs"
   },
   "engines": {
     "node": ">=22.16"
