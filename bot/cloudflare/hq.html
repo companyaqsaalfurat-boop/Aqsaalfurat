@@ -292,6 +292,8 @@ body.office-mode #page-office .stage{position:fixed;inset:0;height:100vh;height:
 <button data-page="office"><svg class="icon"><use href="#i-brief"/></svg>المكتب 3D</button>
 <button data-page="tenders"><svg class="icon"><use href="#i-search"/></svg>المناقصات <span class="count" id="nav-tenders">—</span></button>
 <button data-page="decisions"><svg class="icon"><use href="#i-check"/></svg>القرارات <span class="count hot" id="nav-decisions"></span></button>
+<button data-link="/suhail" title="المساعد الصوتي للمناقصات"><svg class="icon"><use href="#i-bot"/></svg>سُهيل — المساعد</button>
+<button data-link="/office#laptop" data-owner title="صوتك يطلع بسماعات اللابتوب"><svg class="icon"><use href="#i-laptop"/></svg>تحچي باللابتوب</button>
 <button data-page="inbox"><svg class="icon"><use href="#i-bell"/></svg>الإشعارات <span class="count hot" id="nav-inbox"></span></button>
 <button data-page="requests" data-owner><svg class="icon"><use href="#i-brief"/></svg>طلبات البوت</button>
 <button data-page="selected"><svg class="icon"><use href="#i-file"/></svg>قائمة الشركة</button>
@@ -444,7 +446,7 @@ function nav(page){if(page==='activity')page='inbox';if(page&&page.startsWith('o
  // داخل المكتب: كل قسم ينفتح بجهازه، بدون ما نطلع من الغرفة
  if(inOffice()&&page!=='office'){if(OFFICE.api&&OFFICE_VIEWS.includes(page)){closeDrawer();closeModal();OFFICE.api.openView(page);return}leaveOffice()}
  S.page=page;for(const el of document.querySelectorAll('.page'))if(!el.closest('#dev-slot'))el.classList.toggle('active',el.id==='page-'+page);for(const el of document.querySelectorAll('[data-page]'))el.classList.toggle('active',el.dataset.page===page);$('crumb').textContent=navNames[page];document.body.classList.remove('menu-open');if(page==='office')return enterOffice();if(location.hash.slice(1)!==page)history.replaceState(null,'','#'+page);window.scrollTo({top:0,behavior:'instant'});renderPage(page)}
-document.querySelectorAll('[data-page],[data-nav]').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.page||b.dataset.nav)));
+document.querySelectorAll('[data-page],[data-nav]').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.page||b.dataset.nav)));document.querySelectorAll('[data-link]').forEach(b=>b.addEventListener('click',()=>location.assign(b.dataset.link)));
 document.querySelectorAll('[data-bell]').forEach(b=>b.onclick=openInbox);
 $('menu-open').onclick=()=>document.body.classList.toggle('menu-open');$('logout').onclick=()=>showLogin('تم تسجيل الخروج');
 async function boot(pin){S.pin=pin;S.loading=true;try{S.status=await api('/office/api');S.role=S.status.role;if(!['owner','manager'].includes(S.role))throw new Error('صلاحيات غير معروفة');$('login').hidden=true;$('app').hidden=false;$('role-label').textContent=S.role==='owner'?'حارث · كل الصلاحيات':'المدير · المناقصات';$('bottom-nav').hidden=false;document.querySelectorAll('[data-owner]').forEach(el=>el.hidden=!roleOwner());try{sessionStorage.setItem('aqsa-hq-session',pin)}catch{}$('connection').className='tag green';$('connection').innerHTML='<span class="dot"></span> متصل بالنظام';const h=decodeURIComponent(location.hash.slice(1));nav(navNames[h]||h==='activity'||h.startsWith('office/')?h:'overview');await refreshAll();}catch(err){showLogin(err.message||'تعذر تسجيل الدخول')}finally{S.loading=false}}
