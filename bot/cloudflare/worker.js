@@ -1,3 +1,5 @@
+import {liveWorkerFetch} from './aqsa-integration/worker.mjs';
+const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 /**
  * وسيط Cloudflare لبوت أقصى الفرات.
  *
@@ -141,6 +143,7 @@ const FILE_TTL = 3 * 24 * 3600; // ملف الطباعة ينمسح من KV وح
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
     // AQSA NEXUS Command V2: independent new interface; legacy office and nexus stay intact.
     if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/hq' || url.pathname === '/hq/')) {
       return new Response(HQ_HTML, { headers: {

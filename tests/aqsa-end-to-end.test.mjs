@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {startDevelopmentServer} from '../scripts/aqsa-live-dev.mjs';
+import {createApi,AuthRequired} from '../bot/cloudflare/aqsa-live/src/api.mjs';
+import {signDevice} from '../bot/cloudflare/aqsa-executor/crypto.mjs';
+test('real HTTP UI adapter -> authenticated executor -> real CORE -> signed mock laptop',async t=>{
+ const server=await startDevelopmentServer({port:0,mockLaptop:false});t.after(()=>server.close());
+ const {origin}=server;let cookie='';
+ const fetchImpl=async(path,options={})=>fetch(origin+path,{...options,headers:{...options.headers,origin,...(cookie?{cookie}:{})}});
+ const api=createApi({fetchImpl,useSessionCsrf:true});await assert.rejects(()=>api.getTenders(),AuthRequired);
+ const login=await fetchImpl('/api/aqsa/v1/session/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pin:'DEV-ONLY'})});assert.equal(login.status,200);cookie=login.headers.get('set-cookie').split(';')[0];
+ const list=await api.getTenders();assert.ok(list.items.length);assert.equal(list.items[0].is_mock,true);assert.ok(list.items[0].closing_date);
+ const request=text=>({request_id:crypto.randomUUID(),conversation_id:'e2e',text,client:'aqsa-live'});
+ await api.turn(request('دور مناقصات كركوك'));await api.turn(request('الأولى'));
+ const analysis=await api.turn(request('حلللي هاي المناقصة'));assert.equal(analysis.data.details.company_id,'DEMO_CO_A');
+ const draft=await api.turn(request('جهزلي كتاب تخويل'));assert.equal(draft.data.spec.preview_metadata.final_file_created,false);
+ const entry=await api.turn(request('ندخل المناقصة'));assert.equal(entry.status,'approval_required');
+ const spoken=await api.turn(request('نعم موافق'));assert.equal(spoken.status,'clarification');
+ const pack=await api.turn(request('جهز حزمة مناقصة'));assert.equal(pack.status,'clarification');
+ const body=request('افحص اتصال اللابتوب'),queued=await api.turn(body);assert.equal(queued.job.state,'queued');assert.deepEqual(await api.turn(body),queued);
+ const offline=await api.job(queued.job.job_id);assert.equal(offline.state,'offline');
+ const signed=async(action,data={})=>{
+  const path='/api/aqsa/v1/agent/'+action,raw=JSON.stringify(data),timestamp=String(Math.floor(Date.now()/1000)),nonce=crypto.randomUUID();
+  const signature=await signDevice({secret:server.deviceSecret,method:'POST',path,body:raw,timestamp,nonce});
+  return fetchImpl(path,{method:'POST',headers:{'x-aqsa-device-id':'dev_mock','x-aqsa-timestamp':timestamp,'x-aqsa-nonce':nonce,'x-aqsa-signature':signature},body:raw});
+ };
+ const claim=await (await signed('claim')).json();assert.equal(claim.job.job_id,queued.job.job_id);assert.equal(claim.job.type,'mock_noop');
+ assert.equal((await api.job(queued.job.job_id)).state,'running');
+ assert.equal((await signed('ack',{job_id:claim.job.job_id,lease_token:claim.job.lease_token})).status,200);
+ assert.equal((await signed('result',{job_id:claim.job.job_id,lease_token:claim.job.lease_token,state:'completed',result:{label:'MOCK_NOOP_ONLY'}})).status,200);
+ assert.equal((await api.job(queued.job.job_id)).state,'completed');
+ assert.equal((await api.job(queued.job.job_id)).result.label,'MOCK_NOOP_ONLY');
+ const approve=await fetchImpl('/api/aqsa/v1/approvals/'+entry.approval.approval_id+'/decision',{method:'POST',body:JSON.stringify({decision:'approve'})});assert.equal(approve.status,403);
+ assert.match(await (await fetchImpl('/aqsa-live/')).text(),/AQSA LIVE/);
+});

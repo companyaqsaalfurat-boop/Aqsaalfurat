@@ -1,0 +1,145 @@
+import {ApiError,validateOperation} from './validation.mjs';
+import {randomId} from './crypto.mjs';
+const copy=x=>x===undefined?undefined:structuredClone(x);
+export class MemoryStore {
+ constructor(){this.requests=new Map();this.jobs=new Map();this.approvals=new Map();this.sessions=new Map();this.devices=new Map();this.nonces=new Map();this.audit=[];this.budgets=new Map();this.usage=new Map();}
+ log(type,entity,actor,now,details={}){this.audit.push({type,entity,actor,at:now,details:copy(details)});}
+ async beginRequest({userId,requestId,hash,now}) {
+   const key=`${userId}:${requestId}`,old=this.requests.get(key);
+   if(old){if(old.hash!==hash)throw new ApiError('REQUEST_ID_CONFLICT',409);return old.response?{state:'replay',response:copy(old.response)}:{state:'pending'};}
+   this.requests.set(key,{hash,at:now,response:null});return {state:'new'};
+ }
+ async finishRequest({userId,requestId,response,now}) {
+   const r=this.requests.get(`${userId}:${requestId}`);if(!r)throw new ApiError('REQUEST_NOT_FOUND',500);
+   r.response=copy(response);r.finishedAt=now;
+ }
+ async loadSession(userId,conversationId,now){
+   const item=this.sessions.get(`${userId}:${conversationId}`);
+   return !item||item.expiresAt<=now?{}:copy(item.data);
+ }
+ async saveSession(userId,conversationId,data,now,ttl=900){
+   const safe={companyId:data.companyId??null,selectedTenderId:data.selectedTenderId??null,analyzedTenderId:data.analyzedTenderId??null,tenderIds:(data.tenderIds||[]).slice(0,20),lastJobId:data.lastJobId??null};
+   this.sessions.set(`${userId}:${conversationId}`,{data:safe,expiresAt:now+ttl});
+ }
+ async newJob({userId,requestId,action,type,params,title,approvalRequired=false,now,ttl=300,summary=''}) {
+   const existing=[...this.jobs.values()].find(j=>j.userId===userId&&j.requestId===requestId);
+   if(existing)return {job:copy(existing),approval:existing.approvalId?copy(this.approvals.get(existing.approvalId)):null};
+   const operation=validateOperation(type,params);
+   const job={jobId:randomId('job'),userId,requestId,action,...operation,title,state:approvalRequired?'approval_required':'queued',createdAt:now,updatedAt:now,leaseUntil:null,leaseToken:null,leaseDevice:null,attempts:0,maxAttempts:2,ackAt:null,result:null,error:null,uncertain:false,approvalId:null};
+   let approval=null;
+   if(approvalRequired){
+     approval={approvalId:randomId('apr'),jobId:job.jobId,userId,action,summary:summary.slice(0,160),fingerprint:await import('./crypto.mjs').then(m=>m.fingerprint({type:job.type,params:job.params,action:job.action,job_id:job.jobId})),state:'pending',expiresAt:now+ttl,decidedBy:null,createdAt:now};
+     job.approvalId=approval.approvalId;this.approvals.set(approval.approvalId,approval);
+   }
+   this.jobs.set(job.jobId,job);
+   this.log('job_created',job.jobId,userId,now,{type,requiresApproval:approvalRequired});
+   return {job:copy(job),approval:copy(approval)};
+ }
+ async readJob(jobId){return copy(this.jobs.get(jobId)??null);}
+ async readApproval(approvalId){return copy(this.approvals.get(approvalId)??null);}
+ async decideApproval(approvalId,decision,actor,now,enabledOperations) {
+   const a=this.approvals.get(approvalId);
+   if(!a)throw new ApiError('NOT_FOUND',404);
+   if(a.state!=='pending')throw new ApiError('APPROVAL_REPLAY',409);
+   if(a.expiresAt<=now)throw new ApiError('APPROVAL_EXPIRED',409);
+   const j=this.jobs.get(a.jobId);
+   if(!j || j.approvalId!==approvalId || j.action!==a.action || j.state!=='approval_required')throw new ApiError('APPROVAL_JOB_MISMATCH',409);
+   const {fingerprint}=await import('./crypto.mjs');
+   if(await fingerprint({type:j.type,params:j.params,action:j.action,job_id:j.jobId})!==a.fingerprint)throw new ApiError('APPROVAL_ACTION_CHANGED',409);
+   if(!['approve','reject'].includes(decision))throw new ApiError('INVALID_DECISION');
+   a.state=decision==='approve'?'approved':'rejected';a.decidedBy=actor;a.decidedAt=now;
+   if(decision==='reject'){j.state='failed';j.error='REJECTED';}
+   else if(j.type==='record_decision'){j.state='completed';j.result={management_approved:true,no_external_submission:true};}
+   else if(enabledOperations.includes(j.type)){j.state='queued';}
+   else {j.state='failed';j.error='OPERATION_DISABLED';}
+   j.updatedAt=now;this.log('approval_decided',a.approvalId,actor,now,{decision,jobId:j.jobId,jobState:j.state});
+   return {approval:copy(a),job:copy(j)};
+ }
+ async hasApprovedTenderDecision(tenderId){return [...this.approvals.values()].some(a=>a.action==='enter_tender' && a.state==='approved' && this.jobs.get(a.jobId)?.params.tender_id===tenderId);}
+ async rememberNonce(deviceId,nonce,now){
+   const key=`${deviceId}:${nonce}`;if(this.nonces.has(key))return false;
+   for(const [k,t] of this.nonces)if(now-t>300)this.nonces.delete(k);
+   this.nonces.set(key,now);return true;
+ }
+ async heartbeat(deviceId,now){this.devices.set(deviceId,{lastSeen:now});this.log('device_seen',deviceId,deviceId,now);}
+ async deviceStatus(now,maxAge=75){const list=[...this.devices.values()];return {online:list.some(d=>now-d.lastSeen<=maxAge),lastSeen:Math.max(0,...list.map(d=>d.lastSeen))||null};}
+ async sweepLeases(now){
+   for(const j of this.jobs.values()){
+     if(j.state==='running'&&j.leaseUntil<=now){
+       if(j.ackAt!==null || j.type!=='mock_noop'){
+         j.state='failed';j.error='UNCERTAIN_AFTER_LEASE';j.uncertain=true;
+         this.log('job_uncertain',j.jobId,'system',now);continue;
+       }
+       j.state=j.attempts>=j.maxAttempts?'failed':'queued';j.error=j.state==='failed'?'ATTEMPTS_EXHAUSTED':null;
+     }
+   }
+ }
+ async claim(deviceId,now,enabledOperations,leaseSeconds=60){
+   await this.sweepLeases(now);
+   const job=[...this.jobs.values()].find(j=>['queued','offline'].includes(j.state) && enabledOperations.includes(j.type));
+   if(!job)return null;
+   job.state='running';job.attempts++;job.leaseToken=randomId('lease');job.leaseDevice=deviceId;job.leaseUntil=now+leaseSeconds;job.ackAt=null;job.updatedAt=now;
+   this.log('job_claimed',job.jobId,deviceId,now,{attempt:job.attempts});
+   return copy(job);
+ }
+ async ack(jobId,deviceId,leaseToken,now) {
+   const j=this.jobs.get(jobId);
+   if(!j||j.state!=='running'||j.leaseToken!==leaseToken||j.leaseDevice!==deviceId||j.leaseUntil<=now)throw new ApiError('INVALID_LEASE',409);
+   j.ackAt=now;this.log('job_ack',jobId,deviceId,now);return copy(j);
+ }
+ async complete(jobId,deviceId,leaseToken,outcome,now) {
+   const j=this.jobs.get(jobId);
+   if(!j||j.state!=='running'||j.leaseToken!==leaseToken||j.leaseDevice!==deviceId||j.leaseUntil<=now||j.ackAt===null)throw new ApiError('INVALID_LEASE',409);
+   if(!['completed','failed','uncertain'].includes(outcome.state))throw new ApiError('INVALID_RESULT');
+   j.state=outcome.state==='uncertain'?'failed':outcome.state;
+   j.error=outcome.state==='completed'?null:(outcome.state==='uncertain'?'UNCERTAIN_SIDE_EFFECT':'AGENT_FAILED');
+   j.uncertain=outcome.state==='uncertain';j.result=outcome.state==='completed'?copy(outcome.result??{ok:true}):null;
+   j.updatedAt=now;this.log('job_finished',jobId,deviceId,now,{state:j.state,error:j.error});
+   return copy(j);
+ }
+ async expireApprovals(now){
+   for(const a of this.approvals.values())if(a.state==='pending'&&a.expiresAt<=now){
+     const j=this.jobs.get(a.jobId);
+     if(j?.state==='approval_required'){j.state='failed';j.error='APPROVAL_EXPIRED';j.updatedAt=now;
+       this.log('approval_expired',a.approvalId,'system',now);}
+   }
+ }
+ async reviewItems(now,olderThan=300){
+   const requests=[...this.requests.entries()].filter(([key,r])=>r.response===null&&now-r.at>=olderThan).map(([key])=>key);
+   const uncertainJobs=[...this.jobs.values()].filter(j=>j.uncertain).map(j=>j.jobId);
+   return {pendingRequests:requests,uncertainJobs};
+ }
+ async updateOffline(now,staleAfter=75){
+   if((await this.deviceStatus(now,staleAfter)).online)return;
+   for(const j of this.jobs.values()){
+     if(j.state==='queued'){j.state='offline';j.updatedAt=now;this.log('job_offline',j.jobId,'system',now);}
+   }
+ }
+ async monthTotal(month){
+   const b=this.budgets.get(month);
+   const rows=[...this.usage.values()].filter(x=>x.month===month);
+   return {month,limitMicros:b?.limitMicros??null,reservedMicros:b?.reservedMicros??null,
+     estimatedActualMicros:rows.reduce((a,r)=>a+r.chargedMicros,0),apiCalls:rows.reduce((a,r)=>a+r.calls,0),
+     providerErrors:rows.filter(r=>r.providerError).length,
+     warning:b?b.reservedMicros>=b.limitMicros*0.8:false};
+ }
+ async provisionBudget(month,limitMicros){this.budgets.set(month,{limitMicros,reservedMicros:0});}
+ async reserveAI({month,requestId,estimateMicros,now,provider,model}){
+   const budget=this.budgets.get(month);
+   if(!budget)throw new ApiError('BUDGET_NOT_CONFIGURED',503);
+   if(!Number.isSafeInteger(estimateMicros)||estimateMicros<=0)throw new ApiError('INVALID_ESTIMATE');
+   if(this.usage.has(requestId))return {invoke:false,record:copy(this.usage.get(requestId))};
+   if(budget.reservedMicros+estimateMicros>budget.limitMicros)throw new ApiError('BUDGET_EXCEEDED',429);
+   budget.reservedMicros+=estimateMicros;
+   const record={requestId,month,estimateMicros,provider,model,started:false,calls:0,inputTokens:0,outputTokens:0,chargedMicros:0,audioSeconds:0,providerError:null,createdAt:now};
+   this.usage.set(requestId,record);return {invoke:true,record:copy(record)};
+ }
+ async startAI(requestId){
+   const row=this.usage.get(requestId);if(!row||row.started)throw new ApiError('AI_REQUEST_REPLAY',409);
+   row.started=true;row.calls=1;return copy(row);
+ }
+ async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null}){
+   const r=this.usage.get(requestId);if(!r||!r.started)throw new ApiError('NOT_FOUND',404);
+   r.inputTokens=inputTokens;r.outputTokens=outputTokens;r.chargedMicros=chargedMicros;r.audioSeconds=audioSeconds;r.providerError=providerError?String(providerError).slice(0,60):null;return copy(r);
+ }
+}

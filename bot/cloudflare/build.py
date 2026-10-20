@@ -1,5 +1,6 @@
 """يولّد bot/single/worker.js: الوسيط ويه صفحة المكتب وNEXUS والتطبيق والمكتب 3D بداخله، حتى ينلصق بـ Cloudflare كملف واحد."""
 import json
+from bundle_modules import bundle_named
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -14,6 +15,18 @@ for name, marker in (('office.html', "'/*OFFICE_HTML*/'"), ('nexus.html', "'/*NE
 js = (here / 'office3d.js').read_text(encoding='utf-8')
 assert src.count("'/*OFFICE3D_JS*/'") == 1, 'marker missing: OFFICE3D_JS'
 src = src.replace("'/*OFFICE3D_JS*/'", json.dumps(js, ensure_ascii=False).replace('</script', '<\\/script'))
+assets = {}
+for f in sorted((here / 'aqsa-live').rglob('*')):
+    if not f.is_file() or not (f.suffix in ('.html', '.css') or (f.suffix == '.mjs' and f.parent.name == 'src')): continue
+    relative = f.relative_to(here / 'aqsa-live').as_posix()
+    key = '/aqsa-live/' + ('' if relative == 'index.html' else relative)
+    assets[key] = {'body': f.read_text(encoding='utf-8'), 'type': {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8'}[f.suffix]}
+(here / 'aqsa-integration' / 'dev-assets.json').write_text(json.dumps(assets, ensure_ascii=False), encoding='utf-8')
+assert src.count("'/*LIVE_ASSETS*/'") == 1
+src = src.replace("'/*LIVE_ASSETS*/'", json.dumps(assets, ensure_ascii=False))
+bundled, module_name = bundle_named(here / 'aqsa-integration' / 'worker.mjs')
+assert src.count("import {liveWorkerFetch} from './aqsa-integration/worker.mjs';") == 1
+src = bundled + '\n' + src.replace("import {liveWorkerFetch} from './aqsa-integration/worker.mjs';", 'const {liveWorkerFetch} = ' + module_name + ';')
 out = here.parent / 'single' / 'worker.js'
 out.write_text(src, encoding='utf-8')
 print('wrote', out, out.stat().st_size, 'bytes')

@@ -1,0 +1,179 @@
+import {ApiError,validateOperation} from './validation.mjs';
+import {fingerprint,randomId} from './crypto.mjs';
+const decode=x=>x===null||x===undefined?null:JSON.parse(x);
+const body=x=>JSON.stringify(x);
+const first=async(db,sql,...params)=>db.prepare(sql).bind(...params).first();
+const run=async(db,sql,...params)=>db.prepare(sql).bind(...params).run();
+const all=async(db,sql,...params)=>(await db.prepare(sql).bind(...params).all()).results;
+const jobRow=r=>!r?null:({
+ jobId:r.job_id,userId:r.user_id,requestId:r.request_id,action:r.action,type:r.type,params:decode(r.params_json),
+ title:r.title,state:r.state,createdAt:r.created_at,updatedAt:r.updated_at,leaseUntil:r.lease_until,leaseToken:r.lease_token,
+ leaseDevice:r.lease_device,attempts:r.attempts,maxAttempts:r.max_attempts,ackAt:r.ack_at,result:decode(r.result_json),
+ error:r.error,uncertain:r.uncertain===1,approvalId:r.approval_id
+});
+const approvalRow=r=>!r?null:({
+ approvalId:r.approval_id,jobId:r.job_id,userId:r.user_id,action:r.action,summary:r.summary,
+ fingerprint:r.fingerprint,expiresAt:r.expires_at,state:r.state,decidedBy:r.decided_by,createdAt:r.created_at
+});
+export class D1Store {
+ constructor(db){if(!db?.prepare||!db?.batch)throw new Error('D1_BINDING_REQUIRED');this.db=db;}
+ async beginRequest({userId,requestId,hash,now}){
+   const inserted=await run(this.db,'INSERT OR IGNORE INTO aqex_requests(user_id,request_id,hash,at) VALUES(?,?,?,?)',userId,requestId,hash,now);
+   const r=await first(this.db,'SELECT hash,response_json FROM aqex_requests WHERE user_id=? AND request_id=?',userId,requestId);
+   if(r.hash!==hash)throw new ApiError('REQUEST_ID_CONFLICT',409);
+   return r.response_json?{state:'replay',response:decode(r.response_json)}:
+      inserted.meta?.changes===1? {state:'new'}:{state:'pending'};
+ }
+ async finishRequest({userId,requestId,response,now}){
+   const r=await first(this.db,'UPDATE aqex_requests SET response_json=?,finished_at=? WHERE user_id=? AND request_id=? AND response_json IS NULL RETURNING request_id',body(response),now,userId,requestId);
+   if(!r)throw new ApiError('REQUEST_NOT_FOUND',409);
+ }
+ async loadSession(userId,conversationId,now){
+   const r=await first(this.db,'SELECT data_json FROM aqex_sessions WHERE user_id=? AND conversation_id=? AND expires_at>?',userId,conversationId,now);
+   return r?decode(r.data_json):{};
+ }
+ async saveSession(userId,conversationId,data,now,ttl=900){
+   const safe={companyId:data.companyId??null,selectedTenderId:data.selectedTenderId??null,analyzedTenderId:data.analyzedTenderId??null,tenderIds:(data.tenderIds||[]).slice(0,20),lastJobId:data.lastJobId??null};
+   await run(this.db,`INSERT INTO aqex_sessions(user_id,conversation_id,data_json,expires_at) VALUES(?,?,?,?)
+    ON CONFLICT(user_id,conversation_id) DO UPDATE SET data_json=excluded.data_json,expires_at=excluded.expires_at`,
+    userId,conversationId,body(safe),now+ttl);
+ }
+ async readJob(jobId){return jobRow(await first(this.db,'SELECT * FROM aqex_jobs WHERE job_id=?',jobId));}
+ async readApproval(approvalId){return approvalRow(await first(this.db,'SELECT * FROM aqex_approvals WHERE approval_id=?',approvalId));}
+ async newJob({userId,requestId,action,type,params,title,approvalRequired=false,now,ttl=300,summary=''}) {
+   const old=await first(this.db,'SELECT * FROM aqex_jobs WHERE user_id=? AND request_id=?',userId,requestId);
+   if(old)return {job:jobRow(old),approval:old.approval_id?await this.readApproval(old.approval_id):null};
+   const op=validateOperation(type,params);
+   const jobId=randomId('job'), approvalId=approvalRequired?randomId('apr'):null;
+   const hash=approvalRequired?await fingerprint({type:op.type,params:op.params,action,job_id:jobId}):null;
+   const statements=[this.db.prepare(`INSERT OR IGNORE INTO aqex_jobs(job_id,user_id,request_id,action,type,params_json,title,state,created_at,updated_at,approval_id)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(jobId,userId,requestId,action,op.type,body(op.params),title,approvalRequired?'approval_required':'queued',now,now,approvalId)];
+   if(approvalRequired)statements.push(this.db.prepare(`INSERT INTO aqex_approvals(approval_id,job_id,user_id,action,summary,fingerprint,state,expires_at,created_at)
+      SELECT ?,?,?,?,?,?,'pending',?,? WHERE EXISTS(SELECT 1 FROM aqex_jobs WHERE job_id=?)`)
+     .bind(approvalId,jobId,userId,action,summary.slice(0,160),hash,now+ttl,now,jobId));
+   statements.push(this.db.prepare(`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) SELECT 'job_created',job_id,user_id,created_at,type FROM aqex_jobs WHERE job_id=?`).bind(jobId));
+   await this.db.batch(statements);
+   const result=await first(this.db,'SELECT * FROM aqex_jobs WHERE user_id=? AND request_id=?',userId,requestId);
+   return {job:jobRow(result),approval:result.approval_id?await this.readApproval(result.approval_id):null};
+ }
+ async decideApproval(approvalId,decision,actor,now,enabledOperations){
+   if(!['approve','reject'].includes(decision))throw new ApiError('INVALID_DECISION');
+   const a=await this.readApproval(approvalId);
+   if(!a)throw new ApiError('NOT_FOUND',404);
+   if(a.state!=='pending')throw new ApiError('APPROVAL_REPLAY',409);
+   if(a.expiresAt<=now)throw new ApiError('APPROVAL_EXPIRED',409);
+   const j=await this.readJob(a.jobId);
+   if(!j||j.approvalId!==approvalId||j.action!==a.action||j.state!=='approval_required')throw new ApiError('APPROVAL_JOB_MISMATCH',409);
+   if(await fingerprint({type:j.type,params:j.params,action:j.action,job_id:j.jobId})!==a.fingerprint)throw new ApiError('APPROVAL_ACTION_CHANGED',409);
+   const dispatchEnabled=decision==='approve'&&enabledOperations.includes(j.type)?1:0;
+   const r=await first(this.db,`UPDATE aqex_approvals SET state=?,decided_by=?,decided_at=?,dispatch_enabled=?
+     WHERE approval_id=? AND state='pending' AND expires_at>? AND fingerprint=?
+       AND EXISTS(SELECT 1 FROM aqex_jobs WHERE job_id=aqex_approvals.job_id AND state='approval_required'
+       AND approval_id=aqex_approvals.approval_id AND action=aqex_approvals.action)
+     RETURNING *`,decision==='approve'?'approved':'rejected',actor,now,dispatchEnabled,approvalId,now,a.fingerprint);
+   if(!r)throw new ApiError('APPROVAL_REPLAY',409);
+   return {approval:approvalRow(r),job:await this.readJob(a.jobId)};
+ }
+ async rememberNonce(deviceId,nonce,now){
+   await run(this.db,'DELETE FROM aqex_nonces WHERE at<?',now-300);
+   const r=await run(this.db,'INSERT OR IGNORE INTO aqex_nonces(device_id,nonce,at) VALUES(?,?,?)',deviceId,nonce,now);
+   return r.meta?.changes===1;
+ }
+ async heartbeat(deviceId,now){
+   await run(this.db,`INSERT INTO aqex_devices(device_id,last_seen) VALUES(?,?)
+      ON CONFLICT(device_id) DO UPDATE SET last_seen=excluded.last_seen`,deviceId,now);
+ }
+ async deviceStatus(now,maxAge=75){
+   const r=await first(this.db,'SELECT MAX(last_seen) AS last_seen FROM aqex_devices');
+   return {online:r?.last_seen!=null && now-r.last_seen<=maxAge,lastSeen:r?.last_seen??null};
+ }
+ async expireApprovals(now){
+   await run(this.db,`UPDATE aqex_jobs SET state='failed',error='APPROVAL_EXPIRED',updated_at=?
+     WHERE state='approval_required' AND approval_id IN(
+      SELECT approval_id FROM aqex_approvals WHERE state='pending' AND expires_at<=?)`,now,now);
+ }
+ async reviewItems(now,olderThan=300){
+   const pending=await all(this.db,'SELECT user_id,request_id FROM aqex_requests WHERE response_json IS NULL AND at<=?',now-olderThan);
+   const uncertain=await all(this.db,'SELECT job_id FROM aqex_jobs WHERE uncertain=1');
+   return {pendingRequests:pending.map(x=>({userId:x.user_id,requestId:x.request_id})),uncertainJobs:uncertain.map(x=>x.job_id)};
+ }
+ async updateOffline(now,staleAfter=75){
+   if((await this.deviceStatus(now,staleAfter)).online)return;
+   await run(this.db,`UPDATE aqex_jobs SET state='offline',updated_at=? WHERE state='queued'`,now);
+ }
+ async sweepLeases(now){
+   // On uncertain Windows side effects, never automatically retry after a crash.
+   await run(this.db,`UPDATE aqex_jobs SET state='failed',error='UNCERTAIN_AFTER_LEASE',uncertain=1,updated_at=?
+      WHERE state='running' AND lease_until<=? AND (ack_at IS NOT NULL OR type!='mock_noop')`,now,now);
+   await run(this.db,`UPDATE aqex_jobs SET state=CASE WHEN attempts>=max_attempts THEN 'failed' ELSE 'queued' END,
+      error=CASE WHEN attempts>=max_attempts THEN 'ATTEMPTS_EXHAUSTED' ELSE NULL END,updated_at=?
+      WHERE state='running' AND lease_until<=? AND ack_at IS NULL AND type='mock_noop'`,now,now);
+ }
+ async claim(deviceId,now,enabledOperations,leaseSeconds=60){
+   await this.sweepLeases(now);
+   if(!enabledOperations?.length)return null;
+   const placeholders=enabledOperations.map(()=>'?').join(',');
+   const token=randomId('lease');
+   const r=await first(this.db,`UPDATE aqex_jobs SET state='running', attempts=attempts+1,lease_token=?,lease_device=?,
+      lease_until=?,ack_at=NULL,updated_at=?
+      WHERE job_id=(SELECT job_id FROM aqex_jobs WHERE state IN ('queued','offline') AND type IN (${placeholders})
+        ORDER BY created_at,job_id LIMIT 1) AND state IN ('queued','offline') RETURNING *`,
+      token,deviceId,now+leaseSeconds,now,...enabledOperations);
+   return jobRow(r);
+ }
+ async ack(jobId,deviceId,leaseToken,now){
+   const r=await first(this.db,`UPDATE aqex_jobs SET ack_at=? WHERE job_id=? AND state='running'
+     AND lease_token=? AND lease_device=? AND lease_until>? AND ack_at IS NULL RETURNING *`,
+     now,jobId,leaseToken,deviceId,now);
+   if(!r) {
+     const old=await this.readJob(jobId);
+     if(old?.state==='running'&&old.leaseDevice===deviceId&&old.leaseToken===leaseToken&&old.leaseUntil>now&&old.ackAt!==null)return old;
+     throw new ApiError('INVALID_LEASE',409);
+   }
+   return jobRow(r);
+ }
+ async complete(jobId,deviceId,leaseToken,outcome,now){
+   if(!['completed','failed','uncertain'].includes(outcome.state))throw new ApiError('INVALID_RESULT');
+   const error=outcome.state==='completed'?null:outcome.state==='uncertain'?'UNCERTAIN_SIDE_EFFECT':'AGENT_FAILED';
+   const r=await first(this.db,`UPDATE aqex_jobs SET state=?,error=?,uncertain=?,result_json=?,updated_at=?
+      WHERE job_id=? AND state='running' AND lease_token=? AND lease_device=? AND lease_until>? AND ack_at IS NOT NULL RETURNING *`,
+     outcome.state==='uncertain'?'failed':outcome.state,error,outcome.state==='uncertain'?1:0,
+     outcome.state==='completed'?body(outcome.result??{ok:true}):null,now,jobId,leaseToken,deviceId,now);
+   if(!r)throw new ApiError('INVALID_LEASE',409);
+   return jobRow(r);
+ }
+ async hasApprovedTenderDecision(tenderId){
+   const r=await first(this.db,`SELECT 1 AS ok FROM aqex_approvals a JOIN aqex_jobs j ON j.job_id=a.job_id
+      WHERE a.action='enter_tender' AND a.state='approved' AND json_extract(j.params_json,'$.tender_id')=? LIMIT 1`,tenderId);
+   return Boolean(r);
+ }
+ async monthTotal(month){
+   const budget=await first(this.db,'SELECT * FROM aqex_budget WHERE month=?',month);
+   const r=await first(this.db,'SELECT COALESCE(SUM(charged_micros),0) AS cost,COALESCE(SUM(calls),0) AS calls,COALESCE(SUM(CASE WHEN provider_error IS NOT NULL THEN 1 ELSE 0 END),0) AS errors FROM aqex_usage WHERE month=?',month);
+   return {month,limitMicros:budget?.limit_micros??null,reservedMicros:budget?.reserved_micros??null,
+    estimatedActualMicros:r.cost,apiCalls:r.calls,providerErrors:r.errors,warning:budget?budget.reserved_micros>=budget.limit_micros*0.8:false};
+ }
+ async provisionBudget(month,limitMicros){
+   await run(this.db,'INSERT INTO aqex_budget(month,limit_micros) VALUES(?,?)',month,limitMicros);
+ }
+ async reserveAI({month,requestId,estimateMicros,provider,model,now}){
+   if(!Number.isSafeInteger(estimateMicros)||estimateMicros<=0)throw new ApiError('INVALID_ESTIMATE');
+   const old=await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId);
+   if(old)return {invoke:false,record:old};
+   if(!await first(this.db,'SELECT month FROM aqex_budget WHERE month=?',month))throw new ApiError('BUDGET_NOT_CONFIGURED',503);
+   try{
+     const r=await run(this.db,`INSERT OR IGNORE INTO aqex_usage(request_id,month,estimate_micros,provider,model,created_at) VALUES(?,?,?,?,?,?)`,requestId,month,estimateMicros,provider,model,now);
+     if(r.meta?.changes!==1)return {invoke:false,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
+   }catch(e){throw new ApiError('BUDGET_EXCEEDED',429);}
+   return {invoke:true,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
+ }
+ async startAI(requestId){
+   const r=await first(this.db,'UPDATE aqex_usage SET started=1,calls=1 WHERE request_id=? AND started=0 RETURNING *',requestId);
+   if(!r)throw new ApiError('AI_REQUEST_REPLAY',409);return r;
+ }
+ async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null}){
+   const r=await first(this.db,`UPDATE aqex_usage SET input_tokens=?,output_tokens=?,charged_micros=?,audio_seconds=?,provider_error=?
+     WHERE request_id=? AND started=1 RETURNING *`,inputTokens,outputTokens,chargedMicros,audioSeconds,providerError,requestId);
+   if(!r)throw new ApiError('NOT_FOUND',404);return r;
+ }
+}
