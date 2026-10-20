@@ -4,6 +4,8 @@ import {fileURLToPath} from 'node:url';
 
 const RUNNER = fileURLToPath(new URL('../bot/laptop/factory/costing.py', import.meta.url));
 const BOQ_RUNNER = fileURLToPath(new URL('../bot/laptop/factory/boq.py', import.meta.url));
+const QUOTE_RUNNER = fileURLToPath(new URL('../bot/laptop/factory/quotation_compare.py', import.meta.url));
+const QUOTE_CODES = new Set(['invalid_schema','invalid_quote','invalid_terms','invalid_date','duplicate_quote_id','invalid_costing_input','input_too_large','invalid_json','duplicate_field']);
 const BOQ_CODES = new Set(['invalid_schema', 'invalid_filename', 'invalid_encoding', 'input_too_large', 'invalid_headers', 'invalid_csv', 'invalid_row', 'empty_boq', 'too_many_rows', 'cell_too_large', 'duplicate_id', 'invalid_quantity', 'invalid_category', 'reserved_price_id', 'invalid_costing_input', 'invalid_json', 'duplicate_field']);
 const INPUT_LIMIT = 2 * 1024 * 1024;
 const OUTPUT_LIMIT = 4 * 1024 * 1024;
@@ -52,11 +54,12 @@ async function readBody(request) {
   }
 }
 
-function compute(input, signal, timeoutMs, importing) {
+function compute(input, signal, timeoutMs, mode) {
+  const importing=mode==='boq', comparing=mode==='quotes';
   return new Promise(resolve => {
     let child;
     try {
-      child = spawn('python3', [importing ? BOQ_RUNNER : RUNNER], {shell:false, stdio:['pipe', 'pipe', 'pipe']});
+      child = spawn('python3', [comparing ? QUOTE_RUNNER : importing ? BOQ_RUNNER : RUNNER], {shell:false, stdio:['pipe', 'pipe', 'pipe']});
     } catch {
       resolve(fail(503, 'calculator_unavailable'));
       return;
@@ -79,7 +82,7 @@ function compute(input, signal, timeoutMs, importing) {
     child.stdout.on('data', chunk => {
       if (stopped) return;
       size += chunk.length;
-      if (size > OUTPUT_LIMIT) stop(503, 'calculator_unavailable');
+      if (size > OUTPUT_LIMIT) stop(comparing?422:503, comparing?'comparison_output_too_large':'calculator_unavailable');
       else chunks.push(chunk);
     });
     child.stdin.on('error', () => {}); // Early engine exit may close stdin.
@@ -90,6 +93,12 @@ function compute(input, signal, timeoutMs, importing) {
       if (stopped) return resolve(stopped);
       try {
         const output = JSON.parse(Buffer.concat(chunks, size).toString('utf8'));
+        if(comparing){
+          if(code===0&&output?.schemaVersion===1&&output.currency==='IQD'&&Array.isArray(output.quotes)&&output.quotes.length>=1&&output.quotes.length<=10&&output.scope==='provided_lines_only_not_procurement_recommendation')
+            return resolve(reply(200,{ok:true,preview:true,source:'local-python-quotation-comparison',comparison:output}));
+          if(code===1&&output?.ok===false&&QUOTE_CODES.has(output.error))return resolve(reply(400,{ok:false,error:output.error}));
+          return resolve(fail(503,'calculator_unavailable'));
+        }
         const value = importing ? output.report : output;
         if (code === 0 && value?.schemaVersion === 1 && value.currency === 'IQD' &&
             typeof value.complete === 'boolean' && Array.isArray(value.lines) &&
@@ -119,8 +128,8 @@ export function createLocalCosting({timeoutMs = 10000, maxConcurrent = 2} = {}) 
   }
   return async function localCosting(request, ownerPin) {
     const url = new URL(request.url);
-    const importing = url.pathname === '/live/costing/import';
-    if (url.pathname !== '/live/costing' && !importing) return fail(404, 'not_found');
+    const mode={'/live/costing':'costing','/live/costing/import':'boq','/live/costing/compare':'quotes'}[url.pathname];
+    if (!mode) return fail(404, 'not_found');
     if (request.method !== 'POST') return fail(405, 'method_not_allowed');
     if (typeof ownerPin !== 'string' || !ownerPin || request.headers.get('X-Office-Pin') !== ownerPin) {
       return fail(403, 'forbidden');
@@ -143,7 +152,7 @@ export function createLocalCosting({timeoutMs = 10000, maxConcurrent = 2} = {}) 
     if (request.signal.aborted) return fail(499, 'request_aborted');
     if (active >= maxConcurrent) return fail(429, 'calculator_busy');
     active++;
-    try { return await compute(input, request.signal, timeoutMs, importing); }
+    try { return await compute(input, request.signal, timeoutMs, mode); }
     finally { active--; }
   };
 }

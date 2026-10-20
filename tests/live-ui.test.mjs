@@ -225,3 +225,36 @@ test('CSV byte decoding preserves BOM for provenance and rejects corrupted UTF8'
   await h.elements['cost-file'].onchange();await h.elements['cost-calculate'].onclick();
   assert.equal(calls.length,2,'invalid source bytes never reach HTTP');
 });
+
+const comparison={schemaVersion:1,currency:'IQD',as_of:'2026-10-20',scope:'provided_lines_only_not_procurement_recommendation',quotes:[
+  {id:'qa',supplier:'<img src=x onerror=alert(1)>',reference:'test-only',terms:{delivery:'unknown',tax:'excluded'},valid_until:'2026-10-25',validity:'current',comparison_total:'200',report:costReport},
+  {id:'qb',supplier:'Expired test',reference:'old-only',terms:{delivery:'included',tax:'unknown'},valid_until:'2026-10-19',validity:'expired',comparison_total:null,report:costReport},
+]};
+test('explicit quotes JSON uses comparison route and displays expiry and supplied terms without a winner',async()=>{
+  const calls=[];const h=harness(async(path,options)=>{calls.push([path,options]);return path==='/live/data'?Response.json({...payload,capabilities:{local_costing:true}}):Response.json({ok:true,preview:true,source:'local-python-quotation-comparison',comparison})});
+  h.elements.pin.value='demo-preview-only';await h.submit();
+  h.elements['cost-file'].files=[{name:'test.quotes.json',size:20,text:async()=>'{"synthetic":true}'}];
+  await h.elements['cost-file'].onchange();await h.elements['cost-calculate'].onclick();
+  assert.equal(calls[1][0],'/live/costing/compare');
+  assert.match(h.elements['cost-result-title'].textContent,/مقارنة/);
+  assert.equal(h.elements['cost-lines'].children[0].children[0].textContent,'<img src=x onerror=alert(1)>');
+  const values=h.elements['cost-lines'].children.flatMap(el=>el.children.map(x=>x.textContent)).join(' ');
+  assert.match(values,/منتهي/);assert.match(values,/الشحن: غير معروف/);assert.match(values,/الضريبة: مستبعد/);
+  h.elements.logout.onclick();assert.equal(h.elements['cost-lines'].children.length,0);
+});
+test('locking a pending quotation comparison discards the late result',async()=>{
+  let resolve;const h=harness(async path=>path==='/live/data'?Response.json({...payload,capabilities:{local_costing:true}}):new Promise(r=>resolve=r));
+  h.elements.pin.value='demo-preview-only';await h.submit();
+  h.elements['cost-file'].files=[{name:'test.quotes.json',size:2,text:async()=> '{}'}];await h.elements['cost-file'].onchange();
+  const pending=h.elements['cost-calculate'].onclick();h.elements.logout.onclick();
+  resolve(Response.json({ok:true,preview:true,source:'local-python-quotation-comparison',comparison}));await pending;
+  assert.equal(h.elements['cost-result'].hidden,true);assert.equal(h.elements['cost-lines'].children.length,0);
+});
+
+test('large quotation output asks to split the batch without showing partial results',async()=>{
+  const h=harness(async path=>path==='/live/data'?Response.json({...payload,capabilities:{local_costing:true}}):Response.json({ok:false,error:'comparison_output_too_large'},{status:422}));
+  h.elements.pin.value='demo-preview-only';await h.submit();
+  h.elements['cost-file'].files=[{name:'large.quotes.json',size:2,text:async()=> '{}'}];await h.elements['cost-file'].onchange();await h.elements['cost-calculate'].onclick();
+  assert.match(h.elements['cost-message'].textContent,/دفعات أصغر/);
+  assert.equal(h.elements['cost-result'].hidden,true);
+});

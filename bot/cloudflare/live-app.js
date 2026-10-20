@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 let pin='', data=null, context={}, lastInteraction=Date.now(), refreshTimer, idleTimer, busy=false;
 let sessionGeneration=0, activeStatus=null, snapshotAt=0, snapshotClock=0;
 let recognition=null, listenTimer, micGeneration=0, speechGeneration=0, muted=false;
-let costText='',costImport=false,costGeneration=0,costController=null,costBusy=false;
+let costText='',costImport=false,costQuotes=false,costGeneration=0,costController=null,costBusy=false;
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const text=(id,value)=>{$(id).textContent=value};
 function state(mode,label){document.body.dataset.mode=mode;text('state',label)}
@@ -136,7 +136,7 @@ function clearCosting(clearInput=true){
   $('cost-calculate').disabled=false;$('cost-result').hidden=true;
   for(const id of ['cost-summary','cost-issues','cost-lines'])$(id).replaceChildren();
   for(const id of ['cost-result-title','cost-scope','cost-count','cost-provenance'])text(id,'');
-  if(clearInput){costText='';costImport=false;$('cost-file').value=''}
+  if(clearInput){costText='';costImport=false;costQuotes=false;$('cost-file').value=''}
   text('cost-message',costText?'الجدول المختار جاهز للحساب.':'اختار جدولاً مهيأ أو جرّب المثال الوهمي.');
 }
 function displayCostReport(report){
@@ -171,6 +171,46 @@ function displayCostReport(report){
   }
   $('cost-result').hidden=false;state('work',report.complete?'نتيجة حسبة محلية':'بيانات الكلفة ناقصة');
 }
+function displayQuotationComparison(value){
+  const amount=v=>typeof v==='string'&&/^\d+$/.test(v);
+  const dinars=v=>amount(v)?v.replace(/\B(?=(\d{3})+(?!\d))/g,',')+' دينار':'لا يوجد مجموع مقارنة صالح';
+  if(!value||value.schemaVersion!==1||value.currency!=='IQD'||value.scope!=='provided_lines_only_not_procurement_recommendation'||!Array.isArray(value.quotes)||!value.quotes.length||value.quotes.length>10)throw Error('comparison');
+  for(const quote of value.quotes){
+    const report=quote.report;
+    if(!quote.terms||!['included','excluded','unknown'].includes(quote.terms.delivery)||!['included','excluded','unknown'].includes(quote.terms.tax)||!['current','expired','unknown'].includes(quote.validity)||!report||report.schemaVersion!==1||report.currency!=='IQD'||typeof report.complete!=='boolean'||!amount(report.known_subtotal)||!Array.isArray(report.lines)||report.lines.length>500||!Array.isArray(report.missing))throw Error('comparison');
+    if(quote.comparison_total!==null&&(!amount(quote.comparison_total)||!report.complete||quote.validity!=='current'||quote.comparison_total!==report.estimate_total))throw Error('comparison');
+  }
+  const add=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
+  text('cost-result-title','مقارنة عروض مدخلة · مو قرار شراء');
+  text('cost-scope',`تاريخ المقارنة: ${value.as_of} · نفس الكميات بكل عرض. المبالغ تخص المدخلات فقط؛ لا إضافة تلقائية للشحن أو الضرائب أو كلف ناقصة، ولا اختيار مورد.`);
+  text('cost-provenance','أسماء الموردين والمصادر والشروط بيانات مدخلة؛ مو تصديق للجهة أو للسعر. العرض المنتهي أو مجهول الصلاحية ما عنده مجموع مقارنة صالح.');
+  $('cost-summary').replaceChildren(add('dt','عدد العروض المدخلة'),add('dd',String(value.quotes.length)));
+  $('cost-lines').replaceChildren();$('cost-issues').replaceChildren();
+  const terms={included:'مشمول حسب العرض',excluded:'مستبعد',unknown:'غير معروف'};
+  const validity={current:'ضمن التاريخ المدخل',expired:'منتهي',unknown:'صلاحية غير معروفة'};
+  const reasons={missing_price:'سعر ناقص',unit_mismatch:'اختلاف الوحدة',material_mismatch:'اختلاف المادة',unverified_price:'سعر غير موثّق',historical_price:'سعر تاريخي',missing_fx_rate:'تحويل موثّق ناقص',unverified_fx_rate:'تحويل غير موثّق',historical_fx_rate:'تحويل تاريخي'};
+  for(const quote of value.quotes){
+    const li=add('li','');li.append(add('strong',quote.supplier),add('small',`مرجع العرض: ${quote.reference} · ${validity[quote.validity]} · ينتهي: ${quote.valid_until||'غير مذكور'}`),add('small',`الشحن: ${terms[quote.terms.delivery]} · الضريبة: ${terms[quote.terms.tax]}`),add('small','مجموع المدخلات للمقارنة: '+dinars(quote.comparison_total)));
+    if(!quote.report.complete)li.append(add('small',`جمع الأسطر المعروفة فقط: ${dinars(quote.report.known_subtotal)} · النواقص: ${quote.report.missing.length}؛ مو مجموع العرض.`));
+    for(const line of quote.report.lines.slice(0,10)){
+      li.append(add('small',`${line.material_id} · ${line.quantity} ${line.unit} · ${amount(line.amount)?dinars(line.amount):'غير مسعّر'}`));
+      if(line.price)li.append(add('small',`سعر الوحدة: ${line.price.amount} ${line.price.currency} · المصدر: ${line.price.source} · ${line.price.observed_on} · ${line.price.location}`));
+      if(line.fx_rate)li.append(add('small',`التحويل: ${line.fx_rate.rate} IQD/USD · ${line.fx_rate.source} · ${line.fx_rate.observed_on} · ${line.fx_rate.location}`));
+    }
+    if(quote.report.lines.length>10)li.append(add('small',`أعرض أول 10 من ${quote.report.lines.length} بند؛ الحساب شمل الكل.`));
+    for(const missing of quote.report.missing.slice(0,10))$('cost-issues').append(add('li',`${quote.supplier} · ${missing.line_id}: ${reasons[missing.reason]||'بيانات تحتاج مراجعة'}`));
+    $('cost-lines').append(li);
+  }
+  text('cost-count','العروض بترتيب إدخالها؛ لا ترتيب أرخص أو توصية شراء. راجع الكلف المستبعدة والشروط قبل أي قرار.');
+  $('cost-result').hidden=false;state('work','مقارنة المدخلات والنواقص');
+}
+$('cost-quotes-example').onclick=async()=>{
+  if(!canCost())return;clearCosting();const generation=costGeneration;lastInteraction=Date.now();
+  try{const response=await fetch('/live/costing/quotes-example',{headers:{'X-Office-Pin':pin},cache:'no-store',signal:AbortSignal.timeout(10000)});
+    const raw=await response.text();if(generation!==costGeneration||!canCost())return;if(!response.ok)throw Error('example');
+    costText=raw;costQuotes=true;text('cost-message','عروض وهمية جاهزة للمقارنة؛ اضغط احسب الكلفة. ماكو مورد أو سعر حقيقي.');
+  }catch{if(generation===costGeneration)text('cost-message','تعذّر تحميل مثال المقارنة المحلي.')}
+};
 $('cost-example').onclick=async()=>{
   if(!canCost())return;clearCosting();const generation=costGeneration;lastInteraction=Date.now();
   try{const response=await fetch('/live/costing/example',{headers:{'X-Office-Pin':pin},cache:'no-store',signal:AbortSignal.timeout(10000)});
@@ -183,7 +223,7 @@ $('cost-file').onchange=async()=>{
   if(!file)return;if(file.size>2097152){text('cost-message','حجم الجدول أكبر من الحد التجريبي 2 ميغابايت.');return}
   const generation=costGeneration;
   try{const csvFile=typeof file.name==='string'&&/\.csv$/i.test(file.name);
-    const raw=csvFile?new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer()):await file.text();if(generation!==costGeneration||!canCost())return;costImport=csvFile;
+    const raw=csvFile?new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer()):await file.text();if(generation!==costGeneration||!canCost())return;costImport=csvFile;costQuotes=!csvFile&&typeof file.name==='string'&&/\.quotes\.json$/i.test(file.name);
     costText=costImport?JSON.stringify({schemaVersion:1,as_of:new Date().toISOString().slice(0,10),filename:file.name,csv:raw,prices:[]}):raw;
     text('cost-message','الجدول بذاكرة الصفحة فقط. اضغط احسب لإرساله لمحرك المعاينة المحلي.');}
   catch{if(generation===costGeneration)text('cost-message','تعذّرت قراءة الجدول؛ ما أرسلنا بيانات.')}
@@ -193,9 +233,15 @@ $('cost-calculate').onclick=async()=>{
   clearCosting(false);stopVoice();activeStatus=null;$('status-panel').hidden=true;$('detail').hidden=true;
   const generation=costGeneration;costBusy=true;costController=new AbortController();const controller=costController;
   const timer=setTimeout(()=>controller.abort(),15000);$('cost-calculate').disabled=true;lastInteraction=Date.now();state('work','دا أحسب المدخلات بالكود');text('cost-message','جارٍ الحساب محلياً؛ ما أرسلنا وظيفة للحاسبة.');
-  try{const response=await fetch(costImport?'/live/costing/import':'/live/costing',{method:'POST',headers:{'X-Office-Pin':pin,'Content-Type':'application/json'},body:costText,cache:'no-store',signal:controller.signal});
+  try{const response=await fetch(costQuotes?'/live/costing/compare':costImport?'/live/costing/import':'/live/costing',{method:'POST',headers:{'X-Office-Pin':pin,'Content-Type':'application/json'},body:costText,cache:'no-store',signal:controller.signal});
     const result=await response.json();if(generation!==costGeneration||!canCost())return;
     if(response.status===403){lock();text('login-error','الحسبة مو مسموحة بهالدخول.');return}
+    if(costQuotes){
+      if(response.status===422&&result.error==='comparison_output_too_large'){text('cost-message','المقارنة أكبر من حد العرض المحلي. قسّم العروض أو البنود إلى دفعات أصغر؛ ما عرضنا نتيجة جزئية.');state('work','المقارنة تحتاج دفعة أصغر');return}
+      if(!response.ok||result.ok!==true||result.preview!==true||result.source!=='local-python-quotation-comparison')throw Error('comparison');
+      displayQuotationComparison(result.comparison);lastInteraction=Date.now();text('cost-message','مقارنة محلية من البيانات المدخلة فقط؛ ما تحققنا من الموردين وما أرسلنا طلب شراء.');
+      const message='المقارنة والنواقص على الشاشة. راجع الصلاحية والشحن والضريبة؛ مو قرار شراء.';text('answer',message);speak(message);return;
+    }
     if(response.status===400&&costImport){
       const reasons={invalid_headers:'عناوين الجدول غير مطابقة. استخدم id, material_id, unit, quantity.',invalid_quantity:'الكمية لازم تكون رقماً موجباً واضحاً، بدون فواصل آلاف أو معادلات.',invalid_row:'سطر الجدول ناقص أو عدد خلاياه مختلف.',duplicate_id:'معرّف البند مكرر.',empty_boq:'الجدول ما بيه بنود.',too_many_rows:'حد المعاينة 500 بند.',invalid_csv:'صيغة CSV أو علامات الاقتباس تحتاج تصحيح.',cell_too_large:'نص خلية أطول من الحد.',invalid_category:'صنف الكلفة غير مدعوم.'};
       const row=Number.isInteger(result.row)&&result.row>=1&&result.row<=2097152?` بالسطر ${result.row}`:'';

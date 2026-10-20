@@ -23,7 +23,7 @@ const server=http.createServer(async(req,res)=>{
   try{
     const base=`http://127.0.0.1:${server.address().port}`,url=new URL(req.url,base);
     if(url.origin!==base){res.writeHead(403);res.end();return}
-    if(['/live/costing','/live/costing/import'].includes(url.pathname)){
+    if(['/live/costing','/live/costing/import','/live/costing/compare'].includes(url.pathname)){
       const controller=new AbortController();req.once('aborted',()=>controller.abort());
       res.once('close',()=>{if(!res.writableEnded)controller.abort()});
       const request=new Request(url,{method:req.method,headers:req.headers,signal:controller.signal,
@@ -31,11 +31,11 @@ const server=http.createServer(async(req,res)=>{
       const response=await localCosting(request,env.OFFICE_PIN);
       if(!res.destroyed){res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text())}return;
     }
-    if(url.pathname==='/live/costing/example'){
+    if(['/live/costing/example','/live/costing/quotes-example'].includes(url.pathname)){
       const sameOrigin=(!req.headers.origin||req.headers.origin===base)&&(!req.headers['sec-fetch-site']||['same-origin','none'].includes(req.headers['sec-fetch-site']));
       const status=req.method!=='GET'?405:!sameOrigin||req.headers['x-office-pin']!==env.OFFICE_PIN?403:200;
       res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
-      res.end(status===200?await readFile(new URL('../tests/fixtures/costing-preview.json',import.meta.url),'utf8'):JSON.stringify({ok:false,error:'not_allowed'}));return;
+      res.end(status===200?await readFile(new URL(url.pathname==='/live/costing/quotes-example'?'../tests/fixtures/supplier-preview.quotes.json':'../tests/fixtures/costing-preview.json',import.meta.url),'utf8'):JSON.stringify({ok:false,error:'not_allowed'}));return;
     }
     if(req.method!=='GET'||!['/live','/live/','/live/data','/live/core.js','/live/app.js','/live/style.css'].includes(url.pathname)){res.writeHead(404);res.end();return}
     const response=await worker.fetch(new Request(url,{headers:req.headers}),env,{});

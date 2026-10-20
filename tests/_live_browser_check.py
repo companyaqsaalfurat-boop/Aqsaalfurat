@@ -100,6 +100,18 @@ try:
         assert 'السعر ناقص' in page.locator('#cost-issues').inner_text()
         page.screenshot(path=str(artifacts / 'AQSA_LIVE_BOQ_PREVIEW.png'), full_page=True)
 
+        page.locator('#cost-quotes-example').click()
+        expect(page.locator('#cost-message')).to_contain_text('عروض وهمية جاهزة')
+        page.locator('#cost-calculate').click()
+        expect(page.locator('#cost-result-title')).to_contain_text('مقارنة عروض')
+        assert '200 دينار' in page.locator('#cost-lines').inner_text()
+        assert '250 دينار' in page.locator('#cost-lines').inner_text()
+        assert 'منتهي' in page.locator('#cost-lines').inner_text()
+        assert 'لا يوجد مجموع مقارنة صالح' in page.locator('#cost-lines').inner_text()
+        assert 'الشحن: غير معروف' in page.locator('#cost-lines').inner_text()
+        assert 'لا ترتيب أرخص' in page.locator('#cost-count').inner_text()
+        page.screenshot(path=str(artifacts / 'AQSA_LIVE_QUOTES_PREVIEW.png'), full_page=True)
+
         # The same page handles small screens and accessibility without WebGL.
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "mobile overflow"
@@ -125,9 +137,10 @@ try:
         assert page.locator('#costing-panel').is_hidden()
         assert page.evaluate("""async()=> (await fetch('/live/costing',{method:'POST',headers:{'Content-Type':'application/json','X-Office-Pin':'demo-manager-preview-only'},body:'{}'})).status""") == 403
         assert page.evaluate("""async()=> (await fetch('/live/costing/import',{method:'POST',headers:{'Content-Type':'application/json','X-Office-Pin':'demo-manager-preview-only'},body:'{}'})).status""") == 403
-        assert all(url.startswith(BASE + '/') and (method == 'GET' or method == 'POST' and url in [BASE+'/live/costing',BASE+'/live/costing/import']) for url, method in requests), requests
+        assert page.evaluate("""async()=> (await fetch('/live/costing/compare',{method:'POST',headers:{'Content-Type':'application/json','X-Office-Pin':'demo-manager-preview-only'},body:'{}'})).status""") == 403
+        assert all(url.startswith(BASE + '/') and (method == 'GET' or method == 'POST' and url in [BASE+'/live/costing',BASE+'/live/costing/import',BASE+'/live/costing/compare']) for url, method in requests), requests
         print(json.dumps({"result": "passed", "browser": browser.version, "requests": len(requests), "page_errors": errors, "artifacts": str(artifacts),
-                          "checks": ["RTL desktop", "mobile overflow", "ordered tender selection", "blocked print", "reported task status", "role redaction", "lock cleanup", "reduced motion", "real local costing", "incomplete costing", "real CSV import with missing prices", "no company jobs or external network"]}))
+                          "checks": ["RTL desktop", "mobile overflow", "ordered tender selection", "blocked print", "reported task status", "role redaction", "lock cleanup", "reduced motion", "real local costing", "incomplete costing", "real CSV import with missing prices", "quotation comparison and expired total exclusion", "no company jobs or external network"]}))
         browser.close()
 finally:
     server.terminate()

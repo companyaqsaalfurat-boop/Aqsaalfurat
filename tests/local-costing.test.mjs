@@ -184,3 +184,55 @@ test('CSV errors identify only a bounded source row, without returning private i
   assert.equal(response.status,400);
   assert.deepEqual(await response.json(),{ok:false,error:'invalid_quantity',row:2});
 });
+
+test('quotation comparison executes Python, isolates prices, and excludes expired totals', async () => {
+  const body = await readFile(new URL('./fixtures/supplier-preview.quotes.json',import.meta.url),'utf8');
+  const response = await localCosting(request(body,{path:'/live/costing/compare'}),pin);
+  assert.equal(response.status,200);
+  const value = await response.json();
+  assert.equal(value.source,'local-python-quotation-comparison');
+  assert.equal(value.comparison.quotes[0].comparison_total,'200');
+  assert.equal(value.comparison.quotes[1].comparison_total,'250');
+  assert.equal(value.comparison.quotes[2].validity,'expired');
+  assert.equal(value.comparison.quotes[2].comparison_total,null);
+  assert.equal(value.comparison.winner,undefined);
+});
+
+test('quotation route rejects manager, cross-origin, duplicate JSON and price indicators',async()=>{
+  for(const headers of [{'X-Office-Pin':'demo-manager-preview-only'},{Origin:'https://example.invalid'}]){
+    const req=request('{}',{path:'/live/costing/compare',headers});
+    assert.equal((await localCosting(req,pin)).status,403);assert.equal(req.bodyUsed,false);
+  }
+  const duplicate=await localCosting(request('{"schemaVersion":1,"schemaVersion":1}',{path:'/live/costing/compare'}),pin);
+  assert.equal(duplicate.status,400);
+  assert.equal((await duplicate.json()).error,'duplicate_field');
+  const body=JSON.parse(await readFile(new URL('./fixtures/supplier-preview.quotes.json',import.meta.url),'utf8'));
+  body.quotes[0].kind='market_indicator';body.quotes[0].reference='PRIVATE-MUST-NOT-ECHO';
+  const response=await localCosting(request(JSON.stringify(body),{path:'/live/costing/compare'}),pin);
+  assert.equal(response.status,400);assert.equal((await response.text()).includes('PRIVATE-'),false);
+});
+
+test('comparison and calculator share the two-child resource limit',async()=>{
+  const body=await readFile(new URL('./fixtures/supplier-preview.quotes.json',import.meta.url),'utf8');
+  const responses=await Promise.all([
+    localCosting(request(),pin),
+    localCosting(request(body,{path:'/live/costing/compare'}),pin),
+    localCosting(request(body,{path:'/live/costing/compare'}),pin),
+  ]);
+  assert.deepEqual(responses.map(r=>r.status).sort(),[200,200,429]);
+  assert.equal((await localCosting(request(body,{path:'/live/costing/compare'}),pin)).status,200);
+});
+
+test('oversized comparison reports stay bounded and return an actionable safe error',async()=>{
+  const data=JSON.parse(await readFile(new URL('./fixtures/supplier-preview.quotes.json',import.meta.url),'utf8'));
+  data.lines=Array.from({length:500},(_,i)=>({...data.lines[0],id:'line-'+i}));
+  data.quotes=Array.from({length:10},(_,i)=>({...structuredClone(data.quotes[0]),id:'quote-'+i}));
+  for(const quote of data.quotes){
+    quote.prices[0].currency='USD';quote.prices[0].source='S'.repeat(300);quote.prices[0].location='L'.repeat(200);
+    quote.fx_rate={from_currency:'USD',to_currency:'IQD',rate:'1320',source:'F'.repeat(300),location:'L'.repeat(200),observed_on:'2026-10-19',verification:'verified',verified_by:'harith'};
+  }
+  const response=await localCosting(request(JSON.stringify(data),{path:'/live/costing/compare'}),pin);
+  assert.equal(response.status,422);
+  assert.deepEqual(await response.json(),{ok:false,error:'comparison_output_too_large'});
+  assert.equal((await localCosting(request(),pin)).status,200);
+});
