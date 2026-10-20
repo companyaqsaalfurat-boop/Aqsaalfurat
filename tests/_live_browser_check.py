@@ -4,6 +4,7 @@ Run after npm run build: python3 tests/_live_browser_check.py
 No office credentials, microphone capture, laptop requests or external resources.
 """
 import json
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -87,6 +88,18 @@ try:
         assert 'غير مكتمل' in page.locator('#cost-summary').inner_text()
         assert 'السعر ناقص' in page.locator('#cost-issues').inner_text()
 
+        csv_data = '\ufeffid,material_id,unit,quantity\nrow-1,synthetic-cable,m,٢٫٥\n'
+        page.locator('#cost-file').set_input_files({'name':'synthetic.csv','mimeType':'text/csv','buffer':csv_data.encode()})
+        expect(page.locator('#cost-message')).to_contain_text('الجدول بذاكرة الصفحة')
+        with page.expect_response(lambda r: r.url == BASE+'/live/costing/import') as imported_response:
+            page.locator('#cost-calculate').click()
+        assert imported_response.value.json()['provenance']['sha256'] == hashlib.sha256(csv_data.encode()).hexdigest()
+        expect(page.locator('#cost-provenance')).to_contain_text('synthetic.csv')
+        expect(page.locator('#cost-result-title')).to_contain_text('الحسبة ناقصة')
+        assert '2.5 m' in page.locator('#cost-lines').inner_text()
+        assert 'السعر ناقص' in page.locator('#cost-issues').inner_text()
+        page.screenshot(path=str(artifacts / 'AQSA_LIVE_BOQ_PREVIEW.png'), full_page=True)
+
         # The same page handles small screens and accessibility without WebGL.
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "mobile overflow"
@@ -111,9 +124,10 @@ try:
         assert not errors, errors
         assert page.locator('#costing-panel').is_hidden()
         assert page.evaluate("""async()=> (await fetch('/live/costing',{method:'POST',headers:{'Content-Type':'application/json','X-Office-Pin':'demo-manager-preview-only'},body:'{}'})).status""") == 403
-        assert all(url.startswith(BASE + '/') and (method == 'GET' or method == 'POST' and url == BASE+'/live/costing') for url, method in requests), requests
+        assert page.evaluate("""async()=> (await fetch('/live/costing/import',{method:'POST',headers:{'Content-Type':'application/json','X-Office-Pin':'demo-manager-preview-only'},body:'{}'})).status""") == 403
+        assert all(url.startswith(BASE + '/') and (method == 'GET' or method == 'POST' and url in [BASE+'/live/costing',BASE+'/live/costing/import']) for url, method in requests), requests
         print(json.dumps({"result": "passed", "browser": browser.version, "requests": len(requests), "page_errors": errors, "artifacts": str(artifacts),
-                          "checks": ["RTL desktop", "mobile overflow", "ordered tender selection", "blocked print", "reported task status", "role redaction", "lock cleanup", "reduced motion", "real local costing", "incomplete costing", "no company jobs or external network"]}))
+                          "checks": ["RTL desktop", "mobile overflow", "ordered tender selection", "blocked print", "reported task status", "role redaction", "lock cleanup", "reduced motion", "real local costing", "incomplete costing", "real CSV import with missing prices", "no company jobs or external network"]}))
         browser.close()
 finally:
     server.terminate()

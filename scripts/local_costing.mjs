@@ -3,6 +3,8 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
 const RUNNER = fileURLToPath(new URL('../bot/laptop/factory/costing.py', import.meta.url));
+const BOQ_RUNNER = fileURLToPath(new URL('../bot/laptop/factory/boq.py', import.meta.url));
+const BOQ_CODES = new Set(['invalid_schema', 'invalid_filename', 'invalid_encoding', 'input_too_large', 'invalid_headers', 'invalid_csv', 'invalid_row', 'empty_boq', 'too_many_rows', 'cell_too_large', 'duplicate_id', 'invalid_quantity', 'invalid_category', 'reserved_price_id', 'invalid_costing_input', 'invalid_json', 'duplicate_field']);
 const INPUT_LIMIT = 2 * 1024 * 1024;
 const OUTPUT_LIMIT = 4 * 1024 * 1024;
 let active = 0; // Shared across all adapter instances; never more than two children.
@@ -50,11 +52,11 @@ async function readBody(request) {
   }
 }
 
-function compute(input, signal, timeoutMs) {
+function compute(input, signal, timeoutMs, importing) {
   return new Promise(resolve => {
     let child;
     try {
-      child = spawn('python3', [RUNNER], {shell:false, stdio:['pipe', 'pipe', 'pipe']});
+      child = spawn('python3', [importing ? BOQ_RUNNER : RUNNER], {shell:false, stdio:['pipe', 'pipe', 'pipe']});
     } catch {
       resolve(fail(503, 'calculator_unavailable'));
       return;
@@ -87,12 +89,16 @@ function compute(input, signal, timeoutMs) {
       signal.removeEventListener('abort', abort);
       if (stopped) return resolve(stopped);
       try {
-        const value = JSON.parse(Buffer.concat(chunks, size).toString('utf8'));
+        const output = JSON.parse(Buffer.concat(chunks, size).toString('utf8'));
+        const value = importing ? output.report : output;
         if (code === 0 && value?.schemaVersion === 1 && value.currency === 'IQD' &&
             typeof value.complete === 'boolean' && Array.isArray(value.lines) &&
             Array.isArray(value.missing) && Array.isArray(value.warnings) &&
             typeof value.known_subtotal === 'string') {
-          return resolve(reply(200, {ok:true, preview:true, source:'local-python-calculator', report:value}));
+          return resolve(reply(200, {ok:true, preview:true, source:importing?'local-python-boq':'local-python-calculator', report:value, ...(importing?{provenance:output.provenance}:{})}));
+        }
+        if (importing && code === 1 && output?.ok === false && (BOQ_CODES.has(output.error) || CODES.has(output.error))) {
+          return resolve(reply(400, {ok:false,error:output.error,...(Number.isInteger(output.row)&&output.row>=1&&output.row<=2097152?{row:output.row}:{})}));
         }
         if (code === 1 && value?.ok === false && CODES.has(value.error) &&
             typeof value.field === 'string' && FIELD.test(value.field)) {
@@ -113,7 +119,8 @@ export function createLocalCosting({timeoutMs = 10000, maxConcurrent = 2} = {}) 
   }
   return async function localCosting(request, ownerPin) {
     const url = new URL(request.url);
-    if (url.pathname !== '/live/costing') return fail(404, 'not_found');
+    const importing = url.pathname === '/live/costing/import';
+    if (url.pathname !== '/live/costing' && !importing) return fail(404, 'not_found');
     if (request.method !== 'POST') return fail(405, 'method_not_allowed');
     if (typeof ownerPin !== 'string' || !ownerPin || request.headers.get('X-Office-Pin') !== ownerPin) {
       return fail(403, 'forbidden');
@@ -136,7 +143,7 @@ export function createLocalCosting({timeoutMs = 10000, maxConcurrent = 2} = {}) 
     if (request.signal.aborted) return fail(499, 'request_aborted');
     if (active >= maxConcurrent) return fail(429, 'calculator_busy');
     active++;
-    try { return await compute(input, request.signal, timeoutMs); }
+    try { return await compute(input, request.signal, timeoutMs, importing); }
     finally { active--; }
   };
 }

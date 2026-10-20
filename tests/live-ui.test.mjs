@@ -19,7 +19,7 @@ function harness(fetcher,{clockOffset=0,voices=[]}={}){
   const utterances=[];
   class Recognition {constructor(){recognizers.push(this)}start(){this.onstart?.()}abort(){aborted++}}
   class ClientDate extends Date {static now(){return Date.now()+clockOffset}}
-  const sandbox={document,window:{SpeechRecognition:Recognition,speechSynthesis:{cancel(){},getVoices:()=>voices,speak:u=>utterances.push(u)},addEventListener(){}},understand,fetch:fetcher,AbortSignal,AbortController,Date:ClientDate,performance,Map,SpeechSynthesisUtterance:class{},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
+  const sandbox={document,window:{SpeechRecognition:Recognition,speechSynthesis:{cancel(){},getVoices:()=>voices,speak:u=>utterances.push(u)},addEventListener(){}},understand,fetch:fetcher,AbortSignal,AbortController,Date:ClientDate,performance,Map,TextDecoder,SpeechSynthesisUtterance:class{},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
   vm.createContext(sandbox);vm.runInContext(readFileSync(new URL('../bot/cloudflare/live-app.js',import.meta.url),'utf8').replace(/^import .*\n/,''),sandbox);
   return {elements,recognizers,utterances,mode:()=>document.body.dataset.mode,aborted:()=>aborted,submit:()=>elements['login-form'].onsubmit({preventDefault(){}}),refresh:()=>vm.runInContext('refresh()',sandbox),run:command=>{elements.command.value=command;elements['command-form'].onsubmit({preventDefault(){}})}};
 }
@@ -182,4 +182,46 @@ test('fractional contract input and profit method stay visible without being mis
   h.elements.pin.value='demo-preview-only';await h.submit();await h.elements['cost-example'].onclick();await h.elements['cost-calculate'].onclick();
   assert.ok(h.elements['cost-summary'].children.some(el=>el.textContent.includes('1000.5 دينار')));
   assert.ok(h.elements['cost-summary'].children.some(el=>el.textContent.includes('هامش من سعر البيع')));
+});
+
+test('CSV selection imports only on calculate, renders source, and clears it on lock',async()=>{
+  const calls=[];const h=harness(async(path,options)=>{
+    calls.push([path,options]);
+    if(path==='/live/data')return Response.json({...payload,capabilities:{local_costing:true}});
+    return Response.json({ok:true,preview:true,source:'local-python-boq',report:{...costReport,complete:false,estimate_total:null,target_price:null,missing:[{line_id:'row-1',reason:'missing_price'}]},
+      provenance:{filename:'synthetic.csv',sha256:'a'.repeat(64),rows:[{id:'row-1',line:2}]}});
+  });
+  h.elements.pin.value='demo-preview-only';await h.submit();
+  h.elements['cost-file'].files=[{name:'synthetic.csv',size:80,arrayBuffer:async()=>new TextEncoder().encode('id,material_id,unit,quantity\nrow-1,test,m,2').buffer}];
+  await h.elements['cost-file'].onchange();assert.equal(calls.length,1);
+  await h.elements['cost-calculate'].onclick();
+  assert.equal(calls[1][0],'/live/costing/import');
+  const input=JSON.parse(calls[1][1].body);assert.equal(input.filename,'synthetic.csv');assert.equal(input.prices.length,0);
+  assert.match(h.elements['cost-provenance'].textContent,/synthetic.csv/);
+  assert.match(h.elements['cost-result-title'].textContent,/ناقصة/);
+  h.elements.logout.onclick();assert.equal(h.elements['cost-provenance'].textContent,'');
+});
+
+
+test('invalid CSV shows a useful source row without keeping an old result',async()=>{
+  const h=harness(async path=>path==='/live/data'?Response.json({...payload,capabilities:{local_costing:true}}):
+    Response.json({ok:false,error:'invalid_quantity',row:2},{status:400}));
+  h.elements.pin.value='demo-preview-only';await h.submit();
+  h.elements['cost-file'].files=[{name:'test.csv',size:50,arrayBuffer:async()=>new TextEncoder().encode('invalid').buffer}];
+  await h.elements['cost-file'].onchange();await h.elements['cost-calculate'].onclick();
+  assert.match(h.elements['cost-message'].textContent,/الكمية/);
+  assert.match(h.elements['cost-message'].textContent,/2/);
+  assert.equal(h.elements['cost-result'].hidden,true);
+});
+
+
+test('CSV byte decoding preserves BOM for provenance and rejects corrupted UTF8',async()=>{
+  const calls=[];const h=harness(async(path,options)=>{calls.push([path,options]);return Response.json({...payload,capabilities:{local_costing:true}})});
+  h.elements.pin.value='demo-preview-only';await h.submit();
+  h.elements['cost-file'].files=[{name:'bom.csv',size:10,text:async()=> 'silently stripped',arrayBuffer:async()=>new Uint8Array([239,187,191,97]).buffer}];
+  await h.elements['cost-file'].onchange();await h.elements['cost-calculate'].onclick();
+  assert.equal(JSON.parse(calls[1][1].body).csv,'\ufeffa');
+  h.elements['cost-file'].files=[{name:'broken.csv',size:3,text:async()=> 'replacement',arrayBuffer:async()=>new Uint8Array([97,255,98]).buffer}];
+  await h.elements['cost-file'].onchange();await h.elements['cost-calculate'].onclick();
+  assert.equal(calls.length,2,'invalid source bytes never reach HTTP');
 });

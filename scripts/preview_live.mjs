@@ -23,7 +23,7 @@ const server=http.createServer(async(req,res)=>{
   try{
     const base=`http://127.0.0.1:${server.address().port}`,url=new URL(req.url,base);
     if(url.origin!==base){res.writeHead(403);res.end();return}
-    if(url.pathname==='/live/costing'){
+    if(['/live/costing','/live/costing/import'].includes(url.pathname)){
       const controller=new AbortController();req.once('aborted',()=>controller.abort());
       res.once('close',()=>{if(!res.writableEnded)controller.abort()});
       const request=new Request(url,{method:req.method,headers:req.headers,signal:controller.signal,

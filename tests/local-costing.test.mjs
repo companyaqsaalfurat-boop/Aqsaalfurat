@@ -148,3 +148,39 @@ test('missing Python produces only a generic unavailable response and releases t
   }
   assert.equal((await localCosting(request(), pin)).status, 200);
 });
+
+test('BOQ import uses real Python, retains source rows, and never invents a price', async () => {
+  const body = JSON.stringify({schemaVersion:1, as_of:'2026-10-20', filename:'synthetic.csv',
+    csv:'id,material_id,unit,quantity\nrow-1,synthetic-cable,m,٢٫٥\n'});
+  const response = await localCosting(request(body, {path:'/live/costing/import'}), pin);
+  assert.equal(response.status, 200);
+  const value = await response.json();
+  assert.equal(value.source, 'local-python-boq');
+  assert.equal(value.provenance.filename, 'synthetic.csv');
+  assert.match(value.provenance.sha256, /^[a-f0-9]{64}$/);
+  assert.deepEqual(value.provenance.rows, [{id:'row-1',line:2}]);
+  assert.equal(value.report.complete, false);
+  assert.equal(value.report.estimate_total, null);
+  assert.equal(value.report.lines[0].quantity, '2.5');
+  assert.equal(value.report.missing[0].reason, 'missing_price');
+});
+
+test('BOQ route enforces the same owner and origin checks and sanitizes invalid CSV', async () => {
+  for (const headers of [{'X-Office-Pin':'demo-manager-preview-only'}, {Origin:'https://example.invalid'}]) {
+    const req = request('private-invalid-data', {path:'/live/costing/import', headers});
+    assert.equal((await localCosting(req,pin)).status,403);
+    assert.equal(req.bodyUsed,false);
+  }
+  const result = await localCosting(request(JSON.stringify({schemaVersion:1,as_of:'2026-10-20',filename:'test.csv',csv:'private-header\nprivate-value'}), {path:'/live/costing/import'}),pin);
+  assert.equal(result.status,400);
+  const text = await result.text();
+  assert.equal(text.includes('private-'),false);
+});
+
+
+test('CSV errors identify only a bounded source row, without returning private input', async () => {
+  const response = await localCosting(request(JSON.stringify({schemaVersion:1,as_of:'2026-10-20',filename:'test.csv',
+    csv:'id,material_id,unit,quantity\n1,SECRET-MATERIAL,m,=SECRET()\n'}),{path:'/live/costing/import'}),pin);
+  assert.equal(response.status,400);
+  assert.deepEqual(await response.json(),{ok:false,error:'invalid_quantity',row:2});
+});

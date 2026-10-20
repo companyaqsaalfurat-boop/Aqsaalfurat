@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 let pin='', data=null, context={}, lastInteraction=Date.now(), refreshTimer, idleTimer, busy=false;
 let sessionGeneration=0, activeStatus=null, snapshotAt=0, snapshotClock=0;
 let recognition=null, listenTimer, micGeneration=0, speechGeneration=0, muted=false;
-let costText='',costGeneration=0,costController=null,costBusy=false;
+let costText='',costImport=false,costGeneration=0,costController=null,costBusy=false;
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const text=(id,value)=>{$(id).textContent=value};
 function state(mode,label){document.body.dataset.mode=mode;text('state',label)}
@@ -135,8 +135,8 @@ function clearCosting(clearInput=true){
   costGeneration++;costController?.abort();costController=null;costBusy=false;
   $('cost-calculate').disabled=false;$('cost-result').hidden=true;
   for(const id of ['cost-summary','cost-issues','cost-lines'])$(id).replaceChildren();
-  for(const id of ['cost-result-title','cost-scope','cost-count'])text(id,'');
-  if(clearInput){costText='';$('cost-file').value=''}
+  for(const id of ['cost-result-title','cost-scope','cost-count','cost-provenance'])text(id,'');
+  if(clearInput){costText='';costImport=false;$('cost-file').value=''}
   text('cost-message',costText?'الجدول المختار جاهز للحساب.':'اختار جدولاً مهيأ أو جرّب المثال الوهمي.');
 }
 function displayCostReport(report){
@@ -182,7 +182,10 @@ $('cost-file').onchange=async()=>{
   if(!canCost())return;const file=$('cost-file').files?.[0];clearCosting();lastInteraction=Date.now();
   if(!file)return;if(file.size>2097152){text('cost-message','حجم الجدول أكبر من الحد التجريبي 2 ميغابايت.');return}
   const generation=costGeneration;
-  try{const raw=await file.text();if(generation!==costGeneration||!canCost())return;costText=raw;text('cost-message','الجدول بذاكرة الصفحة فقط. اضغط احسب لإرساله لمحرك المعاينة المحلي.');}
+  try{const csvFile=typeof file.name==='string'&&/\.csv$/i.test(file.name);
+    const raw=csvFile?new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer()):await file.text();if(generation!==costGeneration||!canCost())return;costImport=csvFile;
+    costText=costImport?JSON.stringify({schemaVersion:1,as_of:new Date().toISOString().slice(0,10),filename:file.name,csv:raw,prices:[]}):raw;
+    text('cost-message','الجدول بذاكرة الصفحة فقط. اضغط احسب لإرساله لمحرك المعاينة المحلي.');}
   catch{if(generation===costGeneration)text('cost-message','تعذّرت قراءة الجدول؛ ما أرسلنا بيانات.')}
 };
 $('cost-calculate').onclick=async()=>{
@@ -190,11 +193,20 @@ $('cost-calculate').onclick=async()=>{
   clearCosting(false);stopVoice();activeStatus=null;$('status-panel').hidden=true;$('detail').hidden=true;
   const generation=costGeneration;costBusy=true;costController=new AbortController();const controller=costController;
   const timer=setTimeout(()=>controller.abort(),15000);$('cost-calculate').disabled=true;lastInteraction=Date.now();state('work','دا أحسب المدخلات بالكود');text('cost-message','جارٍ الحساب محلياً؛ ما أرسلنا وظيفة للحاسبة.');
-  try{const response=await fetch('/live/costing',{method:'POST',headers:{'X-Office-Pin':pin,'Content-Type':'application/json'},body:costText,cache:'no-store',signal:controller.signal});
+  try{const response=await fetch(costImport?'/live/costing/import':'/live/costing',{method:'POST',headers:{'X-Office-Pin':pin,'Content-Type':'application/json'},body:costText,cache:'no-store',signal:controller.signal});
     const result=await response.json();if(generation!==costGeneration||!canCost())return;
     if(response.status===403){lock();text('login-error','الحسبة مو مسموحة بهالدخول.');return}
-    if(!response.ok||result.ok!==true||result.preview!==true||result.source!=='local-python-calculator')throw Error('calculation');
-    displayCostReport(result.report);lastInteraction=Date.now();text('cost-message','نتيجة محرك Python المحلي؛ مو تنفيذ أو اعتماد من لابتوب الشركة.');
+    if(response.status===400&&costImport){
+      const reasons={invalid_headers:'عناوين الجدول غير مطابقة. استخدم id, material_id, unit, quantity.',invalid_quantity:'الكمية لازم تكون رقماً موجباً واضحاً، بدون فواصل آلاف أو معادلات.',invalid_row:'سطر الجدول ناقص أو عدد خلاياه مختلف.',duplicate_id:'معرّف البند مكرر.',empty_boq:'الجدول ما بيه بنود.',too_many_rows:'حد المعاينة 500 بند.',invalid_csv:'صيغة CSV أو علامات الاقتباس تحتاج تصحيح.',cell_too_large:'نص خلية أطول من الحد.',invalid_category:'صنف الكلفة غير مدعوم.'};
+      const row=Number.isInteger(result.row)&&result.row>=1&&result.row<=2097152?` بالسطر ${result.row}`:'';
+      text('cost-message',(reasons[result.error]||'بيانات جدول الكميات تحتاج تصحيح.')+row+' ماكو نتيجة جديدة.');state('work','الجدول يحتاج تصحيح');return;
+    }
+    if(!response.ok||result.ok!==true||result.preview!==true||result.source!==(costImport?'local-python-boq':'local-python-calculator'))throw Error('calculation');
+    displayCostReport(result.report);
+    if(costImport){if(!result.provenance||typeof result.provenance.filename!=='string'||!Array.isArray(result.provenance.rows)||result.provenance.rows.length!==result.report.lines.length)throw Error('provenance');
+      text('cost-provenance',`مصدر الكميات: ${result.provenance.filename} · ${result.provenance.rows.length} سطر مستورد. تاريخ الحسبة من ساعة جهاز المعاينة؛ راجعه قبل التسعير.`);
+    }
+    lastInteraction=Date.now();text('cost-message','نتيجة محرك Python المحلي؛ مو تنفيذ أو اعتماد من لابتوب الشركة.');
     const message=result.report.complete?'الحسبة جاهزة، والتفاصيل على الشاشة. مو سعر عطاء معتمد.':'الحسبة ناقصة. بيّنتلك البيانات المطلوبة على الشاشة، وما طلّعت مجموع نهائي.';text('answer',message);speak(message);
   }catch{if(generation===costGeneration){clearCosting(false);text('cost-message','تعذّرت الحسبة أو البيانات تحتاج تصحيح؛ ماكو نتيجة جديدة.');state('work','الحسبة ما اكتملت')}}
   finally{clearTimeout(timer);if(generation===costGeneration){costBusy=false;costController=null;$('cost-calculate').disabled=false}}
