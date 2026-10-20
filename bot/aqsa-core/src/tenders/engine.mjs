@@ -15,17 +15,23 @@ export function deduplicateTenders(items) {
   }
   return {records:result,duplicates};
 }
-export function searchTenders(items,{governorate=null,sector=null,include_expired=false,as_of}={}) {
+export function searchTenders(items,{governorate=null,sector=null,query=null,include_expired=false,as_of}={}) {
   isoDate(as_of,'as_of');
-  ensure(governorate===null || (typeof governorate==='string'&&governorate.length<=80),'invalid_governorate');
-  ensure(sector===null || (typeof sector==='string'&&sector.length<=80),'invalid_sector');
+  ensure(governorate===null || (typeof governorate==='string'&&governorate.trim().length>0&&governorate.length<=80&&!/[\u0000-\u001f]/u.test(governorate)),'invalid_governorate');
+  ensure(sector===null || (typeof sector==='string'&&sector.trim().length>0&&sector.length<=80&&!/[\u0000-\u001f]/u.test(sector)),'invalid_sector');
+  ensure(query===null || (typeof query==='string'&&query.trim().length>0&&query.length<=200&&!/[\u0000-\u001f]/u.test(query)),'invalid_query');
+  const norm=s=>s.normalize('NFKC').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').toLowerCase();
+  const electricity=s=>/(?:كهرباء|كهربائي|electricity|electrical|\bpower\b)/iu.test(norm(s));
+  const hay=t=>[t.title,t.sector,t.issuer].join(' ');
+  const queryHay=t=>[hay(t),t.number??''].join(' ');
   ensure(typeof include_expired==='boolean','invalid_include_expired');
   const {records,duplicates}=deduplicateTenders(items);
-  const results=records.filter(t=>(!governorate||t.governorate===governorate)&&
-    (!sector||t.sector===sector)&&(include_expired||t.deadline>=as_of))
+  const results=records.filter(t=>(!governorate||norm(t.governorate)===norm(governorate)||(typeof t.sub==='string'&&norm(t.sub)===norm(governorate)))&&
+    (!sector||(electricity(sector)?electricity(hay(t)):norm(t.sector)===norm(sector)))&&
+    (!query||norm(queryHay(t)).includes(norm(query)))&&(include_expired||t.deadline>=as_of))
     .sort((a,b)=>a.deadline.localeCompare(b.deadline)||a.id.localeCompare(b.id))
     .map(t=>({id:t.id,title:t.title,issuer:t.issuer,governorate:t.governorate,
-      sector:t.sector,deadline:t.deadline,source:t.provenance.source,
+      sector:t.sector,sub:t.sub??null,deadline:t.deadline,source:t.provenance.source,observed_at:t.provenance.observed_at,
       validation_status:t.provenance.validation_status}));
   return {items:results,duplicate_warnings:duplicates, as_of, count:results.length};
 }
@@ -96,7 +102,7 @@ export function analyzeTender(tender,company,asOf) {
   const known=tender.conditions&&typeof tender.conditions==='object'?tender.conditions:{};
   const study_checklist=STUDY_ITEMS.map(code=>({code,status:Object.hasOwn(known,code)?'recorded_needs_review':'not_in_announcement'}));
   const companyMatch= !flags.some(f=>f.code==='company_identity_mismatch');
-  return {tender_id:tender.id,company_id:company.id,as_of:asOf,assessment:'preliminary_structured_rules_only',
+  return {tender_id:tender.id,tender_title:tender.title,company_id:company.id,as_of:asOf,assessment:'preliminary_structured_rules_only',
     deadline_status:tender.deadline<asOf?'expired':'not_expired_at_date',
     company_match:companyMatch,documents:docs,flags,needs_interpretation:review,
     historical_indicators:historical, // informational history, no inferred eligibility

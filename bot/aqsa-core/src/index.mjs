@@ -49,7 +49,7 @@ export async function runBusinessTool(request,ports,{clock=()=>new Date()}={}) {
       case 'search_tenders':{
         ensure(typeof ports.listTenders==='function','tender_list_port_missing');
         data=searchTenders(await ports.listTenders(),{governorate:args.governorate??null,
-          sector:args.sector??null,include_expired:args.include_expired??false,as_of:asOf});
+          sector:args.sector??null,query:args.query??null,include_expired:args.include_expired??false,as_of:asOf});
         review=data.items.some(t=>t.validation_status!=='verified') || data.duplicate_warnings.length>0;
         break;
       }

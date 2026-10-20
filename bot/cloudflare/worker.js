@@ -1,7 +1,7 @@
 import {liveWorkerFetch,bindManagerDecision} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
-const PAGE_PATHS = new Set(['/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html']);
+const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html']);
 /**
  * وسيط Cloudflare لبوت أقصى الفرات.
  *
@@ -152,8 +152,30 @@ export default {
     }
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/aqsa-live/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
     if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
-    // AQSA NEXUS Command V2: independent new interface; legacy office and nexus stay intact.
-    if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/hq' || url.pathname === '/hq/')) {
+    // AQSA ONE opens directly into Suhail. Only the shell is public; all company data needs a session.
+    if (request.method === 'GET' && url.pathname === '/') {
+      const shell = await liveWorkerFetch(new Request(new URL('/aqsa-live/', request.url), request), env, LIVE_ASSETS);
+      const headers = new Headers(shell.headers);
+      headers.set('X-Frame-Options','DENY');
+      if(headers.has('Content-Security-Policy'))headers.set('Content-Security-Policy',headers.get('Content-Security-Policy').replace("frame-ancestors 'self'","frame-ancestors 'none'"));
+      return new Response(shell.body,{status:shell.status,headers});
+    }
+    // Deliberately accessed owner-only route. Legacy /hq is retained for compatibility, not navigation.
+    if (request.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
+      const session = await liveWorkerFetch(new Request(new URL('/api/aqsa/v1/session', request.url), request), env, LIVE_ASSETS);
+      if (!session.ok) return session;
+      const identity = await session.json();
+      if (identity.role !== 'owner') return json({error:'NOT_AUTHORIZED'}, 403);
+      return new Response(HQ_HTML, {headers:{
+        'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store, private',
+        'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY', 'Referrer-Policy':'no-referrer',
+        'Permissions-Policy':'camera=(), microphone=(self), geolocation=()',
+        'Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'self' https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        // Session refresh must reach the browser, including the new expiry, even on an admin visit.
+        ...(session.headers.has('set-cookie')?{'Set-Cookie':session.headers.get('set-cookie')}:{})
+      }});
+    }
+    if (request.method === 'GET' && (url.pathname === '/hq' || url.pathname === '/hq/')) {
       return new Response(HQ_HTML, { headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store, private',

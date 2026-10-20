@@ -6,8 +6,8 @@ import {MemoryStore} from '../bot/cloudflare/aqsa-executor/memory-store.mjs';
 import {createMemoryPorts} from '../bot/aqsa-core/src/index.mjs';
 import {signDevice} from '../bot/cloudflare/aqsa-executor/crypto.mjs';
 import {json} from '../bot/cloudflare/aqsa-integration/session.mjs';
-export async function startDevelopmentServer({port=4173,mockLaptop=true}={}){
- const fixture=JSON.parse(await readFile(new URL('../bot/aqsa-core/fixtures/synthetic-data.json',import.meta.url)));
+export async function startDevelopmentServer({port=4173,mockLaptop=true,fixtureData=null}={}){
+ const fixture=fixtureData?structuredClone(fixtureData):JSON.parse(await readFile(new URL('../bot/aqsa-core/fixtures/synthetic-data.json',import.meta.url)));
  const assets=JSON.parse(await readFile(new URL('../bot/cloudflare/aqsa-integration/dev-assets.json',import.meta.url)));
  const store=new MemoryStore();const deviceSecret=crypto.randomUUID()+crypto.randomUUID();
  let origin,service,busy=false,timer;
@@ -19,14 +19,14 @@ export async function startDevelopmentServer({port=4173,mockLaptop=true}={}){
    const path=new URL(request.url).pathname;
    let response;
    if(path.startsWith('/api/aqsa/v1/'))response=await service.fetch(request);
-   else if(path==='/')response=Response.redirect(origin+'/aqsa-live/',302);
-   else if(assets[path])response=new Response(assets[path].body,{headers:{'content-type':assets[path].type,'cache-control':'no-store','x-content-type-options':'nosniff','permissions-policy':'microphone=(self), camera=()','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
+   else if(path==='/')response=new Response(assets['/aqsa-live/'].body,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','permissions-policy':'microphone=(self), camera=()','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
+   else if(assets[path])response=new Response(assets[path].body,{headers:{'content-type':assets[path].type,'cache-control':'no-store','x-content-type-options':'nosniff','permissions-policy':'microphone=(self), camera=()','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
    else response=json({error:'NOT_FOUND'},404);
    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
   }catch{res.writeHead(500,{'content-type':'application/json'});res.end('{"error":"DEV_SERVER_ERROR"}');}
  });
  await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));origin='http://127.0.0.1:'+server.address().port;
- service=createLiveService({store,businessPorts:createMemoryPorts(fixture),secret:crypto.randomUUID()+crypto.randomUUID(),origin,secure:false,development:true,deviceSecrets:{dev_mock:deviceSecret},resolvePin:async pin=>pin==='DEV-ONLY'?{userId:'dev-owner',role:'owner',companyId:'DEMO_CO_A',secretFp:'dev-only'}:null,currentFp:async()=> 'dev-only',companies:['DEMO_CO_A','DEMO_CO_B']});
+ service=createLiveService({store,businessPorts:createMemoryPorts(fixture),secret:crypto.randomUUID()+crypto.randomUUID(),origin,secure:false,development:true,deviceSecrets:{dev_mock:deviceSecret},resolvePin:async pin=>pin==='DEV-ONLY'?{userId:'dev-owner',role:'owner',companyId:'DEMO_CO_A',secretFp:'dev-only'}:pin==='DEV-DIRECTOR'?{userId:'dev-director',role:'director',companyId:'DEMO_CO_A',secretFp:'dev-only'}:null,currentFp:async()=> 'dev-only',companies:['DEMO_CO_A','DEMO_CO_B']});
  async function signed(action,data={}){
   const path='/api/aqsa/v1/agent/'+action,body=JSON.stringify(data),timestamp=String(Math.floor(Date.now()/1000)),nonce=crypto.randomUUID();
   const signature=await signDevice({secret:deviceSecret,method:'POST',path,body,timestamp,nonce});

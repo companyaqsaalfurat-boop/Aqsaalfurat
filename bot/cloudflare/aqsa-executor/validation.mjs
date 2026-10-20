@@ -14,11 +14,17 @@ export function id(x) {
   return x;
 }
 export function requestBody(obj) {
-  strictKeys(obj,['request_id','conversation_id','text','client']);
+  strictKeys(obj,['request_id','conversation_id','text','client','action']);
   if (obj.client!=='aqsa-live') throw new ApiError('INVALID_CLIENT');
   // Accept UUIDs only; avoid unbounded arbitrary idempotency keys.
   if (typeof obj.request_id!=='string'|| !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(obj.request_id)) throw new ApiError('INVALID_REQUEST_ID');
-  return {request_id:obj.request_id.toLowerCase(),conversation_id:id(obj.conversation_id),text:text(obj.text,2000),client:'aqsa-live'};
+  let action;
+  if(obj.action!==undefined){
+    strictKeys(obj.action,['type','tender_id']);
+    if(obj.action.type!=='open_tender')throw new ApiError('INVALID_ACTION');
+    action={type:'open_tender',tender_id:id(obj.action.tender_id)};
+  }
+  return {...(action?{action}:{}),request_id:obj.request_id.toLowerCase(),conversation_id:id(obj.conversation_id),text:text(obj.text,2000),client:'aqsa-live'};
 }
 export const JOB_STATES = new Set(['received','approval_required','queued','running','completed','failed','offline']);
 export const maxAttemptsFor = type => READ_ONLY_OPERATIONS.has(type)?2:1;

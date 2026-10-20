@@ -46,9 +46,9 @@ test('a session secret shorter than 32 characters closes LIVE with JSON instead 
  const r=await worker.fetch(new Request('https://office.test/api/aqsa/v1/tenders'),env,ctx);
  assert.equal(r.status,503);assert.equal((await r.json()).error,'SESSION_SECRET_TOO_SHORT');
 });
-test('main app links to Suhail and to talking through the laptop',async()=>{
- const html=await (await worker.fetch(new Request('https://office.test/'),{},ctx)).text();
- assert.match(html,/data-page="suhail"/);assert.match(html,/id="page-suhail"/);assert.match(html,/data-link="\/office#laptop"/);
+test('legacy HQ links to Suhail and to talking through the laptop',async()=>{
+ const html=await (await worker.fetch(new Request('https://office.test/hq'),{},ctx)).text();
+ assert.match(html,/data-page="suhail"/);assert.match(html,/id="page-suhail"/);assert.match(html,/data-page="office"/);assert.match(html,/data-link="\/office#laptop"/);
  assert.match(html,/director-mode/,'manager lands on Suhail with no menus');
 });
 test('one app, many origins during the move: listed origins work, others are refused',async()=>{
@@ -62,17 +62,17 @@ test('one app, many origins during the move: listed origins work, others are ref
  db.close();
 });
 test('canonical domain redirect moves only pages, never APIs, bot webhooks or the laptop queue',async()=>{
- const env={CANONICAL_ORIGIN:'https://aqsaalfurat.com',OFFICE_PIN:'p',TG_SECRET:'t',OFFICE_KV:{get:async()=>null,put:async()=>{}}};
+ const env={AQSA_LIVE_ENABLED:'1',CANONICAL_ORIGIN:'https://aqsaalfurat.com',OFFICE_PIN:'p',TG_SECRET:'t',OFFICE_KV:{get:async()=>null,put:async()=>{}}};
  const at=(path,method='GET')=>worker.fetch(new Request('https://aqsa-bot.companyaqsaalfurat.workers.dev'+path,{method}),env,ctx);
- for(const p of ['/','/office','/nexus','/suhail','/aqsa-live/']){const r=await at(p);assert.equal(r.status,301,p);assert.equal(r.headers.get('location'),'https://aqsaalfurat.com'+p);}
+ for(const p of ['/','/office','/nexus','/suhail','/aqsa-live/','/admin']){const r=await at(p);assert.equal(r.status,301,p);assert.equal(r.headers.get('location'),'https://aqsaalfurat.com'+p);}
  for(const p of ['/office/poll','/office/api','/api/aqsa/v1/tenders','/pc/result','/healthz','/app/office3d.js','/aqsa-live/src/app.mjs'])assert.notEqual((await at(p)).status,301,p);
  assert.notEqual((await at('/','POST')).status,301,'Telegram webhook POST / is never redirected');
  const same=await worker.fetch(new Request('https://aqsaalfurat.com/'),env,ctx);assert.equal(same.status,200);
- const off=await worker.fetch(new Request('https://aqsa-bot.companyaqsaalfurat.workers.dev/'),{},ctx);assert.equal(off.status,200,'no redirect unless CANONICAL_ORIGIN is set');
+ const off=await worker.fetch(new Request('https://aqsa-bot.companyaqsaalfurat.workers.dev/'),{AQSA_LIVE_ENABLED:'1'},ctx);assert.equal(off.status,200,'no redirect unless CANONICAL_ORIGIN is set');
 });
 test('Suhail may be framed only by the same app origin',async()=>{
  const r=await worker.fetch(new Request('https://office.test/aqsa-live/'),{AQSA_LIVE_ENABLED:'1'},ctx);
  assert.equal(r.headers.get('x-frame-options'),'SAMEORIGIN');assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'self'/);
- const hq=await worker.fetch(new Request('https://office.test/'),{},ctx);
+ const hq=await worker.fetch(new Request('https://office.test/hq'),{},ctx);
  assert.match(hq.headers.get('Content-Security-Policy'),/frame-src 'self'/);assert.match(hq.headers.get('Permissions-Policy'),/microphone=\(self\)/);
 });
