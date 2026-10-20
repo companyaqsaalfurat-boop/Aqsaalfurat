@@ -50,3 +50,13 @@ Full package generation, live Windows verification, atomic official numbering/pr
 - Current deliverable complete for approved first increment; later work and production blockers are explicit in README_AR.md. No tasks continue after the session ends.
 
 - Verified implementation commit: 0188865; documentation/evidence committed separately immediately after. Branch retained locally, no push/merge/deployment.
+
+## توافق PR #6 ويا main بعد PR #5
+
+- سبب التعارض: `main` تقدّم إلى `dd01b83` (PR #5) وعدّل نفس مصادر الواجهة والموارد المولّدة، واختباران استعملا نفس اسم الملف.
+- دمج main إلى فرع العمل فقط؛ الدمج النهائي إلى main يبقى لحارث.
+- ملكية الحل بالتوازي: merge_ui لمصادر واجهة سهيل؛ merge_tests للاختبارات؛ root للتوجيه وسياسات الأصل والموارد المولّدة والتوثيق؛ merge_review مراجعة قرائية مستقلة.
+- الحفاظ على أصول API المسموحة المتعددة، والتحويل الاختياري للصفحات فقط، وHQ القديم ودخوله وخروجه وإطاره من نفس الأصل. لا DNS أو إعداد مدفوع أو تنفيذ لابتوب حقيقي.
+- الواجهة الافتراضية تبقى سهيل مباشرة بقرار حارث الأحدث؛ /admin للمالك، و/hq محفوظ للتوافق. إزالة زر سهيل العائم المكرر مع بقاء المايك الأصلي. مدير العرض يستمد دوره من الجلسة الموثّقة، مو query parameter.
+- إبقاء اختبارات سهيل9، ونقل اختبارات HQ الواردة4 إلى `tests/aqsa-hq-browser.test.mjs` حتى ما يضيع أي ملف بسبب add/add. توسيع test:one:browser لتشغيل المجموعتين.
+- موارد dev-assets وbot/single/worker.js أعيد توليدها من المصدر؛ لا حل يدوي للحزمة المولّدة. تحديث CLAUDE والوثيقة التاريخية حتى ما ترجع جلسة لاحقة تجربة HQ للواجهة الافتراضية.

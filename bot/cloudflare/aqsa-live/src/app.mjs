@@ -1,4 +1,9 @@
-if(new URLSearchParams(location.search).get('light')==='1')document.documentElement.classList.add('lightweight');
+const QS=new URLSearchParams(location.search);
+if(QS.get('light')==='1')document.documentElement.classList.add('lightweight');
+// Embedded presentation belongs only to a same-origin parent. Roles come from the session.
+let embedded=false;
+try{embedded=QS.get('embed')==='1'&&window.parent!==window&&window.parent.location.origin===location.origin;}catch{}
+if(embedded)document.documentElement.classList.add('embedded');
 import {createApi,AuthRequired,isLocalPreview} from './api.mjs';
 import {micFailure,voiceSupport,createSpeechController} from './voice.mjs';
 import {deadline,readableDate,normalizeTenderList,normalizeJob,JOB_LABELS,renderableResult,limited,updateTenderView,idleSeconds,abandonPendingView} from './model.mjs';
@@ -52,6 +57,7 @@ async function checkSession(){
   UI.lastSessionCheck=Date.now();
   try{
     const s=await UI.api.session();armLock(s.expires_in);UI.company=s.company_id;UI.companies=s.companies;
+    document.documentElement.classList.toggle('director',s.role==='director');
     $('logoutButton').classList.remove('hidden');
     const pick=$('companySelect');pick.replaceChildren();
     for(const c of UI.companies){const o=el('option','',c);o.value=c;o.selected=c===UI.company;pick.append(o);}
@@ -238,7 +244,11 @@ async function pollJob(){
   const control=new AbortController();UI.jobController=control;
   try{
     const job=await UI.api.job(id,control.signal);
-    if(!control.signal.aborted&&UI.job?.job_id===id){UI.job=job;renderJob();setConnectivity(mock?'وضع تجربة محلي':'المصدر متصل');setNotice('');}
+    if(!control.signal.aborted&&UI.job?.job_id===id){const was=UI.job.state;UI.job=job;renderJob();
+      // إشعار لمّا المهمة تخلص فعلاً (حسب الخادم) حتى لو الشاشة رجعت للمناقصات
+      setConnectivity(mock?'وضع تجربة محلي':'المصدر متصل');
+      if(was!==job.state&&['completed','failed'].includes(job.state))setNotice(job.state==='completed'&&!job.uncertain?'✅ خلصت: '+job.title:'⚠️ '+job.title+' — '+(job.uncertain?'غير مؤكدة، راجعها':'ما اكتملت'));
+    }
   }catch(error){onError(error);}
   if(!control.signal.aborted)startJobPolling();
 }
@@ -396,6 +406,7 @@ function initDev(){
   $('devShow').addEventListener('click',()=>{$('devPanel').classList.remove('hidden');$('devShow').classList.add('hidden');});
 }
 function init(){
+  if(embedded){const login=$('authLogin');login.href='/hq';login.target='_top';}
   updateClock();setInterval(updateClock,30000);
   initDev();renderTenders();renderJob();showScreen('tenders');
   try{UI.idleDelay=idleSeconds(localStorage.getItem('suhailIdleSeconds'));}catch{}

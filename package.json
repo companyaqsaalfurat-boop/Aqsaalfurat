@@ -12,7 +12,9 @@
     "live:dev": "npm run build && node scripts/aqsa-live-dev.mjs",
     "test:ps": "AQSA_PWSH=${AQSA_PWSH:-pwsh} node --test tests/aqsa-adapter-ps.test.mjs",
     "test:browser": "node --test tests/aqsa-live-browser.test.mjs",
-    "check:wrangler": "node scripts/wrangler_local_check.mjs"
+    "check:wrangler": "node scripts/wrangler_local_check.mjs",
+    "one:dev": "npm run build && node scripts/aqsa-one-dev.mjs",
+    "test:one:browser": "node --test tests/aqsa-one-browser.test.mjs tests/aqsa-hq-browser.test.mjs"
   },
   "engines": {
     "node": ">=22.16"

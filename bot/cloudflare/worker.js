@@ -1,5 +1,7 @@
 import {liveWorkerFetch,bindManagerDecision} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
+// صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
+const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html']);
 /**
  * وسيط Cloudflare لبوت أقصى الفرات.
  *
@@ -143,11 +145,20 @@ const FILE_TTL = 3 * 24 * 3600; // ملف الطباعة ينمسح من KV وح
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // الدومين الرسمي (بعد موافقة حارث): CANONICAL_ORIGIN = https://aqsaalfurat.com يحوّل الصفحات العادية بس.
+    // الـ API والبوت (POST) وطابور اللابتوب والملفات ما تتحول أبداً، حتى ما ينكسر شي يأشر على workers.dev.
+    if (env.CANONICAL_ORIGIN && request.method === 'GET' && url.origin !== env.CANONICAL_ORIGIN && PAGE_PATHS.has(url.pathname)) {
+      return Response.redirect(env.CANONICAL_ORIGIN + url.pathname + url.search, 301);
+    }
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/aqsa-live/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
     if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
     // AQSA ONE opens directly into Suhail. Only the shell is public; all company data needs a session.
     if (request.method === 'GET' && url.pathname === '/') {
-      return liveWorkerFetch(new Request(new URL('/aqsa-live/', request.url), request), env, LIVE_ASSETS);
+      const shell = await liveWorkerFetch(new Request(new URL('/aqsa-live/', request.url), request), env, LIVE_ASSETS);
+      const headers = new Headers(shell.headers);
+      headers.set('X-Frame-Options','DENY');
+      if(headers.has('Content-Security-Policy'))headers.set('Content-Security-Policy',headers.get('Content-Security-Policy').replace("frame-ancestors 'self'","frame-ancestors 'none'"));
+      return new Response(shell.body,{status:shell.status,headers});
     }
     // Deliberately accessed owner-only route. Legacy /hq is retained for compatibility, not navigation.
     if (request.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
@@ -158,8 +169,8 @@ export default {
       return new Response(HQ_HTML, {headers:{
         'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store, private',
         'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY', 'Referrer-Policy':'no-referrer',
-        'Permissions-Policy':'camera=(), microphone=(), geolocation=()',
-        'Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        'Permissions-Policy':'camera=(), microphone=(self), geolocation=()',
+        'Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'self' https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         // Session refresh must reach the browser, including the new expiry, even on an admin visit.
         ...(session.headers.has('set-cookie')?{'Set-Cookie':session.headers.get('set-cookie')}:{})
       }});
@@ -171,8 +182,9 @@ export default {
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'no-referrer',
-        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-        'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        // سُهيل ينفتح داخل التطبيق بإطار من نفس الأصل، فالمايك مسموح لنفس الأصل بس
+        'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
+        'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'self' https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
       }});
     }
     // التطبيق ينضاف للشاشة الرئيسية بالموبايل مثل تطبيق

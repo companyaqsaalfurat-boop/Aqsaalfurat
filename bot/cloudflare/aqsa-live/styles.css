@@ -50,3 +50,10 @@ main{position:relative;z-index:1;max-width:1760px;margin:0 auto;min-height:calc(
 /* Decorative glows must clip without creating an RTL scroll container. Hidden
    overflow can be scrolled by focus/scrollIntoView, shifting the entire shell. */
 @supports(overflow:clip){.app{overflow:clip;display:flow-root}}
+/* The legacy HQ parent owns the embedded login/logout controls. */
+.embedded .footer{display:none}
+.embedded #logoutButton{display:none!important}
+.embedded .topbar{min-height:64px;height:auto}
+/* Director presentation never hides the assistant or a requested job status. */
+.director .primary-nav,.director .footer,.director .examples,.director #devShow{display:none!important}
+.director .ticker-track{animation-duration:calc(var(--ticker-seconds,120s)*1.6)!important}
