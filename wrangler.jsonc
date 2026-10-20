@@ -7,6 +7,16 @@
   "kv_namespaces": [
     { "binding": "OFFICE_KV", "id": "9d68571be38741c294e9a8512dfa434b" }
   ],
+  // سُهيل (AQSA LIVE): قاعدة D1 للمهام والجلسات والقرارات المربوطة. الأسرار (AQSA_SESSION_SECRET، AQSA_DEVICE_SECRET)
+  // تنضاف بإعدادات الوسيط بس. بدون AQSA_SESSION_SECRET الواجهة ترجع 503 (مقفولة).
+  "d1_databases": [
+    { "binding": "AQSA_LIVE_DB", "database_name": "suhail-live", "database_id": "dea16602-36d5-49fb-9830-76d1f2b83925" }
+  ],
+  "vars": {
+    "AQSA_LIVE_ENABLED": "1",
+    "AQSA_COMPANY_ID": "aqsa-alfurat",
+    "AQSA_LIVE_ORIGIN": "https://aqsa-bot.companyaqsaalfurat.workers.dev"
+  },
   "triggers": { "crons": ["*/5 * * * *"] },
   // الأسرار (TG_TOKEN, OWNER_ID, OFFICE_PIN, MANAGER_PIN, API_KEY, PC_KEY...) تبقى بإعدادات الوسيط ولا تنكتب هنا
   "keep_vars": true
