@@ -41,3 +41,12 @@ test('short Arabic link /suhail opens the same interface',async()=>{
  const r=await worker.fetch(new Request('https://office.test/suhail'),{AQSA_LIVE_ENABLED:'1'},ctx);
  assert.equal(r.status,302);assert.equal(new URL(r.headers.get('location')).pathname,'/aqsa-live/');
 });
+test('a session secret shorter than 32 characters closes LIVE with JSON instead of crashing',async()=>{
+ const env={AQSA_LIVE_ENABLED:'1',AQSA_LIVE_DB:{prepare(){throw Error('no')},batch(){}},OFFICE_KV:{get:async()=>null},AQSA_SESSION_SECRET:'short-secret',AQSA_COMPANY_ID:'aqsa-alfurat',AQSA_LIVE_ORIGIN:'https://office.test'};
+ const r=await worker.fetch(new Request('https://office.test/api/aqsa/v1/tenders'),env,ctx);
+ assert.equal(r.status,503);assert.equal((await r.json()).error,'SESSION_SECRET_TOO_SHORT');
+});
+test('main app links to Suhail and to talking through the laptop',async()=>{
+ const html=await (await worker.fetch(new Request('https://office.test/'),{},ctx)).text();
+ assert.match(html,/data-link="\/suhail"/);assert.match(html,/data-link="\/office#laptop"/);
+});

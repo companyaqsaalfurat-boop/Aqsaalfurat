@@ -56,6 +56,8 @@ export async function liveWorkerFetch(request,env,assets){
  }
  const companies=companyList(env);
  if(!env.AQSA_LIVE_DB||!env.OFFICE_KV||!env.AQSA_SESSION_SECRET||!env.AQSA_COMPANY_ID||!env.AQSA_LIVE_ORIGIN||!companies.length)return json({error:'LIVE_NOT_CONFIGURED'},503);
+ // A too-short session secret must close the service with a clear reason, not crash the Worker (error 1101).
+ if(String(env.AQSA_SESSION_SECRET).length<32)return json({error:'SESSION_SECRET_TOO_SHORT',need:'AQSA_SESSION_SECRET: 32+ characters'},503);
  if(new URL(request.url).origin!==env.AQSA_LIVE_ORIGIN)return json({error:'ORIGIN_REQUIRED'},403);
  const resolvePin=async pin=>{
   const role=env.OFFICE_PIN&&pin===env.OFFICE_PIN?'owner':env.MANAGER_PIN&&pin===env.MANAGER_PIN?'director':null;
