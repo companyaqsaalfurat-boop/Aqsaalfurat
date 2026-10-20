@@ -1,4 +1,9 @@
-if(new URLSearchParams(location.search).get('light')==='1')document.documentElement.classList.add('lightweight');
+const QS=new URLSearchParams(location.search);
+if(QS.get('light')==='1')document.documentElement.classList.add('lightweight');
+// embed=1: داخل التطبيق الموحّد (أقصى ون) — التطبيق يعرض القائمة. director=1 أو دور المدير: شاشة المناقصات وسُهيل بس.
+if(QS.get('embed')==='1')document.documentElement.classList.add('embedded');
+if(QS.get('director')==='1')document.documentElement.classList.add('director');
+const isDirector=()=>document.documentElement.classList.contains('director');
 import {createApi,AuthRequired,isLocalPreview} from './api.mjs';
 import {micFailure,voiceSupport} from './voice.mjs';
 import {deadline,readableDate,normalizeTenderList,normalizeJob,JOB_LABELS,renderableResult,limited} from './model.mjs';
@@ -52,6 +57,7 @@ async function checkSession(){
   UI.lastSessionCheck=Date.now();
   try{
     const s=await UI.api.session();armLock(s.expires_in);UI.company=s.company_id;UI.companies=s.companies;
+    if(s.role==='director')document.documentElement.classList.add('director');
     $('logoutButton').classList.remove('hidden');
     const pick=$('companySelect');pick.replaceChildren();
     for(const c of UI.companies){const o=el('option','',c);o.value=c;o.selected=c===UI.company;pick.append(o);}
@@ -236,7 +242,9 @@ async function pollJob(){
   const control=new AbortController();UI.jobController=control;
   try{
     const job=await UI.api.job(id,control.signal);
-    if(!control.signal.aborted&&UI.job?.job_id===id){UI.job=job;renderJob();setConnectivity(mock?'وضع تجربة محلي':'المصدر متصل');setNotice('');}
+    if(!control.signal.aborted&&UI.job?.job_id===id){const was=UI.job.state;UI.job=job;renderJob();
+      // إشعار لمّا المهمة تخلص فعلاً (حسب الخادم) حتى لو الشاشة رجعت للمناقصات
+      if(was!==job.state&&['completed','failed'].includes(job.state))setNotice(job.state==='completed'&&!job.uncertain?'✅ خلصت: '+job.title:'⚠️ '+job.title+' — '+(job.uncertain?'غير مؤكدة، راجعها':'ما اكتملت'));setConnectivity(mock?'وضع تجربة محلي':'المصدر متصل');setNotice('');}
   }catch(error){onError(error);}
   if(!control.signal.aborted)startJobPolling();
 }
@@ -378,6 +386,7 @@ function init(){
   $('textForm').addEventListener('submit',e=>{e.preventDefault();void submitTurn($('messageInput').value);});
   for(const btn of document.querySelectorAll('[data-example]'))btn.addEventListener('click',()=>void submitTurn(btn.dataset.example));
   $('micButton').addEventListener('click',startRecognition);
+  $('suhailOrb').addEventListener('click',()=>{showScreen('assistant',{activity:true});startRecognition();});
   $('muteButton').addEventListener('click',()=>{UI.muted=!UI.muted;$('muteButton').setAttribute('aria-pressed',String(UI.muted));$('muteButton').textContent=UI.muted?'×':'♫';if(UI.muted)stopSpeech();userActivity();});
   $('cancelButton').addEventListener('click',()=>{cancelAll();userActivity();});
   $('authRetry').addEventListener('click',()=>{unlockScreen();void refreshTenders();});
@@ -394,8 +403,11 @@ function init(){
   window.addEventListener('pagehide',()=>{stopRecognition();stopSpeech();abortTurn();stopJobPolling();});
   setInterval(()=>{if(!document.hidden&&!UI.authLocked)void refreshTenders();},180000);
   setInterval(()=>{
-    if(UI.authLocked||UI.screen==='tenders'||UI.listening||UI.status==='processing'||UI.status==='speaking')return;
-    if(Date.now()-UI.lastUserActivity>80000){showScreen('tenders');setVoiceState('idle');}
+    // بعض محركات الصوت ما تبلّغ نهاية الكلام؛ بعد 90 ثانية نعتبره خلص حتى الشاشة ما تعلگ
+    const stuckSpeech=UI.status==='speaking'&&Date.now()-UI.lastUserActivity>90000;
+    if(UI.authLocked||UI.screen==='tenders'||UI.listening||UI.status==='processing'||(UI.status==='speaking'&&!stuckSpeech))return;
+    // المدير: بعد ما يخلص الحچي ترجع شاشة المناقصات بسرعة؛ المهام تبقى تشتغل بالخلفية
+    if(Date.now()-UI.lastUserActivity>(isDirector()?30000:80000)){showScreen('tenders');setVoiceState('idle');}
   },10000);
   void refreshTenders();
 }
