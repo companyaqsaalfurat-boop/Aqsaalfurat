@@ -2147,6 +2147,13 @@ function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enable
        const identity=await human(request);
        return json(await executor.tenders(identity));
      }
+     if(path==='/api/aqsa/v1/review'&&request.method==='GET'){
+       // Owner-only list of uncertain side effects and stuck requests, for manual reconciliation. Never auto-retried.
+       const identity=await human(request);
+       if(identity.role!=='owner')throw new ApiError('NOT_AUTHORIZED',403);
+       await store.sweepLeases(now());
+       return json(await store.reviewItems(now()));
+     }
      const jobPath=/^\/api\/aqsa\/v1\/jobs\/([^/]+)$/.exec(path);
      if(jobPath&&request.method==='GET'){
        const identity=await human(request);

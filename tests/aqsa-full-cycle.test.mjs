@@ -115,3 +115,14 @@ test('device_status: owner only, result fields are whitelisted',async t=>{
  const ok=await k.device('result',{job_id:c.job_id,lease_token:c.lease_token,state:'completed',result:{computer:'DESKTOP-TEST',version:'1.9',battery:'90%',disks:[{drive:'C',free_gb:20.5}],word:true}});
  assert.equal(ok.body.state,'completed');
 });
+test('owner review list surfaces an uncertain side effect; the manager cannot read it',async t=>{
+ const k=setup();t.after(()=>k.done());
+ const harith=await k.login('owner-pin-test'),hussein=await k.login('manager-pin-test');
+ await k.turn(harith,'دور مناقصات كركوك');await k.turn(harith,'الأولى');await k.decide('enter');
+ const q=await k.turn(harith,'جهز حزمة مناقصة');const c=(await k.device('claim')).body.job;
+ await k.device('ack',{job_id:c.job_id,lease_token:c.lease_token});
+ k.db.prepare('UPDATE aqex_jobs SET lease_until=0').run();
+ const r=await (await k.call('/api/aqsa/v1/review',{headers:{cookie:harith.cookie}})).json();
+ assert.deepEqual(r.uncertainJobs,[q.body.job.job_id]);
+ assert.equal((await k.call('/api/aqsa/v1/review',{headers:{cookie:hussein.cookie}})).status,403);
+});
