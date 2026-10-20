@@ -25,9 +25,9 @@ function setup() {
 async function req(path,{method='GET',pin,body,headers={}}={}) {
   return new Request('https://nexus.example'+path,{method,headers:{...(pin?{'X-Office-Pin':pin}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
 }
-test('root serves new Command V2 shell with security headers',async()=>{
-  const {env}=setup();const r=await worker.fetch(await req('/'),env,context());const html=await r.text();
-  assert.equal(r.status,200);assert.match(html,/مركز قيادة واحد/);assert.match(html,/page-tenders/);assert.match(html,/page-assistants/);
+test('root serves Suhail directly with security headers',async()=>{
+  const {env}=setup();env.AQSA_LIVE_ENABLED='1';const r=await worker.fetch(await req('/'),env,context());const html=await r.text();
+  assert.equal(r.status,200);assert.match(html,/id="micButton"/);assert.match(html,/id="tendersScreen"/);assert.doesNotMatch(html,/page-assistants/);
   assert.equal(r.headers.get('X-Frame-Options'),'DENY');assert.match(r.headers.get('Content-Security-Policy'),/frame-ancestors/);
 });
 test('new HQ route exists, legacy routes remain unchanged',async()=>{
@@ -136,7 +136,7 @@ test('app manifest and icon are served for add-to-home-screen',async()=>{
   const m=await worker.fetch(await req('/manifest.webmanifest'),env,context());assert.equal(m.status,200);
   const j=await m.json();assert.equal(j.start_url,'/');assert.equal(j.dir,'rtl');
   const i=await worker.fetch(await req('/icon.svg'),env,context());assert.match(i.headers.get('Content-Type'),/svg/);
-  const h=await worker.fetch(await req('/'),env,context());assert.match(h.headers.get('Content-Security-Policy'),/manifest-src 'self'/);
+  env.AQSA_LIVE_ENABLED='1';const h=await worker.fetch(await req('/'),env,context());assert.match(h.headers.get('Content-Security-Policy'),/manifest-src 'self'/);
 });
 
 // ---- أقصى ون: قرار المدير، المقروء، وملف المكتب 3D ----
@@ -171,6 +171,6 @@ test('3D office script is served for the app and allowed by its CSP',async()=>{
   const {env}=setup();
   const js=await worker.fetch(await req('/app/office3d.js'),env,context());assert.equal(js.status,200);
   assert.match(js.headers.get('Content-Type'),/javascript/);assert.match(await js.text(),/window\.AqsaOffice3D/);
-  const csp=(await worker.fetch(await req('/'),env,context())).headers.get('Content-Security-Policy');
+  const csp=(await worker.fetch(await req('/hq'),env,context())).headers.get('Content-Security-Policy');
   assert.match(csp,/script-src 'self'/);assert.match(csp,/cdnjs\.cloudflare\.com/);
 });

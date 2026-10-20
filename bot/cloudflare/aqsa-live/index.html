@@ -7,8 +7,9 @@
   <meta name="color-scheme" content="dark">
   <meta name="description" content="سُهيل — واجهة المكتب التفاعلية للمناقصات والمساعد الصوتي">
   <title>سُهيل | مساعد المكتب</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./src/app.mjs"></script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/aqsa-live/styles.css">
+  <script type="module" src="/aqsa-live/src/app.mjs"></script>
 </head>
 <body>
 <div id="app" class="app">
@@ -19,12 +20,9 @@
       <div><div class="brand-en" dir="ltr">SUHAIL <strong>✦</strong><span class="live-point"></span></div>
         <p class="brand-ar">سُهيل · مكتب أقصى الفرات</p></div>
     </div>
-    <nav class="primary-nav" aria-label="القائمة الرئيسية">
-      <button type="button" class="nav-btn active" data-screen="tenders" aria-current="page">المناقصات</button>
-      <button type="button" class="nav-btn" data-screen="assistant">المساعد الصوتي</button>
-      <button type="button" class="nav-btn" data-screen="work">المهام</button>
-    </nav>
+
     <div class="top-meta">
+      <button id="refreshTenders" type="button" class="subtle-btn">تحديث المصدر ↻</button>
       <label class="company-pick hidden" id="companyPick"><span class="sr-only">الشركة</span><select id="companySelect" aria-label="الشركة"></select></label>
       <button type="button" id="logoutButton" class="subtle-btn hidden" aria-label="قفل الشاشة وتسجيل الخروج">قفل ⏏</button>
       <div id="connectivity" class="connectivity"><span class="status-pin"></span><span id="connectivityText">جاري الاتصال</span></div>
@@ -36,6 +34,41 @@
   <div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
 
   <main>
+    <section id="assistantScreen" class="view current" aria-label="المساعد الصوتي">
+      <div class="section-heading compact-heading"><div class="eyebrow"><span class="eyebrow-line"></span> مساعد المكتب <span class="edition">/ VOICE ASSISTANT</span></div>
+        <h1>احچي ويا <span class="title-accent">سُهيل.</span></h1>
+        <p class="subtitle">صوت أو كتابة — نفهم الطلب ونرجّعلك الجواب من الخادم.</p></div>
+      <div class="assistant-layout">
+        <div class="voice-panel">
+          <div class="voice-stage" id="voiceStage" data-state="idle"><div class="voice-halo halo1"></div><div class="voice-halo halo2"></div>
+            <div class="voice-orb"><span class="orb-glyph">س</span><div class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
+          </div>
+          <div id="voiceState" class="voice-state" role="status">سُهيل جاهز يسمعك</div><p id="voiceHelp" class="voice-help">اضغط المايك واحچي؛ الصوت ما ينفتح من نفسه.</p>
+          <div class="voice-controls"><button type="button" id="micButton" class="mic-button"><span id="micIcon">🎙</span><span id="micLabel">ابدأ الحچي</span></button>
+            <button type="button" id="muteButton" class="round-control" aria-label="كتم صوت المساعد" aria-pressed="false">♫</button>
+            <button type="button" id="cancelButton" class="round-control" aria-label="إيقاف الاستماع أو الرد">×</button></div>
+          <label class="voice-preference" for="volumeControl">مستوى الصوت <input id="volumeControl" type="range" min="0" max="1" step="0.1" value="1"></label>
+          <label class="voice-preference" for="idleSeconds">رجوع للهدوء بعد <input id="idleSeconds" type="number" min="20" max="600" value="80"> ثانية</label>
+        </div>
+        <div class="conversation-panel">
+          <div class="conversation-header"><span>آخر محادثة</span><span id="assistantPhase" class="phase-pill">جاهز</span></div>
+          <div class="message-label">إنت گلت</div><div id="transcript" class="spoken-text" aria-live="polite">اضغط زر المايك أو اكتب طلبك بالأسفل.</div>
+          <div class="conversation-separator"></div>
+          <div class="message-label response-label"><span class="reply-dot"></span> سُهيل يرد</div>
+          <div id="reply" class="reply-text" aria-live="polite">هلا بيك. أگدر أساعدك تتابع المناقصات والمهام.</div>
+          <section id="insight" class="insight hidden" aria-live="polite" aria-labelledby="insightTitle"><h3 id="insightTitle"></h3><code id="selectedTenderId" class="selected-id"></code><dl id="insightRows"></dl><div id="insightLists"></div><ul id="insightNotes" class="insight-notes"></ul></section>
+          <form id="textForm" class="input-area"><label class="sr-only" for="messageInput">طلب للمساعد</label>
+            <input id="messageInput" autocomplete="off" spellcheck="false" maxlength="1200" placeholder="اكتب طلبك هنا...">
+            <button type="submit" id="sendButton" aria-label="إرسال الطلب">➤</button></form>
+          <p class="quiet-hint">الموافقة الرسمية تتم فقط عبر جلسة موثّقة، مو بالأوامر الصوتية.</p>
+        </div>
+      </div>
+      <section id="activeResultsPanel" class="active-results hidden" aria-labelledby="activeResultsTitle"><div class="ticker-heading"><div><span class="section-dot"></span><strong id="activeResultsTitle">نتائج بحثك بالترتيب</strong></div><span>نعرض لحد 20 نتيجة؛ ضيّق البحث إذا تحتاج أدق</span></div><div class="result-navigation"><button class="arrow-btn" id="prevResult" type="button" aria-label="فتح النتيجة السابقة">السابق ›</button><button class="arrow-btn" id="nextResult" type="button" aria-label="فتح النتيجة التالية">‹ التالي</button></div><ol id="activeResults"></ol></section>
+      <div class="examples"><span>جرب تقول</span><button data-example="يا سهيل، شوفلي مناقصات كركوك">مناقصات كركوك ↗</button>
+        <button data-example="شوف الثانية">شوف الثانية ↗</button><button data-example="وين وصلت المهمة؟">وين وصلت المهمة؟ ↗</button>
+        <button data-example="حللها">حللها ↗</button></div>
+    </section>
+
     <section id="tendersScreen" class="view current" aria-label="شاشة المناقصات">
       <div class="section-heading">
         <div class="eyebrow"><span class="eyebrow-line"></span> الفرص التي أمامنا <span class="edition">/ TENDER BOARD</span></div>
@@ -46,7 +79,7 @@
 
       <div class="tender-layout">
         <div class="hero-tender" id="featuredTender">
-          <div class="hero-top"><span class="overline">فرصة محددة <span id="featureCounter">—</span></span><span id="featureTone" class="deadline-chip">—</span></div>
+          <div class="hero-top"><span class="overline">فرصة من المصدر <span id="featureCounter">—</span></span><span id="featureTone" class="deadline-chip">—</span></div>
           <div class="hero-body">
             <div class="hero-region"><span class="region-icon">◉</span><span id="featuredGovernorate">—</span> <span class="region-caption">/ المحافظة</span></div>
             <h2 id="featuredTitle">بانتظار بيانات المناقصات</h2>
@@ -72,41 +105,9 @@
       </div>
 
       <div class="ticker-block">
-        <div class="ticker-heading"><div><span class="section-dot"></span><strong>شريط الفرص</strong><span>تحديث تلقائي وحركة هادئة</span></div><button id="refreshTenders" type="button" class="subtle-btn">تحديث الآن ↻</button></div>
+        <div class="ticker-heading"><div><span class="section-dot"></span><strong>شريط الفرص</strong><span>تحديث تلقائي وحركة هادئة</span></div></div>
         <div class="ticker-window" aria-label="شريط المناقصات المتحرك"><div id="tickerTrack" class="ticker-track"></div></div>
       </div>
-    </section>
-
-    <section id="assistantScreen" class="view" hidden aria-label="المساعد الصوتي">
-      <div class="section-heading compact-heading"><div class="eyebrow"><span class="eyebrow-line"></span> مساعد المكتب <span class="edition">/ VOICE ASSISTANT</span></div>
-        <h1>احچي ويا <span class="title-accent">سُهيل.</span></h1>
-        <p class="subtitle">صوت أو كتابة — نفهم الطلب ونرجّعلك الجواب من الخادم.</p></div>
-      <div class="assistant-layout">
-        <div class="voice-panel">
-          <div class="voice-stage" id="voiceStage" data-state="idle"><div class="voice-halo halo1"></div><div class="voice-halo halo2"></div>
-            <div class="voice-orb"><span class="orb-glyph">س</span><div class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
-          </div>
-          <div id="voiceState" class="voice-state" role="status">سُهيل جاهز يسمعك</div><p id="voiceHelp" class="voice-help">اضغط المايك واحچي؛ الصوت ما ينفتح من نفسه.</p>
-          <div class="voice-controls"><button type="button" id="micButton" class="mic-button"><span id="micIcon">🎙</span><span id="micLabel">ابدأ الحچي</span></button>
-            <button type="button" id="muteButton" class="round-control" aria-label="كتم صوت المساعد" aria-pressed="false">♫</button>
-            <button type="button" id="cancelButton" class="round-control" aria-label="إيقاف الاستماع أو الرد">×</button></div>
-        </div>
-        <div class="conversation-panel">
-          <div class="conversation-header"><span>آخر محادثة</span><span id="assistantPhase" class="phase-pill">جاهز</span></div>
-          <div class="message-label">إنت گلت</div><div id="transcript" class="spoken-text" aria-live="polite">اضغط زر المايك أو اكتب طلبك بالأسفل.</div>
-          <div class="conversation-separator"></div>
-          <div class="message-label response-label"><span class="reply-dot"></span> سُهيل يرد</div>
-          <div id="reply" class="reply-text" aria-live="polite">هلا بيك. أگدر أساعدك تتابع المناقصات والمهام.</div>
-          <section id="insight" class="insight hidden" aria-live="polite" aria-labelledby="insightTitle"><h3 id="insightTitle"></h3><dl id="insightRows"></dl><div id="insightLists"></div><ul id="insightNotes" class="insight-notes"></ul></section>
-          <form id="textForm" class="input-area"><label class="sr-only" for="messageInput">طلب للمساعد</label>
-            <input id="messageInput" autocomplete="off" spellcheck="false" maxlength="1200" placeholder="اكتب طلبك هنا...">
-            <button type="submit" id="sendButton" aria-label="إرسال الطلب">➤</button></form>
-          <p class="quiet-hint">الموافقة الرسمية تتم فقط عبر جلسة موثّقة، مو بالأوامر الصوتية.</p>
-        </div>
-      </div>
-      <div class="examples"><span>جرب تقول</span><button data-example="يا سهيل، شوفلي مناقصات كركوك">مناقصات كركوك ↗</button>
-        <button data-example="شوف الثانية">شوف الثانية ↗</button><button data-example="وين وصلت المهمة؟">وين وصلت المهمة؟ ↗</button>
-        <button data-example="ارجع للمناقصات">ارجع للمناقصات ↗</button></div>
     </section>
 
     <section id="workScreen" class="view" hidden aria-label="شاشة متابعة العمل">
@@ -137,7 +138,7 @@
   <div id="authOverlay" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="auth-card"><div class="lock-icon">◇</div><h2 id="authTitle">المعلومات محميّة</h2>
       <p>حتى تظهر بيانات المكتب والمناقصات والمهام، لازم تكون عندك جلسة دخول موثّقة عبر نظام الشركة.</p>
-      <a href="./login.html">تسجيل الدخول</a>
+      <a href="/aqsa-live/login.html">تسجيل الدخول</a>
       <button id="authRetry" type="button" class="mic-button">إعادة المحاولة</button><small>هالشاشة ما تجمع كلمة السر ولا تعتبر الصوت إثبات هوية.</small></div>
   </div>
   <section id="devPanel" class="dev-panel hidden" aria-label="حالات تجريبية"><div class="dev-top"><strong>مختبر العرض</strong><button id="devToggle" type="button">إخفاء</button></div>

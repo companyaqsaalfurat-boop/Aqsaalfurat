@@ -1,7 +1,7 @@
 if(new URLSearchParams(location.search).get('light')==='1')document.documentElement.classList.add('lightweight');
 import {createApi,AuthRequired,isLocalPreview} from './api.mjs';
-import {micFailure,voiceSupport} from './voice.mjs';
-import {deadline,readableDate,normalizeTenderList,normalizeJob,JOB_LABELS,renderableResult,limited} from './model.mjs';
+import {micFailure,voiceSupport,createSpeechController} from './voice.mjs';
+import {deadline,readableDate,normalizeTenderList,normalizeJob,JOB_LABELS,renderableResult,limited,updateTenderView,idleSeconds,abandonPendingView} from './model.mjs';
 import {insightModel,jobResultModel} from './insight.mjs';
 
 function newId(){
@@ -17,11 +17,11 @@ const $=id=>document.getElementById(id);
 const UI={
   screens:{tenders:$('tendersScreen'),assistant:$('assistantScreen'),work:$('workScreen')},
   api:createApi({useSessionCsrf:true,mode:isLocalPreview(window.location) && new URLSearchParams(window.location.search).get('mode')==='mock'?'mock':'real'}),
-  tenders:[],selected:0,job:null,screen:'tenders',conversationId:newId(),
+  tenders:[],idleTenders:[],activeResults:[],selectedId:'',view:'idle',selected:0,job:null,screen:'tenders',conversationId:newId(),
   requestController:null,jobController:null,tendersController:null,jobTimer:null,idleTimer:null,
   status:'idle',recognition:null,listening:false,micStart:0,micSeconds:0,micTurns:0,
   muted:false,spoken:'',lastUserActivity:Date.now(),authLocked:false,hasTenders:false,
-  lockTimer:null,lastSessionCheck:0,company:'',companies:[]
+  lockTimer:null,lastSessionCheck:0,company:'',companies:[],turnEpoch:0,completedAt:0,idleDelay:80
 };
 const mock=UI.api.mode==='mock';
 const setText=(id,value)=>{$(id).textContent=value;};
@@ -59,7 +59,10 @@ async function checkSession(){
   }catch(error){onError(error);}
 }
 function renderInsight(data){
+  if(data?.kind==='analyze_tender'&&data.details?.tender_title)data={...data,details:{...data.details,tender:{...data.details.tender,title:data.details.tender_title}}};
   const box=$('insight'),model=insightModel(data);
+  box.dataset.kind=data?.kind||'';box.dataset.tenderId=String(data?.tender_id??data?.details?.tender?.id??'');
+  setText('selectedTenderId',box.dataset.tenderId?'معرّف المناقصة: '+box.dataset.tenderId:'');
   for(const id of ['insightRows','insightLists','insightNotes'])$(id).replaceChildren();
   box.className='insight'+(model?' '+model.tone:' hidden');
   if(!model){setText('insightTitle','');return;}
@@ -71,17 +74,16 @@ function renderInsight(data){
 
 function showScreen(screen,{activity=false}={}){
   if(!UI.screens[screen]||UI.authLocked)return;
-  UI.screen=screen;
-  for(const [key,node] of Object.entries(UI.screens)){node.hidden=key!==screen;node.classList.toggle('current',key===screen);}
-  for(const btn of document.querySelectorAll('[data-screen]')){
-    const active=btn.dataset.screen===screen;
-    btn.classList.toggle('active',active);
-    if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
-  }
+  stopRecognition();UI.screen=screen;$('app').dataset.mode=screen==='tenders'?'idle':screen==='work'?'work':'active';
+  UI.screens.assistant.hidden=false;
+  UI.screens.tenders.hidden=screen!=='tenders';
+  UI.screens.work.hidden=screen!=='work';
+  $('activeResultsPanel').classList.toggle('hidden',screen==='tenders'||!UI.activeResults.length);
+  if(screen==='tenders'){UI.view='idle';renderInsight(null);}
   if(activity)userActivity();
 }
 function lockScreen(){
-  UI.authLocked=true;UI.tenders=[];UI.job=null;UI.hasTenders=false;UI.company='';UI.companies=[];
+  UI.authLocked=true;UI.tenders=[];UI.idleTenders=[];UI.activeResults=[];UI.selectedId='';UI.completedAt=0;UI.view='idle';$('activeResults').replaceChildren();$('activeResultsPanel').classList.add('hidden');UI.job=null;UI.hasTenders=false;UI.company='';UI.companies=[];
   if(UI.lockTimer){clearTimeout(UI.lockTimer);UI.lockTimer=null;}
   renderInsight(null);$('messageInput').value='';$('logoutButton').classList.add('hidden');$('companyPick').classList.add('hidden');
   UI.conversationId=newId();
@@ -151,7 +153,7 @@ function renderTenders(){
   track.append(renderSet(),...(items.length>1?[renderSet(true)]:[]));
 }
 function applyTenders(payload){
-  UI.tenders=normalizeTenderList(payload);UI.hasTenders=true;
+  Object.assign(UI,updateTenderView(UI,{type:'feed',items:payload}));UI.tenders=UI.idleTenders;UI.hasTenders=true;
   renderTenders();
   setText('lastUpdate',new Intl.DateTimeFormat('ar-IQ',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Baghdad'}).format(new Date()));
   setConnectivity(mock?'وضع تجربة محلي':'المصدر متصل');setNotice('');
@@ -249,20 +251,39 @@ function setVoiceState(state,help){
   setText('micLabel',state==='listening'?'إيقاف الاستماع':'ابدأ الحچي');
   $('micButton').setAttribute('aria-pressed',String(state==='listening'));
 }
-function stopSpeech(){
-  if('speechSynthesis' in window){try{window.speechSynthesis.cancel();}catch{}}
-  if(UI.status==='speaking')setVoiceState('idle');
+const speech=createSpeechController({synthesis:window.speechSynthesis,Utterance:window.SpeechSynthesisUtterance,
+  onState:state=>{if(UI.authLocked||UI.listening||UI.status==='processing')return;setVoiceState(state);if(state==='idle')completeInteraction();},
+  onError:message=>{if(!UI.authLocked)setVoiceState('idle',message);completeInteraction();}});
+function stopSpeech(){speech.stop();}
+function speak(text){speech.speak(text);}
+function completeInteraction(){UI.completedAt=Date.now();}
+function renderActiveResults(){
+  const list=$('activeResults');list.replaceChildren();
+  $('nextResult').disabled=UI.activeResults.length<2;$('prevResult').disabled=UI.activeResults.length<2;
+  UI.activeResults.forEach((t,i)=>{
+    const row=el('li'),button=el('button','result-tender');button.type='button';button.dataset.tenderId=t.id;
+    button.setAttribute('aria-pressed',String(t.id===UI.selectedId));
+    button.append(el('span','result-number',String(i+1)),el('strong','',t.title),el('span','mini-sector',t.governorate+' · '+t.sector),el('span','result-deadline','الغلق: '+readableDate(t.closing_date)+' · '+deadline(t).label),el('code','selected-id',t.id));
+    button.addEventListener('click',()=>void openTender(t.id));row.append(button);list.append(row);
+  });
 }
-function speak(text){
-  if(UI.muted||!text||!('speechSynthesis' in window))return setVoiceState('idle');
-  const utter=new SpeechSynthesisUtterance(text.slice(0,500));
-  utter.lang='ar-IQ';utter.rate=.92;utter.pitch=1;
-  const voices=window.speechSynthesis.getVoices();
-  utter.voice=voices.find(v=>v.lang.toLowerCase()==='ar-iq')||voices.find(v=>v.lang.toLowerCase().startsWith('ar'))||null;
-  utter.onend=()=>{if(UI.spoken===text&&UI.status==='speaking')setVoiceState('idle');};
-  utter.onerror=()=>{if(UI.status==='speaking')setVoiceState('idle','فشل تشغيل الصوت، الرد موجود كتابةً.');};
-  UI.spoken=text;
-  setVoiceState('speaking');window.speechSynthesis.cancel();window.speechSynthesis.speak(utter);
+function openTender(id){
+  if(!UI.activeResults.some(t=>t.id===id))return;
+  return submitTurn('افتح المناقصة المحددة',{type:'open_tender',tender_id:id});
+}
+const actionRenderers=Object.freeze({
+  show_tenders:data=>{Object.assign(UI,updateTenderView(UI,{type:'search',items:data.items}));renderInsight(null);renderActiveResults();showScreen('assistant');},
+  open_tender:(data,action)=>{Object.assign(UI,updateTenderView(UI,{type:'select',id:action.tender_id}));renderActiveResults();renderInsight(data);showScreen('assistant');},
+  show_tender_analysis:(data,action)=>{Object.assign(UI,updateTenderView(UI,{type:'select',id:action.tender_id}));UI.view='analysis';renderActiveResults();renderInsight(data);showScreen('assistant');},
+  show_cost_breakdown:(data,action)=>{Object.assign(UI,updateTenderView(UI,{type:'select',id:action.tender_id}));renderInsight(data);showScreen('assistant');},
+  return_to_idle:()=>{showScreen('tenders');setVoiceState('idle');}
+});
+function renderTurn(reply){
+  if(reply.actions.length){for(const action of reply.actions)actionRenderers[action.type](reply.data,action);return;}
+  // Existing bounded result kinds remain readable; no arbitrary renderer lookup.
+  if(reply.data?.kind==='tender_list')actionRenderers.show_tenders(reply.data);
+  else if(reply.data?.kind==='idle')actionRenderers.return_to_idle();
+  else {renderInsight(reply.data);showScreen(reply.job?'work':'assistant');}
 }
 function stopRecognition(){
   if(!UI.recognition)return;
@@ -271,54 +292,61 @@ function stopRecognition(){
   if(UI.micStart){UI.micSeconds+=Math.max(0,(Date.now()-UI.micStart)/1000);UI.micStart=0;}
   setText('usageText',`جلسات مايك: ${UI.micTurns} · وقت تفعيل: ${Math.round(UI.micSeconds)} ثانية (تقديري)`);
 }
+function invalidateConversation(){
+  Object.assign(UI,abandonPendingView(UI,newId()));renderActiveResults();renderInsight(null);
+  $('activeResultsPanel').classList.add('hidden');
+}
 function abortTurn(){
-  if(UI.requestController){UI.requestController.abort();UI.requestController=null;}
+  UI.turnEpoch++;
+  if(UI.requestController){
+    UI.requestController.abort();UI.requestController=null;
+    // Abort only stops this browser wait. The server may have changed context already.
+    invalidateConversation();
+  }
   $('sendButton').disabled=false;
 }
 function cancelAll(){
-  stopRecognition();abortTurn();stopSpeech();setVoiceState('idle','تم إيقاف واجهة الصوت والطلب الجاري. المهمات المرسلة للخادم ما تنلغى من هنا.');
+  stopRecognition();abortTurn();stopSpeech();completeInteraction();setVoiceState('idle','تم إيقاف واجهة الصوت والطلب الجاري. المهمات المرسلة للخادم ما تنلغى من هنا.');
 }
-async function submitTurn(text){
+async function submitTurn(text,action){
   text=limited(text,1200);
   if(!text||UI.authLocked)return;
-  userActivity();stopRecognition();abortTurn();stopSpeech();
+  userActivity();stopRecognition();abortTurn();stopSpeech();UI.completedAt=0;
+  const epoch=UI.turnEpoch;
   setText('transcript',text);setText('reply','بانتظار رد الخادم…');$('messageInput').value='';
   showScreen('assistant');
-  const request={request_id:newId(),conversation_id:UI.conversationId,text,client:'aqsa-live'};
+  const request={request_id:newId(),conversation_id:UI.conversationId,text,client:'aqsa-live',...(action?{action}:{})};
   const control=new AbortController();UI.requestController=control;
   $('sendButton').disabled=true;setVoiceState('processing','تم إرسال النص للمساعد؛ بانتظار رد الخادم.');
   try{
     const reply=await UI.api.turn(request,control.signal);
-    if(control.signal.aborted)return;
+    if(control.signal.aborted||epoch!==UI.turnEpoch||UI.authLocked)return;
     if(reply.request_id&&reply.request_id!==request.request_id)throw new Error('معرّف الرد غير مطابق للطلب');
     if(reply.conversation_id&&reply.conversation_id!==request.conversation_id)throw new Error('معرّف المحادثة غير مطابق');
     setText('reply',reply.speech_text||'ماكو رد نصي من الخادم.');
-    renderInsight(reply.data);
-    if(reply.data?.kind==='tender_list'){applyTenders(reply.data.items);}
+    renderTurn(reply);
     if(reply.job){UI.job=reply.job;renderJob();startJobPolling();}
     if(reply.status==='approval_required')setNotice('الإجراء يحتاج موافقة رسمية مصادق عليها؛ الصوت ما يمثّل موافقة.');
     else if(reply.status==='error')setNotice(reply.speech_text||'الخادم بلغ عن خطأ.');
     else setNotice('');
-    // A result card (analysis, cost, gaps, decision rule) lives on the assistant screen: keep it in view.
-    if(reply.screen!=='assistant'&&!insightModel(reply.data))showScreen(reply.screen);
-    else showScreen('assistant');
     setVoiceState(reply.job?.state==='running'?'working':'idle');
-    speak(reply.speech_text);
+    completeInteraction();speak(reply.speech_text);
   }catch(error){
-    if(error?.name!=='AbortError'){
-      onError(error);setText('reply','تعذر الحصول على جواب موثّق من الخادم.');setVoiceState('error','تگدر تحاول مرة ثانية أو تستخدم الكتابة.');
+    if(epoch===UI.turnEpoch&&!UI.authLocked){
+      invalidateConversation();completeInteraction();onError(error);setText('reply','تعذر الحصول على جواب موثّق من الخادم.');setVoiceState('error','تگدر تحاول مرة ثانية أو تستخدم الكتابة.');
     }
   }finally{
     if(UI.requestController===control){UI.requestController=null;$('sendButton').disabled=false;}
   }
 }
 function startRecognition(){
-  userActivity();stopSpeech();
+  userActivity();abortTurn();stopSpeech();UI.completedAt=0;
   if(UI.listening){stopRecognition();setVoiceState('idle');return;}
   if(UI.authLocked)return;
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
   const support=voiceSupport({SpeechRecognition:Speech,secureContext:window.isSecureContext});
-  if(!support.supported){setVoiceState('error',support.reason);return;}
+  if(!support.supported){setVoiceState('error',support.reason);completeInteraction();return;}
+  showScreen('assistant');
   try{
     const recognizer=new Speech();
     recognizer.lang='ar-IQ';recognizer.continuous=false;recognizer.interimResults=true;recognizer.maxAlternatives=1;
@@ -337,16 +365,16 @@ function startRecognition(){
     recognizer.onerror=ev=>{
       if(UI.recognition!==recognizer)return;
       errorFlag=true;stopRecognition();
-      setVoiceState('error',micFailure(ev.error));
+      setVoiceState('error',micFailure(ev.error));completeInteraction();
     };
     recognizer.onend=()=>{
       if(UI.recognition!==recognizer)return;
       stopRecognition();
       if(!errorFlag&&finalText.trim())void submitTurn(finalText);
-      else if(!errorFlag)setVoiceState('idle','ما تم التقاط كلام واضح. اضغط المايك وجرب مرة ثانية.');
+      else if(!errorFlag){setVoiceState('idle','ما تم التقاط كلام واضح. اضغط المايك وجرب مرة ثانية.');completeInteraction();}
     };
     recognizer.start();
-  }catch{stopRecognition();setVoiceState('error','تعذر تشغيل المايك. تأكد من الإذن وجرب الكتابة.');}
+  }catch{stopRecognition();setVoiceState('error','تعذر تشغيل المايك. تأكد من الإذن وجرب الكتابة.');completeInteraction();}
 }
 function initDev(){
   if(!mock)return;
@@ -369,33 +397,39 @@ function initDev(){
 }
 function init(){
   updateClock();setInterval(updateClock,30000);
-  initDev();renderTenders();renderJob();
+  initDev();renderTenders();renderJob();showScreen('tenders');
+  try{UI.idleDelay=idleSeconds(localStorage.getItem('suhailIdleSeconds'));}catch{}
+  $('idleSeconds').value=UI.idleDelay;
+  $('idleSeconds').addEventListener('change',e=>{UI.idleDelay=idleSeconds(e.target.value);e.target.value=UI.idleDelay;try{localStorage.setItem('suhailIdleSeconds',String(UI.idleDelay));}catch{}});
+  $('volumeControl').addEventListener('input',e=>{speech.setVolume(Number(e.target.value));userActivity();});
   for(const btn of document.querySelectorAll('[data-screen]'))
     btn.addEventListener('click',()=>{showScreen(btn.dataset.screen,{activity:true});if(btn.dataset.screen!=='assistant')stopSpeech();});
-  $('nextTender').addEventListener('click',()=>{if(UI.tenders.length){UI.selected=(UI.selected+1)%UI.tenders.length;renderTenders();userActivity();}});
-  $('prevTender').addEventListener('click',()=>{if(UI.tenders.length){UI.selected=(UI.selected-1+UI.tenders.length)%UI.tenders.length;renderTenders();userActivity();}});
+  $('nextTender').addEventListener('click',()=>{if(UI.activeResults.length&&UI.view!=='idle'){const i=UI.activeResults.findIndex(t=>t.id===UI.selectedId);void openTender(UI.activeResults[(i+1)%UI.activeResults.length].id);}else if(UI.tenders.length){UI.selected=(UI.selected+1)%UI.tenders.length;renderTenders();userActivity();}});
+  $('prevTender').addEventListener('click',()=>{if(UI.activeResults.length&&UI.view!=='idle'){const i=Math.max(0,UI.activeResults.findIndex(t=>t.id===UI.selectedId));void openTender(UI.activeResults[(i-1+UI.activeResults.length)%UI.activeResults.length].id);}else if(UI.tenders.length){UI.selected=(UI.selected-1+UI.tenders.length)%UI.tenders.length;renderTenders();userActivity();}});
+  $('nextResult').addEventListener('click',()=>{if(UI.activeResults.length){const i=UI.activeResults.findIndex(t=>t.id===UI.selectedId);void openTender(UI.activeResults[(i+1)%UI.activeResults.length].id);}});
+  $('prevResult').addEventListener('click',()=>{if(UI.activeResults.length){const i=Math.max(0,UI.activeResults.findIndex(t=>t.id===UI.selectedId));void openTender(UI.activeResults[(i-1+UI.activeResults.length)%UI.activeResults.length].id);}});
   $('refreshTenders').addEventListener('click',()=>{userActivity();void refreshTenders();});
   $('textForm').addEventListener('submit',e=>{e.preventDefault();void submitTurn($('messageInput').value);});
   for(const btn of document.querySelectorAll('[data-example]'))btn.addEventListener('click',()=>void submitTurn(btn.dataset.example));
   $('micButton').addEventListener('click',startRecognition);
-  $('muteButton').addEventListener('click',()=>{UI.muted=!UI.muted;$('muteButton').setAttribute('aria-pressed',String(UI.muted));$('muteButton').textContent=UI.muted?'×':'♫';if(UI.muted)stopSpeech();userActivity();});
+  $('muteButton').addEventListener('click',()=>{UI.muted=!UI.muted;$('muteButton').setAttribute('aria-pressed',String(UI.muted));$('muteButton').textContent=UI.muted?'×':'♫';speech.setMuted(UI.muted);userActivity();});
   $('cancelButton').addEventListener('click',()=>{cancelAll();userActivity();});
   $('authRetry').addEventListener('click',()=>{unlockScreen();void refreshTenders();});
   $('logoutButton').addEventListener('click',async()=>{const api=UI.api;lockScreen();setText('authTitle','انقفلت الشاشة');try{await api.logout?.();}catch{}});
   $('companySelect').addEventListener('change',async e=>{
     const id=e.target.value;if(!id||id===UI.company)return;
-    abortTurn();stopJobPolling();UI.job=null;renderJob();renderInsight(null);UI.conversationId=newId();
+    abortTurn();stopRecognition();stopSpeech();stopJobPolling();UI.activeResults=[];UI.selectedId='';UI.tenders=[];UI.idleTenders=[];renderTenders();renderActiveResults();showScreen('tenders');UI.job=null;renderJob();renderInsight(null);UI.conversationId=newId();
     try{await UI.api.switchCompany(id);UI.company=id;setNotice('تغيّرت الشركة؛ المحادثة والاختيار السابق انمسحوا.');void refreshTenders();}catch(error){onError(error);}
   });
   for(const ev of ['pointerdown','keydown'])document.addEventListener(ev,userActivity,{passive:true});
   window.addEventListener('offline',()=>{setConnectivity('بدون إنترنت','offline');setNotice('الاتصال انقطع. لن نعرض نتائج جديدة حتى يرجع الخادم.');});
   window.addEventListener('online',()=>{if(!UI.authLocked)void refreshTenders();});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!UI.authLocked)void refreshTenders();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopRecognition();stopSpeech();if(UI.status==='listening')setVoiceState('idle');}else if(!UI.authLocked)void refreshTenders();});
   window.addEventListener('pagehide',()=>{stopRecognition();stopSpeech();abortTurn();stopJobPolling();});
   setInterval(()=>{if(!document.hidden&&!UI.authLocked)void refreshTenders();},180000);
   setInterval(()=>{
     if(UI.authLocked||UI.screen==='tenders'||UI.listening||UI.status==='processing'||UI.status==='speaking')return;
-    if(Date.now()-UI.lastUserActivity>80000){showScreen('tenders');setVoiceState('idle');}
+    if(UI.completedAt&&Date.now()-Math.max(UI.completedAt,UI.lastUserActivity)>UI.idleDelay*1000){showScreen('tenders');setVoiceState('idle');UI.completedAt=0;}
   },10000);
   void refreshTenders();
 }

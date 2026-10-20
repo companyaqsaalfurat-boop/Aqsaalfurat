@@ -145,8 +145,26 @@ export default {
     const url = new URL(request.url);
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/aqsa-live/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
     if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
-    // AQSA NEXUS Command V2: independent new interface; legacy office and nexus stay intact.
-    if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/hq' || url.pathname === '/hq/')) {
+    // AQSA ONE opens directly into Suhail. Only the shell is public; all company data needs a session.
+    if (request.method === 'GET' && url.pathname === '/') {
+      return liveWorkerFetch(new Request(new URL('/aqsa-live/', request.url), request), env, LIVE_ASSETS);
+    }
+    // Deliberately accessed owner-only route. Legacy /hq is retained for compatibility, not navigation.
+    if (request.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
+      const session = await liveWorkerFetch(new Request(new URL('/api/aqsa/v1/session', request.url), request), env, LIVE_ASSETS);
+      if (!session.ok) return session;
+      const identity = await session.json();
+      if (identity.role !== 'owner') return json({error:'NOT_AUTHORIZED'}, 403);
+      return new Response(HQ_HTML, {headers:{
+        'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store, private',
+        'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY', 'Referrer-Policy':'no-referrer',
+        'Permissions-Policy':'camera=(), microphone=(), geolocation=()',
+        'Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        // Session refresh must reach the browser, including the new expiry, even on an admin visit.
+        ...(session.headers.has('set-cookie')?{'Set-Cookie':session.headers.get('set-cookie')}:{})
+      }});
+    }
+    if (request.method === 'GET' && (url.pathname === '/hq' || url.pathname === '/hq/')) {
       return new Response(HQ_HTML, { headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store, private',

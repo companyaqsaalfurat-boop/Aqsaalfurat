@@ -3,11 +3,15 @@ import {fingerprint} from './crypto.mjs';
 import {parseIntent,safeAiIntent} from './intents.mjs';
 import {canRequest,requireApprovalAuthority,requireUser} from './policy.mjs';
 const uuid=()=>crypto.randomUUID();
+const displayActions=data=>{
+ const type={tender_list:'show_tenders',get_tender_details:'open_tender',analyze_tender:'show_tender_analysis',estimate_cost:'show_cost_breakdown',idle:'return_to_idle'}[data.kind];
+ return type?[{type,...(data.tender_id?{tender_id:data.tender_id}:{})}]:[];
+};
 const response=(body,status,speech_text,screen='assistant',data={})=>({
   request_id:body.request_id,conversation_id:body.conversation_id,status,speech_text,screen,
-  data,job:null,approval:null
+  data,actions:displayActions(data),job:null,approval:null
 });
-const shownTender=x=>({id:clampDisplay(x.id,128),title:clampDisplay(x.title,140),governorate:clampDisplay(x.governorate,80),sector:clampDisplay(x.sector,80),closing_date:x.deadline??null,source_name:clampDisplay(typeof x.source==='string'?x.source:'',140),source_url:typeof x.source==='string'&&x.source.startsWith('https://')?x.source:null,source_verified:x.validation_status==='verified',is_mock:x.validation_status==='synthetic'});
+const shownTender=x=>({sub:clampDisplay(x.sub,80)||null,observed_at:clampDisplay(x.observed_at,40)||null,issuer:clampDisplay(x.issuer,300),id:clampDisplay(x.id,128),title:clampDisplay(x.title,140),governorate:clampDisplay(x.governorate,80),sector:clampDisplay(x.sector,80),closing_date:x.deadline??null,source_name:clampDisplay(typeof x.source==='string'?x.source:'',140),source_url:typeof x.source==='string'&&x.source.startsWith('https://')?x.source:null,source_verified:x.validation_status==='verified',is_mock:x.validation_status==='synthetic'});
 const shownJob=j=>({job_id:j.jobId,state:j.state,title:j.title});
 const shownApproval=a=>({approval_id:a.approvalId,summary:a.summary,expires_at:new Date(a.expiresAt*1000).toISOString()});
 export function createExecutor({store,ports={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000)}) {
@@ -30,6 +34,7 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
  async function handleIntent(body,identity,intent,session) {
    const args=intent.args||{};
    switch(intent.intent) {
+     case 'return_to_idle':return response(body,'ok','رجعت للمناقصات. شغلك يبقى مستمر.','tenders',{kind:'idle'});
      case 'check_laptop_connection':if(!canExecute.has('mock_noop'))return clarification(body,'ربط الجهاز الجديد معطّل إلى حين التحقق من المحوّل الآمن.');return makeJob(body,identity,'connectivity_check','mock_noop',{},'فحص اتصال آمن تجريبي');
      case 'device_report':{
        if(identity.role!=='owner')return clarification(body,'أوامر اللابتوب لحارث بس.');
@@ -59,14 +64,16 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
        const safe=rows.slice(0,20).filter(x=>x && typeof x.id==='string' && /^[\w.-]{1,128}$/.test(x.id))
          .map(shownTender);
        session.tenderIds=safe.map(x=>x.id);session.selectedTenderId=null;session.analyzedTenderId=null;
-       return response(body,'ok',`لكيت ${safe.length} مناقصات، اختار وحدة إذا تريد التفاصيل.`, 'tenders',{kind:'tender_list',items:safe,requires_human_review:out.requires_human_review});
+       return response(body,'ok',`أعرض أول ${safe.length} مناقصات، بحد أقصى 20. اختار وحدة إذا تريد التفاصيل.`, 'tenders',{kind:'tender_list',items:safe,limit:20,total:rows.length,truncated:rows.length>20,requires_human_review:out.requires_human_review});
      }
      case 'select_tender':{
-       const selected=session.tenderIds?.[args.index];
-       if(!selected)return clarification(body,'ما عندي قائمة حديثة. ابحث عن المناقصات أولاً.');
+       const selected=args.tender_id??session.tenderIds?.[args.index];
+       if(!selected||!session.tenderIds?.includes(selected))return clarification(body,'اختار من القائمة الحالية، أو ابحث عن المناقصات أولاً.');
+       const out=await business('get_tender_details',{tender_id:selected},identity,body.request_id);
        session.selectedTenderId=selected;
        if(session.analyzedTenderId!==selected)session.analyzedTenderId=null;
-       return response(body,'ok',`اخترت المناقصة رقم ${args.index+1}. شتريد أسوي بيها؟`,'tenders',{kind:'tender_selection',tender_id:selected});
+       return response(body,'ok','هاي تفاصيل المناقصة المحددة. راجع المصدر قبل أي قرار رسمي.','tenders',
+         {kind:'get_tender_details',tender_id:selected,details:out.data,evidence:out.evidence,requires_human_review:true});
      }
      case 'get_tender_details':
      case 'analyze_tender':{
@@ -79,7 +86,7 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
      case 'estimate_cost':case 'search_suppliers':{
        if(!session.selectedTenderId)return clarification(body,'حدد المناقصة أولاً.');
        const out=await business(intent.intent,{tender_id:session.selectedTenderId},identity,body.request_id);
-       return response(body,'ok','هذه معلومات أولية، تحتاج تدقيق بشري.','assistant',{kind:intent.intent,result:out.data,evidence:out.evidence,requires_human_review:true});
+       return response(body,'ok','هذه معلومات أولية، تحتاج تدقيق بشري.','assistant',{kind:intent.intent,tender_id:session.selectedTenderId,result:out.data,evidence:out.evidence,requires_human_review:true});
      }
      case 'search_documents':{
        if(typeof ports.searchDocuments!=='function')return clarification(body,'ربط البحث بالمستندات بعده غير متوفر.');
@@ -143,7 +150,7 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
    let session=await store.loadSession(identity.userId,body.conversation_id,ts);
    if(session.companyId!==(identity.companyId??null))session={companyId:identity.companyId??null};
    try {
-     let intent=parseIntent(body.text,session);
+     let intent=body.action?{intent:'select_tender',args:{tender_id:body.action.tender_id}}:parseIntent(body.text,session);
      if(intent.intent==='unknown' && ports.classifyWithAI?.aqsaBudgeted===true) {
        // Billing, when configured, is handled by injected provider adapter. No automatic paid calls.
        intent=safeAiIntent(await ports.classifyWithAI({text:body.text,requestId:body.request_id,userId:identity.userId}));

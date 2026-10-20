@@ -18,7 +18,7 @@ export const httpsLink = url => {
 };
 export function normalizeTender(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = limited(String(raw.id ?? raw.tender_id ?? ''), 100);
+  const id = limited(String(raw.id ?? raw.tender_id ?? ''), 128);
   if (!id) return null;
   return {
     id,
@@ -92,6 +92,7 @@ export function normalizeTurn(response) {
     screen: response.screen,
     speech_text: limited(response.speech_text, 1000),
     data: response.data && typeof response.data === 'object' && !Array.isArray(response.data) ? response.data : null,
+    actions: validateDisplayActions(response.actions,response.data),
     job, approval: response.approval && typeof response.approval === 'object' ? response.approval : null,
   };
 }
@@ -113,4 +114,38 @@ export function renderableResult(result) {
     return {kind,columns,rows};
   }
   return {kind:'none'};
+}
+
+// Display actions are instructions for bounded renderers, never executable tool names.
+export const DISPLAY_ACTIONS=Object.freeze({show_tenders:'tender_list',open_tender:'get_tender_details',show_tender_analysis:'analyze_tender',show_cost_breakdown:'estimate_cost',return_to_idle:'idle'});
+export function validateDisplayActions(actions,data){
+  if(actions===undefined)return [];
+  if(!Array.isArray(actions)||actions.length>5)throw new Error('تعليمات العرض غير صحيحة');
+  return actions.map(a=>{
+    if(!a||!Object.hasOwn(DISPLAY_ACTIONS,a.type)||DISPLAY_ACTIONS[a.type]!==data?.kind)throw new Error('تعليمات العرض ما تطابق النتيجة');
+    const out={type:a.type};
+    const identities=[data?.tender_id,data?.details?.tender_id,data?.details?.tender?.id,data?.details?.tender?.tender_id,data?.result?.tender_id].filter(x=>x!==undefined&&x!==null);
+    const expected=identities[0]||'';
+    if(['open_tender','show_tender_analysis','show_cost_breakdown'].includes(a.type)){
+      if(typeof a.tender_id!=='string'||!a.tender_id.trim()||a.tender_id.length>128||!expected||identities.some(id=>typeof id!=='string'||id!==a.tender_id))throw new Error('معرّف المناقصة بالعرض غير مطابق');
+      out.tender_id=a.tender_id;
+    }else if(a.tender_id!==undefined)throw new Error('معرّف غير متوقع بتعليمات العرض');
+    return out;
+  });
+}
+export function updateTenderView(state,event){
+  switch(event.type){
+    case 'feed':return {...state,idleTenders:normalizeTenderList(event.items)};
+    case 'search':return {...state,activeResults:normalizeTenderList(event.items).slice(0,20),selectedId:'',view:'results'};
+    case 'select':if(!state.activeResults.some(x=>x.id===event.id))throw new Error('المناقصة مو ضمن نتائج المحادثة');return {...state,selectedId:event.id,view:'details'};
+    case 'idle':return {...state,view:'idle'};
+    default:return state;
+  }
+}
+export function idleSeconds(value){
+  const n=Number(value);return Number.isFinite(n)&&n>=20&&n<=600?Math.round(n):80;
+}
+
+export function abandonPendingView(state,conversationId){
+  return {...state,conversationId,activeResults:[],selectedId:'',view:'idle'};
 }

@@ -46,7 +46,7 @@ test('a session secret shorter than 32 characters closes LIVE with JSON instead 
  const r=await worker.fetch(new Request('https://office.test/api/aqsa/v1/tenders'),env,ctx);
  assert.equal(r.status,503);assert.equal((await r.json()).error,'SESSION_SECRET_TOO_SHORT');
 });
-test('main app links to Suhail and to talking through the laptop',async()=>{
- const html=await (await worker.fetch(new Request('https://office.test/'),{},ctx)).text();
+test('legacy HQ preserves old links while Suhail becomes the default',async()=>{
+ const html=await (await worker.fetch(new Request('https://office.test/hq'),{},ctx)).text();
  assert.match(html,/data-link="\/suhail"/);assert.match(html,/data-link="\/office#laptop"/);
 });
