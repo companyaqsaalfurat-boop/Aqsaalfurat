@@ -6,7 +6,6 @@ try{embedded=QS.get('embed')==='1'&&window.parent!==window&&window.parent.locati
 if(embedded)document.documentElement.classList.add('embedded');
 import {createApi,AuthRequired,isLocalPreview} from './api.mjs';
 import {micFailure,voiceSupport,createSpeechController} from './voice.mjs';
-import {normalizeVoiceMode,wakeCommand} from './voice-mode.mjs';
 import {deadline,readableDate,normalizeTenderList,normalizeJob,JOB_LABELS,renderableResult,limited,updateTenderView,idleSeconds,abandonPendingView} from './model.mjs';
 import {insightModel,jobResultModel} from './insight.mjs';
 
@@ -27,8 +26,7 @@ const UI={
   requestController:null,jobController:null,tendersController:null,jobTimer:null,idleTimer:null,
   status:'idle',recognition:null,listening:false,micStart:0,micSeconds:0,micTurns:0,
   muted:false,spoken:'',lastUserActivity:Date.now(),authLocked:false,hasTenders:false,
-  lockTimer:null,lastSessionCheck:0,company:'',companies:[],turnEpoch:0,completedAt:0,idleDelay:80,
-  briefingController:null,voiceMode:'manual',wakeEnabled:false,wakeArmed:false,wakeTimer:null,directEnabled:false,directTimer:null
+  lockTimer:null,lastSessionCheck:0,company:'',companies:[],turnEpoch:0,completedAt:0,idleDelay:80
 };
 const mock=UI.api.mode==='mock';
 const setText=(id,value)=>{$(id).textContent=value;};
@@ -66,37 +64,6 @@ async function checkSession(){
     $('companyPick').classList.toggle('hidden',UI.companies.length<2);
   }catch(error){onError(error);}
 }
-function renderBriefing(data){
-  $('briefingText').textContent=data?.morning||'الملخص غير متوفر.';
-  $('briefingRole').textContent=data?.role==='owner'?'المدير':data?.role==='director'?'الحساب الثاني':'';
-  const counts=data?.counts||{}, sources=data?.sources||{};
-  for(const [field,id,source] of [
-    ['active_jobs','briefingActive','jobs'],['attention_jobs','briefingAttention','jobs'],
-    ['urgent_tenders','briefingTenders','tenders'],['pending_approvals','briefingApprovals','jobs']
-  ])setText(id,sources[source]!==true||counts[field]===null||!Number.isFinite(counts[field])?'—':String(counts[field]));
-  const list=$('briefingEvents');list.replaceChildren();
-  const items=Array.isArray(data?.events)?data.events:[];
-  for(const item of items){
-    const li=el('li','briefing-event '+(item.severity==='high'?'high':''));
-    li.append(el('strong','',limited(item.title,100)),el('span','',limited(item.detail,230)));
-    list.append(li);
-  }
-  if(!items.length)list.append(el('li','briefing-empty',sources.jobs===false||sources.tenders===false?'بعض البيانات ما وصلت بعد.':'ماكو تنبيهات ضمن البيانات المتوفرة.'));
-  $('telegramStatus').textContent=sources.telegram==='configured_unverified'
-    ?'Telegram مهيّأ بالنظام القديم، لكن هذه اللوحة لا تؤكد وصول الإشعارات. راح يبقى مساره مستقل خلال الشهر التجريبي.'
-    :'Telegram: يحتاج التحقق من إعدادات الربط الحالية. ما أرسلنا أي رسالة تجريبية.';
-}
-async function refreshBriefing(){
- if(UI.authLocked)return;
- UI.briefingController?.abort();
- const controller=new AbortController();UI.briefingController=controller;
- try{const result=await UI.api.briefing(controller.signal);if(!controller.signal.aborted&&!UI.authLocked)renderBriefing(result);}
- catch(error){if(!controller.signal.aborted&&!(error instanceof AuthRequired)){
-  $('briefingText').textContent='تعذر تحديث الملخص. باقي خدمات سهيل ممكن تشتغل بصورة مستقلة.';
-  for(const id of ['briefingActive','briefingAttention','briefingTenders','briefingApprovals'])setText(id,'—');
-  $('briefingEvents').replaceChildren(el('li','briefing-empty','فشل الاتصال بمصدر الملخص.'));
- }}
-}
 function renderInsight(data){
   if(data?.kind==='analyze_tender'&&data.details?.tender_title)data={...data,details:{...data.details,tender:{...data.details.tender,title:data.details.tender_title}}};
   const box=$('insight'),model=insightModel(data);
@@ -113,7 +80,6 @@ function renderInsight(data){
 
 function showScreen(screen,{activity=false}={}){
   if(!UI.screens[screen]||UI.authLocked)return;
-  if(screen!=='assistant'){UI.directEnabled=false;if(UI.directTimer){clearTimeout(UI.directTimer);UI.directTimer=null;}}
   stopRecognition();UI.screen=screen;$('app').dataset.mode=screen==='tenders'?'idle':screen==='work'?'work':'active';
   UI.screens.assistant.hidden=false;
   UI.screens.tenders.hidden=screen!=='tenders';
@@ -126,10 +92,7 @@ function lockScreen(){
   UI.authLocked=true;UI.tenders=[];UI.idleTenders=[];UI.activeResults=[];UI.selectedId='';UI.completedAt=0;UI.view='idle';$('activeResults').replaceChildren();$('activeResultsPanel').classList.add('hidden');UI.job=null;UI.hasTenders=false;UI.company='';UI.companies=[];
   if(UI.lockTimer){clearTimeout(UI.lockTimer);UI.lockTimer=null;}
   renderInsight(null);$('messageInput').value='';$('logoutButton').classList.add('hidden');$('companyPick').classList.add('hidden');
-  UI.conversationId=newId();UI.briefingController?.abort();
-  UI.directEnabled=false;if(UI.directTimer){clearTimeout(UI.directTimer);UI.directTimer=null;}
-  $('briefingPanel').classList.add('hidden');
-  renderBriefing({morning:'يلزم تسجيل الدخول لعرض الملخص.',sources:{},counts:{},events:[]});
+  UI.conversationId=newId();
   abortTurn();stopRecognition();stopSpeech();stopJobPolling();
   if(UI.tendersController)UI.tendersController.abort();
   renderTenders();renderJob();
@@ -137,7 +100,7 @@ function lockScreen(){
   $('authOverlay').classList.remove('hidden');
   setConnectivity('يلزم تسجيل دخول','error');setNotice('');
 }
-function unlockScreen(){$('authOverlay').classList.add('hidden');$('briefingPanel').classList.remove('hidden');UI.authLocked=false;}
+function unlockScreen(){$('authOverlay').classList.add('hidden');UI.authLocked=false;}
 function onError(error,{fromTenders=false}={}){
   if(error?.name==='AbortError')return;
   if(error instanceof AuthRequired){lockScreen();return;}
@@ -181,7 +144,8 @@ function renderTenders(){
   const renderSet=(ariaHidden=false)=>{
     const set=el('div','ticker-set');
     if(ariaHidden)set.setAttribute('aria-hidden','true');
-    for(const item of items){
+    // Keep the ticker lightweight. All items remain accessible via previous/next.
+    for(const item of items.slice(0,30)){
       const card=el('article','mini-tender');
       card.dataset.tone=deadline(item).tone;
       const top=el('div','mini-top');
@@ -205,7 +169,7 @@ async function refreshTenders(){
   if(UI.authLocked&&mock)return;
   UI.tendersController?.abort();
   const control=new AbortController();UI.tendersController=control;
-  try{const data=await UI.api.getTenders(control.signal);if(control.signal.aborted)return;unlockScreen();applyTenders(data.items);void refreshBriefing();if(!mock&&Date.now()-UI.lastSessionCheck>60000)void checkSession();}
+  try{const data=await UI.api.getTenders(control.signal);if(control.signal.aborted)return;unlockScreen();applyTenders(data.items);if(!mock&&Date.now()-UI.lastSessionCheck>60000)void checkSession();}
   catch(error){onError(error,{fromTenders:true});}
 }
 function renderJob(){
@@ -299,20 +263,7 @@ function setVoiceState(state,help){
   $('micButton').setAttribute('aria-pressed',String(state==='listening'));
 }
 const speech=createSpeechController({synthesis:window.speechSynthesis,Utterance:window.SpeechSynthesisUtterance,
-  onState:state=>{
-    if(UI.authLocked||UI.listening||UI.status==='processing')return;
-    setVoiceState(state);
-    if(state==='idle'){
-      completeInteraction();
-      if(UI.directEnabled&&UI.screen==='assistant'&&!document.hidden){
-        if(UI.directTimer)clearTimeout(UI.directTimer);
-        UI.directTimer=setTimeout(()=>{
-          UI.directTimer=null;
-          if(UI.directEnabled&&!UI.authLocked&&!UI.listening&&!UI.requestController&&!document.hidden)startRecognition({restart:true});
-        },1400);
-      }
-    }
-  },
+  onState:state=>{if(UI.authLocked||UI.listening||UI.status==='processing')return;setVoiceState(state);if(state==='idle')completeInteraction();},
   onError:message=>{if(!UI.authLocked)setVoiceState('idle',message);completeInteraction();}});
 function stopSpeech(){speech.stop();}
 function speak(text){speech.speak(text);}
@@ -345,9 +296,7 @@ function renderTurn(reply){
   else if(reply.data?.kind==='idle')actionRenderers.return_to_idle();
   else {renderInsight(reply.data);showScreen(reply.job?'work':'assistant');}
 }
-function stopRecognition({keepWake=false}={}){
-  if(UI.wakeTimer){clearTimeout(UI.wakeTimer);UI.wakeTimer=null;}
-  if(!keepWake){UI.wakeEnabled=false;UI.wakeArmed=false;}
+function stopRecognition(){
   if(!UI.recognition)return;
   const current=UI.recognition;UI.recognition=null;UI.listening=false;
   try{current.onresult=null;current.onerror=null;current.onend=null;current.abort();}catch{}
@@ -368,7 +317,6 @@ function abortTurn(){
   $('sendButton').disabled=false;
 }
 function cancelAll(){
-  UI.directEnabled=false;if(UI.directTimer){clearTimeout(UI.directTimer);UI.directTimer=null;}
   stopRecognition();abortTurn();stopSpeech();completeInteraction();setVoiceState('idle','تم إيقاف واجهة الصوت والطلب الجاري. المهمات المرسلة للخادم ما تنلغى من هنا.');
 }
 async function submitTurn(text,action){
@@ -402,35 +350,28 @@ async function submitTurn(text,action){
     if(UI.requestController===control){UI.requestController=null;$('sendButton').disabled=false;}
   }
 }
-function startRecognition({restart=false}={}){
-  if(!restart){userActivity();abortTurn();stopSpeech();UI.completedAt=0;}
-  if(UI.listening){if(!restart){UI.directEnabled=false;stopRecognition();setVoiceState('idle');}return;}
-  if(UI.authLocked||document.hidden)return;
+function startRecognition(){
+  userActivity();abortTurn();stopSpeech();UI.completedAt=0;
+  if(UI.listening){stopRecognition();setVoiceState('idle');return;}
+  if(UI.authLocked)return;
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
   const support=voiceSupport({SpeechRecognition:Speech,secureContext:window.isSecureContext});
-  if(!support.supported){stopRecognition();setVoiceState('error',support.reason);completeInteraction();return;}
-  if(!restart)showScreen('assistant');
-  if(!restart){UI.directEnabled=UI.voiceMode==='direct';UI.wakeEnabled=UI.voiceMode==='wake';UI.wakeArmed=false;}
+  if(!support.supported){setVoiceState('error',support.reason);completeInteraction();return;}
+  showScreen('assistant');
   try{
     const recognizer=new Speech();
-    recognizer.lang='ar-IQ';recognizer.continuous=UI.wakeEnabled;recognizer.interimResults=true;recognizer.maxAlternatives=1;
+    recognizer.lang='ar-IQ';recognizer.continuous=false;recognizer.interimResults=true;recognizer.maxAlternatives=1;
     UI.recognition=recognizer;UI.listening=true;UI.micTurns++;UI.micStart=Date.now();
-    setVoiceState('listening',UI.wakeEnabled?'دا أسمع كلمة «يا سهيل» داخل التطبيق. اضغط إيقاف حتى تسكر المايك.':'المايك شغّال داخل التطبيق فقط.');
-    let finalText='',errorFlag=false,dispatched=false;
+    setVoiceState('listening','المايك يشتغل بهالجلسة فقط. لا يوجد استماع دائم أو كلمة تنبيه.');
+    let finalText='',errorFlag=false;
     recognizer.onresult=ev=>{
       if(UI.recognition!==recognizer)return;
       let interim='';
       for(let i=ev.resultIndex;i<ev.results.length;i++){
         const t=limited(ev.results[i][0]?.transcript,1200);
-        if(ev.results[i].isFinal){
-          if(UI.wakeEnabled){
-            const parsed=wakeCommand(t,UI.wakeArmed);
-            if(parsed.wake)UI.wakeArmed=true;
-            if(parsed.command&&UI.wakeArmed){dispatched=true;UI.wakeArmed=false;void submitTurn(parsed.command);return;}
-          }else finalText+=(finalText?' ':'')+t;
-        }else interim+=t;
+        if(ev.results[i].isFinal)finalText+=(finalText?' ':'')+t;else interim+=t;
       }
-      setText('transcript',UI.wakeEnabled?(UI.wakeArmed?'آمرك أستاذ، احچي طلبك…':'بانتظار «يا سهيل»'):(finalText||interim||'دا أسمع…'));
+      setText('transcript',finalText||interim||'دا أسمع…');
     };
     recognizer.onerror=ev=>{
       if(UI.recognition!==recognizer)return;
@@ -439,16 +380,12 @@ function startRecognition({restart=false}={}){
     };
     recognizer.onend=()=>{
       if(UI.recognition!==recognizer)return;
-      const renew=UI.wakeEnabled&&!errorFlag&&!dispatched&&!UI.authLocked&&!document.hidden;
-      stopRecognition({keepWake:renew});
-      if(renew){
-        setVoiceState('listening','بانتظار «يا سهيل»…');
-        UI.wakeTimer=setTimeout(()=>{UI.wakeTimer=null;if(UI.wakeEnabled&&!UI.authLocked&&!document.hidden)startRecognition({restart:true});},900);
-      }else if(!errorFlag&&!dispatched&&finalText.trim())void submitTurn(finalText);
-      else if(!errorFlag&&!dispatched){setVoiceState('idle','انتهى الاستماع. تگدر تفعّله مرة ثانية.');completeInteraction();}
+      stopRecognition();
+      if(!errorFlag&&finalText.trim())void submitTurn(finalText);
+      else if(!errorFlag){setVoiceState('idle','ما تم التقاط كلام واضح. اضغط المايك وجرب مرة ثانية.');completeInteraction();}
     };
     recognizer.start();
-  }catch{stopRecognition();setVoiceState('error','المتصفح ما سمح بالاستماع. اضغط المايك أو استخدم الكتابة.');completeInteraction();}
+  }catch{stopRecognition();setVoiceState('error','تعذر تشغيل المايك. تأكد من الإذن وجرب الكتابة.');completeInteraction();}
 }
 function initDev(){
   if(!mock)return;
@@ -473,30 +410,6 @@ function init(){
   if(embedded){const login=$('authLogin');login.href='/hq';login.target='_top';}
   updateClock();setInterval(updateClock,30000);
   initDev();renderTenders();renderJob();showScreen('tenders');
-  $('briefingPanel').classList.add('hidden');
-  try{UI.voiceMode=normalizeVoiceMode(localStorage.getItem('suhailVoiceMode'));}catch{}
-  $('voiceMode').value=UI.voiceMode;
-  const updateVoiceHelp=()=>{
-    $('voiceModeHelp').textContent=UI.voiceMode==='wake'
-      ?'«يا سهيل» تشتغل داخل الصفحة بعد ضغطة تفعيل المايك. عند قفل الشاشة أو الخروج يتوقف الاستماع.'
-      :UI.voiceMode==='direct'
-      ?'المباشر يسمع من أول تفعيل للمايك، لكن المتصفح يحتاج إذن وضغطة أولى؛ ما نكدر نضمن تشغيل تلقائي بعد كل فتح.'
-      :'المايك يشتغل فقط لما تضغط الزر؛ ماكو تسجيل بالخلفية.';
-  };
-  updateVoiceHelp();
-  $('voiceMode').addEventListener('change',e=>{
-    UI.voiceMode=normalizeVoiceMode(e.target.value);
-    UI.directEnabled=false;if(UI.directTimer){clearTimeout(UI.directTimer);UI.directTimer=null;}
-    stopRecognition();setVoiceState('idle');updateVoiceHelp();
-    try{localStorage.setItem('suhailVoiceMode',UI.voiceMode);}catch{}
-  });
-  $('briefingToggle').addEventListener('click',()=>{
-    if(UI.authLocked)return;
-    const panel=$('briefingPanel'),hide=panel.classList.toggle('hidden');
-    $('briefingToggle').setAttribute('aria-expanded',String(!hide));
-  });
-  $('briefingRefresh').addEventListener('click',()=>{userActivity();void refreshBriefing();});
-
   try{UI.idleDelay=idleSeconds(localStorage.getItem('suhailIdleSeconds'));}catch{}
   $('idleSeconds').value=UI.idleDelay;
   $('idleSeconds').addEventListener('change',e=>{UI.idleDelay=idleSeconds(e.target.value);e.target.value=UI.idleDelay;try{localStorage.setItem('suhailIdleSeconds',String(UI.idleDelay));}catch{}});
@@ -510,7 +423,7 @@ function init(){
   $('refreshTenders').addEventListener('click',()=>{userActivity();void refreshTenders();});
   $('textForm').addEventListener('submit',e=>{e.preventDefault();void submitTurn($('messageInput').value);});
   for(const btn of document.querySelectorAll('[data-example]'))btn.addEventListener('click',()=>void submitTurn(btn.dataset.example));
-  $('micButton').addEventListener('click',()=>startRecognition());
+  $('micButton').addEventListener('click',startRecognition);
   $('muteButton').addEventListener('click',()=>{UI.muted=!UI.muted;$('muteButton').setAttribute('aria-pressed',String(UI.muted));$('muteButton').textContent=UI.muted?'×':'♫';speech.setMuted(UI.muted);userActivity();});
   $('cancelButton').addEventListener('click',()=>{cancelAll();userActivity();});
   $('authRetry').addEventListener('click',()=>{unlockScreen();void refreshTenders();});
