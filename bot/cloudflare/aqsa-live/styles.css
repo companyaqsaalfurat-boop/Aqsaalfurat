@@ -35,3 +35,23 @@ main{position:relative;z-index:1;max-width:1760px;margin:0 auto;min-height:calc(
 .result-rows dt{color:var(--muted)}.result-rows dd{margin:0;overflow-wrap:anywhere}
 .locked-notice{color:var(--gold)}
 @media (max-width:640px){.insight dl,.result-rows{grid-template-columns:1fr}}
+
+/* داخل التطبيق الموحّد: القائمة والتذييل من التطبيق نفسه */
+.embedded .footer{display:none}
+.embedded #logoutButton{display:none!important}
+.embedded .topbar{min-height:64px;height:64px}
+/* زر سُهيل العائم: يبين للمدير، وللكل فوق شاشة المناقصات */
+.suhail-orb-btn{position:fixed;z-index:20;inset-inline-start:50%;transform:translateX(50%);bottom:26px;display:none;align-items:center;gap:12px;border:1px solid rgba(188,243,139,.45);border-radius:999px;background:linear-gradient(140deg,#1d3a33,#142531);color:var(--white);padding:9px 22px 9px 10px;font:700 15px inherit;box-shadow:0 14px 40px #0006;cursor:pointer}
+.suhail-orb-btn .orb-core{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:22px;color:#f2f3da;background:radial-gradient(circle at 32% 27%,#dce4c9,#829b83 28%,#344e4a 60%,#202b32 82%);box-shadow:0 0 0 8px rgba(188,243,139,.08);animation:orb-breathe 5s ease-in-out infinite}
+@keyframes orb-breathe{50%{box-shadow:0 0 0 14px rgba(188,243,139,.04)}}
+.app:has(#tendersScreen.current) .suhail-orb-btn,.director .suhail-orb-btn{display:flex}
+.director .app:has(#assistantScreen.current) .suhail-orb-btn,.app:has(#assistantScreen.current) .suhail-orb-btn{display:none}
+/* وضع المدير: ماكو قوائم؛ المناقصات تتحرك بهدوء، ولمّا يحچي سُهيل يصير بالواجهة */
+.director .primary-nav,.director .footer,.director .examples,.director #devShow{display:none!important}
+.director .view{transition:opacity .45s ease}
+.director #assistantScreen.current{animation:suhail-in .45s ease}
+@keyframes suhail-in{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+.director .ticker-track{animation-duration:calc(var(--ticker-seconds,120s)*1.6)!important}
+.lightweight .suhail-orb-btn .orb-core{animation:none}
+@media (max-width:640px){.suhail-orb-btn{bottom:16px;padding:7px 16px 7px 8px}.suhail-orb-btn .orb-core{width:40px;height:40px}}
+@media (prefers-reduced-motion:reduce){.suhail-orb-btn .orb-core,.director #assistantScreen.current{animation:none}}

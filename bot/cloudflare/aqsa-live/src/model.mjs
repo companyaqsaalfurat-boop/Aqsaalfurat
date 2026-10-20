@@ -16,13 +16,15 @@ export const httpsLink = url => {
     return x.protocol === 'https:' && !x.username && !x.password ? x.href : '';
   } catch { return ''; }
 };
+// الخادم يرجّع المحافظة بمعرّف إنكليزي للتحليل؛ العرض بالعربي
+const GOV_AR = Object.freeze({Kirkuk:'كركوك',Baghdad:'بغداد',Nineveh:'نينوى','Salah al-Din':'صلاح الدين',Basra:'البصرة'});
 export function normalizeTender(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = limited(String(raw.id ?? raw.tender_id ?? ''), 100);
   if (!id) return null;
   return {
     id,
-    governorate: limited(raw.governorate, 50) || 'محافظة غير محددة',
+    governorate: GOV_AR[raw.governorate] || limited(raw.governorate, 50) || 'محافظة غير محددة',
     title: limited(raw.title, 260) || 'عنوان غير متوفر',
     closing_date: validIsoDate(raw.closing_date) ? raw.closing_date : null,
     sector: limited(raw.sector ?? raw.company_sector ?? raw.relevant_company, 90) || 'قطاع غير محدد',

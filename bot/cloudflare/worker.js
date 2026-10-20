@@ -1,5 +1,7 @@
 import {liveWorkerFetch,bindManagerDecision} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
+// صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
+const PAGE_PATHS = new Set(['/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html']);
 /**
  * وسيط Cloudflare لبوت أقصى الفرات.
  *
@@ -143,6 +145,11 @@ const FILE_TTL = 3 * 24 * 3600; // ملف الطباعة ينمسح من KV وح
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // الدومين الرسمي (بعد موافقة حارث): CANONICAL_ORIGIN = https://aqsaalfurat.com يحوّل الصفحات العادية بس.
+    // الـ API والبوت (POST) وطابور اللابتوب والملفات ما تتحول أبداً، حتى ما ينكسر شي يأشر على workers.dev.
+    if (env.CANONICAL_ORIGIN && request.method === 'GET' && url.origin !== env.CANONICAL_ORIGIN && PAGE_PATHS.has(url.pathname)) {
+      return Response.redirect(env.CANONICAL_ORIGIN + url.pathname + url.search, 301);
+    }
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/aqsa-live/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
     if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
     // AQSA NEXUS Command V2: independent new interface; legacy office and nexus stay intact.
@@ -153,8 +160,9 @@ export default {
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'no-referrer',
-        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-        'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        // سُهيل ينفتح داخل التطبيق بإطار من نفس الأصل، فالمايك مسموح لنفس الأصل بس
+        'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
+        'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'self' https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
       }});
     }
     // التطبيق ينضاف للشاشة الرئيسية بالموبايل مثل تطبيق

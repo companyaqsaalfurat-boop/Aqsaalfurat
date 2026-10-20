@@ -52,13 +52,16 @@ export async function liveWorkerFetch(request,env,assets){
  if(path==='/aqsa-live')return Response.redirect(new URL('/aqsa-live/',request.url),302);
  if(path.startsWith('/aqsa-live/')){
   const asset=assets[path];if(!asset||request.method!=='GET')return json({error:'NOT_FOUND'},404);
-  return new Response(asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(self), geolocation=()','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
+  return new Response(asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(self), geolocation=()','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'self'; form-action 'self'"}});
  }
  const companies=companyList(env);
  if(!env.AQSA_LIVE_DB||!env.OFFICE_KV||!env.AQSA_SESSION_SECRET||!env.AQSA_COMPANY_ID||!env.AQSA_LIVE_ORIGIN||!companies.length)return json({error:'LIVE_NOT_CONFIGURED'},503);
  // A too-short session secret must close the service with a clear reason, not crash the Worker (error 1101).
  if(String(env.AQSA_SESSION_SECRET).length<32)return json({error:'SESSION_SECRET_TOO_SHORT',need:'AQSA_SESSION_SECRET: 32+ characters'},503);
- if(new URL(request.url).origin!==env.AQSA_LIVE_ORIGIN)return json({error:'ORIGIN_REQUIRED'},403);
+ // During the domain move both the workers.dev address and the custom domain may be listed (comma separated).
+ // Each origin gets its own cookie and CSRF binding; a request from an unlisted origin is refused.
+ const origin=new URL(request.url).origin;
+ if(!String(env.AQSA_LIVE_ORIGIN).split(',').map(x=>x.trim()).filter(Boolean).includes(origin))return json({error:'ORIGIN_REQUIRED'},403);
  const resolvePin=async pin=>{
   const role=env.OFFICE_PIN&&pin===env.OFFICE_PIN?'owner':env.MANAGER_PIN&&pin===env.MANAGER_PIN?'director':null;
   if(!role)return null;
@@ -70,7 +73,7 @@ export async function liveWorkerFetch(request,env,assets){
  const reference=createReferencePorts(AQSA_REFERENCE);
  const service=createLiveService({store:new D1Store(db),businessPorts:{...cachedTenderPorts(kv,reference),
    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
-  secret:env.AQSA_SESSION_SECRET,origin:env.AQSA_LIVE_ORIGIN,resolvePin,currentFp,companies,deviceSecrets:deviceConfig(env),enabledOperations:deviceOps(env),
+  secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:deviceConfig(env),enabledOperations:deviceOps(env),
   executorPorts:{verifyPackageAuthorization:verify,draftRequestParams:async({identity,tenderId,authorization})=>{
    const item=await cachedTender(kv,tenderId),company=await reference.getCompany(identity.companyId);
    if(!item||!company||authorization.company_id!==company.id||authorization.tender_id!==String(tenderId))return null;

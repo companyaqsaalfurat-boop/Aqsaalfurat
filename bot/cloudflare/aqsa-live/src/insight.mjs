@@ -13,7 +13,7 @@ const T=Object.freeze({
  management_decided_not_to_enter:'المدير قرر «لا ندخل»',decision_expired:'القرار انتهت مدته',decision_record_altered:'سجل القرار تغيّر',
  decision_without_analysis:'القرار انسجل قبل التحليل',tender_no_longer_in_source:'المناقصة ما عادت بالمصدر',tender_changed_since_decision:'المناقصة تغيّرت بعد القرار',
  analysis_changed_since_decision:'التحليل تغيّر بعد القرار',items:'المواد والكميات',prices_or_percent:'الأسعار أو نسبة الزيادة',
- company:'الشركة',entity:'الجهة',number:'رقم المناقصة',title:'العنوان',closing:'موعد الغلق'
+ 'aqsa-alfurat':'أقصى الفرات',company:'الشركة',entity:'الجهة',number:'رقم المناقصة',title:'العنوان',closing:'موعد الغلق'
 });
 export const label=code=>T[code]||limited(String(code??''),80)||'غير معروف';
 const money=(v,c)=>typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v)?v.replace(/\B(?=(\d{3})+(?!\d))/g,',')+' '+(c==='USD'?'دولار':'دينار'):'غير متوفر';
@@ -26,7 +26,7 @@ export function insightModel(data){
   const d=data.details||{};const t=d.tender||{};
   out.title=kind==='analyze_tender'?'قراءة أولية للمناقصة — مو حكم أهلية':'تفاصيل المناقصة من المصدر';
   if(t.title)out.rows.push(['العنوان',limited(t.title,300)],['الجهة',limited(t.issuer,200)],['الغلق',limited(t.deadline,20)]);
-  if(d.company_id)out.rows.push(['الشركة',limited(d.company_id,80)]);
+  if(d.company_id)out.rows.push(['الشركة',label(d.company_id)]);
   if(d.eligibility_verdict)out.rows.push(['الحكم','ما ينحسم من الإعلان — يحتاج وثيقة المناقصة وقرار المدير']);
   add('نواقص وتنبيهات',list(d.flags).map(f=>label(f.code)+(f.severity==='blocker'?' (مانع)':'')));
   add('قائمة الدراسة',list(d.study_checklist).map(x=>label(x.code)+': '+(x.status==='not_in_announcement'?'مو بالإعلان':'مسجّل ويحتاج مراجعة')));
