@@ -31,5 +31,5 @@ test('real HTTP UI adapter -> authenticated executor -> real CORE -> signed mock
  assert.equal((await api.job(queued.job.job_id)).state,'completed');
  assert.equal((await api.job(queued.job.job_id)).result.label,'MOCK_NOOP_ONLY');
  const approve=await fetchImpl('/api/aqsa/v1/approvals/apr-any/decision',{method:'POST',body:JSON.stringify({decision:'approve'})});assert.equal(approve.status,403);
- assert.match(await (await fetchImpl('/aqsa-live/')).text(),/AQSA LIVE/);
+ assert.match(await (await fetchImpl('/aqsa-live/')).text(),/سُهيل/);
 });

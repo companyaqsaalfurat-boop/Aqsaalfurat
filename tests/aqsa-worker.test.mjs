@@ -7,7 +7,7 @@ test('AQSA LIVE is disabled without explicit environment flag',async()=>{
 });
 test('mounted UI assets are lightweight, same-origin and microphone opt-in',async()=>{
  const r=await worker.fetch(new Request('https://office.test/aqsa-live/'),{AQSA_LIVE_ENABLED:'1'},ctx);
- assert.equal(r.status,200);assert.match(await r.text(),/AQSA LIVE/);assert.match(r.headers.get('Permissions-Policy'),/microphone=\(self\)/);
+ assert.equal(r.status,200);assert.match(await r.text(),/سُهيل/);assert.match(r.headers.get('Permissions-Policy'),/microphone=\(self\)/);
  const js=await worker.fetch(new Request('https://office.test/aqsa-live/src/app.mjs'),{AQSA_LIVE_ENABLED:'1'},ctx);assert.equal(js.status,200);
 });
 test('missing durable queue and auth configuration fail closed with JSON',async()=>{
@@ -36,4 +36,8 @@ test('real Worker PIN session reads original cached tenders with correct source 
 test('company not in the generated reference keeps LIVE closed',async()=>{
  const env={AQSA_LIVE_ENABLED:'1',AQSA_LIVE_DB:{prepare(){throw Error('no')},batch(){}},OFFICE_KV:{get:async()=>null},AQSA_SESSION_SECRET:'s'.repeat(40),AQSA_COMPANY_ID:'DEMO_CO_A',AQSA_LIVE_ORIGIN:'https://office.test'};
  const r=await worker.fetch(new Request('https://office.test/api/aqsa/v1/tenders'),env,ctx);assert.equal((await r.json()).error,'LIVE_NOT_CONFIGURED');
+});
+test('short Arabic link /suhail opens the same interface',async()=>{
+ const r=await worker.fetch(new Request('https://office.test/suhail'),{AQSA_LIVE_ENABLED:'1'},ctx);
+ assert.equal(r.status,302);assert.equal(new URL(r.headers.get('location')).pathname,'/aqsa-live/');
 });

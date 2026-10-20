@@ -168,7 +168,7 @@ function renderJob(){
   $('jobState').className='job-pill '+(job?.state||'');
   setText('jobState',job?(job.uncertain?'غير مؤكدة — راجعها':job.reconciled?'مكتملة (وصلت بعد انقطاع)':JOB_LABELS[job.state]):'لا توجد مهمة');
   setText('jobTitle',job?.title||'ماكو مهمة قيد المتابعة');
-  setText('jobSubject',job?.tender_title||'اطلب من أقصى متابعة مهمة حتى تظهر تفاصيلها.');
+  setText('jobSubject',job?.tender_title||'اطلب من سُهيل متابعة مهمة حتى تظهر تفاصيلها.');
   setText('jobId',job?.job_id||'—');
   let label='بانتظار الحالة',progress=0;
   if(job?.state==='running'){progress=job.progress??0;label=job.progress==null?'تنفيذ مستمر — النسبة غير متوفرة':`${job.progress}% بحسب الخادم`;}
@@ -243,7 +243,7 @@ async function pollJob(){
 function setVoiceState(state,help){
   UI.status=state;
   $('voiceStage').dataset.state=state;
-  const labels={idle:'أقصى جاهز يسمعك',listening:'دا أسمعك...',processing:'دا أفهم طلبك...',speaking:'أقصى دا تحچي...',working:'دا أشتغل على طلبك...',error:'الصوت غير متاح'};
+  const labels={idle:'سُهيل جاهز يسمعك',listening:'دا أسمعك...',processing:'دا أفهم طلبك...',speaking:'سُهيل دا يحچي...',working:'دا أشتغل على طلبك...',error:'الصوت غير متاح'};
   setText('voiceState',labels[state]||labels.idle);setText('assistantPhase',labels[state]||'جاهز');
   if(help)setText('voiceHelp',help);
   setText('micLabel',state==='listening'?'إيقاف الاستماع':'ابدأ الحچي');

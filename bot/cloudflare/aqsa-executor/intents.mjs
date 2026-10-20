@@ -9,7 +9,7 @@ export function parseIntent(raw,session={}) {
  if(/(?<![\p{L}\p{N}])(?:افحص|جرب|اختبر)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اتصال|ربط)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اللابتوب|الجهاز|الحاسبة)(?![\p{L}\p{N}])/u.test(s))return {intent:'check_laptop_connection',args:{}};
  if(/(?<![\p{L}\p{N}])(?:تقرير|افحص|فحص)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])حالة(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اللابتوب|الحاسبة|الجهاز)(?![\p{L}\p{N}])/u.test(s))return {intent:'device_report',args:{kind:'status'}};
  if(/(?<![\p{L}\p{N}])(?:الطابعات|طابعات)(?![\p{L}\p{N}])/u.test(s))return {intent:'device_report',args:{kind:'printers'}};
- if(/^(?:يا اقصى |يا اقصي )?(?:نعم|اي|ايه|موافق|اوافق|وافقت|تمام|اوكي|ok|نعم موافق|اي موافق|موافق نعم)$/u.test(s))return {intent:'voice_approval',args:{}};
+ if(/^(?:يا اقصى |يا اقصي |يا سهيل )?(?:نعم|اي|ايه|موافق|اوافق|وافقت|تمام|اوكي|ok|نعم موافق|اي موافق|موافق نعم)$/u.test(s))return {intent:'voice_approval',args:{}};
  if(/(?:^|\s)(?:حالة|وين|شوضع)\s*(?:اللابتوب|الحاسبة|الجهاز)/u.test(s))return {intent:'get_laptop_status',args:{}};
  if(/(?:^|\s)(?:حالة|وضع|وين)\s*(?:الطلب|المهمة|العملية|الشغل)/u.test(s))return {intent:'get_job_status',args:{}};
  if(/(?<![\p{L}\p{N}])(?:اطبع|طباعة|للطابعة)(?![\p{L}\p{N}])/u.test(s))return {intent:'request_print',args:{}};
