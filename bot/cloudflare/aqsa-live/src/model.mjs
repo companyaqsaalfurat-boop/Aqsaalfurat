@@ -2,7 +2,7 @@
 export const SCREENS = new Set(['tenders', 'assistant', 'work']);
 export const STATUSES = new Set(['ok', 'clarification', 'approval_required', 'error']);
 export const JOB_STATES = new Set(['received', 'approval_required', 'queued', 'running', 'completed', 'failed', 'offline']);
-export const MAX_TENDERS = 80;
+export const MAX_TENDERS = 10000; // Legacy full-feed callers only. Suhail screen fetches server pages instead.
 export const limited = (v, max = 240) => typeof v === 'string' ? v.trim().slice(0, max) : '';
 export const validIsoDate = v => {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
@@ -26,6 +26,7 @@ export function normalizeTender(raw) {
     id,
     governorate: (Object.hasOwn(GOV_AR,raw.governorate)?GOV_AR[raw.governorate]:limited(raw.governorate, 50)) || 'محافظة غير محددة',
     title: limited(raw.title, 260) || 'عنوان غير متوفر',
+    issuer: limited(raw.issuer, 200) || '',
     closing_date: validIsoDate(raw.closing_date) ? raw.closing_date : null,
     sector: limited(raw.sector ?? raw.company_sector ?? raw.relevant_company, 90) || 'قطاع غير محدد',
     source_name: limited(raw.source_name ?? raw.source?.name, 90) || '',

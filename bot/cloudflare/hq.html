@@ -461,7 +461,7 @@ function renderSuhail(){const slot=$('suhail-slot');if(SUHAIL.frame&&slot.contai
 function setTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('aqsa-hq-theme',t)}
 try{setTheme(localStorage.getItem('aqsa-hq-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))}catch{document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'}
 $('theme-toggle').onclick=()=>setTheme(document.documentElement.dataset.theme==='light'?'dark':'light');
-function showLogin(msg=''){S.pin='';S.role='';document.body.classList.remove('director-mode');$('director-bar').hidden=true;if(SUHAIL.frame){SUHAIL.frame.remove();SUHAIL.frame=null}try{sessionStorage.removeItem('aqsa-hq-session')}catch{}$('app').hidden=true;$('login').hidden=false;$('login-error').textContent=msg;$('pin').focus()}
+function showLogin(msg=''){S.pin='';S.role='';document.body.classList.remove('director-mode');$('director-bar').hidden=true;if(SUHAIL.frame){SUHAIL.frame.remove();SUHAIL.frame=null}$('app').hidden=true;$('login').hidden=false;$('login-error').textContent=msg;$('pin').focus()}
 function nav(page){if(page==='activity')page='inbox';if(page&&page.startsWith('office/')){OFFICE.pending=page.slice(7);page='office'}if(!navNames[page])return;if(!roleOwner()&&OWNER_PAGES.includes(page))return toast('هذا القسم لحارث بس',true);
  // داخل المكتب: كل قسم ينفتح بجهازه، بدون ما نطلع من الغرفة
  if(inOffice()&&page!=='office'){if(OFFICE.api&&OFFICE_VIEWS.includes(page)){closeDrawer();closeModal();OFFICE.api.openView(page);return}leaveOffice()}
@@ -469,7 +469,7 @@ function nav(page){if(page==='activity')page='inbox';if(page&&page.startsWith('o
 document.querySelectorAll('[data-page],[data-nav]').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.page||b.dataset.nav)));document.querySelectorAll('[data-link]').forEach(b=>b.addEventListener('click',()=>location.assign(b.dataset.link)));
 document.querySelectorAll('[data-bell]').forEach(b=>b.onclick=openInbox);
 $('menu-open').onclick=()=>document.body.classList.toggle('menu-open');$('logout').onclick=()=>{suhailLogout();showLogin('تم تسجيل الخروج')};$('director-logout').onclick=()=>{suhailLogout();showLogin('تم تسجيل الخروج')};
-async function boot(pin){S.pin=pin;S.loading=true;try{S.status=await api('/office/api');S.role=S.status.role;if(!['owner','manager'].includes(S.role))throw new Error('صلاحيات غير معروفة');$('login').hidden=true;$('app').hidden=false;$('role-label').textContent=S.role==='owner'?'حارث · كل الصلاحيات':'المدير · المناقصات';$('bottom-nav').hidden=false;document.querySelectorAll('[data-owner]').forEach(el=>el.hidden=!roleOwner());try{sessionStorage.setItem('aqsa-hq-session',pin)}catch{}await suhailLogin(pin);document.body.classList.toggle('director-mode',S.role==='manager');$('director-bar').hidden=S.role!=='manager';$('connection').className='tag green';$('connection').innerHTML='<span class="dot"></span> متصل بالنظام';const h=decodeURIComponent(location.hash.slice(1));nav(S.role==='manager'&&!['decisions'].includes(h)?'suhail':(navNames[h]||h==='activity'||h.startsWith('office/')?h:'overview'));await refreshAll();}catch(err){showLogin(err.message||'تعذر تسجيل الدخول')}finally{S.loading=false}}
+async function boot(pin){S.pin=pin;S.loading=true;try{S.status=await api('/office/api');S.role=S.status.role;if(!['owner','manager'].includes(S.role))throw new Error('صلاحيات غير معروفة');$('login').hidden=true;$('app').hidden=false;$('role-label').textContent=S.role==='owner'?'حارث · كل الصلاحيات':'المدير · المناقصات';$('bottom-nav').hidden=false;document.querySelectorAll('[data-owner]').forEach(el=>el.hidden=!roleOwner());await suhailLogin(pin);document.body.classList.toggle('director-mode',S.role==='manager');$('director-bar').hidden=S.role!=='manager';$('connection').className='tag green';$('connection').innerHTML='<span class="dot"></span> متصل بالنظام';const h=decodeURIComponent(location.hash.slice(1));nav(S.role==='manager'&&!['decisions'].includes(h)?'suhail':(navNames[h]||h==='activity'||h.startsWith('office/')?h:'overview'));await refreshAll();}catch(err){showLogin(err.message||'تعذر تسجيل الدخول')}finally{S.loading=false}}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const pin=$('pin').value.trim();$('login-btn').disabled=true;$('login-error').textContent='جارٍ التحقق من الصلاحيات...';await boot(pin);$('login-btn').disabled=false;$('pin').value=''});
 async function refreshAll(fresh=false,quiet=false){if(!S.pin)return;const tasks=[['status',()=>api('/office/api')],['itp',()=>api('/office/data?what=itp'+(fresh?'&fresh=1':'') )],['selected',()=>api('/office/data?what=tenders')],['decide',()=>api('/office/decide')]];if(roleOwner()){tasks.push(['requests',()=>api('/office/data?what=requests')],['jobs',()=>api('/office/ai')])}const results=await Promise.allSettled(tasks.map(([,fn])=>fn()));results.forEach((r,i)=>{const key=tasks[i][0];if(r.status==='fulfilled'){const v=r.value;S.errors[key]='';if(key==='status')takeStatus(v);else if(key==='decide'){S.evals=Array.isArray(v.evals)?v.evals:[];S.decs=Array.isArray(v.decisions)?v.decisions:[]}else if(key==='itp'){S.itp=Array.isArray(v.items)?v.items:[];S.itpAt=v.at||0;S.news=new Map((Array.isArray(v.news)?v.news:[]).map(n=>[n.id,n.t]))}else if(key==='selected')S.selected=Array.isArray(v.items)?v.items:[];else if(key==='requests')S.requests=Array.isArray(v.items)?v.items:[];else if(key==='jobs')S.jobs=Array.isArray(v.jobs)?v.jobs:[]}else{S.errors[key]=r.reason.message||'غير متاح';}});$('connection').className=S.errors.status?'tag red':'tag green';$('connection').innerHTML=`<span class="dot"></span>${S.errors.status?'اتصال محدود':'متصل بالنظام'}`;$('nav-tenders').textContent=S.itp.length?fmt(S.itp.length):'—';updateBadges();renderPage(S.page);if(S.officeView)renderPage(S.officeView);feedOffice();if(!quiet&&!document.body.classList.contains('director-mode')&&Object.values(S.errors).some(Boolean))toast('بعض المصادر غير متاحة. التفاصيل بصفحة حالة النظام.',true);if(!quiet)announce()}
 function stat(label,num,footer,accent='var(--mint)',icon='grid'){return `<div class="panel stat" style="--accent:${accent}"><div class="stat-top"><span>${esc(label)}</span><span class="symbol">${ico(icon)}</span></div><strong>${esc(num)}</strong><div class="stat-footer">${esc(footer)}</div></div>`}
@@ -503,9 +503,37 @@ openDrawer('تفاصيل المناقصة',head+fields+evalBox,[
 function toggleSaved(id){saved.has(id)?saved.delete(id):saved.add(id);store.set('saved',[...saved]);renderPage(S.page)}
 function toggleHidden(id){hiddenT.has(id)?hiddenT.delete(id):hiddenT.add(id);store.set('hidden',[...hiddenT]);toast(hiddenT.has(id)?'انشالت من القائمة (بفلتر «ما تهمنا»)':'رجعت للقائمة');renderPage(S.page)}
 function evalBody(t){return ['قيّم هذي المناقصة لشركة أقصى الفرات (مقاولات درجة خامسة، كركوك): ندخل لو لا ندخل؟','','العنوان: '+t.title,'الجهة: '+t.entity+(t.ministry?' / '+t.ministry:''),'المحافظة: '+t.gov+(t.sub?' ('+t.sub+')':''),'الرقم: '+(t.number||'—'),'الكلفة التخمينية: '+(t.cost?fmt(t.cost)+' '+(t.cur||''):'غير مذكورة'),'سعر الوثائق: '+(t.doc?fmt(t.doc):'—'),'الغلق: '+t.close,'رابط المنصة: '+itpLink(t),t.pdf?'الإعلان PDF: '+t.pdf:'','','الدراسة المطلوبة: الأهلية (عمل مماثل، سيولة، تخويل مصنع، شهادات، سقف الدرجة الخامسة)، الفلوس بالسعر التخميني (ضريبة 2.7%، طوابع، الاستقطاعات)، شروط الدفع، الغرامات، المدة، الضمانات، أي تناقض بالوثيقة، وبالنهاية حكم واضح: ندخل / لا ندخل ولماذا.','لا تبني حزمة ولا تطبع لحد ما المدير يگول ندخل.'].join('\n')}
-async function evaluate(t){try{const r=await api('/office/ai',{method:'POST',body:JSON.stringify({action:'create',to:'claude',title:'تقييم مناقصة: '+String(t.title).slice(0,150),body:evalBody(t),ref:{tender:t.id,link:itpLink(t),pdf:t.pdf||''}})});S.jobs.unshift(r.job);updateBadges();toast('✧ انضافت للقرارات. افتح Claude وگله «شوف مهام NEXUS»');renderPage(S.page)}catch(e){toast(e.message,true)}}
+async function evaluate(t){try{const r=await api('/office/ai',{method:'POST',body:JSON.stringify({action:'create',to:'claude',title:'تقييم مناقصة: '+String(t.title).slice(0,150),body:evalBody(t),purpose:'tender_analysis',ref:{tender:t.id,link:itpLink(t),pdf:t.pdf||''}})});S.jobs.unshift(r.job);updateBadges();toast('✧ انضافت للقرارات. افتح Claude وگله «شوف مهام NEXUS»');renderPage(S.page)}catch(e){toast(e.message,true)}}
 /** قرار المدير: نافذة تأكيد بيها اسم المناقصة، والوسيط يتأكد إن الرمز رمز المدير. */
-function decide(t,decision){const [label,c]=DEC_LABEL[decision];showModal('تأكيد القرار: '+label,`<p class="t13" style="margin:0 0 10px">${esc(t.title)}</p><p class="t12 muted" style="margin:0 0 12px">${esc(t.entity||'')}${t.close?' · الغلق '+esc(String(t.close).slice(0,10)):''}</p><label class="caption" for="dec-note">ملاحظة (اختياري)</label><textarea id="dec-note" class="full" maxlength="500" placeholder="مثلاً: نحتاج تخويل مصنع"></textarea><p class="t12 muted">القرار ينسجل باسمك وبالوقت، ويوصل لحارث، وما ينمسح.</p>`,[{label:'إلغاء'},{label:'نعم، '+label,className:c==='yes'?'primary':'danger',onClick:async()=>{const note=($('dec-note')?.value||'').trim();try{const r=await api('/office/decide',{method:'POST',body:JSON.stringify({tender:t.id,title:t.title,decision,note})});S.decs.unshift(r.decision);toast('⚖️ انسجل: '+label);closeDrawer();updateBadges();renderPage(S.page);if(S.officeView)renderPage(S.officeView);feedOffice()}catch(e){toast(e.message,true)}}}])}
+function decide(t,decision){
+ const [label,c]=DEC_LABEL[decision];
+ const job=[...S.evals,...S.jobs].find(j=>
+   (j.tender??j.ref?.tender)===t.id&&j.purpose==='tender_analysis'&&j.status==='done');
+ // The manager must see the exact result and affirm reading it; an arbitrary
+ // 'done' AI job is never an authorization to build a tender package.
+ const review=decision==='enter'
+   ? `<div class="notice info"><b>التحليل الذي تُراجع نتيجته:</b><div style="max-height:180px;overflow:auto;white-space:pre-wrap">${esc(job?.result||'لا يوجد تحليل مكتمل')}</div></div>
+      <label><input id="analysis-review" type="checkbox" ${job?.purpose==='tender_analysis'&&job?.status==='done'?'':'disabled'}>
+       قرأت التحليل المحدد بنفسي وأوافق على اعتماده لهذا القرار (ليس موافقة آلية)</label>`
+   : '';
+ showModal('تأكيد القرار: '+label,
+  `<p class="t13">${esc(t.title)}</p>${review}<label class="caption" for="dec-note">ملاحظة (اختياري)</label>
+   <textarea id="dec-note" class="full" maxlength="500"></textarea>
+   <p class="t12 muted">قرار لا ندخل يمنع التحضير حتى عند تعطل الربط. لا تعتبر القرار ناجحاً إن ظهر خطأ.</p>`,
+  [{label:'إلغاء'},{label:'نعم، '+label,className:c==='yes'?'primary':'danger',close:false,onClick:async()=>{
+    const reviewed=decision==='enter'&&$('analysis-review')?.checked===true;
+    if(decision==='enter'&&!reviewed){toast('لازم تراجع تحليلاً مكتملًا وتؤكد قراءته',true);return;}
+    const note=($('dec-note')?.value||'').trim();
+    try{
+      const r=await api('/office/decide',{method:'POST',body:JSON.stringify({
+        tender:t.id,title:t.title,decision,note,
+        analysis_job_id:reviewed?job?.id:null,analysis_reviewed:reviewed
+      })});
+      S.decs.unshift(r.decision);toast('⚖️ انسجل: '+label);closeModal();closeDrawer();
+      updateBadges();renderPage(S.page);if(S.officeView)renderPage(S.officeView);feedOffice();
+    }catch(e){toast('القرار لم يتأكد: '+e.message,true)}
+  }}]);
+}
 function openDrawer(title,body,actions=[]){$('drawer-title').textContent=title;$('drawer-body').innerHTML=body;$('drawer-actions').replaceChildren();for(const act of actions){const btn=document.createElement('button');btn.className='btn sm '+(act.className||'');btn.textContent=act.label;btn.onclick=()=>{if(act.close!==false)closeDrawer();act.onClick?.()};$('drawer-actions').append(btn)}$('drawer-bg').hidden=false;$('drawer').classList.add('open');$('drawer').setAttribute('aria-hidden','false');$('drawer-close').focus()}
 function closeDrawer(){$('drawer').classList.remove('open');$('drawer').setAttribute('aria-hidden','true');$('drawer-bg').hidden=true}
 $('drawer-close').onclick=closeDrawer;$('drawer-bg').onclick=closeDrawer;
@@ -660,6 +688,7 @@ function startClock(){const tick=()=>{if($('hud-clock'))$('hud-clock').textConte
 // إشعار جديد وصل والتطبيق مفتوح: رسالة صغيرة، وتنبيه المتصفح إذا مسموح
 function announce(){const fresh=notes().filter(n=>n.t>Math.max(S.notified,lastRead));if(!S.notified){S.notified=Date.now();return}if(!fresh.length)return;S.notified=Math.max(...fresh.map(n=>n.t));const msg=fresh.length===1?String(fresh[0].x):fresh.length+' إشعارات جديدة';toast('🔔 '+msg.slice(0,140));try{if(document.hidden&&Notification.permission==='granted'){const nt=new Notification('أقصى الفرات',{body:msg.slice(0,180),icon:'/icon.svg',tag:'aqsa'});nt.onclick=()=>{window.focus();nav('inbox')}}}catch{}}
 startClock();
-try{const saved=sessionStorage.getItem('aqsa-hq-session');if(saved)boot(saved)}catch{}
+// Security: PIN stays in this tab's JS memory only; reload requires re-login.
+try{sessionStorage.removeItem('aqsa-hq-session')}catch{}
 </script>
 </body></html>

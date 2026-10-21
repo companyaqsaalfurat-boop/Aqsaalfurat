@@ -1,7 +1,7 @@
 import {liveWorkerFetch,bindManagerDecision} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
-const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html']);
+const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
 /**
  * وسيط Cloudflare لبوت أقصى الفرات.
  *
@@ -151,7 +151,7 @@ export default {
       return Response.redirect(env.CANONICAL_ORIGIN + url.pathname + url.search, 301);
     }
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/aqsa-live/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
-    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
+    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
     // AQSA ONE opens directly into Suhail. Only the shell is public; all company data needs a session.
     if (request.method === 'GET' && url.pathname === '/') {
       const shell = await liveWorkerFetch(new Request(new URL('/aqsa-live/', request.url), request), env, LIVE_ASSETS);
@@ -292,6 +292,7 @@ async function officeCommand(request, env) {
   if (deniedCmd) return deniedCmd;
   const title = OFFICE_CMDS[data.cmd];
   if (!title) return new Response('unknown command', { status: 400 });
+  if (data.cmd !== 'wake' && !legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
   const extra = typeof data.text === 'string' && data.cmd === 'text' ? '\n' + data.text.slice(0, 300) : '';
   const time = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit' });
   // الأمر يروح لطابور اللابتوب (إذا KV مربوط) ورسالة تلغرام بنفس الوقت
@@ -312,7 +313,19 @@ function botOk(request, env) {
   return !!env.TG_SECRET && request.headers.get('X-Bot-Secret') === env.TG_SECRET;
 }
 
+// Legacy OFFICE_KV queue has non-atomic read/modify/write and destructive polling.
+// Fail closed by default; only a deliberate temporary compatibility override may enable it.
+// Prefer the AQSA LIVE D1 leased job executor for real device tasks.
+function legacyKvQueueEnabled(env) {
+  return env.LEGACY_KV_QUEUE_ENABLED === 'true';
+}
+const legacyQueueUnavailable = () => json({
+  ok: false, error: 'LEGACY_KV_QUEUE_DISABLED',
+  message: 'Unsafe legacy KV task queue is disabled. Use authenticated D1 jobs.'
+}, 503);
+
 async function enqueue(env, cmd) {
+  if (!legacyKvQueueEnabled(env)) throw new Error('LEGACY_KV_QUEUE_DISABLED');
   const q = JSON.parse((await env.OFFICE_KV.get('queue')) || '[]');
   cmd.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   q.push(cmd);
@@ -352,6 +365,10 @@ async function printButton(env, body) {
     await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'الزر انتهى أو مو إلك' });
     return true;
   }
+  if (!legacyKvQueueEnabled(env)) {
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Old queue disabled; not sent to printer' });
+    return true;
+  }
   await enqueue(env, { cmd: 'printpath', path: rec.path, chat: who });
   await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: '🖨️ انرسل للطابعة' });
   return true;
@@ -375,7 +392,14 @@ async function approvalButton(env, body) {
     await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'الطلب انتهى أو انعالج' });
     return true;
   }
-  // نشيل المعلّق حتى ما يتنفذ مرتين
+  // The legacy queue is unsafe. Keep pending approvals intact when dispatch is blocked.
+  // A Telegram callback is acknowledged, but NO state is mutated and NO command executes.
+  if (ok && !legacyKvQueueEnabled(env)) {
+    await tg(env, 'answerCallbackQuery', {callback_query_id: cb.id,
+      text: 'Old queue disabled; approval remains pending and was not executed'});
+    return true;
+  }
+  // Legacy enabled mode remains transitional only; rejection can always be recorded.
   await env.OFFICE_KV.put('ap:' + id, '', { expirationTtl: 60 });
   await dropApproval(env, id);
   await addFeed(env, ok ? 'ok' : 'no', (ok ? '✅ وافقت: ' : '❌ رفضت: ') + (APPROVE_OPS[JSON.parse(raw).op] || 'أمر حساس'));
@@ -401,6 +425,7 @@ async function officePush(request, env) {
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || PUSH_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
+  if (!legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
   const cmd = { cmd: data.cmd, text: String(data.text || '').slice(0, 300), chat: String(data.chat || '') };
   if (FILE_CMDS.indexOf(data.cmd) >= 0) {
     if (typeof data.b64 !== 'string' || !data.b64) return json({ ok: false, error: 'no file' }, 400);
@@ -453,6 +478,7 @@ const json = (obj, status) => new Response(JSON.stringify(obj), { status: status
 async function officePoll(request, env, url) {
   if (!pinOk(request, env)) return new Response('forbidden', { status: 403 });
   if (!env.OFFICE_KV) return new Response('OFFICE_KV not bound', { status: 503 });
+  if (!legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
   // الكتابة بـ KV محدودة (1000 باليوم ببلاش)، فنكتب بس إذا اكو أوامر أو نبضة (كل 3 دقايق)
   const raw = await env.OFFICE_KV.get('queue');
   const cmds = JSON.parse(raw || '[]');
@@ -556,6 +582,7 @@ async function officeUpload(request, env) {
   const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
   if (denied) return denied;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  if (!legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
@@ -587,6 +614,7 @@ async function officePart(request, env, url) {
   const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
   if (denied) return denied;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  if (!legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
   const id = url.searchParams.get('id') || '';
   const n = Number(url.searchParams.get('n'));
   if (!/^f[a-z0-9]{8,24}$/.test(id) || !Number.isInteger(n) || n < 0 || n >= PART_COUNT) return json({ ok: false, error: 'bad part' }, 400);
@@ -604,6 +632,7 @@ async function officeCommit(request, env) {
   const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
   if (denied) return denied;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  if (!legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
@@ -776,7 +805,11 @@ async function officeData(request, env, url) {
   const cache = caches.default;
   if (url.searchParams.get('fresh') !== '1') {
     const hit = await cache.match(cacheKey);
-    if (hit) return hit;
+    if (hit) {
+      const safe = new Response(hit.body, hit);
+      safe.headers.set('Cache-Control', 'no-store, private');
+      return safe;
+    }
   }
   const payload = what === 'tenders' ? { action: 'tenders_list' } : { action: 'list', status: '' };
   payload.api_key = env.API_KEY;
@@ -798,8 +831,11 @@ async function officeData(request, env, url) {
       company: r.company, number: r.number, entity: r.entity, notes: String(r.notes || '').slice(0, 400), status: r.status, updated: r.updated }));
   }
   const out = json({ ok: true, at: Date.now(), items });
-  out.headers.set('Cache-Control', 'max-age=' + DATA_TTL);
-  await cache.put(cacheKey, out.clone());
+  // Browser/proxy must not cache PIN-protected data. Keep the optimization
+  // inside Workers Cache API only; always return a no-store response to users.
+  const internal = out.clone();
+  internal.headers.set('Cache-Control', 'public, max-age=' + DATA_TTL);
+  await cache.put(cacheKey, internal);
   return out;
 }
 
@@ -857,6 +893,7 @@ async function pcRoute(request, env, url) {
 
 /** يحط أمر من المكتبة بطابور اللابتوب. الحساس يروح لصاحب البوت يوافق عليه أول. who: منو طلبه (Claude أو الموقع). */
 async function pcEnqueue(env, op, args, who) {
+  if (!legacyKvQueueEnabled(env)) return {ok:false,error:'LEGACY_KV_QUEUE_DISABLED'};
   const cmd = { cmd: 'pc', op };
   const raw = JSON.stringify(args);
   cmd.id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -906,7 +943,7 @@ async function officeDecide(request, env) {
   const list = JSON.parse((await kv.get('dec:list')) || '[]');
   if (request.method === 'GET') {
     const evals = (await aiJobs(env)).filter(j => j.ref && j.ref.tender && j.status !== 'cancel')
-      .map(j => ({ id: j.id, tender: j.ref.tender, title: j.title, status: j.status, result: String(j.result || '').slice(0, 3000), at: j.at, upd: j.upd }));
+      .map(j => ({ id: j.id, tender: j.ref.tender, title: j.title, purpose: j.purpose || 'general', status: j.status, result: String(j.result || '').slice(0, j.purpose === 'tender_analysis' ? 20000 : 3000), at: j.at, upd: j.upd }));
     return json({ ok: true, decisions: list, evals });
   }
   if (request.method !== 'POST') return new Response('method', { status: 405 });
@@ -918,18 +955,53 @@ async function officeDecide(request, env) {
   const rec = { tender, title: String(d.title || '').trim().slice(0, 200), decision: d.decision,
     note: String(d.note || '').trim().slice(0, 500), by: 'manager', at: Date.now() };
   // AQSA LIVE (إذا مفعّل): نفس القرار ينربط بالمناقصة والشركة والتحليل حتى تجهيز الحزمة يتأكد منه. ماكو طريق ثاني للقرار.
+  // Never acknowledge an authoritative management decision if its D1 binding
+  // failed. A prior enter can otherwise remain usable after the manager says skip.
+  // Skip writes a fail-closed KV guard before D1 (see decisions.mjs).
   try {
-    const bound = await bindManagerDecision(env, { tenderId: tender, decision: d.decision, companyId: typeof d.company === 'string' ? d.company.slice(0, 120) : '' });
-    if (bound) rec.bound = { id: bound.decision_id || null, company: bound.company_id || null, ok: !!bound.bindable, why: bound.reason || (bound.analysis_hash ? null : 'no_analysis') };
-  } catch (e) { rec.bound = { id: null, ok: false, why: 'bind_failed' }; }
-  list.unshift(rec);
-  await kv.put('dec:list', JSON.stringify(list.slice(0, DEC_MAX)));
-  await addFeed(env, 'dec', '⚖️ المدير قرر: ' + DECISIONS[rec.decision] + ' · ' + (rec.title || tender) + (rec.note ? ' (' + rec.note.slice(0, 80) + ')' : ''));
-  if (env.TG_TOKEN && env.OWNER_ID) {
-    await tellOwner(env, '⚖️ المدير قرر: ' + DECISIONS[rec.decision] + '\n' + (rec.title || tender) + (rec.note ? '\n' + rec.note : '') +
-      '\nhttps://itp.iq/BUSINESS/tenders/' + tender);
+    const bound = await bindManagerDecision(env, {
+      tenderId: tender, decision: d.decision,
+      companyId: typeof d.company === 'string' ? d.company.slice(0, 120) : '',
+      analysisJobId: d.analysis_job_id, analysisReviewed: d.analysis_reviewed === true
+    });
+    if (bound) rec.bound = { id: bound.decision_id || null, company: bound.company_id || null, ok: !!bound.bindable,
+      why: bound.reason || (bound.analysis_hash ? null : 'no_analysis') };
+  } catch (e) {
+    const reviewMissing = e?.message === 'MANAGER_REVIEWED_ANALYSIS_REQUIRED';
+    console.warn('manager decision NOT committed to D1:', e?.message || 'unknown');
+    return json({ ok: false, error: reviewMissing ? 'MANAGER_REVIEWED_ANALYSIS_REQUIRED' : 'MANAGEMENT_DECISION_NOT_CONFIRMED',
+      retry_required: true, operations_must_pause: !reviewMissing }, reviewMissing ? 422 : 503);
   }
-  return json({ ok: true, decision: rec });
+  // Authoritative D1+Durable Object was already committed above.
+  // Do not answer 500/503 for an accepted decision just because an optional
+  // legacy feed or Telegram notification failed afterwards.
+  const warnings=[];
+  list.unshift(rec);
+  try {
+    await kv.put('dec:list', JSON.stringify(list.slice(0, DEC_MAX)));
+  } catch (e) {
+    if (env.AQSA_LIVE_ENABLED !== '1') return json({ok:false,error:'LEGACY_DECISION_NOT_SAVED'},503);
+    warnings.push('legacy_decision_list_not_updated');
+    console.warn('legacy decision list not updated after authoritative commit',e?.message||'unknown');
+  }
+  try {
+    await addFeed(env, 'dec', '⚖️ المدير قرر: ' + DECISIONS[rec.decision] + ' · ' + (rec.title || tender) + (rec.note ? ' (' + rec.note.slice(0, 80) + ')' : ''));
+  } catch (e) {
+    warnings.push('activity_feed_notification_failed');
+    console.warn('decision activity feed notification failed',e?.message||'unknown');
+  }
+  if (env.TG_TOKEN && env.OWNER_ID) {
+    try {
+      await tellOwner(env, '⚖️ المدير قرر: ' + DECISIONS[rec.decision] + '\n' + (rec.title || tender) + (rec.note ? '\n' + rec.note : '') +
+        '\nhttps://itp.iq/BUSINESS/tenders/' + tender);
+    } catch (e) {
+      warnings.push('telegram_notification_failed');
+      console.warn('manager decision Telegram notification failed',e?.message||'unknown');
+    }
+  }
+  return json({ok:true,decision:rec,authoritative:!!rec.bound?.id,
+    mode:env.AQSA_LIVE_ENABLED==='1'?'live_bound':'legacy_record_only',
+    ...(warnings.length?{warnings}: {})});
 }
 
 /** آخر مرة الدور قرا الإشعارات: كتابة وحدة لكل «اعتبرها مقروءة»، حتى الموبايل والكمبيوتر يتطابقون. */
@@ -1017,6 +1089,8 @@ async function aiRoute(request, env, who) {
     if (!title) return json({ ok: false, error: 'no title' }, 400);
     const job = { id: 'a' + now.toString(36) + Math.random().toString(36).slice(2, 5), to: d.to, title,
       body: String(d.body || '').slice(0, 6000), ref: d.ref && typeof d.ref === 'object' ? JSON.parse(JSON.stringify(d.ref).slice(0, 2000)) : null,
+      purpose: d.purpose === 'tender_analysis' && /^[\w-]{1,64}$/.test(String(d.ref?.tender || ''))
+        ? 'tender_analysis' : 'general',
       status: 'new', result: '', by: who, at: now, upd: now };
     jobs.unshift(job);
     await aiSave(env, jobs);

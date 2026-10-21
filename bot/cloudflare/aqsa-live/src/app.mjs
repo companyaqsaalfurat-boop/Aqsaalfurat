@@ -144,7 +144,8 @@ function renderTenders(){
   const renderSet=(ariaHidden=false)=>{
     const set=el('div','ticker-set');
     if(ariaHidden)set.setAttribute('aria-hidden','true');
-    for(const item of items){
+    // Keep the ticker lightweight. All items remain accessible via previous/next.
+    for(const item of items.slice(0,30)){
       const card=el('article','mini-tender');
       card.dataset.tone=deadline(item).tone;
       const top=el('div','mini-top');

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0e1624">
+  <meta name="description" content="سُهيل — مساعد أقصى الفرات للمناقصات والصوت والمهام">
+  <link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/suhail-app/manifest.webmanifest">
+  <link rel="stylesheet" href="/suhail-app/styles.css">
+  <script type="module" src="/suhail-app/src/app.mjs"></script>
+  <title>سُهيل | مركز العمل الموحّد</title>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" aria-label="التنقل">
+    <div class="brand"><div class="brand-logo">س</div><div><strong>سُهيل</strong><small>مساعد أقصى الفرات</small></div></div>
+    <div class="nav-label">مساحة العمل</div>
+    <nav id="navigation">
+      <button type="button" class="nav-btn" data-view="chat">✦ <span>المحادثة</span></button>
+      <button type="button" class="nav-btn selected" data-view="tenders">▤ <span>المناقصات</span></button>
+      <button type="button" class="nav-btn" data-view="files">▣ <span>الملفات والطباعة</span></button>
+      <button type="button" class="nav-btn" data-view="office">⌘ <span>المكتب والربط</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <span id="roleBadge" class="role">جاري التحقق من الحساب</span>
+      <button type="button" class="simple" id="logout">تسجيل الخروج ↖</button>
+    </div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <button type="button" id="mobileMenu" class="small-control mobile-only" aria-label="قائمة">☰</button>
+      <div><div class="eyebrow">مركز العمل الموحّد</div><strong id="screenTitle">المناقصات المباشرة</strong></div>
+      <div class="head-right"><span class="dot"></span><span id="connection" role="status">بانتظار التحقق</span><span id="clock" class="clock"></span></div>
+    </header>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <div id="authWall" class="auth-wall" hidden><h2>تحتاج تسجيل دخول</h2><p>هذه المعلومات خاصة بالشركة. ادخل بحسابك المصرّح له.</p><a href="/suhail-app/login.html" class="primary-link">تسجيل الدخول</a></div>
+    <section id="chatView" class="screen" hidden>
+      <div class="hero">
+        <span class="hero-pill">✦ صوت + كتابة</span>
+        <h1>هلا بيك. <em>آني سُهيل.</em></h1>
+        <p>كل شغلك بمكان واحد. احچي وياي باللهجة العراقية، وأنا أوصل طلبك لخدمات الشركة المتاحة.</p>
+        <div class="quick-actions">
+          <button type="button" data-prompt="جيب المناقصات" class="quick">▤ آخر المناقصات</button>
+          <button type="button" data-prompt="شوفلي حالة اللابتوب" class="quick">⌘ حالة اللابتوب</button>
+          <button type="button" data-prompt="أريد أجهز مسودة عرض مناقصة" class="quick">▣ جهّز مناقصة</button>
+        </div>
+      </div>
+      <div class="chat-panel">
+        <div class="panel-heading"><strong>المحادثة</strong><span>كل الأوامر تمر عبر صلاحيات الخادم</span></div>
+        <div id="messages" class="messages" role="log" aria-live="polite"><div class="message assistant">أهلاً. اختار موضوع أو اكتب طلبك. ما أنفّذ طباعة أو إجراء حساس بدون موافقة صحيحة.</div></div>
+        <div id="jobInfo" class="job-info" hidden></div>
+        <form id="promptForm" class="composer">
+          <label for="prompt" class="visually-hidden">طلبك إلى سُهيل</label>
+          <textarea id="prompt" maxlength="1200" rows="2" placeholder="مثلاً: سُهيل، شوفلي مناقصات كركوك..."></textarea>
+          <div class="composer-actions">
+            <button type="button" id="mic" class="icon-btn" title="تشغيل الميكروفون" aria-label="ابدأ تسجيل الكلام">🎙</button>
+            <button type="button" id="speak" class="icon-btn" title="قراءة آخر جواب" aria-label="اقرأ آخر جواب">♫</button>
+            <span id="micStatus">المايك مطفي</span>
+            <button type="submit" id="send" class="send">إرسال ←</button>
+          </div>
+        </form>
+        <div class="security-note">الصوت يعتمد على دعم المتصفح وإذنك. الموافقات الرسمية ما تصير بالكلام وحده.</div>
+      </div>
+    </section>
+    <section id="tendersView" class="screen">
+      <div class="section-title"><div><h1>المناقصات</h1><p>من مصدر الشركة الموجود، مو بيانات مفبركة. احچي ويا سُهيل أو صفّي النتائج مباشرة.</p></div><button type="button" id="refreshTenders" class="secondary">تحديث البيانات ↻</button></div>
+      <div class="screen-stats" aria-live="polite"><span id="feedCount">— مناقصة</span><span id="deadlineCount">— غلق قريب</span><span id="feedClock">—</span></div>
+      <div class="screen-filters"><label class="filter">المحافظة <select id="governorateFilter" aria-label="تصفية المحافظة"><option value="">كل المحافظات</option></select></label>
+      <label class="filter">بحث ضمن النتائج <input id="tenderFilter" type="search" placeholder="الجهة أو المحافظة أو العنوان"></label></div>
+      <div class="broadcast" aria-label="شريط المناقصات" aria-live="off"><div id="broadcastTrack" class="broadcast-track">بيانات المناقصات تُحمّل من خادم الشركة بعد تسجيل الدخول.</div></div>
+      <div id="screenResult" class="screen-result" aria-live="polite" hidden></div>
+      <div class="memory-control">
+       <span>ذاكرة سُهيل (محافظتك المفضّلة فقط)</span>
+       <select id="memoryGovernorate" aria-label="المحافظة المفضلة"><option value="">بدون تفضيل محفوظ</option>
+        <option value="Kirkuk">كركوك</option><option value="Baghdad">بغداد</option><option value="Basra">البصرة</option>
+        <option value="Nineveh">نينوى</option><option value="Salah al-Din">صلاح الدين</option></select>
+       <button type="button" id="saveMemory" class="secondary">حفظ</button>
+       <button type="button" id="clearMemory" class="simple">حذف</button>
+       <span id="memoryStatus" role="status">الذاكرة تحتاج تفعيل D1 على بيئة اختبار</span>
+      </div>
+      <section class="notification-panel" aria-labelledby="notificationHeading">
+        <div class="notification-heading"><h2 id="notificationHeading">إشعارات العمل <span id="notificationCount" aria-live="polite">—</span></h2>
+          <button type="button" id="refreshNotifications" class="secondary">تحديث الإشعارات ↻</button></div>
+        <p id="notificationStatus" class="soft-note" role="status">صندوق الإشعارات يحتاج ربط D1 وتفعيل الخدمة على الخادم.</p>
+        <ul id="notificationItems" class="notification-items" aria-label="إشعارات موثقة من الخادم"></ul>
+        <p class="soft-note">الإشعار يعكس سجل النظام، مو تنفيذ جديد أو رسالة Telegram/Push.</p>
+      </section>
+      <div id="tenderStatus" class="soft-note">اختر تحديث البيانات لعرض المناقصات.</div>
+      <div id="tenders" class="tender-grid"></div>
+      <nav id="tenderPagination" class="tender-pagination" aria-label="صفحات المناقصات" aria-live="polite"></nav>
+    </section>
+    <section id="filesView" class="screen" hidden>
+      <div class="section-title"><div><h1>الملفات والطباعة</h1><p>نستخدم قدرات النظام القديم بدون إنشاء أوامر طباعة وهمية.</p></div></div>
+      <div class="split">
+        <div class="card"><h2>ملف من جهازك</h2><p>اختار ملف للمراجعة المحلية. رفعه الآمن إلى اللابتوب يحتاج ربط خدمة الملفات والتصديق من الخادم؛ هذه الواجهة ما ترسله تلقائياً.</p>
+          <label class="upload">اختيار ملف PDF أو Word أو Excel<input id="localFile" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" /></label>
+          <div id="fileSummary" class="soft-note">ما محدد ملف.</div>
+        </div>
+        <div class="card"><h2>الطباعة بالموافقة</h2><p>الحساب الثاني يطلب الطباعة؛ اعتماد التنفيذ يكون من حساب المدير وبقناة موافقة موثقة. الربط الحي بالأجهزة يحتاج اختبار.</p>
+          <button type="button" id="askPrint" class="secondary">اسأل سُهيل عن طباعة وثيقة معتمدة</button>
+          <p class="caution">هذه النسخة ما ترفع الملف ولا تطبعه مباشرة؛ مسار KV القديم معطّل افتراضياً.</p>
+        </div>
+      </div>
+    </section>
+    <section id="officeView" class="screen" hidden>
+      <div class="section-title"><div><h1>المكتب والربط</h1><p>الوصول الآمن للأدوات الموجودة، بدون استبدال وكيل Windows.</p></div></div>
+      <div class="link-grid">
+        <a href="/aqsa-live/" class="card link-card"><strong>▤ لوحة المناقصات الأصلية</strong><span>واجهة سُهيل الموجودة مع متابعة المهام</span><b>فتح ←</b></a>
+        <a href="/hq" class="card link-card" id="hqLink"><strong>⌘ مركز الشركة</strong><span>اللوحة الإدارية القديمة، تتطلب صلاحيتها الخاصة</span><b>فتح ←</b></a>
+        <a href="/office" class="card link-card" id="officeLink"><strong>▣ مكتب Windows</strong><span>وكيل اللابتوب والطباعة من النظام القديم</span><b>فتح ←</b></a>
+        <div class="card"><strong>◉ تلغرام</strong><p>الربط الحالي ما انلغى. هذه الواجهة ما تدّعي إنها اختبرت وصول تلغرام أو الطابعة.</p><span class="caution">يلزم اختبار رسالة وأمر آمن من النظام الحي.</span></div>
+      </div>
+    </section>
+    <footer>SUHAIL · نسخة تطوير للرفع إلى مستودع خاص · لا نشر تلقائي</footer>
+  </main>
+</div>
+</body></html>

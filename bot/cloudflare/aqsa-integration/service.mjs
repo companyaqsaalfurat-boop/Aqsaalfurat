@@ -3,11 +3,12 @@ import {createRoutes} from '../aqsa-executor/routes.mjs';
 import {runBusinessTool} from '../../aqsa-core/src/index.mjs';
 import {createSessionAuth,json} from './session.mjs';
 import {safeError} from '../aqsa-executor/validation.mjs';
-export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},enabledOperations=null,development=false,executorPorts={},now}){
+export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,onJobTransition=null,verifyDraftStart=null}){
  const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
  const executor=createExecutor({store,ports:{runBusinessTool,businessPorts,...executorPorts},enabledOperations:ops,...(now?{now}:{})});
- const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,...(now?{now}:{})});
+ const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,...(now?{now}:{})});
+ const addons=typeof addonFactory==='function'?addonFactory({auth,store,businessPorts,executor}):null;
  return {executor,auth,async fetch(req){
   try{
    const path=new URL(req.url).pathname;
@@ -15,9 +16,42 @@ export function createLiveService({store,businessPorts,secret,origin,resolvePin,
    if(path==='/api/aqsa/v1/session'&&req.method==='GET')return await auth.refresh(req);
    if(path==='/api/aqsa/v1/session/logout'&&req.method==='POST')return await auth.logout(req);
    if(path==='/api/aqsa/v1/session/company'&&req.method==='POST')return await auth.switchCompany(req);
+   // Optional compatibility bridge is OFF unless explicitly enabled and audited.
+   // Existing action requests continue through the canonical validated executor.
+   if(path==='/api/aqsa/v1/assistant/turn'&&req.method==='POST'&&addons?.bridgeToExistingUi){
+    let submitted;try{submitted=await req.clone().json();}catch{submitted=null;}
+    if(submitted&&typeof submitted==='object'&&!Object.hasOwn(submitted,'action')){
+     const target=new URL(req.url);target.pathname='/api/aqsa/v1/suhail/turn';
+     target.search='?format=live';
+     return await addons.fetch(new Request(target,req));
+    }
+   }
+   // Additive, opt-in endpoints. Disabled by default; never replace canonical authorization.
+   if(path.startsWith('/api/aqsa/v1/suhail/')){
+    if(!addons)return json({error:'SUHAIL_V2_NOT_ENABLED'},503);
+    const response=await addons.fetch(req);
+    if(response)return response;
+    return json({error:'NOT_FOUND'},404);
+   }
    // Existing approvals stay canonical (Telegram for laptop commands, /office/decide for tender entry). No browser approvals.
    if(path.includes('/approvals/'))return json({error:'EXISTING_APPROVAL_CHANNEL_REQUIRED'},403);
-   return await routes.fetch(req);
+   const result=await routes.fetch(req);
+   // Best-effort after canonical D1 write. A failed feed hook cannot turn a
+   // successful device receipt into a failed business operation.
+   if(onJobTransition&&result.ok){
+    try{
+     let jobId=null;
+     if(path==='/api/aqsa/v1/agent/result'||path==='/api/aqsa/v1/assistant/turn'){
+      const response=await result.clone().json();
+      jobId=response?.job_id??response?.job?.job_id??null;
+     }
+     if(jobId&&typeof store.readJob==='function'){
+      const canonical=await store.readJob(jobId);
+      if(canonical)await onJobTransition(canonical);
+     }
+    }catch(e){console.warn('SUHAIL_NOTIFICATION_PENDING_RECONCILIATION',e?.code||'FAILED');}
+   }
+   return result;
   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
  }};
 }

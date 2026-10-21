@@ -2,6 +2,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {createLiveService} from '../bot/cloudflare/aqsa-integration/service.mjs';
+import {createSuhailV2Routes} from '../bot/cloudflare/aqsa-integration/suhail-v2.mjs';
 import {MemoryStore} from '../bot/cloudflare/aqsa-executor/memory-store.mjs';
 import {createMemoryPorts} from '../bot/aqsa-core/src/index.mjs';
 import {signDevice} from '../bot/cloudflare/aqsa-executor/crypto.mjs';
@@ -26,7 +27,13 @@ export async function startDevelopmentServer({port=4173,mockLaptop=true,fixtureD
   }catch{res.writeHead(500,{'content-type':'application/json'});res.end('{"error":"DEV_SERVER_ERROR"}');}
  });
  await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));origin='http://127.0.0.1:'+server.address().port;
- service=createLiveService({store,businessPorts:createMemoryPorts(fixture),secret:crypto.randomUUID()+crypto.randomUUID(),origin,secure:false,development:true,deviceSecrets:{dev_mock:deviceSecret},resolvePin:async pin=>pin==='DEV-ONLY'?{userId:'dev-owner',role:'owner',companyId:'DEMO_CO_A',secretFp:'dev-only'}:pin==='DEV-DIRECTOR'?{userId:'dev-director',role:'director',companyId:'DEMO_CO_A',secretFp:'dev-only'}:null,currentFp:async()=> 'dev-only',companies:['DEMO_CO_A','DEMO_CO_B']});
+ service=createLiveService({store,businessPorts:createMemoryPorts(fixture),secret:crypto.randomUUID()+crypto.randomUUID(),origin,secure:false,development:true,deviceSecrets:{dev_mock:deviceSecret},resolvePin:async pin=>pin==='DEV-ONLY'?{userId:'dev-owner',role:'owner',companyId:'DEMO_CO_A',secretFp:'dev-only'}:pin==='DEV-DIRECTOR'?{userId:'dev-director',role:'director',companyId:'DEMO_CO_A',secretFp:'dev-only'}:null,currentFp:async()=> 'dev-only',companies:['DEMO_CO_A','DEMO_CO_B'],
+  // Existing development harness stays backward-compatible by default.
+  // Explicitly opt in: SUHAIL_DEV_BRAIN_V2=1 npm run live:dev
+  addonFactory:process.env.SUHAIL_DEV_BRAIN_V2==='1'?({auth,store,businessPorts})=>createSuhailV2Routes({
+   verifySession:auth.verify,store,businessPorts,enabledBrain:true,
+   bridgeToExistingUi:true,enabledNotifications:false
+  }):null});
  async function signed(action,data={}){
   const path='/api/aqsa/v1/agent/'+action,body=JSON.stringify(data),timestamp=String(Math.floor(Date.now()/1000)),nonce=crypto.randomUUID();
   const signature=await signDevice({secret:deviceSecret,method:'POST',path,body,timestamp,nonce});

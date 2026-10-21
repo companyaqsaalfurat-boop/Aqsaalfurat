@@ -17,6 +17,16 @@
     "AQSA_COMPANY_ID": "aqsa-alfurat",
     "AQSA_LIVE_ORIGIN": "https://aqsaalfurat.com,https://www.aqsaalfurat.com,https://aqsa-bot.companyaqsaalfurat.workers.dev"
   },
+  // REVIEW ONLY. Creates a strongly consistent decision gate per company+tender.
+  // Staging test required before any production migration.
+  "durable_objects": {
+    "bindings": [
+      { "name": "AQSA_DECISION_GATE", "class_name": "SuhailDecisionGate" }
+    ]
+  },
+  "migrations": [
+    { "tag": "suhail_decision_gate_v1", "new_sqlite_classes": ["SuhailDecisionGate"] }
+  ],
   "triggers": { "crons": ["*/5 * * * *"] },
   // الأسرار (TG_TOKEN, OWNER_ID, OFFICE_PIN, MANAGER_PIN, API_KEY, PC_KEY...) تبقى بإعدادات الوسيط ولا تنكتب هنا
   "keep_vars": true

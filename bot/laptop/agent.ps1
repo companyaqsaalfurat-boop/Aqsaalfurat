@@ -916,7 +916,7 @@ function Live-New($origin, $deviceId, $secret, $receipts, $handlers, [switch]$Al
 
 # طلب موقّع: HMAC-SHA256 على POST + المسار + بصمة الجسم + الوقت + nonce (الوسيط يرفض التكرار والوقت البعيد)
 function Live-Request($live, [string]$action, $body) {
-  if ($action -notmatch '^(heartbeat|claim|ack|result)$') { throw 'LIVE_BAD_ACTION' }
+  if ($action -notmatch '^(heartbeat|claim|ack|start|result)$') { throw 'LIVE_BAD_ACTION' }
   $path = '/api/aqsa/v1/agent/' + $action
   $enc = New-Object System.Text.UTF8Encoding($false)
   $bytes = $enc.GetBytes((ConvertTo-Json -InputObject $body -Compress -Depth 8))
@@ -988,6 +988,12 @@ function Live-Resume($live) {
         Live-SaveReceipt $live $r; Live-Report $live $r | Out-Null
       } else { $r.state = 'abandoned'; Live-SaveReceipt $live $r }
     }
+    elseif ($r.state -eq 'starting') {
+      # Start token may have been reserved before a network timeout. Never replay
+      # the side effect; owner must reconcile with the decision gate / device.
+      $r.outcome = 'uncertain'; $r.result = @{ code = 'START_RESPONSE_AMBIGUOUS' }; $r.state = 'executed'
+      Live-SaveReceipt $live $r; Live-Report $live $r | Out-Null
+    }
     elseif ($r.state -eq 'acking') {
       # الـ ACK ما تأكد ولا بدينا: نبلّغ إن العملية ما بدت (إذا الوسيط سجّل الـ ACK، هذا يسوّي التسوية)
       $r.outcome = 'failed'; $r.result = @{ code = 'NOT_STARTED' }; $r.state = 'executed'
@@ -1045,6 +1051,24 @@ function Live-Tick($live) {
     $r.outcome = $(if ($r.result.code -eq 'ALREADY_HANDLED_SEE_RECEIPT') { 'uncertain' } else { 'failed' })
     $r.state = 'executed'; Live-SaveReceipt $live $r; Live-Report $live $r | Out-Null
     return 'refused'
+  }
+  if ($side) {
+    # The ACK only acknowledges receipt; it is NOT permission to start.
+    # Persist starting BEFORE the network request to avoid retrying on lost replies.
+    $r.state = 'starting'; Live-SaveReceipt $live $r
+    $startOk = $false
+    try {
+      $st = Live-Request $live 'start' @{ job_id = $jid; lease_token = $r.lease_token }
+      $startOk = ($st.status -eq 200 -and $st.body.started -eq $true -and $st.body.job_id -eq $jid)
+    } catch { $startOk = $false }
+    if (-not $startOk) {
+      # Could be revoked or response lost after gate reserved start. Safe answer:
+      # no side effect, no automatic rerun. Reconcile manually.
+      $r.outcome = 'uncertain'; $r.result = @{ code = 'START_NOT_CONFIRMED' }
+      $r.state = 'executed'; Live-SaveReceipt $live $r
+      Live-Report $live $r | Out-Null
+      return 'start_not_confirmed'
+    }
   }
   $r.state = 'executing'; Live-SaveReceipt $live $r
   try {

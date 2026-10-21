@@ -24,7 +24,7 @@ function kit(store=new MemoryStore(),config={}) {
  };
  const executor=createExecutor({store,now:()=>clock.t,ports:{runBusinessTool,...config.ports},enabledOperations:config.enabledOperations??['mock_noop']});
  const secret='dev-only-34-char-secret-keep-private-00000';
- const routes=createRoutes({executor,store,now:()=>clock.t,verifyHumanRequest:config.verifyHumanRequest??(async()=>identity()),deviceSecrets:{office_laptop:secret},enabledOperations:config.enabledOperations??['mock_noop']});
+ const routes=createRoutes({executor,store,now:()=>clock.t,verifyHumanRequest:config.verifyHumanRequest??(async()=>identity()),deviceSecrets:{office_laptop:secret},verifyDraftStart:config.verifyDraftStart??null,enabledOperations:config.enabledOperations??['mock_noop']});
  const human=async(path,body,method='POST')=>routes.fetch(new Request('https://fake.example'+path,{method,headers:{'content-type':'application/json'},body:method==='GET'?undefined:JSON.stringify(body)}));
  const signed=async(path,body={})=>{
    const raw=JSON.stringify(body),ts=String(clock.t),nonce=uid().replace(/-/g,'');
@@ -187,10 +187,31 @@ async function queueDraft(k){
  return k.executor.turn(request('جهز ملف مناقصة'),identity('owner',{companyId:'co-a'}));
 }
 test('side effect: timeout after ACK → uncertain, never retried; late device receipt reconciles',async()=>{
- const k=kit(new MemoryStore(),{ports:draftPorts(),enabledOperations:['draft_tender_request']});
+ const store=new MemoryStore();
+ // Only this mock test supplies an explicit ACK bridge. Production requires the strong gate.
+ let k;
+ const startReservations=new Map();
+ k=kit(store,{ports:{
+  ...draftPorts(),
+  ackDraftViaGate:({job,deviceId,leaseToken})=>store.ack(job.jobId,deviceId,leaseToken,k.clock.t),
+  startDraftViaGate:async({job,deviceId,leaseToken})=>{
+    if(startReservations.has(job.jobId))throw new ApiError('START_ALREADY_RESERVED_RECONCILE',409);
+    startReservations.set(job.jobId,{deviceId,leaseToken});
+    return {jobId:job.jobId,started:true};
+  }
+ },verifyDraftStart:async({job,deviceId})=>{
+   const marker=startReservations.get(job.jobId);
+   return !!marker&&marker.deviceId===deviceId&&marker.leaseToken===job.leaseToken;
+ },enabledOperations:['draft_tender_request']});
  const q=await queueDraft(k);assert.equal(q.job.state,'queued');assert.equal(q.data.kind,'draft_job');
  const job=(await parse(await k.signed('/api/aqsa/v1/agent/claim'))).body.job;assert.equal(job.type,'draft_tender_request');
  await k.signed('/api/aqsa/v1/agent/ack',{job_id:job.job_id,lease_token:job.lease_token});
+ const beforeStart=await parse(await k.signed('/api/aqsa/v1/agent/result',{job_id:job.job_id,lease_token:job.lease_token,state:'completed',result:{kind:'draft_request',file:'مسودة.json',folder:'مسودات',numbered:false,printed:false,missing:[]}}));
+ assert.equal(beforeStart.status,409,'ACK alone cannot report successful side effects');
+ const started=await parse(await k.signed('/api/aqsa/v1/agent/start',{job_id:job.job_id,lease_token:job.lease_token}));
+ assert.equal(started.status,200);assert.equal(started.body.started,true);
+ const repeatStart=await parse(await k.signed('/api/aqsa/v1/agent/start',{job_id:job.job_id,lease_token:job.lease_token}));
+ assert.equal(repeatStart.status,409,'no duplicate start authorization even with a new signed nonce');
  k.clock.t+=61;
  const next=await parse(await k.signed('/api/aqsa/v1/agent/claim'));
  assert.equal(next.body.job,null);
@@ -286,4 +307,69 @@ test('D1 migration and concurrency compare-and-swap with node sqlite compatible 
  await assert.rejects(()=>k.store.reserveAI({month:'2026-10',requestId:'two',estimateMicros:300,provider:'test',model:'m',now:1000}),{code:'BUDGET_EXCEEDED'});
  assert.equal(db.prepare('SELECT reserved_micros FROM aqex_budget').get().reserved_micros,800);
  db.close();
+});
+
+test('authenticated tender feed supports bounded pagination without losing entries',async()=>{
+ const rows=Array.from({length:235},(_,i)=>({id:'t'+i,title:'Tender '+i,deadline:'2026-12-31'}));
+ const k=kit(new MemoryStore(),{ports:{runBusinessTool:async()=>({success:true,data:{items:rows},requires_human_review:true})}});
+ const page0=await parse(await k.human('/api/aqsa/v1/tenders',undefined,'GET'));
+ const page1=await parse(await k.human('/api/aqsa/v1/tenders?page=1',undefined,'GET'));
+ const page2=await parse(await k.human('/api/aqsa/v1/tenders?page=2',undefined,'GET'));
+ assert.equal(page0.status,200);assert.equal(page0.body.total,235);
+ assert.equal(page0.body.items.length,100);assert.equal(page0.body.next_page,1);
+ assert.equal(page1.body.items.length,100);assert.equal(page1.body.next_page,2);
+ assert.equal(page2.body.items.length,35);assert.equal(page2.body.next_page,null);
+ assert.equal(page2.body.items[34].id,'t234');
+ const bad=await parse(await k.human('/api/aqsa/v1/tenders?page=-1',undefined,'GET'));
+ assert.equal(bad.status,400);
+});
+
+test('authenticated server pagination supports >2000 tenders and filters across source',async()=>{
+ const rows=Array.from({length:2405},(_,i)=>({
+  id:'t'+String(i).padStart(5,'0'),title:i%2?'توريد كهرباء':'توريد مواد',
+  issuer:'جهة',governorate:i%2?'كركوك':'بغداد',sector:i%2?'electricity':'materials',
+  deadline:'2027-12-31',source:'https://example.test',validation_status:'unverified'
+ }));
+ const store=new MemoryStore();
+ const executor=createExecutor({store,ports:{runBusinessTool:async()=>({
+  success:true,data:{items:rows},evidence:[],requires_human_review:true
+ })}});
+ const routes=createRoutes({executor,store,verifyHumanRequest:async()=>identity()});
+ const get=async url=>{
+  const res=await routes.fetch(new Request('https://example.test/api/aqsa/v1/tenders'+url,{method:'GET'}));
+  return {status:res.status,body:await res.json()};
+ };
+ const page=await get('?page=80&page_size=25');
+ assert.equal(page.status,200);
+ assert.equal(page.body.total,2405);
+ assert.equal(page.body.items.length,25);
+ assert.equal(page.body.items[0].id,'t02000');
+ const filtered=await get('?page=30&page_size=25&governorate='+encodeURIComponent('كركوك')+'&query='+encodeURIComponent('كهرباء'));
+ assert.equal(filtered.status,200);
+ assert.equal(filtered.body.total,1202);
+ assert.equal(filtered.body.items[0].id,'t01501');
+ assert.equal((await get('?page=10000')).status,400);
+ assert.equal((await get('?page=1&query='+encodeURIComponent('x'.repeat(201)))).status,400);
+});
+
+
+test('canonical tender engine exposes page 97 of 2405 synthetic tenders without hidden 2000 cap',async()=>{
+ const {runBusinessTool,createMemoryPorts}=await import('../../../aqsa-core/src/index.mjs');
+ const source=JSON.parse(readFileSync(new URL('../../../aqsa-core/fixtures/synthetic-data.json',import.meta.url),'utf8'));
+ const original=source.tenders[0];
+ source.tenders=Array.from({length:2405},(_,i)=>({
+  ...structuredClone(original),id:'T-'+String(i+1).padStart(5,'0'),
+  title:'توريد مواد فحص '+String(i+1).padStart(5,'0'),
+  deadline:'2027-12-31'
+ }));
+ const ports=createMemoryPorts(source);
+ const executor=createExecutor({store:new MemoryStore(),ports:{runBusinessTool,businessPorts:ports}});
+ const a=await executor.tenders(identity(),'read-only',80,{pageSize:25});
+ const last=await executor.tenders(identity(),'read-only',96,{pageSize:25});
+ assert.equal(a.total,2405);
+ assert.equal(a.items[0].id,'T-02001');
+ assert.equal(a.next_page,81);
+ assert.equal(last.items.length,5);
+ assert.equal(last.items.at(-1).id,'T-02405');
+ assert.equal(last.next_page,null);
 });

@@ -46,7 +46,7 @@ export function parseIntent(raw,session={}) {
  if(/(?<![\p{L}\p{N}])(?:هاي المناقصة|هذي المناقصة)(?![\p{L}\p{N}])/u.test(s))return {intent:session.selectedTenderId?'get_tender_details':'clarification',args:{},reason:session.selectedTenderId?undefined:'missing_context'};
  return {intent:'unknown',args:{}};
 }
-export const LLM_ALLOWED_INTENTS = new Set(['search_tenders','get_tender_details','analyze_tender','estimate_cost','search_suppliers','search_documents','get_job_status','get_laptop_status','create_authorization_letter_draft','create_extension_request_draft','prepare_tender_package','request_print','enter_tender','clarification']);
+export const LLM_ALLOWED_INTENTS = new Set(['search_tenders','get_tender_details','analyze_tender','estimate_cost','search_suppliers','search_documents','get_job_status','get_laptop_status','clarification']);
 export function safeAiIntent(result) {
  if (!result || Object.getPrototypeOf(result)!==Object.prototype || !LLM_ALLOWED_INTENTS.has(result.intent)) return {intent:'clarification',args:{}};
  if(result.args && (Object.getPrototypeOf(result.args)!==Object.prototype||Object.keys(result.args).some(k=>!['governorate','sector','query'].includes(k)))) return {intent:'clarification',args:{}};

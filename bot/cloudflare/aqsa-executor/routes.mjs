@@ -25,7 +25,7 @@ async function readBody(req){
  if(!isRecord(data))throw new ApiError('BAD_JSON');
  return {raw,data};
 }
-export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000)}){
+export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null}){
  if(!executor||!store)throw new Error('DEPENDENCIES_REQUIRED');
  async function human(req,mutation=false){
    if(typeof verifyHumanRequest!=='function')throw new ApiError('AUTH_NOT_CONFIGURED',503);
@@ -60,7 +60,25 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
      }
      if(path==='/api/aqsa/v1/tenders'&&request.method==='GET'){
        const identity=await human(request);
-       return json(await executor.tenders(identity));
+       const rawPage=url.searchParams.get('page');
+       if(rawPage!==null&&!/^(?:0|[1-9][0-9]{0,3})$/.test(rawPage))throw new ApiError('INVALID_PAGE',400);
+       if([...url.searchParams.keys()].some(k=>!['page','page_size','query','governorate'].includes(k)))throw new ApiError('INVALID_TENDER_QUERY',400);
+       const page=rawPage===null?0:Number(rawPage);
+       const rawSize=url.searchParams.get('page_size');
+       if(rawSize!==null&&!/^(?:[1-9]|[1-9][0-9]|100)$/.test(rawSize))throw new ApiError('INVALID_TENDER_QUERY',400);
+       const pageSize=rawSize===null?100:Number(rawSize);
+       const query=url.searchParams.get('query')??'';
+       const governorate=url.searchParams.get('governorate')??'';
+       return json(await executor.tenders(identity,'read-only',page,{pageSize,query,governorate}));
+     }
+     if(path==='/api/aqsa/v1/owner/ai-usage'&&request.method==='GET'){
+       // No conversation text or model outputs in this owner-only accounting summary.
+       const identity=await human(request);
+       if(identity.role!=='owner')throw new ApiError('NOT_AUTHORIZED',403);
+       const month=url.searchParams.get('month')??new Date(now()*1000).toISOString().slice(0,7);
+       if(!/^(?:20[2-9][0-9])-(?:0[1-9]|1[0-2])$/.test(month))throw new ApiError('INVALID_MONTH',400);
+       const report=await store.monthTotal(month);
+       return json({...report,notes:'App-side estimates only; provider invoice may differ.'});
      }
      if(path==='/api/aqsa/v1/review'&&request.method==='GET'){
        // Owner-only list of uncertain side effects and stuck requests, for manual reconciliation. Never auto-retried.
@@ -96,8 +114,15 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
        }
        if(path==='/api/aqsa/v1/agent/ack'){
          strictKeys(data,['job_id','lease_token']);
-         const j=await store.ack(id(data.job_id),deviceId,id(data.lease_token),now());
+         if(typeof executor.ackForDevice!=='function')throw new ApiError('DEVICE_ACK_UNAVAILABLE',503);
+         const j=await executor.ackForDevice(id(data.job_id),deviceId,id(data.lease_token));
          return json({job_id:j.jobId,state:j.state,acknowledged:true});
+       }
+       if(path==='/api/aqsa/v1/agent/start'){
+         strictKeys(data,['job_id','lease_token']);
+         if(typeof executor.startForDevice!=='function')throw new ApiError('DEVICE_START_UNAVAILABLE',503);
+         const start=await executor.startForDevice(id(data.job_id),deviceId,id(data.lease_token));
+         return json({job_id:start.jobId,started:start.started===true});
        }
        if(path==='/api/aqsa/v1/agent/result'){
          strictKeys(data,['job_id','lease_token','state','result']);
@@ -105,6 +130,10 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
          if(data.result!==undefined && JSON.stringify(data.result).length>2048)throw new ApiError('RESULT_TOO_LARGE',413);
          const current=await store.readJob(id(data.job_id));
          if(!current||current.leaseDevice!==deviceId||(current.state==='running'&&current.ackAt===null))throw new ApiError('INVALID_LEASE',409);
+         if(current.type==='draft_tender_request'&&data.state==='completed'){
+           if(typeof verifyDraftStart!=='function'||!await verifyDraftStart({job:current,deviceId}))
+             throw new ApiError('DEVICE_START_NOT_VERIFIED',409);
+         }
          const checked=validateResult(current.type,data.state,data.result??null);
          const j=await store.complete(current.jobId,deviceId,id(data.lease_token),{state:data.state,result:checked},now());
          return json({job_id:j.jobId,state:j.state});

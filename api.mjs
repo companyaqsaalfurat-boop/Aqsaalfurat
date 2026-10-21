@@ -17,7 +17,7 @@ export const isLocalPreview = location => ['localhost','127.0.0.1','[::1]'].incl
 export function createApi({mode='real',fetchImpl=fetch,useSessionCsrf=false}={}){
   if(mode==='mock') {
     const mock=createMockAdapter();
-    return {...mock,async getTenders(){const data=await mock.getTenders();return {...data,items:normalizeTenderList(data)};},
+    return {...mock,async briefing(){return {morning:'تقرير تجريبي فقط. بيانات المهام والإشعارات ليست حقيقية.',role:'owner',sources:{jobs:false,tenders:false,telegram:'not_configured'},counts:{active_jobs:0,attention_jobs:0,pending_approvals:0,urgent_tenders:0},events:[]};},async getTenders(){const data=await mock.getTenders();return {...data,items:normalizeTenderList(data)};},
       async turn(request){validateRequestAction(request);return normalizeTurn(await mock.turn(request));},
       async job(id){return normalizeJob(await mock.job(id));},
       scenario(type,request){return normalizeTurn(mock.scenario(type,request));}};
@@ -38,23 +38,8 @@ export function createApi({mode='real',fetchImpl=fetch,useSessionCsrf=false}={})
   };
   return {
     mode:'real',
-    async getTenders(signal){
-      const data=await load(routes.tenders,{signal});
-      const items=[...(Array.isArray(data.items)?data.items:[])];
-      let next=data.next_page??null;
-      const visited=new Set([0]);
-      // Load every server page; never silently hide a missing page.
-      while(next!==null){
-        if(!Number.isSafeInteger(next)||next<1||next>19||visited.has(next))throw new ApiFailure('فهرس صفحات المناقصات غير صالح.');
-        visited.add(next);
-        const page=await load(routes.tenders+'?page='+next,{signal});
-        if(!Array.isArray(page.items)||page.page!==next)throw new ApiFailure('صفحة مناقصات ناقصة أو غير متطابقة.');
-        items.push(...page.items);
-        next=page.next_page??null;
-      }
-      if(Number.isSafeInteger(data.total)&&data.total>items.length)throw new ApiFailure('بعض صفحات المناقصات لم تصل؛ حاول تحديث المصدر.');
-      return {items:normalizeTenderList(items),updated_at:data.updated_at??null,mode:'real',total:data.total??items.length};
-    },
+    async briefing(signal){return load('/api/aqsa/v1/briefing',{signal});},
+    async getTenders(signal){const data=await load(routes.tenders,{signal});return {items:normalizeTenderList(data),updated_at:data.updated_at??null,mode:'real'};},
     async turn(request,signal){
       validateRequestAction(request);
       let headers={};

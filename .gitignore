@@ -26,3 +26,6 @@ work/
 *.db
 *.db-wal
 *.db-shm
+
+# Local staging deployment configuration (template is committed, real staging config is not)
+wrangler.staging.jsonc

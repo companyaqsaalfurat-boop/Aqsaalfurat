@@ -1,0 +1,41 @@
+// TEMPLATE ONLY — never deploy without replacing staging-only resources and secrets.
+{
+  "name": "suhail-security-staging-REPLACE",
+  "main": "bot/single/worker.js",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": true,
+  "kv_namespaces": [
+    {
+      "binding": "OFFICE_KV",
+      "id": "REPLACE_WITH_NEW_STAGING_KV_ID"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "AQSA_LIVE_DB",
+      "database_name": "suhail-security-staging-REPLACE",
+      "database_id": "REPLACE_WITH_NEW_STAGING_D1_UUID"
+    }
+  ],
+  "vars": {
+    "AQSA_LIVE_ENABLED": "0",
+    "AQSA_COMPANY_ID": "aqsa-alfurat",
+    "AQSA_LIVE_ORIGIN": "https://REPLACE_WITH_STAGING_WORKER.workers.dev"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "AQSA_DECISION_GATE",
+        "class_name": "SuhailDecisionGate"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "suhail_staging_decision_gate_v1",
+      "new_sqlite_classes": [
+        "SuhailDecisionGate"
+      ]
+    }
+  ]
+}

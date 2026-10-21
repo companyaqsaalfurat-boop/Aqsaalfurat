@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="واجهة سُهيل لمتابعة المناقصات العراقية عبر جلسة دخول موثّقة">
+  <title>سُهيل | مرصد المناقصات</title>
+  <link rel="stylesheet" href="/aqsa-live/tenders.css">
+  
+</head>
+<body data-interaction="idle">
+
+<nav class="container-fluid">
+  <ul><li><strong class="brand">✦ سُهيل</strong></li></ul>
+  <ul>
+    <li><button id="theme" type="button">فاتح / داكن</button></li>
+    <li><button id="reload" type="button">تحديث</button></li>
+  </ul>
+</nav>
+
+<main class="container">
+  <div class="hero">
+    <section class="panel">
+      <p class="eyebrow">مرصد المناقصات العراقية</p>
+      <h1>سُهيل — كل فرصة بوقتها</h1>
+      <p class="muted">متابعة المناقصات والمحافظات ومواعيد الإغلاق من شاشة واحدة.</p>
+      <div class="controls">
+        <button id="activate" type="button">وضع التفاعل المرئي</button>
+        <button id="idle" type="button">المناقصات</button>
+        <button id="back">↩ رجعني</button>
+      </div>
+      <p id="status" class="muted" role="status">جاري التحميل...</p>
+      <p class="muted feature-note">هذه شاشة عرض وبحث، مو تسجيل صوتي. <a href="/suhail-app/">افتح تطبيق سُهيل للمحادثة والصوت</a> بعد تسجيل الدخول.</p>
+    </section>
+
+    <section class="panel" style="text-align:center">
+      <p class="eyebrow">توقيت بغداد</p>
+      <div id="clock" class="clock">--:--</div>
+      <div id="date" class="muted"></div>
+      <div class="orb" aria-hidden="true"></div>
+      <p id="caption" aria-live="polite">سهيل حاضر.</p>
+    </section>
+  </div>
+
+  <div class="workspace">
+    <aside class="panel">
+      <h3>المحافظات</h3>
+      <div class="counts" id="governorates"></div>
+    </aside>
+
+    <section class="panel">
+      <h2 id="heading">المناقصات المتاحة</h2>
+      <div class="toolbar">
+        <input id="search" type="search" aria-label="بحث"
+               placeholder="ابحث بالمناقصات...">
+        <select id="sort" aria-label="ترتيب">
+          <option value="source">ترتيب المصدر</option>
+          <option value="deadline">الأقرب إغلاقاً</option>
+          <option value="title">حسب العنوان</option>
+        </select>
+      </div>
+      <p id="summary" class="muted"></p>
+      <div id="results" aria-live="polite"></div>
+    </section>
+
+    <aside class="panel insights">
+      <h3>قريبة الإغلاق</h3>
+      <div id="deadlines"></div>
+      <hr>
+      <h3>الأولوية</h3>
+      <div id="priorities"></div>
+    </aside>
+  </div>
+
+  <section class="ticker">
+    <strong>✦ الأخبار</strong>
+    <span id="news" class="muted">ماكو أخبار مربوطة.</span>
+  </section>
+
+  <footer class="container" style="text-align:center;padding:24px">
+    <small>سُهيل — واجهة المناقصات الذكية</small>
+  </footer>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script type="module" src="/aqsa-live/src/tenders-dashboard.mjs"></script>
+</body>
+</html>

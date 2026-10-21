@@ -1,68 +1,15 @@
-# AQSA Nexus Command V2 — Release Manifest
-# Generated 2026-10-19
-# Origin: user-supplied reviewed source zip; live Cloudflare export not available.
-# Do not deploy automatically. GitHub feature branch PR only.
-original_archive_sha256: c89ede95d5a79fec517885f514dff847890f587a9635599af92aa7a8a5f52ec0
-bundled_worker_sha256: bb9f6869f6de8cce1df96bf3b2980e057370d3083ec07af871570cec7f6ab08e
-apps_script_sha256: 76189dcccdb7b0a48dd6d76ff7ccbec5a8fb7bfe562a653211e780bddbb5ac8d
-source_file_count_before_manifest: 57
-test_result: 14/14 Node tests passed; Chromium mock desktop and mobile tests passed; source secret scan passed.
-
-# File SHA256
-05f9463d683e5957ca2f7cad77a5fec2986298b1ea3c6ca314174805fa1aff44  .editorconfig
-c89ede95d5a79fec517885f514dff847890f587a9635599af92aa7a8a5f52ec0  .github/workflows/validate.yml
-f88bb2a8d97b1a291a20161e7468c9bf77e105da53460b393f82ab34ab174277  .gitignore
-12231be7f3658ea4c415aa7ae471c277312d1186cc446e5a8bde083556b85161  AGENTS.md
-893d38ab8a474b478a770e5f7a364db1d2bce7ceed2ab4c1816810220fea7ad3  CHANGELOG.md
-f8da2251f7e7aedbb3095bc1bf7d563c20f027772f4ac99fdd5712f8d7514712  CODEX_UPLOAD_ONLY_AR.md
-2d8dcdadf4cdc3acd1e465a25bbc57f9c47215790ee50478fa713db07c9524a3  README.md
-a503be6629d41b91ce062935bba4e8c4f88f6110f64740383d1504536d3d4bd0  REVIEW_SCOPE.txt
-a39a05ba9eb245e334b64a194a8d8d1b604964209124c0d91e549434d7a218e1  bot/apps-script/Admin.gs
-45d0623d7e8b233ee3223c15d4d72e5e062a31ffca5e93c9627d866663e95b1e  bot/apps-script/Api.gs
-ca0c88db95bdaea8f63b76ed017cf0095575758fab2588081312fe46a108a687  bot/apps-script/Bot.gs
-964806d4b52ac4853e25b3ab9bd0b4f3c0ce171b11b74918553f8d08dfbe0656  bot/apps-script/Config.gs
-a9ae6f6e458fe64bafea8f9c517fff271a9768bb634023412ca5395eccb82219  bot/apps-script/Office.gs
-654963985abb0ee396b056b34ef2a41ffe64a9a97d3a16d2f8075b49a6b5fd54  bot/apps-script/Poll.gs
-160c81980c5adfac05b5d3a248cd6f1ad69b5f1772221fd54e1705b161b1079a  bot/apps-script/Search.gs
-d3a2126e9814063f65e4884419fd61a3555adb5938418722b86fb73ba49bca8b  bot/apps-script/Setup.gs
-cfe5e2c26f1009036e7fa7a64070aa05bac8ee3f09b58614dc1efff7970a9d31  bot/apps-script/Storage.gs
-d3e2be18fe48bec0a8373eb2ed6008824d80f056717e91318a908fdf9628af24  bot/apps-script/Telegram.gs
-bed9dc78ea47fe3e4d12ee9063359a65b8cf0f66b39ed04af500c815404b314c  bot/apps-script/Tenders.gs
-194d2b75aae227a0986da45b84210ed29277e3a052e58db1acf86e93a2ae5e01  bot/apps-script/Worker.gs
-1ccc54fa4640006eb2ca5af5217ca7f2b081878d79c18d6b3aaef0b61648b0c3  bot/apps-script/appsscript.json
-51b628e8c37cbb26310172e9a709d4c408177460d0e6a8166c2d1ad49e6a531e  bot/bridge.py
-c25fcb57f434fbf823b8857ada1ba0e79a1ac27d9fe17e998ed406de9b971add  bot/build.py
-35f85031ff4d0b922bc5a91ae35bafe31a906d83e9fab991c8e60991e3e3c8d0  bot/cloudflare/build.py
-ccd0467c646d42f3ae75bc3605745223c7309f1cf1e391264e1b9b103cbdf149  bot/cloudflare/hq.html
-be0ce7269b42e2f276d3c2fb4d35272b975984adb066e462d9a6f859e835fd00  bot/cloudflare/nexus.html
-496838866f646b50d96293feeae72bfc0bdfaef1f64bf5144b2063a7b35cf23e  bot/cloudflare/office.html
-bf7bceccd351bfff5abb0c2a336f4a7016974812d0ff71dc8d5f13bd486cc4d1  bot/cloudflare/worker.js
-9d2bf356d838faba1759efd3e9de32647bd68e9da8c92878074b392872e9f04e  bot/laptop/VERSION
-a36f33830c96aab282eff6f00206416620f5e420d6808b87cd13b2dfea228b22  bot/laptop/agent.ps1
-09a975f8e65caeac442e8ec0b93bd0bc46af1051967501e9ce1f7fdc01f543f5  bot/laptop/factory/docx_tools.py
-598bc8c14522ee4ee83b64e1d5c44ff41c227d0a7c86deb579d703e5a181abf6  bot/laptop/factory/factory.py
-b35f054c5d60cf9cda830636f5693f3a501495e45388089c9c9b4a94c230955b  bot/laptop/factory/office.py
-c06fde9d426e5849e2f4d0951d1698f30ca2915d8c6ba1176151a8cad2acd262  bot/laptop/factory/pdf_tools.py
-ce27264fd1687b114f01c1df4a0f42c7a5eccba0cdfdc755d3067ae5a1c51a1d  bot/laptop/factory/tafqit.py
-a10b9a6e99afe97ba14b91a38eefb575297992b6408c912e68e83d9d7b699f90  bot/laptop/factory/wording.py
-838acb4c0de3c4264e99a0bd75c2ae602b810e48be071cded03a0b3bb1c366a3  bot/laptop/install.cmd
-28345f466e0bed470f0d223e80c48f185ceb5f6e5cf8622c2cff3def8de633dc  bot/laptop/install.ps1
-c44b2beb5a8794df6ce8d390d21bf7e6b9150f0ad0ac76203990d451e1f1f453  bot/laptop/launcher.ps1
-a1fdde0affb452bb1344c71350ef882f658f069a00e3cb3d27c40824ab43727b  bot/laptop/package.py
-6e60c3c580ba37a45f394aba6ea5104c44e312e11641f63f22736dabf92cf78d  bot/laptop/uninstall.cmd
-76189dcccdb7b0a48dd6d76ff7ccbec5a8fb7bfe562a653211e780bddbb5ac8d  bot/single/Code.gs
-1ccc54fa4640006eb2ca5af5217ca7f2b081878d79c18d6b3aaef0b61648b0c3  bot/single/appsscript.json
-bb9f6869f6de8cce1df96bf3b2980e057370d3083ec07af871570cec7f6ab08e  bot/single/worker.js
-8aa5a1f12a9f3ae19af00d5ba2bad1d5346735daabd2e4f322dd1a133de214ca  docs/DEPLOYMENT_AR.md
-6a82e732a03655d8aeaabc4adf71febdc654910970ed09996f8083467dd2b5e4  docs/FREE_STACK_AR.md
-d21f57595ab0b9f01375c22d5ddc20515c1e069268367a34d26e9a1e645e40d7  docs/MCP_GUIDE_AR.md
-fe562925a838bb69b74c56f30ef9455878f8a38e59dca185689dac139e360e3e  docs/SECURITY_AR.md
-6663e2629fdeebda94e4b254a874dfa023a3629db136242fae38963c5d97a8f4  docs/TEST_RESULTS_AR.md
-b2cccae52ef1b2b2676b952e0a48c3201e6168ef5dde865e4ef7c643a4555452  docs/previews/NEXUS_V2_MOBILE_PREVIEW.png
-55bb64bb2818e6f65fcce1d4466770ef2e610cb88fa8b7ea6d12c889a479d1b4  docs/previews/NEXUS_V2_PREVIEW.png
-df66e5fd308f41d3615d29ac986aaa3078fa63d8ec3cd63aaec2dded7ab8bf12  package.json
-7c20749290fca4041c310c07f6c6dc0990b51ba3c6c9fa0042d9b79fe87ded1c  scripts/safety_scan.py
-8503647cc8762ae17b88dfb0818e0174e0e75423245f8d1e2ec089f57a2cec57  tests/_browser_check.py
-b66e24b546dea503bf53da7e180531b8072db365ec6d40d8741d37566d573259  tests/source.test.mjs
-ebb035fae1ff60e5b2df79ad0a33b314ecf397263c9fb67c1bdb7e7ae6c9ca94  tests/worker.test.mjs
-f3331999cb151eb4a02ee92c4e034bc68259bd61e1de9f9e2f510c437c9865f3  wrangler.jsonc
+# SUHAIL V2 + R3 + R4.1/R4.2 + SCALABLE TENDERS R4.3 — LOCAL STAGING ONLY
+# NO-GO PRODUCTION. Derived from uploaded archives, not verified against latest GitHub HEAD.
+# npm run build: Exit 0; npm run check: 276 PASS / 0 FAIL / 21 SKIP / 297 JavaScript tests.
+# Python: 3 unittests PASS, py_compile PASS, basic secret scan PASS; incidental spreadsheet warmup stderr.
+# npm run test:integration: 72 PASS; overlaps main tests, DO NOT SUM.
+# R4.3: 25-row remote pages; unbounded-by-2000 conversation navigation (20/page);
+# rotating 20-at-a-time ticker; preserved memory, notifications, security gates.
+# CAUTION: backend still loads/canonicalizes full available source at each page request;
+# tender engine currently enforces a protective 10,000-record input limit.
+# No staging cloud test, physical Windows/TV/browser test, production deployment, paid API or printing.
+# Read docs/aqsa-next/R4_3_SCALABLE_TENDERS_REPORT_AR.md.
+sha256_inventory_file: docs/aqsa-next/R4_3_SOURCE_INVENTORY_SHA256.json
+sha256_inventory: 7ea903e6f4837871b0cba4ef8c7f2cf4d01b45097f82674dba8660f5c7e23d8c
+sha256_generated_worker: 56e52455aa24a5d29b8cfd5a9d460c0ff5fadb6de265b58c43b089d88cf80814
+file_count_excluding_manifest_and_inventory: 283

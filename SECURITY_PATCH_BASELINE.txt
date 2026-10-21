@@ -1,0 +1,20 @@
+# SUHAIL security PATCH baseline — never automatically overwrite a different repository version
+# BASE archive: SUHAIL_UNIFIED_GITHUB_PRIVATE_READY.zip
+# SHA-256 of BASE archive: f6514a6e6b00d21ca161b422094098d574c4e91e376efa800b097818b95da257
+# Each entry below gives the expected original SHA-256 BEFORE applying this patch.
+# NEW indicates a file that was absent in the original archive.
+# Review differences with GitHub Desktop or Dev Agent SHOW; do not force apply mismatches.
+# SHA256_OR_NEW  RELATIVE_PATH
+935769b73aaddc763b4dde66f704f926a4b5dd8970a4088923393539f3fba453  .github/workflows/validate.yml
+77956d01e7394df31a957e387e0a83c7c1ac7ddffc1822f4d314da03b3ea5ae3  README.md
+NEW                                                               README_SECURITY_FIX_AR.md
+c55c2f8fb618d6c60a21414c95881e8dac424bdb9d61cf787eee9e9f40208b01  bot/cloudflare/aqsa-integration/decisions.mjs
+3098cb67b2b9236788ece7d0c2291da9bc5362d17b5136643f7dac03d6698a89  bot/cloudflare/aqsa-integration/session.mjs
+572a36a6fde0c6867e04fea01c855c0941310caa8b5caa7d8a5ef45d5acbce85  bot/cloudflare/aqsa-integration/worker.mjs
+acb4d9deab307fd76d1371600f3b5f3aab1c4f08c64c8e4c5ef3a915e1b3e7ae  bot/cloudflare/hq.html
+48bf1a2e3cb34fa2b02b957168c572ca36551899b1260a422f6eee89b4fc14b6  bot/cloudflare/nexus.html
+3356bfd02ef9f57c09ef0f95b1449ba25ce35e9cd5229db813293190b89bbb0a  bot/cloudflare/office.html
+d003f75e61f6d3c79010a32a4d9fffe786dae7142b664cacf4110536c9dfff05  bot/cloudflare/worker.js
+ca473770375af25c4e2220df41f7983849af630690a716521e9912580da7c47b  bot/single/worker.js
+6fa708b47938d6fd4dbb893e4729eafcccedaa80ad3cb43423b7233dc9167096  tests/aqsa-full-cycle.test.mjs
+NEW                                                               tests/suhail-security-fix.test.mjs

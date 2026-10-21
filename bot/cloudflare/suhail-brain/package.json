@@ -1,0 +1,7 @@
+{
+ "name":"suhail-brain-v2",
+ "private":true,
+ "type":"module",
+ "engines":{"node":">=22.16"},
+ "scripts":{"test":"node --test test/*.test.mjs"}
+}

@@ -100,7 +100,7 @@ test('MCP searches only cached, non-sensitive tender metadata',async()=>{
 // ---- التطبيق الموحّد: الموافقات المعلّقة، المناقصات الجديدة، ملف التطبيق ----
 function stubFetch(handler){const orig=globalThis.fetch;const calls=[];globalThis.fetch=async(u,o={})=>{calls.push(String(u));return handler(String(u),o)};return {calls,restore(){globalThis.fetch=orig}}}
 test('pending approvals reach the app and clear after the Telegram decision',async()=>{
-  const {env,OFFICE_KV}=setup();env.PC_KEY='pc-secret';env.TG_TOKEN='t';env.OWNER_ID='1';
+  const {env,OFFICE_KV}=setup();env.PC_KEY='pc-secret';env.TG_TOKEN='t';env.OWNER_ID='1';env.LEGACY_KV_QUEUE_ENABLED='true'; // legacy compatibility test only; NEVER enable by default
   const f=stubFetch(async()=>new Response('{"ok":true}'));
   try{
     const r=await worker.fetch(await req('/pc/cmd',{method:'POST',headers:{'X-PC-Key':'pc-secret'},body:{op:'screenshot',args:{}}}),env,context());
@@ -173,4 +173,67 @@ test('3D office script is served for the app and allowed by its CSP',async()=>{
   assert.match(js.headers.get('Content-Type'),/javascript/);assert.match(await js.text(),/window\.AqsaOffice3D/);
   const csp=(await worker.fetch(await req('/hq'),env,context())).headers.get('Content-Security-Policy');
   assert.match(csp,/script-src 'self'/);assert.match(csp,/cdnjs\.cloudflare\.com/);
+});
+
+test('unsafe legacy KV execution is disabled by default without clearing the existing queue',async()=>{
+ const {env,OFFICE_KV}=setup();
+ OFFICE_KV.map.set('queue',JSON.stringify([{id:'old-pending',cmd:'print'}]));
+ env.PC_KEY='pc-secret';
+ const poll=await worker.fetch(await req('/office/poll',{pin:'owner-secret'}),env,context());
+ assert.equal(poll.status,503);
+ assert.equal((await poll.json()).error,'LEGACY_KV_QUEUE_DISABLED');
+ const command=await worker.fetch(await req('/pc/cmd',{method:'POST',headers:{'X-PC-Key':'pc-secret'},body:{op:'screenshot',args:{}}}),env,context());
+ assert.equal((await command.json()).error,'LEGACY_KV_QUEUE_DISABLED');
+ assert.equal(JSON.parse(OFFICE_KV.map.get('queue')).length,1,'pending commands are preserved, never silently deleted');
+});
+
+
+test('disabled legacy queue rejects ALL upload stages before any KV file writes',async()=>{
+  const {env,OFFICE_KV}=setup();
+  const before=[...OFFICE_KV.map.entries()];
+  const base64=Buffer.from('small test document').toString('base64');
+  const upload=await worker.fetch(await req('/office/upload',{method:'POST',pin:'owner-secret',
+    body:{cmd:'printfile',name:'test.pdf',b64:base64}}),env,context());
+  assert.equal(upload.status,503);
+  assert.equal((await upload.json()).error,'LEGACY_KV_QUEUE_DISABLED');
+  assert.deepEqual([...OFFICE_KV.map.entries()],before,'upload may not leave a partial file in KV');
+
+  const part=await worker.fetch(new Request('https://nexus.example/office/part?id=fabcdefgh&n=0',{
+    method:'POST',headers:{'X-Office-Pin':'owner-secret'},body:new Uint8Array([1,2,3])
+  }),env,context());
+  assert.equal(part.status,503);
+  assert.equal((await part.json()).error,'LEGACY_KV_QUEUE_DISABLED');
+  assert.deepEqual([...OFFICE_KV.map.entries()],before,'part endpoint must not write orphaned chunks');
+
+  const commit=await worker.fetch(await req('/office/commit',{method:'POST',pin:'owner-secret',
+    body:{cmd:'printfile',id:'fabcdefgh',parts:1,size:3,name:'test.pdf'}}),env,context());
+  assert.equal(commit.status,503);
+  assert.equal((await commit.json()).error,'LEGACY_KV_QUEUE_DISABLED');
+  assert.deepEqual([...OFFICE_KV.map.entries()],before,'commit must not store orphaned metadata');
+});
+
+test('disabled legacy queue keeps pending Telegram approval and never claims it executed',async()=>{
+  const {env,OFFICE_KV}=setup();env.TG_TOKEN='test-token';env.OWNER_ID='1';
+  const id='pabc123';
+  const command={id,cmd:'pc',op:'screenshot',args:{}};
+  OFFICE_KV.map.set('ap:'+id,JSON.stringify(command));
+  OFFICE_KV.map.set('ap:list',JSON.stringify([{id,op:'screenshot',who:'owner'}]));
+  const beforeQueue=OFFICE_KV.map.get('queue');
+  const beforeApproval=OFFICE_KV.map.get('ap:'+id);
+  const beforeList=OFFICE_KV.map.get('ap:list');
+  const beforeFeed=OFFICE_KV.map.get('feed');
+  const outbound=stubFetch(async()=>new Response('{"ok":true}'));
+  try {
+    const callback={callback_query:{id:'callback1',data:'pcok:'+id,from:{id:1},
+      message:{chat:{id:1},message_id:42,text:'approve'}}};
+    const result=await worker.fetch(new Request('https://nexus.example/',{method:'POST',
+      headers:{'X-Telegram-Bot-Api-Secret-Token':'telegram-secret'},
+      body:JSON.stringify(callback)}),env,context());
+    assert.equal(result.status,200);
+    assert.equal(OFFICE_KV.map.get('ap:'+id),beforeApproval,'approval remains pending');
+    assert.equal(OFFICE_KV.map.get('ap:list'),beforeList,'pending list unchanged');
+    assert.equal(OFFICE_KV.map.get('queue'),beforeQueue,'no command queued');
+    assert.equal(OFFICE_KV.map.get('feed'),beforeFeed,'no misleading success feed');
+    assert.ok(outbound.calls.some(u=>u.includes('answerCallbackQuery')));
+  } finally {outbound.restore()}
 });

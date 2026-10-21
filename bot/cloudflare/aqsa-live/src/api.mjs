@@ -1,5 +1,5 @@
 import {createMockAdapter} from './mock.mjs';
-import {normalizeTurn,normalizeTenderList,normalizeJob,limited} from './model.mjs';
+import {normalizeTurn,normalizeTenderList,normalizeJob,limited,MAX_TENDERS} from './model.mjs';
 
 export class AuthRequired extends Error { constructor(){super('يلزم تسجيل دخول موثّق لعرض معلومات المكتب.');this.name='AuthRequired';} }
 export class ApiFailure extends Error { constructor(message){super(message);this.name='ApiFailure';} }
@@ -18,6 +18,22 @@ export function createApi({mode='real',fetchImpl=fetch,useSessionCsrf=false}={})
   if(mode==='mock') {
     const mock=createMockAdapter();
     return {...mock,async getTenders(){const data=await mock.getTenders();return {...data,items:normalizeTenderList(data)};},
+      async getTenderPage({page=0,pageSize=25,query='',governorate=''}={}){
+        if(!Number.isSafeInteger(page)||page<0||page>9999||
+           !Number.isSafeInteger(pageSize)||pageSize<1||pageSize>100||
+           typeof query!=='string'||query.length>200||
+           typeof governorate!=='string'||governorate.length>80)
+          throw new ApiFailure('معايير صفحة المناقصات غير صالحة.');
+        const data=await mock.getTenders(),items=normalizeTenderList(data);
+        const norm=x=>String(x??'').normalize('NFKC').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').toLowerCase();
+        const text=norm(query.trim()),gov=norm(governorate.trim());
+        const filtered=items.filter(x=>(!gov||norm(x.governorate)===gov)&&
+          (!text||[x.id,x.title,x.governorate,x.sector,x.issuer].some(v=>norm(v).includes(text))));
+        const offset=page*pageSize;
+        return {items:filtered.slice(offset,offset+pageSize),total:filtered.length,
+          page,page_size:pageSize,next_page:offset+pageSize<filtered.length?page+1:null,
+          governorates:[...new Set(items.map(x=>x.governorate).filter(Boolean))].sort(),mode:'mock'};
+      },
       async turn(request){validateRequestAction(request);return normalizeTurn(await mock.turn(request));},
       async job(id){return normalizeJob(await mock.job(id));},
       scenario(type,request){return normalizeTurn(mock.scenario(type,request));}};
@@ -38,7 +54,41 @@ export function createApi({mode='real',fetchImpl=fetch,useSessionCsrf=false}={})
   };
   return {
     mode:'real',
-    async getTenders(signal){const data=await load(routes.tenders,{signal});return {items:normalizeTenderList(data),updated_at:data.updated_at??null,mode:'real'};},
+    async getTenderPage({page=0,pageSize=25,query='',governorate='',signal}={}){
+      if(!Number.isSafeInteger(page)||page<0||page>9999||
+         !Number.isSafeInteger(pageSize)||pageSize<1||pageSize>100||
+         typeof query!=='string'||query.length>200||
+         typeof governorate!=='string'||governorate.length>80)
+        throw new ApiFailure('معايير صفحة المناقصات غير صالحة.');
+      const qs=new URLSearchParams({page:String(page),page_size:String(pageSize)});
+      if(query.trim())qs.set('query',query.trim());
+      if(governorate)qs.set('governorate',governorate);
+      const data=await load(routes.tenders+'?'+qs,{signal});
+      if(!Array.isArray(data.items)||data.page!==page||data.page_size!==pageSize||
+         !Number.isSafeInteger(data.total)||data.total<0||
+         data.items.length>pageSize||data.items.length>data.total||
+         (data.next_page!==null&&data.next_page!==undefined&&data.next_page!==page+1))
+        throw new ApiFailure('بيانات صفحة المناقصات غير متطابقة.');
+      return {...data,items:normalizeTenderList(data.items)};
+    },
+    async getTenders(signal){
+      const data=await load(routes.tenders,{signal});
+      const items=[...(Array.isArray(data.items)?data.items:[])];
+      let next=data.next_page??null;
+      const visited=new Set([0]);
+      // Load every server page; never silently hide a missing page.
+      while(next!==null){
+        if(!Number.isSafeInteger(next)||next<1||next>9999||visited.has(next))throw new ApiFailure('فهرس صفحات المناقصات غير صالح.');
+        visited.add(next);
+        const page=await load(routes.tenders+'?page='+next,{signal});
+        if(!Array.isArray(page.items)||page.page!==next)throw new ApiFailure('صفحة مناقصات ناقصة أو غير متطابقة.');
+        items.push(...page.items);
+        next=page.next_page??null;
+      }
+      if(Number.isSafeInteger(data.total)&&data.total>items.length)throw new ApiFailure('بعض صفحات المناقصات لم تصل؛ حاول تحديث المصدر.');
+      if(items.length>MAX_TENDERS)throw new ApiFailure('عدد المناقصات أكبر من قدرة العرض القديم؛ استخدم العرض بالصفحات.');
+      return {items:normalizeTenderList(items),updated_at:data.updated_at??null,mode:'real',total:data.total??items.length};
+    },
     async turn(request,signal){
       validateRequestAction(request);
       let headers={};

@@ -3,7 +3,7 @@ import {ApiError} from '../aqsa-executor/validation.mjs';
 export const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 export const IDLE_SECONDS=900;          // screen locks after 15 minutes without a server call
 export const ABSOLUTE_SECONDS=8*3600;   // a session never outlives a working day
-const LOGIN_WINDOW=900,IP_LIMIT=10,GLOBAL_LIMIT=50;
+const LOGIN_WINDOW=900,IP_LIMIT=10; // No shared global lockout: anonymous clients must not lock out both accounts.
 const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
 /**
@@ -52,11 +52,11 @@ export function createSessionAuth({secret,origin,resolvePin,currentFp=async()=>n
    if(!store)return json({error:'LIVE_NOT_CONFIGURED'},503);
    const data=await readBody(req);
    const t=now(),bucket=await ipBucket(req);
-   if(await store.loginFailures(bucket,t,LOGIN_WINDOW,{increment:false})>=IP_LIMIT||
-      await store.loginFailures('global',t,LOGIN_WINDOW,{increment:false})>=GLOBAL_LIMIT)return json({error:'LOGIN_LOCKED'},429);
+   if(await store.loginFailures(bucket,t,LOGIN_WINDOW,{increment:false})>=IP_LIMIT)
+    return json({error:'LOGIN_LOCKED'},429);
    const identity=typeof data?.pin==='string'&&data.pin.length<=256?await resolvePin(data.pin,req):null;
    if(!identity){
-    await store.loginFailures(bucket,t,LOGIN_WINDOW,{increment:true});await store.loginFailures('global',t,LOGIN_WINDOW,{increment:true});
+    await store.loginFailures(bucket,t,LOGIN_WINDOW,{increment:true});
     return json({error:'UNAUTHENTICATED'},401);
    }
    const sid=crypto.randomUUID()+crypto.randomUUID(),csrf=crypto.randomUUID();

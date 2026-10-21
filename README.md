@@ -1,8 +1,16 @@
-# AQSA NEXUS — COMMAND V2
+**تحديث أمني الجولة الثالثة — اختبار فقط:** راجع [README_SECURITY_FIX_ROUND3_AR.md](README_SECURITY_FIX_ROUND3_AR.md). لا تنشر إلى الإنتاج.
+
+**SECURITY ROUND 2 — STAGING ONLY:** اقرأ `README_SECURITY_FIX_ROUND2_AR.md` قبل أي نشر.
+
+> **تحديث أمني تجريبي (NO-GO للإنتاج):** راجع [README_SECURITY_FIX_AR.md](README_SECURITY_FIX_AR.md) قبل أي رفع أو نشر.\n\n# AQSA NEXUS — COMMAND V2
 
 **مركز قيادة متقدم مبني على المصدر الأصلي للأقصى الفرات.** واجهة عربية RTL، استجابة للموبايل والكمبيوتر، دون إطار عمل ثقيل ودون اشتراك API جديد.
 
 ![معاينة سطح المكتب — بيانات وهمية للاختبار](docs/previews/NEXUS_V2_PREVIEW.png)
+
+## سُهيل الموحّد — واجهة جديدة (نسخة تطوير)
+تتوفر واجهة سُهيل الصوتية/النصية عبر `/suhail-app/` عند تهيئة خدمة AQSA LIVE، ضمن نفس المصدر؛ **ليست وصلة فعلية جديدة للطباعة**.
+راجع [دليل التطبيق والصلاحيات وحدود التنفيذ](README_SUHAIL_UNIFIED_AR.md) قبل استخدام GitHub أو Cloudflare.
 
 ## ابدأ هنا
 إذا أردت أن يرفع Codex هذه الحزمة فقط إلى GitHub: اقرأ **[CODEX_UPLOAD_ONLY_AR.md](CODEX_UPLOAD_ONLY_AR.md)** أو انسخ محتواها له. ملفات النشر المجمع موجودة ولا يحتاج Codex بناءها.

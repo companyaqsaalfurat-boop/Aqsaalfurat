@@ -152,8 +152,16 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
    try {
      let intent=body.action?{intent:'select_tender',args:{tender_id:body.action.tender_id}}:parseIntent(body.text,session);
      if(intent.intent==='unknown' && ports.classifyWithAI?.aqsaBudgeted===true) {
-       // Billing, when configured, is handled by injected provider adapter. No automatic paid calls.
-       intent=safeAiIntent(await ports.classifyWithAI({text:body.text,requestId:body.request_id,userId:identity.userId}));
+       // Provider output only suggests read-only intents; a paid service is optional.
+       try{
+         intent=safeAiIntent(await ports.classifyWithAI({text:body.text,requestId:body.request_id,userId:identity.userId}));
+       }catch(e){
+         if(!(e instanceof ApiError)||![
+           'BUDGET_NOT_CONFIGURED','BUDGET_EXCEEDED','AI_REQUEST_REPLAY',
+           'AI_INPUT_TOO_LONG','AI_USAGE_UNAVAILABLE','AI_PROVIDER_UNAVAILABLE','AI_PROVIDER_RESPONSE_INVALID'
+         ].includes(e.code))throw e;
+         intent={intent:'clarification',args:{}};
+       }
      }
      const result=await handleIntent(body,identity,intent,session);
      await store.saveSession(identity.userId,body.conversation_id,session,ts);
@@ -190,6 +198,24 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
    }
    return null;
  }
+ async function ackForDevice(jobId,deviceId,leaseToken){
+  const j=await store.readJob(jobId);
+  if(!j||j.state!=='running'||j.leaseDevice!==deviceId||j.leaseToken!==leaseToken)
+   throw new ApiError('INVALID_LEASE',409);
+  if(j.type!=='draft_tender_request')return store.ack(jobId,deviceId,leaseToken,now());
+  if(typeof ports.ackDraftViaGate!=='function')
+   throw new ApiError('STRONG_DEVICE_ACK_REQUIRED',503);
+  return ports.ackDraftViaGate({job:j,deviceId,leaseToken});
+ }
+ async function startForDevice(jobId,deviceId,leaseToken){
+   const j=await store.readJob(jobId);
+   if(!j||j.leaseDevice!==deviceId||j.leaseToken!==leaseToken||j.state!=='running'||j.ackAt===null)
+    throw new ApiError('INVALID_LEASE',409);
+   if(j.type!=='draft_tender_request')throw new ApiError('START_NOT_REQUIRED',400);
+   if(typeof ports.startDraftViaGate!=='function')
+    throw new ApiError('STRONG_DEVICE_START_REQUIRED',503);
+   return ports.startDraftViaGate({job:j,deviceId,leaseToken});
+ }
  async function job(jobId,identity){
    requireUser(identity);
    await store.expireApprovals(now());
@@ -208,11 +234,31 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
    const updated=await store.decideApproval(approvalId,choice,identity.userId,now(),[...canExecute]);
    return {approval_id:approvalId,status:updated.approval.state,job:shownJob(updated.job)};
  }
- async function tenders(identity,requestId='read-only'){
+ // Server-side pagination: do not send the entire tender collection to the browser.
+ // The existing business tool remains the source of truth; page and filters are read-only.
+ async function tenders(identity,requestId='read-only',page=0,{pageSize=100,query='',governorate=''}={}){
    requireUser(identity);
+   if(!Number.isSafeInteger(page)||page<0||page>9999||
+      !Number.isSafeInteger(pageSize)||pageSize<1||pageSize>100||
+      typeof query!=='string'||query.length>200||/[\u0000-\u001f]/u.test(query)||
+      typeof governorate!=='string'||governorate.length>80||/[\u0000-\u001f]/u.test(governorate))
+     throw new ApiError('INVALID_TENDER_QUERY',400);
    const out=await business('search_tenders',{},identity,requestId);
-   const items=(out.data?.items??out.data?.records??[]);
-   return {items:Array.isArray(items)?items.slice(0,20).filter(x=>x&&typeof x.id==='string').map(shownTender):[],source:'existing_business_tool',requires_human_review:out.requires_human_review};
+   const items=out.data?.items??out.data?.records??[];
+   if(!Array.isArray(items))throw new ApiError('TENDER_SOURCE_UNAVAILABLE',503);
+   const rows=items.filter(x=>x&&typeof x.id==='string');
+   const normalize=s=>String(s??'').normalize('NFKC').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').toLowerCase();
+   const q=normalize(query.trim()),gov=normalize(governorate.trim());
+   const governors=[...new Set(rows.map(t=>t.governorate).filter(Boolean))].sort();
+   const filtered=rows.filter(t=>(!gov||normalize(t.governorate)===gov)&&
+     (!q||[t.id,t.title,t.governorate,t.sector,t.issuer,t.source].some(v=>normalize(v).includes(q))));
+   const offset=page*pageSize;
+   return {
+     items:filtered.slice(offset,offset+pageSize).map(shownTender),page,page_size:pageSize,
+     total:filtered.length,next_page:offset+pageSize<filtered.length?page+1:null,
+     governorates:governors,
+     source:'existing_business_tool',requires_human_review:out.requires_human_review
+   };
  }
- return {turn,job,decision,tenders,store,claimForDevice};
+ return {turn,job,decision,tenders,store,claimForDevice,ackForDevice,startForDevice};
 }

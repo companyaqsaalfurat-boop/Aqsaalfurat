@@ -9,7 +9,7 @@ export function sqliteD1(){
  const adapter={
   prepare(q){let values=[];return {bind(...v){values=v;return this;},
    async first(){return db.prepare(q).get(...values)??null;},
-   async run(){return {meta:{changes:db.prepare(q).run(...values).changes}};},
+   async run(){return {success:true,meta:{changes:db.prepare(q).run(...values).changes}};},
    async all(){return {results:db.prepare(q).all(...values)};}};},
   async batch(stmts){db.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}
  };

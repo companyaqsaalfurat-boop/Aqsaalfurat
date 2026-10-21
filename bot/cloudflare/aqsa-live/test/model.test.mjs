@@ -38,8 +38,8 @@ test('list accepts API result and deduplicates IDs',()=>{
   const list=normalizeTenderList({items:[{id:'a',title:'one'},{id:'a',title:'two'},{id:'b'}]});
   assert.equal(list.length,2);assert.equal(list[0].title,'one');
 });
-test('list honors 80-item bound against long-running memory growth',()=>{
-  assert.equal(normalizeTenderList(Array.from({length:400},(_,i)=>({id:String(i)}))).length,MAX_TENDERS);
+test('list supports large feed but retains an upper memory bound',()=>{
+  assert.equal(normalizeTenderList(Array.from({length:MAX_TENDERS+200},(_,i)=>({id:String(i)}))).length,MAX_TENDERS);
 });
 test('empty or broken tender collections are empty, not invented',()=>{
   assert.deepEqual(normalizeTenderList({items:{one:1}}),[]);
