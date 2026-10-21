@@ -23,6 +23,7 @@
       <button type="button" class="nav-btn" data-view="office">⌘ <span>المكتب والربط</span></button>
     </nav>
     <div class="sidebar-foot">
+      <span class="sidebar-hint">گول «سهيل» وبعدها أمرك</span>
       <span id="roleBadge" class="role">جاري التحقق من الحساب</span>
       <button type="button" class="simple" id="logout">تسجيل الخروج ↖</button>
     </div>
@@ -101,8 +102,8 @@
         <div class="security-note">الصوت يعتمد على دعم المتصفح وإذنك. الموافقات الرسمية ما تصير بالكلام وحده.</div>
       </div>
     </section>
-    <section id="tendersView" class="screen">
-      <div class="section-title"><div><h1>المناقصات</h1><p>من مصدر الشركة الموجود، مو بيانات مفبركة. احچي ويا سُهيل أو صفّي النتائج مباشرة.</p></div><button type="button" id="refreshTenders" class="secondary">تحديث البيانات ↻</button></div>
+    <section id="tendersView" class="screen" hidden>
+      <div class="section-title"><div><h1>المناقصات</h1><p>من منصة المناقصات مباشرة. احچي ويا سُهيل أو صفّي النتائج.</p></div><button type="button" id="refreshTenders" class="secondary">تحديث البيانات ↻</button></div>
       <div class="screen-stats" aria-live="polite"><span id="feedCount">— مناقصة</span><span id="deadlineCount">— غلق قريب</span><span id="feedClock">—</span></div>
       <div class="screen-filters"><label class="filter">المحافظة <select id="governorateFilter" aria-label="تصفية المحافظة"><option value="">كل المحافظات</option></select></label>
       <label class="filter">بحث بكل المناقصات <input id="tenderFilter" type="search" placeholder="الجهة أو المحافظة أو العنوان"></label></div>
@@ -115,13 +116,15 @@
           <button type="button" id="screenHome" class="secondary">◉ رجوع لسُهيل</button>
         </div>
         <form id="screenVoiceForm" class="screen-voice-form">
-          <label for="screenCommand">أوامر محلية بدون توكنات أو ذكاء اصطناعي</label>
+          <label for="screenCommand">أمر سريع (مجاني، بدون ذكاء اصطناعي)</label>
           <input id="screenCommand" type="text" maxlength="200" placeholder="سهيل توقف — سهيل كمل — افتحلي مناقصة 2" autocomplete="off">
           <button type="submit" class="send">نفّذ</button>
         </form>
-        <div id="broadcastTrack" class="soft-note" aria-live="polite">القائمة تتحرك ببطء، ويمكن إيقافها بالصوت أو الزر.</div>
-        <p id="screenVoiceStatus" class="screen-voice-status" role="status" aria-live="polite">الصوت يحتاج HTTPS وإذن الميكروفون ودعم اللغة العربية بالمتصفح.</p>
-        <p class="soft-note">كل مناقصة بيها رقم عرض واضح (مثل 2) ورمز ID حقيقي؛ الرقم يتبدّل عند تغيير الفرز أو البحث، والـID يبقى مرجع المناقصة. لا توجد موافقة حساسة بالصوت.</p>
+        <p id="screenVoiceStatus" class="screen-voice-status" role="status" aria-live="polite">گول «سهيل توقف» لتثبيت القائمة، أو «افتحلي مناقصة 2».</p>
+        <details class="console-help"><summary>شلون تشتغل القائمة؟</summary>
+          <div id="broadcastTrack" aria-live="polite">القائمة تتحرك ببطء، ويمكن إيقافها بالصوت أو الزر.</div>
+          <p>كل مناقصة بيها رقم عرض (مثل 2) ورمز ID حقيقي؛ الرقم يتبدّل عند تغيير البحث، والـID يبقى مرجع المناقصة. ماكو موافقة حساسة بالصوت.</p>
+        </details>
       </section>
       <div id="screenResult" class="screen-result" aria-live="polite" hidden></div>
       <div id="tenderStatus" class="soft-note">اختر تحديث البيانات لعرض المناقصات.</div>
@@ -147,28 +150,34 @@
       </section>
     </section>
     <section id="filesView" class="screen" hidden>
-      <div class="section-title"><div><h1>الملفات والطباعة</h1><p>نستخدم قدرات النظام القديم بدون إنشاء أوامر طباعة وهمية.</p></div></div>
+      <div class="section-title"><div><h1>الملفات والطباعة</h1><p>الطباعة تمر على لابتوب المكتب وبموافقة، وما ينطبع شي بالغلط.</p></div></div>
       <div class="split">
         <div class="card"><h2>ملف من جهازك</h2><p>اختار ملف للمراجعة المحلية. رفعه الآمن إلى اللابتوب يحتاج ربط خدمة الملفات والتصديق من الخادم؛ هذه الواجهة ما ترسله تلقائياً.</p>
           <label class="upload">اختيار ملف PDF أو Word أو Excel<input id="localFile" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" /></label>
           <div id="fileSummary" class="soft-note">ما محدد ملف.</div>
         </div>
-        <div class="card"><h2>الطباعة بالموافقة</h2><p>الحساب الثاني يطلب الطباعة؛ اعتماد التنفيذ يكون من حساب المدير وبقناة موافقة موثقة. الربط الحي بالأجهزة يحتاج اختبار.</p>
+        <div class="card"><h2>الطباعة بالموافقة</h2><p>حارث يجهّز الملف ويطلب طباعته، والمدير يوافق «✅ اطبعه» من التلغرام، وبعدها لابتوب المكتب يطبع على EPSON.</p>
           <button type="button" id="askPrint" class="secondary">اسأل سُهيل عن طباعة وثيقة معتمدة</button>
-          <p class="caution">هذه النسخة ما ترفع الملف ولا تطبعه مباشرة؛ مسار KV القديم معطّل افتراضياً.</p>
+          <p class="caution">من هنا ما ينرفع ملف ولا ينطبع مباشرة؛ الطباعة من البوت أو لوحة المكتب.</p>
         </div>
       </div>
     </section>
     <section id="officeView" class="screen" hidden>
-      <div class="section-title"><div><h1>المكتب والربط</h1><p>الوصول الآمن للأدوات الموجودة، بدون استبدال وكيل Windows.</p></div></div>
+      <div class="section-title"><div><h1>المكتب والربط</h1><p>كل أدوات المكتب الموجودة بمكان واحد.</p></div></div>
       <div class="link-grid">
         <a href="/aqsa-live/" class="card link-card"><strong>▤ لوحة المناقصات الأصلية</strong><span>واجهة سُهيل الموجودة مع متابعة المهام</span><b>فتح ←</b></a>
         <a href="/hq" class="card link-card" id="hqLink"><strong>⌘ مركز الشركة</strong><span>اللوحة الإدارية القديمة، تتطلب صلاحيتها الخاصة</span><b>فتح ←</b></a>
         <a href="/office" class="card link-card" id="officeLink"><strong>▣ مكتب Windows</strong><span>وكيل اللابتوب والطباعة من النظام القديم</span><b>فتح ←</b></a>
-        <div class="card"><strong>◉ تلغرام</strong><p>الربط الحالي ما انلغى. هذه الواجهة ما تدّعي إنها اختبرت وصول تلغرام أو الطابعة.</p><span class="caution">يلزم اختبار رسالة وأمر آمن من النظام الحي.</span></div>
+        <div class="card"><strong>◉ بوت التلغرام</strong><p>شغّال مثل قبل: الطلبات والموافقات والطباعة توصل بالتلغرام.</p></div>
       </div>
     </section>
-    <footer>SUHAIL · نسخة تطوير للرفع إلى مستودع خاص · لا نشر تلقائي</footer>
+    <nav id="bottomNav" class="bottom-nav" aria-label="التنقل السريع">
+      <button type="button" class="nav-btn selected" data-view="home"><b>◉</b><span>سُهيل</span></button>
+      <button type="button" class="nav-btn" data-view="tenders"><b>▤</b><span>المناقصات</span></button>
+      <button type="button" class="nav-btn" data-view="chat"><b>✦</b><span>المحادثة</span></button>
+      <button type="button" class="nav-btn" data-view="files"><b>▣</b><span>الملفات</span></button>
+    </nav>
+    <footer>سُهيل · شركة أقصى الفرات</footer>
   </main>
 </div>
 </body></html>

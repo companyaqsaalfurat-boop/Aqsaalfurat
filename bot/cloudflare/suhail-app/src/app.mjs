@@ -75,7 +75,7 @@ async function showSession(){
  try {
   const s=await api.session();
   if(!getAllowed(s.role))throw new AuthRequired();
-  role=s.role;$('roleBadge').textContent=role==='owner'?'👑 حساب المدير — صلاحيات الإدارة':'👤 الحساب الثاني — صلاحيات مقيدة';
+  role=s.role;$('roleBadge').textContent=role==='owner'?'👑 حارث — صلاحيات كاملة':'🧑‍💼 المدير — المناقصات والقرارات';
   $('connection').textContent='جلسة متصلة';document.querySelector('.dot').classList.add('ready');
   $('hqLink').hidden=role!=='owner';$('officeLink').hidden=role!=='owner';
   if(lockTimer)clearTimeout(lockTimer);
@@ -99,6 +99,7 @@ function setView(name){
  $('screenTitle').textContent=names[name];
  for(const button of document.querySelectorAll('.nav-btn'))button.classList.toggle('selected',button.dataset.view===name);
  document.querySelector('.sidebar').classList.remove('open');
+ globalThis.scrollTo?.({top:0});
  if(name==='tenders'&&autoPlaying)startAutoLoop();else stopAutoLoop();
 }
 async function submit(text){
@@ -440,7 +441,7 @@ function searchTendersDebounced(){
  if(tenderSearchTimer)clearTimeout(tenderSearchTimer);
  tenderSearchTimer=setTimeout(()=>void refreshTenders(),350);
 }
-$('navigation').addEventListener('click',e=>{const btn=e.target.closest('[data-view]');if(!btn)return;setView(btn.dataset.view);if(btn.dataset.view==='tenders'&&!tenders.length)void refreshTenders();});
+for(const nav of [$('navigation'),$('bottomNav')])nav.addEventListener('click',e=>{const btn=e.target.closest('[data-view]');if(!btn)return;setView(btn.dataset.view);if(btn.dataset.view==='tenders'&&!tenders.length)void refreshTenders();});
 $('mobileMenu').addEventListener('click',()=>document.querySelector('.sidebar').classList.toggle('open'));
 $('promptForm').addEventListener('submit',e=>{e.preventDefault();const text=$('prompt').value;$('prompt').value='';void submit(text);});
 document.querySelectorAll('[data-prompt]').forEach(x=>x.addEventListener('click',()=>void submit(x.dataset.prompt)));
@@ -559,7 +560,7 @@ function toggleListening({welcome=false}={}){
  }
  micRequested=true;voiceActivated=true;voiceArmedUntil=0;micLocale='ar-IQ';micFailures=0;
  runRecognition();  // call directly from user click for browser gesture requirements
- if(welcome&&micRequested)sayArabic(GREETING);
+ if(welcome&&micRequested)sayArabic(role==='director'?'هلا بيك أستاذ حسين، نورت المكتب. آني سهيل، حاضر وياك. شتريد نسوي اليوم؟':role==='owner'?'هلا حارث، نورت المكتب. آني سهيل، حاضر وياك. شتريد نسوي اليوم؟':GREETING);
 }
 $('mic').addEventListener('click',()=>toggleListening());
 $('screenMic').addEventListener('click',()=>toggleListening());
