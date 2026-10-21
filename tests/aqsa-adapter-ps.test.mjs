@@ -10,6 +10,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import worker from '../bot/single/worker.js';
 import {sqliteD1,MemoryKV} from './helpers/d1.mjs';
+import {memoryDecisionGate} from './helpers/gate.mjs';
 const PWSH=process.env.AQSA_PWSH||'pwsh';
 const hasPwsh=spawnSync(PWSH,['-NoProfile','-c','1'],{encoding:'utf8'}).status===0;
 const hasPython=spawnSync('python3',['-c','import openpyxl'],{encoding:'utf8'}).status===0;
@@ -21,10 +22,11 @@ const runFactory=agent.match(/^function Run-Factory[\s\S]*?^}\n/m)[0];
 async function start(){
  const {db,adapter}=sqliteD1();
  const kv=new MemoryKV({itp:JSON.stringify({at:Date.now(),items:[{id:'T100',title:'تجهيز كيبل نحاس',entity:'كهرباء كركوك',gov:'كركوك',close:'2099-03-01 12:00',number:'4/2099',cost:'',cur:'IQD'}]}),
-  'ai:jobs':JSON.stringify([{id:'a1',ref:{tender:'T100'},status:'done',result:'الحكم: ندخل',upd:1}])});
+  'ai:jobs':JSON.stringify([{id:'a1',purpose:'tender_analysis',ref:{tender:'T100'},status:'done',result:'مراجعة تجريبية مكتملة لشروط المناقصة والأهلية والكلفة ومدة التنفيذ والمستندات المطلوبة. '.repeat(2),upd:1}])});
  const hooks={failResults:0,results:0};
  const env={AQSA_LIVE_ENABLED:'1',AQSA_LIVE_DB:adapter,OFFICE_KV:kv,AQSA_SESSION_SECRET:'s'.repeat(48),AQSA_COMPANY_ID:'aqsa-alfurat',
   OFFICE_PIN:'owner-pin-test',MANAGER_PIN:'manager-pin-test',AQSA_DEVICE_ID:'office-laptop',AQSA_DEVICE_SECRET:SECRET,AQSA_DEVICE_OPS:'device_status,printer_list,draft_tender_request'};
+ env.AQSA_DECISION_GATE=memoryDecisionGate(env);
  const server=http.createServer(async(req,res)=>{
   const chunks=[];for await(const c of req)chunks.push(c);
   if(req.url==='/api/aqsa/v1/agent/result'&&hooks.failResults>0){hooks.failResults--;res.writeHead(503);res.end('{}');return;}
@@ -42,7 +44,7 @@ async function start(){
  const work=mkdtempSync(join(tmpdir(),'aqsa-ps-'));
  return {db,kv,env,O,hooks,login,turn,job,data,work,receipts:join(work,'receipts'),
   async queueDraft(){const h=await login('owner-pin-test');await turn(h,'دور مناقصات كركوك');await turn(h,'الأولى');
-   await fetch(O+'/office/decide',{method:'POST',headers:{'X-Office-Pin':'manager-pin-test'},body:JSON.stringify({tender:'T100',title:'t',decision:'enter'})});
+   await fetch(O+'/office/decide',{method:'POST',headers:{'X-Office-Pin':'manager-pin-test'},body:JSON.stringify({tender:'T100',title:'t',decision:'enter',analysis_job_id:'a1',analysis_reviewed:true})});
    const q=await turn(h,'جهز حزمة مناقصة');assert.equal(q.job?.state,'queued',JSON.stringify(q));return {h,id:q.job.job_id};},
   ps(body,{secret=SECRET}={}){
    const script=`$ErrorActionPreference='Stop'
