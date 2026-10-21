@@ -1,0 +1,23 @@
+{
+  "name": "aqsa-nexus-command",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "AQSA NEXUS — source-compatible premium command center on Cloudflare Workers",
+  "scripts": {
+    "build": "node scripts/python_tasks.mjs build",
+    "check": "node --check bot/single/worker.js && node --test tests/*.test.mjs bot/aqsa-core/test/*.test.mjs bot/cloudflare/aqsa-executor/test/*.test.mjs bot/cloudflare/aqsa-live/test/*.test.mjs && node scripts/python_tasks.mjs check",
+    "test": "node --test tests/*.test.mjs",
+    "test:live": "node --test tests/aqsa-*.test.mjs bot/aqsa-core/test/*.test.mjs bot/cloudflare/aqsa-executor/test/*.test.mjs bot/cloudflare/aqsa-live/test/*.test.mjs",
+    "live:dev": "npm run build && node scripts/aqsa-live-dev.mjs",
+    "test:ps": "node --test tests/aqsa-adapter-ps.test.mjs",
+    "test:browser": "node --test tests/aqsa-live-browser.test.mjs",
+    "check:wrangler": "node scripts/wrangler_local_check.mjs",
+    "one:dev": "npm run build && node scripts/aqsa-one-dev.mjs",
+    "test:one:browser": "node --test tests/aqsa-one-browser.test.mjs tests/aqsa-hq-browser.test.mjs",
+    "test:integration": "node --test tests/suhail-v2-integration.test.mjs tests/suhail-tenders-upload.test.mjs bot/cloudflare/suhail-brain/test/brain.test.mjs bot/cloudflare/suhail-notifications/test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.16"
+  }
+}

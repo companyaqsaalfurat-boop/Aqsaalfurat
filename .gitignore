@@ -1,0 +1,28 @@
+# Local/private files
+*.zip
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.log
+*.bak
+*.pem
+*.key
+node_modules/
+.DS_Store
+.coverage/
+playwright-report/
+test-results/
+
+# Keep internal tender and conversation archives off GitHub; backup separately.
+مناقصات/
+محادثات/
+work/
+ملفات_المشروع/
+*.sqlite
+*.db
+*.db-wal
+*.db-shm

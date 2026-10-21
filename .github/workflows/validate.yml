@@ -1,0 +1,28 @@
+name: AQSA Nexus — quality gate
+on:
+  pull_request:
+  push:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python test dependencies
+        run: python3 -m pip install -r .github/requirements-ci.txt
+      - name: Validate bundled worker and run tests
+        run: npm run check
+      - name: Check accidental source credentials
+        run: python3 scripts/safety_scan.py
+      - name: Rebuild source artifacts and check determinism
+        run: |
+          npm run build
+          git diff --exit-code -- bot/single/worker.js bot/single/Code.gs
+# Intentional: never deploy production automatically from this workflow.
