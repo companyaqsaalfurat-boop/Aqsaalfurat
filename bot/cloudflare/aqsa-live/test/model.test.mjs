@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeTender,normalizeTenderList,validIsoDate,httpsLink,deadline,readableDate,normalizeTurn,normalizeJob,renderableResult,MAX_TENDERS,JOB_STATES} from '../src/model.mjs';
+test('original document links survive normalization only when supplied securely by server',()=>{
+ const good=normalizeTender({id:'D1',document_url:'https://files.example.org/original.pdf'});
+ assert.equal(good.document_url,'https://files.example.org/original.pdf');
+ assert.equal(good.attachment_url,'');
+ assert.equal(normalizeTender({id:'D2',document_url:'javascript:alert(1)',file_url:'http://invalid.test/data'}).document_url,'');
+ assert.equal(normalizeTender({id:'D2',document_url:'javascript:alert(1)',file_url:'http://invalid.test/data'}).file_url,'');
+});
 
 test('tender model handles all absent fields without inventing a title/deadline/source',()=>{
   const item=normalizeTender({id:'a'});

@@ -30,7 +30,9 @@ test('Interactive screen source presents a numbered list, voice controls and no 
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
  assert.match(app,/const globalNumber=\(tenderPage-1\)\*PAGE_SIZE\+index\+1/);
  assert.match(app,/box\.dataset\.tenderId=item\.id/);
- assert.match(app,/const local=parseScreenCommand\(command\)/);
+ // R5 unifies voice and typed commands through the safe office classifier.
+ assert.match(app,/const local=classifyOfficeCommand\(command\);/);
+ assert.doesNotMatch(app,/const local=parseScreenCommand\(command\);/);
  assert.match(app,/instance\.continuous=true/);
  assert.match(app,/SLOW_PIXELS_PER_SECOND=17/);
  assert.match(html,/id="screenMic"/);

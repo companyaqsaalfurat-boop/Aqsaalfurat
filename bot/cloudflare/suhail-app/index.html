@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0e1624">
+  <meta name="theme-color" content="#eefaff">
   <meta name="description" content="سُهيل — مساعد أقصى الفرات للمناقصات والصوت والمهام">
   <link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/suhail-app/manifest.webmanifest">
@@ -16,8 +16,9 @@
     <div class="brand"><div class="brand-logo">س</div><div><strong>سُهيل</strong><small>مساعد أقصى الفرات</small></div></div>
     <div class="nav-label">مساحة العمل</div>
     <nav id="navigation">
+      <button type="button" class="nav-btn selected" data-view="home">◉ <span>سُهيل</span></button>
       <button type="button" class="nav-btn" data-view="chat">✦ <span>المحادثة</span></button>
-      <button type="button" class="nav-btn selected" data-view="tenders">▤ <span>المناقصات</span></button>
+      <button type="button" class="nav-btn" data-view="tenders">▤ <span>المناقصات</span></button>
       <button type="button" class="nav-btn" data-view="files">▣ <span>الملفات والطباعة</span></button>
       <button type="button" class="nav-btn" data-view="office">⌘ <span>المكتب والربط</span></button>
     </nav>
@@ -29,11 +30,47 @@
   <main>
     <header class="topbar">
       <button type="button" id="mobileMenu" class="small-control mobile-only" aria-label="قائمة">☰</button>
-      <div><div class="eyebrow">مركز العمل الموحّد</div><strong id="screenTitle">المناقصات المباشرة</strong></div>
-      <div class="head-right"><span class="dot"></span><span id="connection" role="status">بانتظار التحقق</span><span id="clock" class="clock"></span></div>
+      <div><div class="eyebrow">مركز العمل الموحّد</div><strong id="screenTitle">سُهيل — وضع المكتب</strong></div>
+      <div class="head-right">
+        <span class="dot"></span><span id="connection" role="status">بانتظار التحقق</span>
+        <span id="deviceMicStatus" class="device-pill" aria-live="polite">🎙 مطفي</span>
+        <span id="deviceSoundStatus" class="device-pill" aria-live="polite">🔊 غير مفحوص</span>
+        <span id="clock" class="clock"></span>
+       </div>
     </header>
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
     <div id="authWall" class="auth-wall" hidden><h2>تحتاج تسجيل دخول</h2><p>هذه المعلومات خاصة بالشركة. ادخل بحسابك المصرّح له.</p><a href="/suhail-app/login.html" class="primary-link">تسجيل الدخول</a></div>
+    <section id="homeView" class="screen office-home">
+      <div class="suhail-stage">
+        <div class="stage-top"><span class="hero-pill">سُهيل · مساعدك بالمكتب</span><span id="officeConnection" class="device-pill">فحص الاتصال...</span></div>
+        <div id="suhailAvatar" class="suhail-avatar is-idle" role="img" aria-label="شخصية سُهيل الرقمية بحالة انتظار">
+          <div class="avatar-glow"></div>
+          <div class="avatar-shoulders"></div>
+          <div class="avatar-neck"></div>
+          <div class="avatar-hair"></div>
+          <div class="avatar-face">
+            <div class="avatar-brows"><i></i><i></i></div>
+            <div class="avatar-eyes"><i></i><i></i></div>
+            <div class="avatar-nose"></div>
+            <div class="avatar-mouth"></div>
+          </div>
+          <div class="avatar-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <h1>آني سُهيل، حاضر وياك.</h1>
+        <p id="avatarStatus" class="stage-status" role="status" aria-live="polite">جاهز للمساعدة · فعّل الاستماع بضغطة واحدة</p>
+        <div class="stage-actions">
+          <button id="activateOffice" type="button" class="send office-main-action">🎙 فعّل سُهيل ورحّب بيّ</button>
+          <button id="officeStop" type="button" class="secondary">⏹ توقف</button>
+          <button id="officeTenders" type="button" class="secondary">▤ شاشة المناقصات</button>
+          <button id="officeFullscreen" type="button" class="secondary">⛶ وضع المكتب</button>
+        </div>
+        <div class="voice-diagnostics">
+          <span id="voiceSupport" role="status">جاري فحص دعم الصوت...</span>
+          <span id="voicePrivacy">الميكروفون ما يشتغل بدون تفعيلك، وتكدر تطفيه بأي وقت.</span>
+        </div>
+        <p class="office-hint">گول: «سهيل افتحلي شاشة المناقصات» · «سهيل اعرض مناقصات كركوك» · «سهيل توقف»</p>
+      </div>
+    </section>
     <section id="chatView" class="screen" hidden>
       <div class="hero">
         <span class="hero-pill">✦ صوت + كتابة</span>
@@ -73,6 +110,7 @@
           <button type="button" id="autoResume" class="secondary" disabled>▶ كمّل الحركة</button>
           <button type="button" id="screenMic" class="secondary" aria-pressed="false">🎙 تشغيل الاستماع</button>
           <button type="button" id="screenSpeak" class="secondary">🔊 اختبار القراءة العربية</button>
+          <button type="button" id="screenHome" class="secondary">◉ رجوع لسُهيل</button>
         </div>
         <form id="screenVoiceForm" class="screen-voice-form">
           <label for="screenCommand">أوامر محلية بدون توكنات أو ذكاء اصطناعي</label>

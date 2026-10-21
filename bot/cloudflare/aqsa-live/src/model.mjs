@@ -31,6 +31,11 @@ export function normalizeTender(raw) {
     sector: limited(raw.sector ?? raw.company_sector ?? raw.relevant_company, 90) || 'قطاع غير محدد',
     source_name: limited(raw.source_name ?? raw.source?.name, 90) || '',
     source_url: httpsLink(raw.source_url ?? raw.source?.url),
+    // Optional original document links, preserved only when the backend actually supplies HTTPS URLs.
+    // Never replace a missing file with the tender announcement or a generated placeholder.
+    document_url: httpsLink(raw.document_url),
+    attachment_url: httpsLink(raw.attachment_url),
+    file_url: httpsLink(raw.file_url),
     source_verified: raw.source_verified === true || raw.source?.verified === true,
     is_mock: raw.is_mock === true,
   };

@@ -1,1 +1,24 @@
-{"name":"سُهيل — مركز عمل أقصى الفرات","short_name":"سُهيل","lang":"ar-IQ","dir":"rtl","start_url":"/suhail-app/","scope":"/suhail-app/","display":"standalone","background_color":"#0e1624","theme_color":"#0e1624","icons":[{"src":"/suhail-app/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{
+  "name": "سُهيل — مركز عمل أقصى الفرات",
+  "short_name": "سُهيل",
+  "lang": "ar-IQ",
+  "dir": "rtl",
+  "start_url": "/suhail-app/",
+  "scope": "/suhail-app/",
+  "display": "standalone",
+  "background_color": "#effbff",
+  "theme_color": "#eefaff",
+  "icons": [
+    {
+      "src": "/suhail-app/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "display_override": [
+    "fullscreen",
+    "standalone",
+    "minimal-ui"
+  ]
+}

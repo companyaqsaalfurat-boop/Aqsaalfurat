@@ -1,6 +1,7 @@
 import {createApi,AuthRequired} from '/aqsa-live/src/api.mjs';
 import {presentationForTurn,sourceLabel,deadline} from './screen.mjs';
-import {parseScreenCommand,locateTenderNumber,selectArabicVoice} from './local-controls.mjs';
+import {locateTenderNumber,selectArabicVoice,normalizeSpeech} from './local-controls.mjs';
+import {classifyOfficeCommand,isWakeWord,shouldHandleTranscript} from './office-intents.mjs';
 const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
 let role='',messageBusy=false,mic=null,lastSpeech='',conversationId=crypto.randomUUID();
@@ -9,11 +10,36 @@ const PAGE_SIZE=25, SLOW_PIXELS_PER_SECOND=17;
 let autoPlaying=true,autoFrame=0,autoFrameAt=0,autoChangingPage=false,autoEndAt=0;
 let selectedTenderId='',selectedTenderNumber=0;
 let micRequested=false,micRestartTimer=null,micLocale='ar-IQ';
+let voiceActivated=false,voiceArmedUntil=0,isSpeaking=false,speakingText='',speechJob=null,lastVoiceCommand='',lastVoiceAt=0,micFailures=0;
+const GREETING='أهلاً وسهلاً بيك، نورت المكتب. آني سهيل، حاضر وياك. شتريد نسوي اليوم؟';
+function avatarState(state,message=''){
+ const avatar=$('suhailAvatar');
+ if(avatar){avatar.className='suhail-avatar is-'+state;avatar.setAttribute('aria-label','سُهيل: '+state);}
+ if(message&&$('avatarStatus'))$('avatarStatus').textContent=message;
+}
+function voiceEnvironment(){
+ const recognition=!!(globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition);
+ const voice=!!(globalThis.speechSynthesis&&globalThis.SpeechSynthesisUtterance);
+ const secure=globalThis.isSecureContext===true;
+ const msg=(!secure?'يلزم HTTPS أو localhost · ':'')+
+   (recognition?'التعرف على الكلام متوفر بالمتصفح':'التعرف الصوتي غير مدعوم بهذا المتصفح')+
+   ' · '+(voice?'النطق متاح حسب أصوات الجهاز':'النطق غير مدعوم');
+ $('voiceSupport').textContent=msg;
+ $('deviceSoundStatus').textContent=voice?'🔊 صوت الجهاز':'🔇 بدون صوت';
+ $('officeConnection').textContent=globalThis.navigator?.onLine===false?'بدون اتصال':'الجهاز متصل';
+ return {recognition,voice,secure};
+}
+function stopSpokenResponse(){
+ if(globalThis.speechSynthesis){try{speechSynthesis.cancel();}catch{}}
+ isSpeaking=false;speakingText='';speechJob=null;
+ avatarState(micRequested?'listening':'idle',micRequested?'أسمعك · گول سهيل وبعدها أمرك':'تم إيقاف الكلام');
+}
+
 const getAllowed = (r)=>r==='owner'||r==='director';
 const clearJobs=()=>{if(jobTimer){clearTimeout(jobTimer);jobTimer=null;}activeJob=null;};
 const notice=msg=>{const n=$('notice');n.textContent=msg;n.hidden=!msg;};
 function lock(){
- clearJobs();stopAutoLoop();stopListening();if(lockTimer)clearTimeout(lockTimer);
+ clearJobs();stopAutoLoop();stopListening();stopSpokenResponse();if(lockTimer)clearTimeout(lockTimer);
  role='';$('roleBadge').textContent='غير مسجل';$('connection').textContent='غير متصل';
  $('messages').replaceChildren();$('tenders').replaceChildren();$('tenderPagination').replaceChildren();$('jobInfo').hidden=true;
  $('screenResult').hidden=true;$('broadcastTrack').textContent='تحتاج جلسة موثّقة لعرض المناقصات';
@@ -50,7 +76,7 @@ function addMessage(kind,body){
 }
 function setView(name){
  if(!role){lock();return;}
- const names={chat:'احچي ويا سُهيل',tenders:'المناقصات',files:'الملفات والطباعة',office:'المكتب والربط'};
+ const names={home:'سُهيل — وضع المكتب',chat:'احچي ويا سُهيل',tenders:'المناقصات',files:'الملفات والطباعة',office:'المكتب والربط'};
  if(!(name in names))return;
  for(const id of Object.keys(names))$(id+'View').hidden=id!==name;
  $('screenTitle').textContent=names[name];
@@ -61,7 +87,8 @@ function setView(name){
 async function submit(text){
  const command=String(text||'').trim();
  if(!command||command.length>1200||!role)return;
- const local=parseScreenCommand(command);
+ const local=classifyOfficeCommand(command);
+  // All safe office/display commands (typed or spoken) stay local: zero LLM calls.
  if(local){void handleScreenCommand(local);return;}
  if(messageBusy)return;
  if(!await showSession()){notice('انتهت الجلسة. سجّل الدخول من جديد.');return;}
@@ -71,7 +98,7 @@ async function submit(text){
  try {
   const r=await api.turn({request_id:crypto.randomUUID(),conversation_id:conversationId,text:command,client:'aqsa-live'});
   const answer=String(r.speech_text||'الخادم ما رجّع نص رد.');
-  pending.textContent=answer;lastSpeech=answer;
+  pending.textContent=answer;lastSpeech=answer;avatarState('idle','وصل رد الخادم: '+answer.slice(0,110));
   if(r.status==='approval_required'){
     addMessage('system','مطلوب موافقة رسمية من المدير بالقناة المعتمدة. لا توجد موافقة تلقائية بالصوت أو من هذه الشاشة.');
   }
@@ -166,10 +193,78 @@ async function openTenderNumber(number){
  $('screenVoiceStatus').textContent=`فتحت مناقصة ${number}، رقمها الحقيقي ${item.id}.`;
  sayArabic(`مناقصة رقم ${number}، ${item.title}. ${item.governorate||''}`);
 }
+function chosenTender(){return tenders.find(x=>x.id===selectedTenderId)||null;}
+function selectedInformation(){
+ const item=chosenTender();
+ if(!item){$('screenVoiceStatus').textContent='اختار مناقصة برقمها أولاً؛ بعدها أگدر أقرأ تفاصيلها.';return null;}
+ return item;
+}
+function safelyLinkedDocument(item){
+ // Only a server-provided document URL; the announcement link is not a downloadable document.
+ for(const key of ['document_url','attachment_url','file_url']){
+  const raw=String(item?.[key]||'');
+  try{const url=new URL(raw,location.origin);
+   if(url.protocol==='https:'&&url.username===''&&url.password==='')return url.href;
+  }catch{}
+ }
+ return null;
+}
+async function officeFullscreen(){
+ if(!document.fullscreenElement&&document.documentElement.requestFullscreen){
+  try{await document.documentElement.requestFullscreen();avatarState('idle','وضع المكتب بملء الشاشة');}
+  catch{notice('المتصفح منع ملء الشاشة. ثبّت التطبيق كـPWA أو فعّلها بضغطتك.');}
+ }else if(document.fullscreenElement&&document.exitFullscreen)await document.exitFullscreen();
+ else notice('متصفحك ما يدعم ملء الشاشة من هذه الواجهة؛ تگدر تثبّت التطبيق كـPWA.');
+}
 async function handleScreenCommand(command){
+ if(command.type==='stop'){
+  stopSpokenResponse();setAutoPlaying(false);$('screenVoiceStatus').textContent='توقف الكلام والحركة المحليّان. أي مهمة بالخادم تحتاج تأكيد إلغاء منفصل.';return;
+ }
  if(command.type==='pause'){setView('tenders');setAutoPlaying(false);return;}
  if(command.type==='resume'){setView('tenders');setAutoPlaying(true);return;}
- if(command.type==='open')await openTenderNumber(command.number);
+ if(command.type==='show_home'){setView('home');avatarState(micRequested?'listening':'idle','حاضر، رجعنا لواجهة سُهيل');return;}
+ if(command.type==='show_tenders'){
+  setView('tenders');if(!tenders.length)await refreshTenders();
+  sayArabic('حاضر، هسه أفتحلك شاشة المناقصات.');return;
+ }
+ if(command.type==='fullscreen'){await officeFullscreen();return;}
+ if(command.type==='filter_governorate'){
+  setView('tenders');setAutoPlaying(false);
+  const filter=$('governorateFilter');
+  if(![...filter.options].some(option=>option.value===command.governorate))
+   filter.add(new Option(command.governorate,command.governorate));
+  filter.value=command.governorate;tenderPage=1;selectedTenderId='';selectedTenderNumber=0;
+  await refreshTenders();
+  sayArabic('حاضر، هاي مناقصات '+command.governorate+'.');return;
+ }
+ if(command.type==='open_selected'){
+  if(!selectedTenderId||!chosenTender()){
+   $('screenVoiceStatus').textContent='حدد بطاقة مناقصة أولاً، أو گلي رقمها الظاهر بالقائمة.';return;
+  }
+  await openTenderNumber(selectedTenderNumber);return;
+ }
+ if(command.type==='open'){await openTenderNumber(command.number);return;}
+ if(command.type==='read_selected'){
+  const item=selectedInformation();if(!item)return;
+  sayArabic(`مناقصة رقم ${selectedTenderNumber}، ${item.title||'بدون عنوان'}. الجهة ${item.issuer||'غير محددة'}. موعد الغلق ${item.closing_date||'غير متوفر'}.`);return;
+ }
+ if(command.type==='deadline_selected'){
+  const item=selectedInformation();if(!item)return;
+  const state=deadline(item);const message=state.label||'ما عدنا موعد غلق موثّق';
+  $('screenVoiceStatus').textContent=message;sayArabic(message);return;
+ }
+ if(command.type==='download_selected'){
+  const item=selectedInformation();if(!item)return;
+  const url=safelyLinkedDocument(item);
+  if(!url){$('screenVoiceStatus').textContent='ماكو رابط ملف أصلي متاح بالبيانات الحالية. ما راح أنزّل ملف غير موثّق.';return;}
+  const anchor=el('a','secondary','فتح ملف المناقصة الأصلي');anchor.href=url;anchor.target='_blank';anchor.rel='noopener noreferrer';
+  const status=$('screenResult');status.replaceChildren(anchor);status.hidden=false;
+  $('screenVoiceStatus').textContent='رابط ملف متوفر. افتحه من الزر بعد التحقق من المصدر؛ ماكو تنزيل أو طباعة تلقائية.';return;
+ }
+ if(command.type==='print_selected'){
+  setView('files');
+  notice('جهّز المستند أولاً، وبعد موافقة المدير وربط وكيل Windows تگدر تطبعه. الصوت وحده ما يخوّل الطباعة.');
+ }
 }
 function showTurnResult(turn){
  const result=presentationForTurn(turn),panel=$('screenResult');
@@ -355,94 +450,160 @@ $('logout').addEventListener('click',async()=>{try{await api.logout();}finally{l
 function micStatus(message){
  $('micStatus').textContent=message;
  $('screenVoiceStatus').textContent=message;
+ if($('avatarStatus')&&!isSpeaking)$('avatarStatus').textContent=message;
+ $('deviceMicStatus').textContent=micRequested?'🎙 استماع':'🎙 مطفي';
  for(const id of ['mic','screenMic']){
   $(id).classList.toggle('listening',micRequested);
   $(id).setAttribute('aria-pressed',String(micRequested));
  }
  $('screenMic').textContent=micRequested?'🎙 إيقاف الاستماع':'🎙 تشغيل الاستماع';
+ $('activateOffice').textContent=micRequested?'🎙 إيقاف الاستماع':'🎙 فعّل سُهيل ورحّب بيّ';
 }
-function stopListening(){
- micRequested=false;
+function pauseRecognition(){
  if(micRestartTimer){clearTimeout(micRestartTimer);micRestartTimer=null;}
  const old=mic;mic=null;
  if(old){try{old.abort();}catch{}}
- micStatus('المايك مطفي. القائمة تگدر تستمر بالحركة.');
+}
+function stopListening(){
+ micRequested=false;voiceArmedUntil=0;pauseRecognition();
+ micStatus('المايك مطفي. تكدر تستخدم الأوامر الكتابية.');
+ if(!isSpeaking)avatarState('idle');
+}
+function planRecognitionRestart(delay=750){
+ if(!micRequested||!role||document.hidden||micRestartTimer||mic)return;
+ micRestartTimer=setTimeout(()=>{micRestartTimer=null;runRecognition();},delay);
 }
 function runRecognition(){
- if(!micRequested||!role||document.hidden)return;
+ if(!micRequested||!role||document.hidden||mic)return;
+ const available=voiceEnvironment();
  const Recognition=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
- if(!Recognition||!globalThis.isSecureContext){stopListening();notice('الاستماع العربي يتطلب HTTPS ومتصفح يدعم التعرف على الكلام. الأوامر الكتابية شغالة بدون AI.');return;}
- const instance=new Recognition();mic=instance;
- instance.lang=micLocale;instance.continuous=true;instance.interimResults=false;instance.maxAlternatives=1;
+ if(!available.recognition||!available.secure){
+  stopListening();notice('الاستماع يتطلب HTTPS (أو localhost) ومتصفح يدعم التعرف على العربية. الكتابة والأوامر المحلية شغّالة.');return;
+ }
+ let instance;
+ try{instance=new Recognition();}catch{
+  stopListening();notice('تعذر بدء محرّك التعرف الصوتي في هذا المتصفح.');return;
+ }
+ mic=instance;
+ instance.lang=micLocale;
+ instance.continuous=true;instance.interimResults=false;instance.maxAlternatives=1;
+ instance.onstart=()=>{micFailures=0;avatarState(isSpeaking?'speaking':'listening');micStatus('دا أسمعك ('+micLocale+'). ناديني «سهيل» وبعدين گول الأمر.');};
  instance.onresult=e=>{
   for(let i=e.resultIndex;i<e.results.length;i++){
    if(!e.results[i].isFinal)continue;
    const words=String(e.results[i][0]?.transcript||'').trim();
-   if(words){micStatus('سمعت: '+words+' — الاستماع مستمر');
-     void submit(words);
-   }
+   if(!words)continue;
+   const now=Date.now(),normalized=normalizeSpeech(words);
+   const withWake=isWakeWord(words);
+   if(withWake)voiceArmedUntil=now+18000;
+   if(!shouldHandleTranscript(words,{wakeRequired:now>voiceArmedUntil||isSpeaking,spokenText:speakingText,speaking:isSpeaking}))continue;
+   if(normalized===lastVoiceCommand&&now-lastVoiceAt<1700)continue;
+   lastVoiceCommand=normalized;lastVoiceAt=now;
+   if(/^(?:يا\s+)?سهيل$/u.test(normalized)){micStatus('سامعك. آمرني خلال ثواني.');continue;}
+   if(isSpeaking)stopSpokenResponse(); // Barge-in on compatible devices; speaker echo is filtered above.
+   micStatus('سمعت الأمر: '+words);
+   const action=classifyOfficeCommand(words);
+   if(action)void handleScreenCommand(action);
+   else void submit(words); // Company tools and sensitive approvals remain server-side.
   }
  };
  instance.onerror=e=>{
-  const error=String(e.error||'خطأ غير معروف');
-  if(error==='language-not-supported'&&micLocale==='ar-IQ'){micLocale='ar-SA';micStatus('أجرّب التعرف بالعربية ar-SA');return;}
-  if(error==='not-allowed'||error==='service-not-allowed'||error==='audio-capture'||error==='language-not-supported'||error==='network'){
-   stopListening();notice('المتصفح ما وفّر تعرفاً عربياً مناسباً ('+error+'). استخدم الكتابة أو جرّب متصفح يدعم العربية.');
-  }else micStatus('تعذّر تمييز الصوت ('+error+')، أحاول الاستماع مجدداً...');
+  if(mic!==instance)return;
+  const error=String(e.error||'unknown');
+  if(error==='language-not-supported'&&micLocale==='ar-IQ'){
+   micLocale='ar-SA';micStatus('اللهجة العراقية مو مدعومة؛ أجرب التعرف باللغة العربية ar-SA.');return;
+  }
+  if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(error)){
+   stopListening();notice('تعذّر استخدام المايك أو اللغة العربية ('+error+'). افتح إعدادات الموقع واسمح للمايك، أو جرّب Chrome/Edge، واستخدم الكتابة كبديل.');return;
+  }
+  micFailures++;
+  if(error==='network'&&micFailures>2){
+   stopListening();notice('خدمة التعرف على الكلام متوقفة بسبب الشبكة. أكدر أشتغل بالأوامر المكتوبة إلى أن ترجع.');return;
+  }
+  micStatus('انقطاع الاستماع ('+error+'). راح أحاول الاسترجاع إذا يسمح المتصفح.');
  };
  instance.onend=()=>{
   if(mic!==instance)return;
   mic=null;
-  if(micRequested&&role&&!document.hidden){
-   micRestartTimer=setTimeout(()=>{micRestartTimer=null;runRecognition();},650);
-  }
+  if(micRequested&&role&&!document.hidden)planRecognitionRestart(Math.min(4500,700+micFailures*1000));
  };
- try{instance.start();micStatus('دا أسمعك بالعربي ('+micLocale+') — احچي: سهيل توقف، أو افتحلي مناقصة 2');}
- catch{
-  stopListening();notice('المايك ما اشتغل. امنح الإذن للمتصفح أو استخدم الأوامر الكتابية.');
+ try{instance.start();}
+ catch(e){
+  mic=null;stopListening();
+  notice('المتصفح منع تشغيل المايك. فعّل الإذن واضغط زر التشغيل من جديد. '+String(e?.name||''));
  }
 }
-function toggleListening(){
+function toggleListening({welcome=false}={}){
  if(micRequested){stopListening();return;}
  if(!role){notice('سجّل الدخول أولاً.');return;}
- micRequested=true;micLocale='ar-IQ';runRecognition();
+ const available=voiceEnvironment();
+ if(!available.secure||!available.recognition){
+  notice('الاستماع العربي غير متاح بهذا المتصفح/الاتصال. استخدم الأوامر الكتابية أو متصفح Chrome/Edge على HTTPS.');return;
+ }
+ micRequested=true;voiceActivated=true;voiceArmedUntil=0;micLocale='ar-IQ';micFailures=0;
+ runRecognition();  // call directly from user click for browser gesture requirements
+ if(welcome&&micRequested)sayArabic(GREETING);
 }
-$('mic').addEventListener('click',toggleListening);
-$('screenMic').addEventListener('click',toggleListening);
+$('mic').addEventListener('click',()=>toggleListening());
+$('screenMic').addEventListener('click',()=>toggleListening());
+$('activateOffice').addEventListener('click',()=>toggleListening({welcome:true}));
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){stopAutoLoop();if(micRequested)stopListening();}
- else if(autoPlaying)startAutoLoop();
+ if(document.hidden){
+  stopAutoLoop();
+  if(micRequested){pauseRecognition();micStatus('الاستماع معلّق لأن التطبيق بالخلفية؛ المايك مو مفتوح.');}
+ }else{
+  if(autoPlaying)startAutoLoop();
+  if(micRequested){micStatus('رجعت للواجهة. أحاول أرجع الاستماع…');planRecognitionRestart(400);}
+ }
 });
+globalThis.addEventListener('online',()=>voiceEnvironment());
+globalThis.addEventListener('offline',()=>voiceEnvironment());
 function sayArabic(text){
- if(!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance){
-  $('screenVoiceStatus').textContent='القراءة الصوتية مو مدعومة بهالمتصفح. تگدر تقرأ النص على الشاشة.';return;
+ const engine=globalThis.speechSynthesis;
+ if(!engine||!globalThis.SpeechSynthesisUtterance){
+  $('screenVoiceStatus').textContent='النطق غير مدعوم بهذا المتصفح. التفاصيل موجودة كتابياً.';return;
  }
- const selected=selectArabicVoice(speechSynthesis.getVoices());
- // On some browsers getVoices() starts empty; ar-IQ still allows the browser to resolve a voice.
- if(!selected)$('screenVoiceStatus').textContent='ما لكيت صوت عربي صريح؛ أجرّب صوت العربية الافتراضي. إذا اللفظ مو صحيح فعّل صوت عربي بإعدادات جهازك.';
- if(micRequested&&mic){
-  const current=mic;mic=null;try{current.abort();}catch{}
- }
- speechSynthesis.cancel();
- const utterance=new SpeechSynthesisUtterance(String(text||'').slice(0,1200));
- if(selected)utterance.voice=selected;
- utterance.lang=selected?.lang||'ar-IQ';
- utterance.rate=.86;utterance.pitch=1;
- const resumeMic=()=>{
-  if(micRequested&&role&&!document.hidden&&!mic&&!micRestartTimer){
-   micRestartTimer=setTimeout(()=>{micRestartTimer=null;runRecognition();},650);
-  }
+ const output=String(text||'').slice(0,1200);
+ if(!output)return;
+ const arabic=selectArabicVoice(engine.getVoices());
+ if(!arabic){
+  $('deviceSoundStatus').textContent='🔊 صوت عربي غير مثبت';
+  $('screenVoiceStatus').textContent='ما لكيت صوت عربي مثبت. راح أجرب لغة ar-IQ الافتراضية؛ قد تختلف اللهجة أو ما ينطق.';
+ }else $('deviceSoundStatus').textContent='🔊 '+arabic.lang;
+ stopSpokenResponse();
+ let utterance;
+ try{utterance=new SpeechSynthesisUtterance(output);}
+ catch{return;}
+ speechJob=utterance;
+ speakingText=output;isSpeaking=true;
+ if(arabic)utterance.voice=arabic;
+ utterance.lang=arabic?.lang||'ar-IQ';utterance.rate=.88;utterance.pitch=1;
+ utterance.onstart=()=>{avatarState('speaking','سُهيل دا يحچي… گول «سهيل توقف» أو اضغط توقف.');};
+ const completed=()=>{
+  if(speechJob!==utterance)return;
+  speechJob=null;isSpeaking=false;speakingText='';
+  avatarState(micRequested?'listening':'idle',micRequested?'خلصت القراءة، دا أسمعك':'خلصت القراءة');
  };
- utterance.onend=resumeMic;
- utterance.onerror=()=>{$('screenVoiceStatus').textContent='تعذّرت قراءة النص بالعربية على هذا الجهاز. جرّب تثبيت صوت عربي أو استخدم النص.';resumeMic();};
- try{speechSynthesis.speak(utterance);}
- catch{$('screenVoiceStatus').textContent='تعذّر تشغيل قراءة العربية بهذا المتصفح.';resumeMic();}
+ utterance.onend=completed;
+ utterance.onerror=e=>{
+  $('screenVoiceStatus').textContent='تعذّر إخراج الصوت على هذا الجهاز ('+String(e.error||'unknown')+'). النص موجود بالشاشة.';
+  completed();
+ };
+ try{engine.speak(utterance);}catch{completed();notice('المتصفح منع تشغيل الصوت؛ اضغط اختبار القراءة بعد التفعيل.');}
 }
+if(globalThis.speechSynthesis){
+ speechSynthesis.addEventListener?.('voiceschanged',()=>voiceEnvironment());
+}
+voiceEnvironment();
 $('speak').addEventListener('click',()=>{
  if(!lastSpeech){notice('ماكو جواب نصي من سُهيل بعد.');return;}
  sayArabic(lastSpeech);
 });
-$('screenSpeak').addEventListener('click',()=>sayArabic('هلا بيك، آني سهيل. هاي قائمة المناقصات. اكدر اقرأها بالعربي.'));
+$('screenSpeak').addEventListener('click',()=>sayArabic('هلا بيك، آني سهيل. هاي قائمة المناقصات. أكدر أقرأها بالعربي.'));
+$('screenHome').addEventListener('click',()=>setView('home'));
+$('officeTenders').addEventListener('click',()=>void handleScreenCommand({type:'show_tenders'}));
+$('officeFullscreen').addEventListener('click',()=>void officeFullscreen());
+$('officeStop').addEventListener('click',()=>{stopSpokenResponse();stopListening();setAutoPlaying(false);});
 function paintClock(){
  const stamp=new Intl.DateTimeFormat('ar-IQ',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Baghdad'}).format(new Date());
  $('clock').textContent=stamp;$('feedClock').textContent=stamp;
@@ -542,7 +703,7 @@ $('clearMemory').addEventListener('click',async()=>{
  catch(e){$('memoryStatus').textContent=String(e.message||'فشل الحذف');}
 });
 void showSession().then(ok=>{
- if(ok){setView('tenders');setAutoPlaying(true,{announce:false});
+ if(ok){setView('home');setAutoPlaying(true,{announce:false});
   void refreshTenders();void loadMemory();void loadNotifications();
  }else{notice('سجل دخولك حتى تظهر خدمات الشركة.');}
 });
