@@ -142,3 +142,11 @@ body{color:var(--text);background:radial-gradient(ellipse at 25% 10%,#c1eeff 0%,
 @media(max-width:850px){.shell{display:block}.suhail-stage{min-height:calc(100dvh - 110px)}.topbar .head-right{justify-content:flex-end}.topbar .clock{display:none}}
 @media(max-width:580px){.suhail-stage{border-radius:22px;padding:14px}.stage-top{font-size:.74rem}.stage-actions{width:100%}.stage-actions button{flex:1 1 42%}.suhail-avatar{height:245px;width:225px}.device-pill{font-size:.69rem}}
 @media(prefers-reduced-motion:reduce){.avatar-face,.avatar-hair,.avatar-glow,.avatar-eyes i,.avatar-wave i,.suhail-avatar.is-speaking .avatar-mouth{animation:none!important}}
+
+/* Sound check: explains silence in plain words (usually Windows Chrome without an Arabic voice → Edge). */
+.sound-advice{max-width:560px;margin:4px auto 0;padding:12px 16px;border-radius:16px;border:1px solid #f0c98a;background:#fff8ec;color:#6e4313;font-size:.92rem;line-height:1.9}
+.sound-advice.ok{border-color:#a9dcef;background:#f2fbff;color:#1c5878}
+.sound-advice strong{margin-inline-end:4px}
+.sound-advice .edge-link{display:inline-block;margin-top:8px;padding:8px 18px;border-radius:11px;background:#0877b5;color:#fff;font-weight:800}
+.sound-advice .edge-link:hover{background:#005f96}
+.sound-advice .voice-pick{margin-top:8px;max-width:100%;padding:6px 10px;border-radius:9px;border:1px solid #abcfe2;background:#fff;color:var(--text);font:inherit}

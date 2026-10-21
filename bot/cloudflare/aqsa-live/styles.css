@@ -57,3 +57,10 @@ main{position:relative;z-index:1;max-width:1760px;margin:0 auto;min-height:calc(
 /* Director presentation never hides the assistant or a requested job status. */
 .director .primary-nav,.director .footer,.director .examples,.director #devShow{display:none!important}
 .director .ticker-track{animation-duration:calc(var(--ticker-seconds,120s)*1.6)!important}
+
+/* Sound check: tells the user why Suhail is silent and how to fix it (usually: open in Microsoft Edge). */
+.sound-advice{margin:14px auto 0;max-width:380px;font-size:12.5px;line-height:1.9;text-align:center;color:var(--white);border:1px solid #e3b25a66;background:#e3b25a14;border-radius:12px;padding:10px 14px}
+.sound-advice.ok{border-color:#9be3a666;background:#9be3a612}
+.sound-advice a{display:inline-block;margin-top:6px;font-weight:800;color:var(--mint);text-decoration:underline}
+.sound-advice select{margin-top:6px;max-width:100%;border:1px solid var(--stroke);border-radius:7px;background:var(--surface);color:var(--white);padding:4px 6px;font:inherit}
+.app[data-mode=idle] .sound-advice{grid-column:1/-1;margin:6px 0 0;text-align:right}

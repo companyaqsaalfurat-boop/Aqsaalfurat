@@ -1,6 +1,7 @@
 import {createApi,AuthRequired} from '/aqsa-live/src/api.mjs';
+import {createSpeechController,edgeAdvice,playTestTone,voiceLabel,NO_ARABIC_VOICE} from '/aqsa-live/src/voice.mjs';
 import {presentationForTurn,sourceLabel,deadline} from './screen.mjs';
-import {locateTenderNumber,selectArabicVoice,normalizeSpeech} from './local-controls.mjs';
+import {locateTenderNumber,normalizeSpeech} from './local-controls.mjs';
 import {classifyOfficeCommand,isWakeWord,shouldHandleTranscript} from './office-intents.mjs';
 const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
@@ -12,6 +13,21 @@ let selectedTenderId='',selectedTenderNumber=0;
 let micRequested=false,micRestartTimer=null,micLocale='ar-IQ';
 let voiceActivated=false,voiceArmedUntil=0,isSpeaking=false,speakingText='',speechJob=null,lastVoiceCommand='',lastVoiceAt=0,micFailures=0;
 const GREETING='أهلاً وسهلاً بيك، نورت المكتب. آني سهيل، حاضر وياك. شتريد نسوي اليوم؟';
+// One shared engine with the main app: picks the Iraqi/natural Arabic voice, splits long replies,
+// wakes a paused engine and explains silence (usually: Windows Chrome has no Arabic voice → use Edge).
+const speech=createSpeechController({synthesis:globalThis.speechSynthesis,Utterance:globalThis.SpeechSynthesisUtterance,
+ onState:state=>{
+  if(state==='speaking'){isSpeaking=true;avatarState('speaking','سُهيل دا يحچي… گول «سهيل توقف» أو اضغط توقف.');return;}
+  if(!isSpeaking)return;
+  isSpeaking=false;speakingText='';speechJob=null;
+  avatarState(micRequested?'listening':'idle',micRequested?'خلصت القراءة، دا أسمعك':'خلصت القراءة');
+ },
+ onError:message=>{
+  isSpeaking=false;speakingText='';speechJob=null;
+  if(message===NO_ARABIC_VOICE)message='سُهيل ساكت لأن المتصفح ما بيه صوت عربي — الحل تحت.';
+  if(message){$('screenVoiceStatus').textContent=message;avatarState(micRequested?'listening':'idle',message);}
+  renderSoundAdvice();
+ }});
 function avatarState(state,message=''){
  const avatar=$('suhailAvatar');
  if(avatar){avatar.className='suhail-avatar is-'+state;avatar.setAttribute('aria-label','سُهيل: '+state);}
@@ -30,6 +46,7 @@ function voiceEnvironment(){
  return {recognition,voice,secure};
 }
 function stopSpokenResponse(){
+ speech.stop();
  if(globalThis.speechSynthesis){try{speechSynthesis.cancel();}catch{}}
  isSpeaking=false;speakingText='';speechJob=null;
  avatarState(micRequested?'listening':'idle',micRequested?'أسمعك · گول سهيل وبعدها أمرك':'تم إيقاف الكلام');
@@ -558,48 +575,65 @@ document.addEventListener('visibilitychange',()=>{
 });
 globalThis.addEventListener('online',()=>voiceEnvironment());
 globalThis.addEventListener('offline',()=>voiceEnvironment());
+let soundChecked=false; // After a sound check the chosen voice stays visible.
+function renderSoundAdvice({force=false}={}){
+ const box=$('soundAdvice');if(!box)return;
+ if(force)soundChecked=true;else force=soundChecked;
+ const d=speech.diagnose(),edge=edgeAdvice(navigator.userAgent);
+ box.replaceChildren();box.classList.remove('ok');
+ if(!d.supported){$('deviceSoundStatus').textContent='🔇 بدون صوت';box.append('هالمتصفح ما يگدر يحچي. الرد يبقى مكتوب.');box.hidden=false;return;}
+ if(!d.arabic.length){
+  if(!d.total&&!force){box.hidden=true;return;} // Voices are still loading.
+  $('deviceSoundStatus').textContent='🔇 ماكو صوت عربي';
+  box.append(el('strong','','ليش سُهيل ساكت؟'),' هالمتصفح ما بيه صوت عربي.');
+  if(edge){
+   const a=el('a','edge-link','افتح سُهيل بـ Microsoft Edge ←');a.href='microsoft-edge:'+location.href;
+   box.append(el('br'),'الحل: Edge بيه صوت عراقي مجاني (باسل ورنا).',el('br'),a);
+  }else box.append(el('br'),'نزّل صوت عربي من إعدادات الجهاز (تحويل النص إلى كلام) أو جرّب Microsoft Edge.');
+  box.hidden=false;return;
+ }
+ $('deviceSoundStatus').textContent='🔊 '+voiceLabel(d.selected);
+ if(!force){box.hidden=true;return;}
+ box.classList.add('ok');box.append('🔊 صوت سُهيل: '+voiceLabel(d.selected));
+ if(d.arabic.length>1){
+  const pick=el('select','voice-pick');pick.setAttribute('aria-label','اختيار صوت سُهيل');
+  for(const v of d.arabic){const o=el('option','',voiceLabel(v));o.value=v.name;o.selected=v.name===d.selected.name;pick.append(o);}
+  pick.addEventListener('change',()=>{speech.setVoice(pick.value);sayArabic('هلا، هذا صوتي الجديد.');});
+  box.append(el('br'),pick);
+ }
+ box.hidden=false;
+}
+function soundCheck(){
+ speech.prime();
+ const tone=playTestTone();
+ renderSoundAdvice({force:true});
+ $('screenVoiceStatus').textContent=tone?'إذا سمعت «تن تن» فالسماعات شغّالة. هسة أحچي جملة تجربة.':'أجرب صوت سُهيل.';
+ avatarState('idle',$('screenVoiceStatus').textContent);
+ setTimeout(()=>sayArabic('هلا بيك، آني سهيل. إذا تسمعني فالصوت تمام.'),650);
+}
 function sayArabic(text){
- const engine=globalThis.speechSynthesis;
- if(!engine||!globalThis.SpeechSynthesisUtterance){
+ if(!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance){
   $('screenVoiceStatus').textContent='النطق غير مدعوم بهذا المتصفح. التفاصيل موجودة كتابياً.';return;
  }
  const output=String(text||'').slice(0,1200);
  if(!output)return;
- const arabic=selectArabicVoice(engine.getVoices());
- if(!arabic){
-  $('deviceSoundStatus').textContent='🔊 صوت عربي غير مثبت';
-  $('screenVoiceStatus').textContent='ما لكيت صوت عربي مثبت. راح أجرب لغة ar-IQ الافتراضية؛ قد تختلف اللهجة أو ما ينطق.';
- }else $('deviceSoundStatus').textContent='🔊 '+arabic.lang;
  stopSpokenResponse();
- let utterance;
- try{utterance=new SpeechSynthesisUtterance(output);}
- catch{return;}
- speechJob=utterance;
- speakingText=output;isSpeaking=true;
- if(arabic)utterance.voice=arabic;
- utterance.lang=arabic?.lang||'ar-IQ';utterance.rate=.88;utterance.pitch=1;
- utterance.onstart=()=>{avatarState('speaking','سُهيل دا يحچي… گول «سهيل توقف» أو اضغط توقف.');};
- const completed=()=>{
-  if(speechJob!==utterance)return;
-  speechJob=null;isSpeaking=false;speakingText='';
-  avatarState(micRequested?'listening':'idle',micRequested?'خلصت القراءة، دا أسمعك':'خلصت القراءة');
- };
- utterance.onend=completed;
- utterance.onerror=e=>{
-  $('screenVoiceStatus').textContent='تعذّر إخراج الصوت على هذا الجهاز ('+String(e.error||'unknown')+'). النص موجود بالشاشة.';
-  completed();
- };
- try{engine.speak(utterance);}catch{completed();notice('المتصفح منع تشغيل الصوت؛ اضغط اختبار القراءة بعد التفعيل.');}
+ speech.prime();
+ speakingText=output;
+ if(!speech.speak(output)){speakingText='';return;}
+ speechJob=output;
 }
 if(globalThis.speechSynthesis){
- speechSynthesis.addEventListener?.('voiceschanged',()=>voiceEnvironment());
+ speechSynthesis.addEventListener?.('voiceschanged',()=>{voiceEnvironment();renderSoundAdvice();});
 }
+setTimeout(()=>renderSoundAdvice(),1500);
 voiceEnvironment();
 $('speak').addEventListener('click',()=>{
  if(!lastSpeech){notice('ماكو جواب نصي من سُهيل بعد.');return;}
  sayArabic(lastSpeech);
 });
-$('screenSpeak').addEventListener('click',()=>sayArabic('هلا بيك، آني سهيل. هاي قائمة المناقصات. أكدر أقرأها بالعربي.'));
+$('screenSpeak').addEventListener('click',soundCheck);
+$('officeSound').addEventListener('click',soundCheck);
 $('screenHome').addEventListener('click',()=>setView('home'));
 $('officeTenders').addEventListener('click',()=>void handleScreenCommand({type:'show_tenders'}));
 $('officeFullscreen').addEventListener('click',()=>void officeFullscreen());
