@@ -39,3 +39,36 @@
 .tender-pagination .pager-select{background:#101c2b;border:1px solid #476375;color:var(--text);min-height:43px;padding:8px;border-radius:10px}
 .chat-tender-results{padding-inline-start:20px;max-height:280px;overflow:auto}
 .chat-tender-results li{margin:7px 0}
+
+
+/* R4.4: slow vertical source-backed tender list, with explicit pause and clear stable IDs. */
+.screen-console{border:1px solid #41675f;background:#132a32;border-radius:18px;padding:16px;margin:12px 0 20px}
+.screen-control-buttons{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.screen-control-buttons button{min-height:44px}
+.screen-voice-form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:14px 0}
+.screen-voice-form label{flex:0 0 100%;font-size:.88rem;color:var(--muted)}
+.screen-voice-form input{flex:1;min-width:220px;min-height:46px;background:#0f1e29;color:var(--text);padding:10px 14px;border-radius:11px;border:1px solid #45656d}
+.screen-voice-status{color:var(--mint);font-size:.88rem;margin:10px 0 0}
+.tender-viewport{max-height:clamp(380px,63vh,850px);overflow-y:auto;overscroll-behavior:contain;border:1px solid #496b66;border-radius:15px;padding:12px;scrollbar-gutter:stable;background:#111f2d}
+.tender-viewport:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+#tenders.tender-grid{display:flex;flex-direction:column;gap:14px}
+#tenders .tender-card{width:100%;margin:0;min-height:155px;display:block}
+#tenders .tender-card.tender-selected{border-color:var(--mint);box-shadow:0 0 0 2px #8ce9ca45}
+.tender-number{display:inline-block;background:#2b6659;color:#edfff8;padding:4px 12px;border-radius:9px;font-size:1.08rem;margin-inline-end:10px}
+.tender-id{display:inline-block;font-family:ui-monospace,monospace;font-size:.88rem;color:#add5d3;direction:ltr;unicode-bidi:isolate}
+#screenMic.listening{background:#285d4d;border-color:var(--mint)}
+@media(max-width:650px){.screen-console{padding:12px}.screen-control-buttons button{flex:1;min-width:145px}.screen-voice-form input{min-width:100%}.tender-viewport{max-height:68vh}}
+@media(prefers-reduced-motion:reduce){.tender-viewport{scroll-behavior:auto}}
+
+
+/* R4.4: slow, scrollable, readable tender rows with stable source IDs */
+#tenders .tender-card{padding:18px 22px;display:flex;flex-direction:column;gap:8px}
+#tenders .tender-card h2{font-size:clamp(1.08rem,1.7vw,1.38rem);line-height:1.6;margin:0}
+#tenders .tender-card p{font-size:clamp(.88rem,1.15vw,1rem)}
+.tender-identity{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tender-number{font-weight:800;letter-spacing:.015em}
+.tender-card-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+.tender-card-actions button{min-height:42px}
+.tender-viewport{scroll-behavior:auto}
+@media (min-width:1200px){#tenders .tender-card{min-height:166px}}
+@media (prefers-reduced-motion:reduce){#tenders .tender-card{scroll-behavior:auto}}

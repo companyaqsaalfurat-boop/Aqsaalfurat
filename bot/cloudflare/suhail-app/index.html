@@ -66,9 +66,29 @@
       <div class="section-title"><div><h1>المناقصات</h1><p>من مصدر الشركة الموجود، مو بيانات مفبركة. احچي ويا سُهيل أو صفّي النتائج مباشرة.</p></div><button type="button" id="refreshTenders" class="secondary">تحديث البيانات ↻</button></div>
       <div class="screen-stats" aria-live="polite"><span id="feedCount">— مناقصة</span><span id="deadlineCount">— غلق قريب</span><span id="feedClock">—</span></div>
       <div class="screen-filters"><label class="filter">المحافظة <select id="governorateFilter" aria-label="تصفية المحافظة"><option value="">كل المحافظات</option></select></label>
-      <label class="filter">بحث ضمن النتائج <input id="tenderFilter" type="search" placeholder="الجهة أو المحافظة أو العنوان"></label></div>
-      <div class="broadcast" aria-label="شريط المناقصات" aria-live="off"><div id="broadcastTrack" class="broadcast-track">بيانات المناقصات تُحمّل من خادم الشركة بعد تسجيل الدخول.</div></div>
+      <label class="filter">بحث بكل المناقصات <input id="tenderFilter" type="search" placeholder="الجهة أو المحافظة أو العنوان"></label></div>
+      <section class="screen-console" aria-label="أوامر حركة المناقصات والصوت">
+        <div class="screen-control-buttons">
+          <button type="button" id="autoPause" class="secondary">⏸ توقف الحركة</button>
+          <button type="button" id="autoResume" class="secondary" disabled>▶ كمّل الحركة</button>
+          <button type="button" id="screenMic" class="secondary" aria-pressed="false">🎙 تشغيل الاستماع</button>
+          <button type="button" id="screenSpeak" class="secondary">🔊 اختبار القراءة العربية</button>
+        </div>
+        <form id="screenVoiceForm" class="screen-voice-form">
+          <label for="screenCommand">أوامر محلية بدون توكنات أو ذكاء اصطناعي</label>
+          <input id="screenCommand" type="text" maxlength="200" placeholder="سهيل توقف — سهيل كمل — افتحلي مناقصة 2" autocomplete="off">
+          <button type="submit" class="send">نفّذ</button>
+        </form>
+        <div id="broadcastTrack" class="soft-note" aria-live="polite">القائمة تتحرك ببطء، ويمكن إيقافها بالصوت أو الزر.</div>
+        <p id="screenVoiceStatus" class="screen-voice-status" role="status" aria-live="polite">الصوت يحتاج HTTPS وإذن الميكروفون ودعم اللغة العربية بالمتصفح.</p>
+        <p class="soft-note">كل مناقصة بيها رقم عرض واضح (مثل 2) ورمز ID حقيقي؛ الرقم يتبدّل عند تغيير الفرز أو البحث، والـID يبقى مرجع المناقصة. لا توجد موافقة حساسة بالصوت.</p>
+      </section>
       <div id="screenResult" class="screen-result" aria-live="polite" hidden></div>
+      <div id="tenderStatus" class="soft-note">اختر تحديث البيانات لعرض المناقصات.</div>
+      <div id="tenderViewport" class="tender-viewport" role="region" aria-label="قائمة المناقصات المتحركة" tabindex="0">
+        <div id="tenders" class="tender-grid"></div>
+       </div>
+      <nav id="tenderPagination" class="tender-pagination" aria-label="صفحات المناقصات" aria-live="polite"></nav>
       <div class="memory-control">
        <span>ذاكرة سُهيل (محافظتك المفضّلة فقط)</span>
        <select id="memoryGovernorate" aria-label="المحافظة المفضلة"><option value="">بدون تفضيل محفوظ</option>
@@ -85,9 +105,6 @@
         <ul id="notificationItems" class="notification-items" aria-label="إشعارات موثقة من الخادم"></ul>
         <p class="soft-note">الإشعار يعكس سجل النظام، مو تنفيذ جديد أو رسالة Telegram/Push.</p>
       </section>
-      <div id="tenderStatus" class="soft-note">اختر تحديث البيانات لعرض المناقصات.</div>
-      <div id="tenders" class="tender-grid"></div>
-      <nav id="tenderPagination" class="tender-pagination" aria-label="صفحات المناقصات" aria-live="polite"></nav>
     </section>
     <section id="filesView" class="screen" hidden>
       <div class="section-title"><div><h1>الملفات والطباعة</h1><p>نستخدم قدرات النظام القديم بدون إنشاء أوامر طباعة وهمية.</p></div></div>

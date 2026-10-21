@@ -55,7 +55,7 @@ test('server-side pagination and rotating broadcast preserve authenticated inbox
  const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8');
  assert.match(app,/api\.getTenderPage\(\{/);
  assert.match(app,/renderTenderPagination\(page\)/);
- assert.match(app,/broadcastPage=data\.next_page===null\?0:data\.next_page/);
+ assert.match(app,/tenderPage=tenderPage<pages\?tenderPage\+1:1/);
  assert.match(app,/searchTendersDebounced/);
  assert.doesNotMatch(app,/\.slice\(0,80\)/);
  assert.match(html,/id='tenderPagination'|id="tenderPagination"/);

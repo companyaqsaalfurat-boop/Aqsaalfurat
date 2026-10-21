@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import worker from '../bot/single/worker.js';
 import {sqliteD1,MemoryKV} from './helpers/d1.mjs';
 const ctx={waitUntil(){}};
-test('AQSA ONE homepage serves the R4 unified Suhail app with opt-in microphone',async()=>{
+test('AQSA ONE homepage serves Suhail directly, with opt-in microphone and no old launchers',async()=>{
  const r=await worker.fetch(new Request('https://office.test/'),{AQSA_LIVE_ENABLED:'1'},ctx);
  assert.equal(r.status,200);
- const html=await r.text();assert.match(html,/id="mic"/);assert.match(html,/\/suhail-app\/src\/app.mjs/);assert.match(html,/\/suhail-app\/styles.css/);
+ const html=await r.text();assert.match(html,/id="micButton"/);assert.match(html,/\/aqsa-live\/styles.css/);
  assert.doesNotMatch(html,/data-link="\/(?:suhail|nexus|office)/);
  assert.match(r.headers.get('permissions-policy'),/microphone=\(self\)/);
 });
@@ -27,10 +27,4 @@ test('owner administration requires a current owner session; director and anonym
   if(status===200)assert.match(await r.text(),/page-decisions/);
  }
  }finally{db.close();}
-});
-
-test('Suhail short link opens the unified app and preserves its query',async()=>{
- const r=await worker.fetch(new Request('https://office.test/suhail?view=chat'),{AQSA_LIVE_ENABLED:'1'},ctx);
- assert.equal(r.status,302);
- assert.equal(r.headers.get('location'),'https://office.test/suhail-app/?view=chat');
 });

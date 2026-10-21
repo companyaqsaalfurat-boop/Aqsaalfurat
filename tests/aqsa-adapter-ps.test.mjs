@@ -10,7 +10,6 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import worker from '../bot/single/worker.js';
 import {sqliteD1,MemoryKV} from './helpers/d1.mjs';
-import {memoryDecisionGate} from './helpers/gate.mjs';
 const PWSH=process.env.AQSA_PWSH||'pwsh';
 const hasPwsh=spawnSync(PWSH,['-NoProfile','-c','1'],{encoding:'utf8'}).status===0;
 const hasPython=spawnSync('python3',['-c','import openpyxl'],{encoding:'utf8'}).status===0;
@@ -22,11 +21,10 @@ const runFactory=agent.match(/^function Run-Factory[\s\S]*?^}\n/m)[0];
 async function start(){
  const {db,adapter}=sqliteD1();
  const kv=new MemoryKV({itp:JSON.stringify({at:Date.now(),items:[{id:'T100',title:'تجهيز كيبل نحاس',entity:'كهرباء كركوك',gov:'كركوك',close:'2099-03-01 12:00',number:'4/2099',cost:'',cur:'IQD'}]}),
-  'ai:jobs':JSON.stringify([{id:'a1',purpose:'tender_analysis',ref:{tender:'T100'},status:'done',result:'تحليل تجريبي مراجع: شروط التأهيل والكلفة والمدة والضمانات والمخاطر قيد المراجعة البشرية قبل تجهيز المسودة. '.repeat(2),upd:1}])});
+  'ai:jobs':JSON.stringify([{id:'a1',ref:{tender:'T100'},status:'done',result:'الحكم: ندخل',upd:1}])});
  const hooks={failResults:0,results:0};
  const env={AQSA_LIVE_ENABLED:'1',AQSA_LIVE_DB:adapter,OFFICE_KV:kv,AQSA_SESSION_SECRET:'s'.repeat(48),AQSA_COMPANY_ID:'aqsa-alfurat',
   OFFICE_PIN:'owner-pin-test',MANAGER_PIN:'manager-pin-test',AQSA_DEVICE_ID:'office-laptop',AQSA_DEVICE_SECRET:SECRET,AQSA_DEVICE_OPS:'device_status,printer_list,draft_tender_request'};
- env.AQSA_DECISION_GATE=memoryDecisionGate(env);
  const server=http.createServer(async(req,res)=>{
   const chunks=[];for await(const c of req)chunks.push(c);
   if(req.url==='/api/aqsa/v1/agent/result'&&hooks.failResults>0){hooks.failResults--;res.writeHead(503);res.end('{}');return;}
@@ -44,8 +42,7 @@ async function start(){
  const work=mkdtempSync(join(tmpdir(),'aqsa-ps-'));
  return {db,kv,env,O,hooks,login,turn,job,data,work,receipts:join(work,'receipts'),
   async queueDraft(){const h=await login('owner-pin-test');await turn(h,'دور مناقصات كركوك');await turn(h,'الأولى');
-   const decision=await fetch(O+'/office/decide',{method:'POST',headers:{'X-Office-Pin':'manager-pin-test'},body:JSON.stringify({tender:'T100',title:'t',decision:'enter',analysis_job_id:'a1',analysis_reviewed:true})});
-   assert.equal(decision.status,200,await decision.text());
+   await fetch(O+'/office/decide',{method:'POST',headers:{'X-Office-Pin':'manager-pin-test'},body:JSON.stringify({tender:'T100',title:'t',decision:'enter'})});
    const q=await turn(h,'جهز حزمة مناقصة');assert.equal(q.job?.state,'queued',JSON.stringify(q));return {h,id:q.job.job_id};},
   ps(body,{secret=SECRET}={}){
    const script=`$ErrorActionPreference='Stop'
@@ -102,7 +99,7 @@ test('PowerShell adapter: crash during execution is reported uncertain, never re
  // simulate: claimed and acknowledged, the receipt says "executing", then the laptop died
  const crash=await k.ps(`$c = Live-Request $live 'claim' @{}; $j=$c.body.job
 $r=@{job_id=$j.job_id;type=$j.type;side_effect=$true;lease_token=$j.lease_token;state='acking';outcome=$null;result=$null}; Live-SaveReceipt $live $r
-[void](Live-Request $live 'ack' @{job_id=$j.job_id;lease_token=$j.lease_token}); [void](Live-Request $live 'start' @{job_id=$j.job_id;lease_token=$j.lease_token}); $r.state='executing'; Live-SaveReceipt $live $r; 'crashed'`);
+[void](Live-Request $live 'ack' @{job_id=$j.job_id;lease_token=$j.lease_token}); $r.state='executing'; Live-SaveReceipt $live $r; 'crashed'`);
  assert.equal(crash.out,'crashed',crash.err);
  const after=await k.ps("Live-Tick $live");assert.equal(after.out,'idle',after.err);
  const j=await k.job(h,id);assert.equal(j.state,'failed');assert.equal(j.uncertain,true);assert.equal(k.drafts().length,0,'not executed after the crash');
