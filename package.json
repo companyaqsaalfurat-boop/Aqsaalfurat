@@ -6,7 +6,7 @@
   "description": "AQSA NEXUS — source-compatible premium command center on Cloudflare Workers",
   "scripts": {
     "build": "node scripts/python_tasks.mjs build",
-    "check": "node --check bot/single/worker.js && node --test tests/*.test.mjs bot/aqsa-core/test/*.test.mjs bot/cloudflare/aqsa-executor/test/*.test.mjs bot/cloudflare/aqsa-live/test/*.test.mjs bot/cloudflare/suhail-memory/test/*.test.mjs bot/cloudflare/suhail-app/test/*.test.mjs && node scripts/python_tasks.mjs check",
+    "check": "node --check bot/single/worker.js && node --test tests/*.test.mjs bot/aqsa-core/test/*.test.mjs bot/cloudflare/aqsa-executor/test/*.test.mjs bot/cloudflare/aqsa-live/test/*.test.mjs bot/cloudflare/suhail-memory/test/*.test.mjs bot/cloudflare/suhail-app/test/*.test.mjs bot/cloudflare/suhail-brain/test/*.test.mjs bot/cloudflare/suhail-notifications/test/*.test.mjs && node scripts/python_tasks.mjs check",
     "test": "node --test tests/*.test.mjs",
     "test:live": "node --test tests/aqsa-*.test.mjs bot/aqsa-core/test/*.test.mjs bot/cloudflare/aqsa-executor/test/*.test.mjs bot/cloudflare/aqsa-live/test/*.test.mjs",
     "live:dev": "npm run build && node scripts/aqsa-live-dev.mjs",

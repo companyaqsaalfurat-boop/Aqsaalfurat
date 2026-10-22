@@ -6,5 +6,8 @@
   "compatibility_date": "2025-01-01",
   "workers_dev": false,
   "d1_databases": [{ "binding": "AQSA_LIVE_DB", "database_name": "aqsa-live-local", "database_id": "00000000-0000-0000-0000-000000000000" }],
-  "kv_namespaces": [{ "binding": "OFFICE_KV", "id": "local-only-office-kv" }]
+  "kv_namespaces": [{ "binding": "OFFICE_KV", "id": "local-only-office-kv" }],
+  // Same strong decision gate as production; without it package authorization fails closed.
+  "durable_objects": { "bindings": [{ "name": "AQSA_DECISION_GATE", "class_name": "SuhailDecisionGate" }] },
+  "migrations": [{ "tag": "suhail_decision_gate_v1", "new_sqlite_classes": ["SuhailDecisionGate"] }]
 }
