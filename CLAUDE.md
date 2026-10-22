@@ -67,11 +67,16 @@ python3 bridge.py tenders-list
 JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,gov,category,cost,closing(YYYY-MM-DD),link,fit,notes}]}`.
 
 ## Claude ولابتوب المكتب (برنامج AqsaOffice) — اقرا هذا أول
+> ⚠️ **الوضع الحالي (2026-10-23):** الطابور القديم (`LEGACY_KV_QUEUE_ENABLED`) مطفي بقرار حارث، فكل أوامر `bridge.py pc ...` (الطباعة، المصنع، أدوات المكتب، الصوت، الملفات، التحديث عن بعد) **ما توصل** وترجع `LEGACY_KV_QUEUE_DISABLED`. اللابتوب مربوط بـ AQSA LIVE بس، والمسموح: `device_status` و`printer_list` (و`draft_tender_request`). أي تحديث للابتوب ينصّبه حارث بإيده. الكلام اللي تحت عن الأوامر يرجع يصح لمّا تنتقل لـ AQSA LIVE.
 برنامج AqsaOffice منصّب على لابتوب المكتب (`bot/laptop`، DESKTOP-59B2ABG). أي جلسة Claude تكدر تشتغل على اللابتوب كأنها قاعدة عليه، عن طريق `python3 bot/bridge.py pc ...` (يحتاج `PC_KEY` بالبيئة، واللابتوب شغّال ومتصل). التفاصيل الكاملة بقسم «برنامج اللابتوب ومصنع المناقصات» جوّه.
 - **مباشرة (بدون موافقة):** الملفات والأرشيف (roots/ls/find/get/put/mkdir/copy)، **بناء المناقصات بمصنع المناقصات** (`pc tender`) وحفظها بالأرشيف، تحويل Word/Excel/PowerPoint لـ PDF والطباعة على EPSON (`pdf`/`print`)، تعديل Excel/Word/PowerPoint/PDF بدون فتح البرنامج (`pc office`)، فحص المستمسكات وحالة اللابتوب والطابعة.
 - **بموافقة حارث بالتلغرام:** install، open_url، default_printer، clear_queue، close_word، screenshot، wake_time، update.
 - **ما يسويه (مقصود للأمان، لا تحاول تبنيه):** أوامر عشوائية، والتحكم بكروم المسجّل دخوله.
 - طريقة الشغل بالمناقصة: حللها أول ودز الحكم للمدير، وإذا گال «ندخل» ابنيها على اللابتوب واطبعها.
+
+## وضع 2026-10-23
+- `/` رجع لسُهيل مثل ما چان (رجوع 9fb8d39، فرع `ccr-4382b3ee`): حارث ما قصد التطبيق القديم (hq). اندمج ويه كلشي بطلب حارث «كله ارفعه».
+- فروع ما اندمجت عن قصد: `codex/aqsa-live-status-20261020` (موازي وقديم)، `feature/suhail-manager-voice` (انلغى)، `new` (سُهيل V2 بتاريخ منفصل، دمجه يكرر المشروع).
 
 ## وضع 2026-10-22 (آخر الليل): اللابتوب انربط بـ AQSA LIVE
 - حارث نصّب 1.9 يدوياً، وضاف `AQSA_DEVICE_ID=office-laptop` و`AQSA_DEVICE_SECRET` و`AQSA_DEVICE_OPS=device_status,printer_list` بالوسيط، وشغّل `live-setup.ps1`. الجهاز `office-laptop` ظهر بـ D1 (`aqex_devices`، last_seen حي).
