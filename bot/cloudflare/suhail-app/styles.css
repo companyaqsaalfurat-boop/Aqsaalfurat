@@ -64,6 +64,7 @@ h1,h2,h3,p{margin-top:0}
 .type-box input:focus{outline:none;border-color:var(--gold)}
 .auth-wall{display:grid;gap:12px;justify-items:center;color:var(--muted)}
 .corner{position:fixed;top:12px;left:12px;width:38px;height:38px;border-radius:50%;border:1px solid transparent;background:transparent;color:var(--faint);opacity:.35;font-size:1rem}
+.embedded .corner{display:none}
 .corner:hover,.corner:focus-visible{opacity:1;border-color:var(--line2)}
 
 /* حالات سُهيل */

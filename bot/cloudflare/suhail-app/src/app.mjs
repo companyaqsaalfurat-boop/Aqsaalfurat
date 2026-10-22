@@ -10,6 +10,10 @@ import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
 import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES} from './board.mjs';
 
 const $=id=>document.getElementById(id);
+// داخل التطبيق (إطار من نفس الأصل): الدخول والخروج من التطبيق نفسه، فنشيل زر الخروج ونخلي رابط الدخول يفتح التطبيق.
+let embedded=false;
+try{embedded=new URLSearchParams(location.search).get('embed')==='1'&&window.parent!==window&&window.parent.location.origin===location.origin;}catch{}
+if(embedded)document.documentElement.classList.add('embedded');
 const api=createApi({useSessionCsrf:true});
 function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=String(text);return x;}
 const ARM_MS=18000; // بعد ما يخلص سُهيل حچيه، تكدر تكمّل بدون ما تنادي «سهيل» من جديد
@@ -73,7 +77,7 @@ async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  role=s.role;$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;
+  role=s.role;$('authWall').hidden=true;$('logout').hidden=embedded;$('controls').hidden=false;
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
   lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
@@ -408,6 +412,7 @@ function toggleFullscreen(){
 $('suhail').addEventListener('click',toggleListening);
 $('typeBox').addEventListener('submit',e=>{e.preventDefault();const t=$('typeInput').value;$('typeInput').value='';void handle(t);});
 $('homeBtn').addEventListener('click',goHome);
+if(embedded){const a=$('authWall').querySelector('a');a.href='/';a.target='_top';}
 $('logout').addEventListener('click',async()=>{try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
 $('bClose').addEventListener('click',closeBoard);
 $('dClose').addEventListener('click',()=>{closeDetail();setAuto(true);});
