@@ -4,6 +4,7 @@ import {presentationForTurn,sourceLabel,deadline} from './screen.mjs';
 import {locateTenderNumber,normalizeSpeech} from './local-controls.mjs';
 import {classifyOfficeCommand,isWakeWord,shouldHandleTranscript} from './office-intents.mjs';
 import {greeting,summarize,closingSoon,barShare} from './dashboard.mjs';
+import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
 const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
 let role='',messageBusy=false,mic=null,lastSpeech='',conversationId=crypto.randomUUID();
@@ -132,10 +133,10 @@ function setView(name){
  if(name==='tenders'&&autoPlaying)startAutoLoop();else stopAutoLoop();
  if(name==='chat')setTimeout(()=>$('prompt').focus({preventScroll:true}),50);
 }
-async function submit(text){
+async function submit(text,{action=null}={}){
  const command=String(text||'').trim();
  if(!command||command.length>1200||!role)return;
- const local=classifyOfficeCommand(command);
+ const local=action?null:classifyOfficeCommand(command);
   // All safe office/display commands (typed or spoken) stay local: zero LLM calls.
  if(local){void handleScreenCommand(local);return;}
  if(messageBusy)return;
@@ -145,7 +146,7 @@ async function submit(text){
  const pending=addMessage('assistant','سُهيل دا يفكر…');pending.classList.add('typing');
  avatarState('thinking');
  try {
-  const r=await api.turn({request_id:crypto.randomUUID(),conversation_id:conversationId,text:command,client:'aqsa-live'});
+  const r=await api.turn({request_id:crypto.randomUUID(),conversation_id:conversationId,text:command,client:'aqsa-live',...(action?{action}:{})});
   const answer=String(r.speech_text||'الخادم ما رجّع نص رد.');
   pending.classList.remove('typing');pending.textContent=answer;lastSpeech=answer;avatarState('idle','وصل رد الخادم: '+answer.slice(0,110));
   if(r.status==='approval_required'){
@@ -168,7 +169,12 @@ async function refreshJob(){
   const names={queued:'بالطابور',running:'قيد التنفيذ',completed:'مكتمل',failed:'فشل',cancelled:'ملغى',waiting_approval:'بانتظار موافقة',blocked:'معلّق'};
   const info=$('jobInfo');
   info.textContent='المهمة: '+String(j.title||id).slice(0,120)+' · الحالة: '+(names[j.state]||j.state);
-  if(j.state==='completed'||j.state==='failed'||j.state==='cancelled') {activeJob=null;return;}
+  if(j.state==='completed'||j.state==='failed'||j.state==='cancelled') {
+   activeJob=null;
+   const model=jobResultModel(j);
+   if(model)appendCard(modelCard({title:model.title,rows:model.rows,lists:[],notes:[],tone:'info'}));
+   return;
+  }
   jobTimer=setTimeout(refreshJob,6000);
  }catch(e){$('jobInfo').textContent='تعذّر تأكيد حالة المهمة من الخادم.';activeJob=null;if(e instanceof AuthRequired)lock();}
 }
@@ -325,45 +331,76 @@ async function handleScreenCommand(command){
   notice('جهّز المستند أولاً، وبعد موافقة المدير وربط وكيل Windows تگدر تطبعه. الصوت وحده ما يخوّل الطباعة.');
  }
 }
+// Server results become readable cards inside the conversation (text only, never HTML).
+function appendCard(card){if(!card)return;$('messages').append(card);$('messages').scrollTop=$('messages').scrollHeight;}
+function modelCard(model){
+ const card=el('div','result-card tone-'+(model.tone||'info'));
+ card.append(el('h3','',model.title));
+ if(model.rows.length){const dl=el('dl','fields');for(const [k,v] of model.rows)dl.append(el('dt','',k),el('dd','',String(v??'—')));card.append(dl);}
+ for(const l of model.lists){card.append(el('h4','',l.title));const ul=el('ul');for(const i of l.items)ul.append(el('li','',i));card.append(ul);}
+ for(const n of model.notes)card.append(el('p','muted small',n));
+ return card;
+}
+const RESULT_TITLES={tender_list:'نتائج المناقصات من الخادم',get_tender_details:'بيانات المناقصة المختارة',
+ analyze_tender:'التحليل الأولي للمناقصة',estimate_cost:'حساب الكلفة من المحرك',job_status:'حالة المهمة',
+ draft_job:'طلب مسودة',requirements:'المتطلبات',draft_spec:'مواصفات المسودة',package_blocked:'ممنوع تجهيز الحزمة'};
 function showTurnResult(turn){
- const result=presentationForTurn(turn),panel=$('screenResult');
- panel.replaceChildren();panel.hidden=true;
+ const result=presentationForTurn(turn);
+ $('screenResult').replaceChildren();$('screenResult').hidden=true;
  if(result.kind==='idle'){setView('tenders');return;}
- if(result.kind==='none')return;
- const heading=el('h2','',({
-  tender_list:'نتائج المناقصات من الخادم',get_tender_details:'بيانات المناقصة المختارة',
-  analyze_tender:'التحليل الأولي للمناقصة',estimate_cost:'حساب الكلفة من المحرك',
-  job_status:'حالة المهمة',draft_job:'طلب مسودة',requirements:'المتطلبات',
-  draft_spec:'مواصفات المسودة',package_blocked:'ممنوع تجهيز الحزمة'
- })[result.kind]||'نتيجة الخادم');
- panel.append(heading);
+ if(result.kind==='none'){
+  const model=insightModel(turn?.data);if(model)appendCard(modelCard(model));
+  return;
+ }
  if(result.kind==='tender_list'){
   // Conversation result sets are often capped. Never overwrite the full loaded screen feed.
+  const card=el('div','result-card');
   const pages=Math.max(1,Math.ceil(result.total/result.pageSize));
-  panel.append(el('p','muted small',`بحث المحادثة: ${result.total} نتيجة بالمصدر. صفحة ${result.page+1} من ${pages} (معروضة ${result.items.length}). اختيار «الثانية» يكون ضمن الصفحة الحالية.`));
-  const list=el('ul','chat-tender-results');
-  for(const item of result.items)list.append(el('li','',item.id+' · '+item.title+' · '+item.governorate));
-  panel.append(list);
+  card.append(el('h3','',RESULT_TITLES.tender_list),
+   el('p','muted small',`${result.total} نتيجة بالمصدر · صفحة ${result.page+1} من ${pages}. اضغط مناقصة أو گول «افتح الثانية».`));
+  const list=el('ol','result-list');
+  for(const [i,item] of result.items.entries()){
+   const li=el('li'),b=el('button','result-item');b.type='button';
+   const state=deadline(item);
+   b.append(el('span','ri-num',String(i+1)),el('span','ri-title',item.title),
+    el('span','ri-meta',govLabel(item.governorate)+' · '),el('span','deadline-pill '+state.tone,state.label));
+   b.addEventListener('click',()=>void submit('افتح المناقصة المحددة',{action:{type:'open_tender',tender_id:item.id}}));
+   li.append(b);list.append(li);
+  }
+  card.append(list);
   if(pages>1){
    const nav=el('div','chat-pages');
    const prev=el('button','btn ghost small','→ الصفحة السابقة');prev.type='button';prev.disabled=result.page===0;
    const next=el('button','btn ghost small','الصفحة التالية ←');next.type='button';next.disabled=result.page+1>=pages;
    prev.addEventListener('click',()=>void submit('الصفحة السابقة'));
    next.addEventListener('click',()=>void submit('الصفحة التالية'));
-   nav.append(prev,next);panel.append(nav);
+   nav.append(prev,next);card.append(nav);
   }
- }else{
-  if(result.tenderId)panel.append(el('small','muted', 'رقم المناقصة: '+result.tenderId));
-  if(result.needsReview)panel.append(el('p','caution','نتيجة أولية؛ ما تعتبر موافقة رسمية أو مراجعة بشرية.'));
-  const detail=result.details??result.job;
-  if(detail!==undefined&&detail!==null){
-   // Text-only rendering: never treat documents, tender titles or AI output as HTML.
-   panel.append(el('pre','',JSON.stringify(detail,null,2).slice(0,9000)));
-  }
-  if(result.evidence?.length)panel.append(el('p','muted small','مراجع مقدمة من الخادم: '+result.evidence.length+'. تحقّق من المصدر قبل القرار.'));
+  appendCard(card);return;
  }
- panel.hidden=false;
- if(['tender_list','get_tender_details','analyze_tender','estimate_cost','idle'].includes(result.kind))setView('tenders');
+ const data=result.kind==='analyze_tender'&&turn.data?.details?.tender_title?
+  {...turn.data,details:{...turn.data.details,tender:{...turn.data.details.tender,title:turn.data.details.tender_title}}}:turn.data;
+ const model=insightModel(data);
+ let card;
+ if(model)card=modelCard(model);
+ else{
+  card=el('div','result-card');card.append(el('h3','',RESULT_TITLES[result.kind]||'نتيجة الخادم'));
+  const detail=result.details??result.job;
+  // Text-only rendering: never treat documents, tender titles or AI output as HTML.
+  if(detail!==undefined&&detail!==null)card.append(el('pre','',JSON.stringify(detail,null,2).slice(0,9000)));
+ }
+ if(result.tenderId)card.append(el('p','tiny muted','رقم المناقصة: '+result.tenderId));
+ if(result.needsReview)card.append(el('p','caution','نتيجة أولية؛ ما تعتبر موافقة رسمية أو مراجعة بشرية.'));
+ if(result.evidence?.length)card.append(el('p','muted small','مراجع مقدمة من الخادم: '+result.evidence.length+'. تحقّق من المصدر قبل القرار.'));
+ if(['get_tender_details','analyze_tender'].includes(result.kind)){
+  const next=el('div','follow-ups');
+  for(const [label,text] of [['🔎 حللها','حللها'],['💰 احسب تكلفتها','احسب تكلفتها']]){
+   if(result.kind==='analyze_tender'&&text==='حللها')continue;
+   const b=el('button','chip-btn',label);b.type='button';b.addEventListener('click',()=>void submit(text));next.append(b);
+  }
+  card.append(next);
+ }
+ appendCard(card);
 }
 // Governorate filter: chips drive the (hidden) select the voice commands also use.
 function setGovernorate(value){
