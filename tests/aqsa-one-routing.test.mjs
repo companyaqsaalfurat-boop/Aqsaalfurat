@@ -6,7 +6,7 @@ const ctx={waitUntil(){}};
 test('AQSA ONE homepage serves Suhail directly, with opt-in microphone and no old launchers',async()=>{
  const r=await worker.fetch(new Request('https://office.test/'),{AQSA_LIVE_ENABLED:'1'},ctx);
  assert.equal(r.status,200);
- const html=await r.text();assert.match(html,/id="micButton"/);assert.match(html,/\/aqsa-live\/styles.css/);
+ const html=await r.text();assert.match(html,/id="deviceMicStatus"/);assert.match(html,/\/suhail-app\/styles.css/);
  assert.doesNotMatch(html,/data-link="\/(?:suhail|nexus|office)/);
  assert.match(r.headers.get('permissions-policy'),/microphone=\(self\)/);
 });
