@@ -5042,11 +5042,11 @@ export default {
     if (env.CANONICAL_ORIGIN && request.method === 'GET' && url.origin !== env.CANONICAL_ORIGIN && PAGE_PATHS.has(url.pathname)) {
       return Response.redirect(env.CANONICAL_ORIGIN + url.pathname + url.search, 301);
     }
-    if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/aqsa-live/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
+    if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
     if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
     // AQSA ONE opens directly into Suhail. Only the shell is public; all company data needs a session.
     if (request.method === 'GET' && url.pathname === '/') {
-      const shell = await liveWorkerFetch(new Request(new URL('/aqsa-live/', request.url), request), env, LIVE_ASSETS);
+      const shell = await liveWorkerFetch(new Request(new URL('/suhail-app/', request.url), request), env, LIVE_ASSETS);
       const headers = new Headers(shell.headers);
       headers.set('X-Frame-Options','DENY');
       if(headers.has('Content-Security-Policy'))headers.set('Content-Security-Policy',headers.get('Content-Security-Policy').replace("frame-ancestors 'self'","frame-ancestors 'none'"));
