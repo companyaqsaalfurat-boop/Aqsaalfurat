@@ -5,7 +5,7 @@ let embedded=false;
 try{embedded=QS.get('embed')==='1'&&window.parent!==window&&window.parent.location.origin===location.origin;}catch{}
 if(embedded)document.documentElement.classList.add('embedded');
 import {createApi,AuthRequired,isLocalPreview} from './api.mjs';
-import {micFailure,voiceSupport,createSpeechController} from './voice.mjs';
+import {micFailure,voiceSupport,createSpeechController,edgeAdvice,playTestTone,voiceLabel,NO_ARABIC_VOICE} from './voice.mjs';
 import {deadline,readableDate,normalizeTenderList,normalizeJob,JOB_LABELS,renderableResult,limited,updateTenderView,idleSeconds,abandonPendingView} from './model.mjs';
 import {insightModel,jobResultModel} from './insight.mjs';
 
@@ -264,9 +264,42 @@ function setVoiceState(state,help){
 }
 const speech=createSpeechController({synthesis:window.speechSynthesis,Utterance:window.SpeechSynthesisUtterance,
   onState:state=>{if(UI.authLocked||UI.listening||UI.status==='processing')return;setVoiceState(state);if(state==='idle')completeInteraction();},
-  onError:message=>{if(!UI.authLocked)setVoiceState('idle',message);completeInteraction();}});
+  onError:message=>{if(message===NO_ARABIC_VOICE)message='سُهيل ساكت لأن المتصفح ما بيه صوت عربي — الحل تحت.';if(!UI.authLocked)setVoiceState('idle',message);completeInteraction();if(message)renderSoundAdvice();}});
 function stopSpeech(){speech.stop();}
-function speak(text){speech.speak(text);}
+function speak(text){speech.prime();speech.speak(text);}
+// Explains silence in plain words: no Arabic voice (fix: Edge), or which voice will speak.
+let soundChecked=false; // After a sound check the chosen voice stays visible.
+function renderSoundAdvice({force=false}={}){
+  const box=$('soundAdvice');if(!box)return;
+  if(force)soundChecked=true;else force=soundChecked;
+  const d=speech.diagnose(),edge=edgeAdvice(navigator.userAgent);
+  box.replaceChildren();box.classList.remove('ok');
+  if(!d.supported){box.append('هالمتصفح ما يگدر يحچي. الرد يبقى مكتوب.');box.hidden=false;return;}
+  if(!d.arabic.length){
+    if(!d.total&&!force){box.hidden=true;return;} // Voices still loading.
+    box.append('ماكو صوت عربي بهالمتصفح، لهذا سُهيل ساكت.');
+    if(edge){box.append(document.createElement('br'),'الحل: افتحه بـ Microsoft Edge (بيه صوت عراقي مجاني).');
+      const a=document.createElement('a');a.href='microsoft-edge:'+location.href;a.textContent='افتح سُهيل بـ Edge ←';box.append(document.createElement('br'),a);}
+    else box.append(document.createElement('br'),'نزّل صوت عربي من إعدادات الجهاز (الكلام / Text-to-speech) أو جرّب Edge.');
+    box.hidden=false;return;
+  }
+  if(!force){box.hidden=true;return;}
+  box.classList.add('ok');box.append('🔊 صوت سُهيل: '+voiceLabel(d.selected));
+  if(d.arabic.length>1){
+    const pick=document.createElement('select');pick.setAttribute('aria-label','اختيار صوت سُهيل');
+    for(const v of d.arabic){const o=document.createElement('option');o.value=v.name;o.textContent=voiceLabel(v);o.selected=v.name===d.selected.name;pick.append(o);}
+    pick.addEventListener('change',()=>{speech.setVoice(pick.value);speak('هلا، هذا صوتي الجديد.');});
+    box.append(document.createElement('br'),pick);
+  }
+  box.hidden=false;
+}
+function soundCheck(){
+  userActivity();speech.prime();
+  const tone=playTestTone();
+  renderSoundAdvice({force:true});
+  setVoiceState('idle',tone?'إذا سمعت «تن تن» فالسماعات شغّالة. هسة سُهيل يحچي جملة تجربة.':'جاري تجربة صوت سُهيل.');
+  setTimeout(()=>speak('هلا بيك، آني سهيل. إذا تسمعني فالصوت تمام.'),650);
+}
 function completeInteraction(){UI.completedAt=Date.now();}
 function renderActiveResults(){
   const list=$('activeResults');list.replaceChildren();
@@ -351,7 +384,7 @@ async function submitTurn(text,action){
   }
 }
 function startRecognition(){
-  userActivity();abortTurn();stopSpeech();UI.completedAt=0;
+  userActivity();abortTurn();stopSpeech();speech.prime();UI.completedAt=0;
   if(UI.listening){stopRecognition();setVoiceState('idle');return;}
   if(UI.authLocked)return;
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -426,6 +459,9 @@ function init(){
   $('micButton').addEventListener('click',startRecognition);
   $('muteButton').addEventListener('click',()=>{UI.muted=!UI.muted;$('muteButton').setAttribute('aria-pressed',String(UI.muted));$('muteButton').textContent=UI.muted?'×':'♫';speech.setMuted(UI.muted);userActivity();});
   $('cancelButton').addEventListener('click',()=>{cancelAll();userActivity();});
+  $('soundCheck').addEventListener('click',soundCheck);
+  window.speechSynthesis?.addEventListener?.('voiceschanged',()=>renderSoundAdvice());
+  setTimeout(()=>renderSoundAdvice(),1500);
   $('authRetry').addEventListener('click',()=>{unlockScreen();void refreshTenders();});
   $('logoutButton').addEventListener('click',async()=>{const api=UI.api;lockScreen();setText('authTitle','انقفلت الشاشة');try{await api.logout?.();}catch{}});
   $('companySelect').addEventListener('change',async e=>{

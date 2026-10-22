@@ -1,13 +1,13 @@
 {
-  "name": "سُهيل — مركز عمل أقصى الفرات",
+  "name": "سُهيل — مساعد أقصى الفرات",
   "short_name": "سُهيل",
   "lang": "ar-IQ",
   "dir": "rtl",
   "start_url": "/suhail-app/",
   "scope": "/suhail-app/",
   "display": "standalone",
-  "background_color": "#effbff",
-  "theme_color": "#eefaff",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
   "icons": [
     {
       "src": "/suhail-app/icon.svg",

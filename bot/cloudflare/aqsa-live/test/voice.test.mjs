@@ -69,3 +69,48 @@ test('speech prepares known company names and simple Arabic numbers without chan
   const h=speechHarness();h.controller.speak('AQSA AL FURAT لديها ١٢ طلب و LMD-12/2026 بسعر 1,320.50');
   assert.match(h.spoken[0].text,/أقصى الفرات/);assert.match(h.spoken[0].text,/اثنا عشر/);assert.match(h.spoken[0].text,/LMD-12\/2026/);assert.match(h.spoken[0].text,/1,320\.50/);h.controller.destroy();
 });
+test('Iraqi and natural Arabic voices are ranked first; Bassel is preferred for Suhail',()=>{
+  const ranked=voice.rankArabicVoices([{lang:'en-US',name:'Zira'},{lang:'ar-SA',name:'Microsoft Naayf'},{lang:'ar-EG',name:'Microsoft Salma Online (Natural)'},
+    {lang:'ar-IQ',name:'Microsoft Rana Online (Natural) - Arabic (Iraq)'},{lang:'ar-IQ',name:'Microsoft Bassel Online (Natural) - Arabic (Iraq)'}]);
+  assert.deepEqual(ranked.map(v=>v.name.split(' ')[1]),['Bassel','Rana','Salma','Naayf']);
+  assert.equal(voice.rankArabicVoices([{lang:'en-GB'}]).length,0);
+});
+test('Windows outside Edge gets the Edge hint; Edge, Android and Mac do not',()=>{
+  assert.equal(voice.edgeAdvice('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36'),true);
+  assert.equal(voice.edgeAdvice('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36 Edg/130.0'),false);
+  assert.equal(voice.edgeAdvice('Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile'),false);
+});
+test('long replies are split at sentence ends so engines do not cut them off',()=>{
+  const parts=voice.splitSpeech('أهلاً. '+'كلمة '.repeat(120)+'خلص؟ تمام');
+  assert.ok(parts.length>2);assert.ok(parts.every(p=>p.length<=220&&p.trim()===p&&p));
+  assert.equal(parts.join(' ').replace(/\s+/g,' '),('أهلاً. '+'كلمة '.repeat(120)+'خلص؟ تمام').replace(/\s+/g,' ').trim());
+  const h=speechHarness();h.controller.speak('جملة أولى. '+'ب '.repeat(150));assert.ok(h.spoken.length>1);
+  h.spoken[0].onstart();h.spoken[0].onend();assert.equal(h.states.at(-1),'speaking');
+  h.spoken.at(-1).onstart();h.spoken.at(-1).onend();assert.equal(h.states.at(-1),'idle');assert.equal(h.jobs.size,0);
+});
+test('no Arabic voice explains the fix; a chosen voice and diagnostics are honoured',()=>{
+  const h=speechHarness([{lang:'en-US',name:'David'}]);h.controller.speak('مرحبا');assert.match(h.errors[0],/Edge/);
+  const d=h.controller.diagnose();assert.equal(d.total,1);assert.equal(d.arabic.length,0);assert.equal(d.selected,null);
+  const g=speechHarness();g.controller.setVoice('Arabic');g.controller.speak('هلا');assert.equal(g.spoken[0].voice.name,'Arabic');
+  g.controller.setVoice('');g.controller.speak('هلا');assert.equal(g.spoken[1].voice.name,'Iraqi');
+  assert.equal(g.controller.diagnose().selected.name,'Iraqi');
+});
+test('paused engines are resumed and autoplay blocks get a clear message',()=>{
+  const h=speechHarness();let resumed=0;h.synthesis.paused=true;h.synthesis.resume=()=>{resumed++;};
+  h.controller.speak('هلا');assert.equal(resumed,1);
+  h.spoken[0].onerror({error:'not-allowed'});assert.match(h.errors[0],/اضغط/);
+  const before=h.errors.length;h.controller.speak('ثاني');h.controller.stop();assert.equal(h.errors.length,before);
+});
+test('test tone uses WebAudio only when it exists',()=>{
+  assert.equal(voice.playTestTone(undefined),false);
+  const calls=[];class Ctx{constructor(){this.currentTime=0;this.destination={};}
+    createOscillator(){return {type:'',frequency:{setValueAtTime(){}},connect:x=>x,start(){calls.push('start');},stop(){calls.push('stop');}};}
+    createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(x){return x;}};}
+    resume(){calls.push('resume');return Promise.resolve();}close(){}}
+  assert.equal(voice.playTestTone(Ctx),true);assert.deepEqual(calls,['resume','start','stop']);
+});
+test('voice labels are short and name the dialect',()=>{
+  assert.equal(voice.voiceLabel({name:'Microsoft Bassel Online (Natural) - Arabic (Iraq)',lang:'ar-IQ'}),'Bassel · عراقي');
+  assert.equal(voice.voiceLabel({name:'Microsoft Naayf - Arabic (Saudi Arabia)',lang:'ar-SA'}),'Naayf · سعودي');
+  assert.equal(voice.voiceLabel({name:'Maged',lang:'ar-001'}),'Maged · عربي');
+});

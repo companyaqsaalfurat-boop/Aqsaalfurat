@@ -46,7 +46,9 @@
           <div id="voiceState" class="voice-state" role="status">سُهيل جاهز يسمعك</div><p id="voiceHelp" class="voice-help">اضغط المايك واحچي؛ الصوت ما ينفتح من نفسه.</p>
           <div class="voice-controls"><button type="button" id="micButton" class="mic-button"><span id="micIcon">🎙</span><span id="micLabel">ابدأ الحچي</span></button>
             <button type="button" id="muteButton" class="round-control" aria-label="كتم صوت المساعد" aria-pressed="false">♫</button>
-            <button type="button" id="cancelButton" class="round-control" aria-label="إيقاف الاستماع أو الرد">×</button></div>
+            <button type="button" id="cancelButton" class="round-control" aria-label="إيقاف الاستماع أو الرد">×</button>
+            <button type="button" id="soundCheck" class="round-control" aria-label="فحص الصوت والسماعات" title="فحص الصوت">🔈</button></div>
+          <div id="soundAdvice" class="sound-advice" role="status" hidden></div>
           <label class="voice-preference" for="volumeControl">مستوى الصوت <input id="volumeControl" type="range" min="0" max="1" step="0.1" value="1"></label>
           <label class="voice-preference" for="idleSeconds">رجوع للهدوء بعد <input id="idleSeconds" type="number" min="20" max="600" value="80"> ثانية</label>
         </div>
