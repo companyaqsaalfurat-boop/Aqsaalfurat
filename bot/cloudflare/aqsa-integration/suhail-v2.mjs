@@ -17,7 +17,7 @@ const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,provider=null,reasoner=null}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -28,7 +28,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
   ...(now?{now}:{})
  }):null;
  const brain=enabledBrain?createSuhailBrain({
-    store,registry,...(now?{now}:{}),
+    store,registry,provider,reasoner,...(now?{now}:{}),
     ...(memoryStore?{readMemoryPreference:identity=>memoryStore.getPreference(identity)}:{})
   }):null;
   const memoryApi=memoryStore?createMemoryApi({store:memoryStore,verifySession}):null;
@@ -44,6 +44,24 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
   if(path==='/api/aqsa/v1/suhail/knowledge'||path.startsWith('/api/aqsa/v1/suhail/knowledge/')){
    if(!knowledgeApi)return json({error:'SUHAIL_KNOWLEDGE_NOT_ENABLED'},503);
    return await knowledgeApi.fetch(request)??json({error:'NOT_FOUND'},404);
+  }
+  if(path==='/api/aqsa/v1/suhail/ai/budget'){
+   if(request.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
+   try{
+    const who=await verifySession(request,{mutation:false});
+    if(who?.role!=='owner')return json({error:'OWNER_ONLY'},403);
+    if(typeof store.monthTotal!=='function')return json({error:'BUDGET_STORE_UNAVAILABLE'},503);
+    const seconds=typeof now==='function'?now():Math.floor(Date.now()/1000);
+    if(!Number.isFinite(seconds))return json({error:'CLOCK_UNAVAILABLE'},503);
+    const month=new Date(seconds*1000).toISOString().slice(0,7);
+    const usage=await store.monthTotal(month);
+    // Values are integer micro-USD; no personal prompts, API credentials or raw company data.
+    return json({month,limit_micros:usage.limitMicros,
+     reserved_micros:usage.reservedMicros,estimated_actual_micros:usage.estimatedActualMicros,
+     api_calls:usage.apiCalls,provider_errors:usage.providerErrors,
+     near_limit:usage.warning===true,
+     note:'Estimated provider usage; verify against provider invoice. Missing budget blocks paid calls.'});
+   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
   }
   if(path==='/api/aqsa/v1/suhail/turn'){
    if(!brain)return json({error:'SUHAIL_BRAIN_DISABLED'},503);

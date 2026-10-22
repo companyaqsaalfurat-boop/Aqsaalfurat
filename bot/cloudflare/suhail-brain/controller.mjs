@@ -3,6 +3,7 @@ import {requireUser} from '../aqsa-executor/policy.mjs';
 import {fingerprint} from '../aqsa-executor/crypto.mjs';
 import {interpretDeterministic,validateAIInterpretation} from './interpret.mjs';
 import {freshResponse,validateBrainResponse} from './contract.mjs';
+import {safeToClassifyRemotely} from './approved-ai.mjs';
 
 function inputBody(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||
@@ -58,7 +59,7 @@ export function createSuhailBrain({store,registry,provider=null,reasoner=null,
    const response=freshResponse();
    let plan=interpretDeterministic(body.text,session);
    if(!plan){
-    if(provider?.enabled===true&&typeof provider.classify==='function'&&provider.classify.aqsaBudgeted===true){
+    if(safeToClassifyRemotely(body.text)&&provider?.enabled===true&&typeof provider.classify==='function'&&provider.classify.aqsaBudgeted===true){
      try{
       const classified=await provider.classify({text:body.text,requestId:body.request_id,userId:identity.userId,
        context:{hasSelectedTender:!!session.selectedTenderId,hasTenderResults:session.tenderIds.length>0}});

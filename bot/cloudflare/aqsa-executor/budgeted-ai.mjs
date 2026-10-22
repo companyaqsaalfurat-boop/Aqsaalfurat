@@ -8,14 +8,14 @@ export function createBudgetedClassifier({store,invoke,config,now=()=>Math.floor
  const estimatedMicros=Math.max(1,Math.ceil(
   ((maxInputTokens*prices.inputMicrosPerMillionTokens+maxOutputTokens*prices.outputMicrosPerMillionTokens)/1e6+maxAudioSeconds*(prices.audioMicrosPerSecond??0))*1.25
  ));
- async function classifyWithAI({text,requestId,userId}){
+ async function classifyWithAI({text,requestId,userId,context}){
    const month=new Date(now()*1000).toISOString().slice(0,7);
    const reservation=await store.reserveAI({month,requestId,estimateMicros:estimatedMicros,provider,model,now:now()});
    if(!reservation.invoke)throw new ApiError('AI_REQUEST_REPLAY',409);
    await store.startAI(requestId);
    let output;
    try{
-     output=await invoke({text,requestId,userId,model,provider,maxOutputTokens});
+     output=await invoke({text,requestId,userId,context,model,provider,maxOutputTokens});
    }catch(e){
      // Reservation stays consumed: the provider may have charged for a failed call.
      await store.reportAI(requestId,{providerError:'PROVIDER_OR_VALIDATION_ERROR'});
