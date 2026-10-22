@@ -7,7 +7,7 @@
 - Strong, serialized per-tender decision gate via a Cloudflare Durable Object; fail-closed authorization.
 - Atomic D1 decision + audit batch; fail-closed LIVE decisions when bindings are missing.
 - Added transactional rollback, outage, simulated multi-region stale KV and concurrent decision tests.
-- No production deployment. See `README_SECURITY_FIX_ROUND2_AR.md` for blocking issues.
+- No production deployment. See `docs/security/ROUND2_AR.md` for blocking issues.
 
 # Changelog — AQSA NEXUS COMMAND V2
 

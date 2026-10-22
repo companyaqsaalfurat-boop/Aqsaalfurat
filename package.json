@@ -13,6 +13,7 @@
     "test:ps": "node --test tests/aqsa-adapter-ps.test.mjs",
     "test:browser": "node --test tests/aqsa-live-browser.test.mjs",
     "check:wrangler": "node scripts/wrangler_local_check.mjs",
+    "check:staging": "node scripts/aqsa_live_staging_check.mjs",
     "one:dev": "npm run build && node scripts/aqsa-one-dev.mjs",
     "test:one:browser": "node --test tests/aqsa-one-browser.test.mjs tests/aqsa-hq-browser.test.mjs",
     "test:integration": "node --test tests/suhail-v2-integration.test.mjs tests/suhail-tenders-upload.test.mjs bot/cloudflare/suhail-brain/test/brain.test.mjs bot/cloudflare/suhail-notifications/test/*.test.mjs bot/cloudflare/suhail-memory/test/*.test.mjs bot/cloudflare/suhail-app/test/*.test.mjs"
