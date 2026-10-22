@@ -10,6 +10,7 @@ import {verifyPackageAuthorization,cachedTender} from './decisions.mjs';
 export {SuhailDecisionGate} from './decision-gate.mjs';
 import {gateStub,readGateState} from './decision-gate.mjs';
 import {createSuhailV2Routes} from './suhail-v2.mjs';
+import {createApprovedSuhailAI} from '../suhail-brain/approved-ai.mjs';
 import {createMemoryStore} from '../suhail-memory/store.mjs';
 import {createCompanyKnowledge} from '../suhail-memory/knowledge.mjs';
 import {D1NotificationStore} from '../suhail-notifications/src/d1-store.mjs';
@@ -176,9 +177,11 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    return {tender_id:String(tenderId),company_id:company.id,company_key:company.factory_key,decision_id:authorization.decision_id,binding_hash:authorization.binding_hash,
     title:s(item.title,300)||'—',number:s(item.number,100),entity:s(item.entity,300),closing:s(item.close,40)};
   }},
-  addonFactory:({auth,store,businessPorts})=>createSuhailV2Routes({
+  addonFactory:({auth,store,businessPorts})=>{
+   const paid=env.SUHAIL_BRAIN_V2_ENABLED==='1'?createApprovedSuhailAI({env,store}):{provider:null,reasoner:null};
+   return createSuhailV2Routes({
    verifySession:auth.verify,store,businessPorts,
-   enabledBrain:env.SUHAIL_BRAIN_V2_ENABLED==='1',
+   enabledBrain:env.SUHAIL_BRAIN_V2_ENABLED==='1',provider:paid.provider,reasoner:paid.reasoner,
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
    knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db):null,
    bridgeToExistingUi:env.SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED==='1',
@@ -187,6 +190,6 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    // Apply optional D1 migrations in isolated staging before enabling.
    // No external Telegram/WebPush delivery is activated here.
    // Draft requests remain OFF in Brain until dispatch authorization is verified.
-  })});
+  });}});
  return service.fetch(request);
 }
