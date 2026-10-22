@@ -1,0 +1,441 @@
+// سُهيل — واجهة الحچي: صورته بس، تسمع وتحچي. شاشة المناقصات (كانت وركر منفصل) صارت جوّاه.
+// أوامر الشاشة محلية ومجانية؛ الباقي يروح لخادم الشركة بجلسة موثّقة وCSRF. ماكو تخزين بالمتصفح ولا innerHTML.
+import {createApi,AuthRequired} from '/aqsa-live/src/api.mjs';
+import {createSpeechController,edgeAdvice,playTestTone,NO_ARABIC_VOICE} from '/aqsa-live/src/voice.mjs';
+import {presentationForTurn,sourceLabel} from './screen.mjs';
+import {normalizeSpeech} from './local-controls.mjs';
+import {classifyOfficeCommand,isWakeWord,shouldHandleTranscript} from './office-intents.mjs';
+import {greeting} from './dashboard.mjs';
+import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
+import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES} from './board.mjs';
+
+const $=id=>document.getElementById(id);
+// داخل التطبيق (إطار من نفس الأصل): الدخول والخروج من التطبيق نفسه، فنشيل زر الخروج ونخلي رابط الدخول يفتح التطبيق.
+let embedded=false;
+try{embedded=new URLSearchParams(location.search).get('embed')==='1'&&window.parent!==window&&window.parent.location.origin===location.origin;}catch{}
+if(embedded)document.documentElement.classList.add('embedded');
+const api=createApi({useSessionCsrf:true});
+function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=String(text);return x;}
+const ARM_MS=18000; // بعد ما يخلص سُهيل حچيه، تكدر تكمّل بدون ما تنادي «سهيل» من جديد
+const FEED_PAGES=10, FEED_TTL=15*60000, SCROLL_PX_PER_S=22;
+const notificationApi='/api/aqsa/v1/suhail/notifications';
+let role='',busy=false,conversationId=crypto.randomUUID(),lockTimer=null,syncedId='';
+let mic=null,micRequested=false,micRestartTimer=null,micLocale='ar-IQ',micFailures=0,welcomed=false;
+let voiceArmedUntil=0,isSpeaking=false,speakingText='',lastVoiceCommand='',lastVoiceAt=0,noVoiceWarned=false;
+let feed=[],feedTotal=0,feedAt=0,feedLoading=null,results=null,filter={governorate:'',query:''},rows=[],selected=null;
+let autoPlaying=true,autoFrame=0,autoFrameAt=0,autoEndAt=0,holdUntil=0;
+let unreadSeen=null;
+
+// ---------- صورة سُهيل والكلام اللي تحتها ----------
+const FACE_LABELS={idle:'سُهيل ينتظرك — دوس حتى يسمعك',listening:'سُهيل يسمعك',thinking:'سُهيل يفكر',speaking:'سُهيل يحچي'};
+function face(state){const s=$('suhail');s.className='suhail is-'+state;s.setAttribute('aria-label',FACE_LABELS[state]||'سُهيل');}
+let captionTimer=null;
+function caption(text,{says=false}={}){
+ if(captionTimer){clearTimeout(captionTimer);captionTimer=null;}
+ const c=$('caption');c.replaceChildren(String(text||''));c.classList.toggle('says',says);
+}
+function restingCaption(){
+ if(!role){caption('سجّل دخولك حتى أشتغل وياك.');return;}
+ if(document.body.classList.contains('board-open')){caption('');return;}
+ caption(micRequested?'سامعك… گول «سهيل» وبعدها أمرك':greeting(role)+' · دوس عليّ وأحچي');
+}
+const restLater=(ms=7000)=>{if(captionTimer)clearTimeout(captionTimer);captionTimer=setTimeout(restingCaption,ms);};
+
+const speech=createSpeechController({synthesis:globalThis.speechSynthesis,Utterance:globalThis.SpeechSynthesisUtterance,
+ onState:state=>{
+  if(state==='speaking'){isSpeaking=true;face('speaking');return;}
+  if(!isSpeaking)return;
+  isSpeaking=false;speakingText='';voiceArmedUntil=Date.now()+ARM_MS;
+  face(micRequested?'listening':'idle');restLater();
+ },
+ onError:message=>{
+  isSpeaking=false;speakingText='';face(micRequested?'listening':'idle');
+  if(message===NO_ARABIC_VOICE&&!noVoiceWarned){noVoiceWarned=true;explainNoVoice();}
+ }});
+function say(text){
+ const output=String(text||'').trim().slice(0,1200);
+ if(!output)return;
+ stopSpeech();caption(output,{says:true});
+ if(!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance){restLater(12000);return;}
+ speech.prime();speakingText=output;
+ if(!speech.speak(output)){speakingText='';restLater(12000);}
+}
+function stopSpeech(){
+ speech.stop();
+ if(globalThis.speechSynthesis){try{speechSynthesis.cancel();}catch{}}
+ isSpeaking=false;speakingText='';face(micRequested?'listening':'idle');
+}
+// ماكو صوت عربي بالمتصفح (شايع بـ Chrome على ويندوز): الكلام يبقى مكتوب، ونگول الحل.
+function explainNoVoice(){
+ const c=$('caption');c.append(el('br'),'ما عندي صوت عربي بهالمتصفح، فالرد مكتوب. ');
+ if(edgeAdvice(navigator.userAgent)){const a=el('a','edge-link','افتحني بـ Microsoft Edge');a.href='microsoft-edge:'+location.href;c.append(a);}
+ else c.append('نزّل صوت عربي من إعدادات الجهاز.');
+}
+
+// ---------- الجلسة ----------
+async function showSession(){
+ try{
+  const s=await api.session();
+  if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
+  role=s.role;$('authWall').hidden=true;$('logout').hidden=embedded;$('controls').hidden=false;
+  if(lockTimer)clearTimeout(lockTimer);
+  // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
+  lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
+  return true;
+ }catch{lock();return false;}
+}
+function lock(){
+ role='';stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
+ feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
+ $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;face('idle');restingCaption();
+}
+
+// ---------- السمع ----------
+function micStatus(text){$('deviceMicStatus').textContent=text;}
+function canListen(){
+ return !!(globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition)&&globalThis.isSecureContext===true;
+}
+function showTyping(reason){
+ $('controls').hidden=false;
+ if(reason)caption(reason);
+ setTimeout(()=>$('typeInput').focus({preventScroll:true}),30);
+}
+function pauseRecognition(){
+ if(micRestartTimer){clearTimeout(micRestartTimer);micRestartTimer=null;}
+ const old=mic;mic=null;if(old){try{old.abort();}catch{}}
+}
+function stopListening(){
+ micRequested=false;voiceArmedUntil=0;pauseRecognition();micStatus('المايك مطفي');
+ if(!isSpeaking)face('idle');
+}
+function planRestart(delay=750){
+ if(!micRequested||!role||document.hidden||micRestartTimer||mic)return;
+ micRestartTimer=setTimeout(()=>{micRestartTimer=null;runRecognition();},delay);
+}
+function runRecognition(){
+ if(!micRequested||!role||document.hidden||mic)return;
+ const Recognition=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
+ let instance;
+ try{instance=new Recognition();}catch{stopListening();showTyping('المتصفح ما شغّل السمع. اكتبلي.');return;}
+ mic=instance;instance.lang=micLocale;instance.continuous=true;instance.interimResults=false;instance.maxAlternatives=1;
+ instance.onstart=()=>{micFailures=0;if(!isSpeaking)face('listening');micStatus('سُهيل يسمعك');};
+ instance.onresult=e=>{
+  for(let i=e.resultIndex;i<e.results.length;i++){
+   if(!e.results[i].isFinal)continue;
+   const words=String(e.results[i][0]?.transcript||'').trim();if(!words)continue;
+   const now=Date.now(),normalized=normalizeSpeech(words);
+   if(isWakeWord(words))voiceArmedUntil=now+ARM_MS;
+   // صوت سُهيل نفسه من السماعات ما ينحسب أمر
+   if(!shouldHandleTranscript(words,{wakeRequired:now>voiceArmedUntil||isSpeaking,spokenText:speakingText,speaking:isSpeaking}))continue;
+   if(normalized===lastVoiceCommand&&now-lastVoiceAt<1700)continue;
+   lastVoiceCommand=normalized;lastVoiceAt=now;
+   if(/^(?:يا\s+)?سهيل$/u.test(normalized)){if(isSpeaking)stopSpeech();face('listening');caption('سامعك، آمرني');continue;}
+   if(isSpeaking)stopSpeech();
+   void handle(words);
+  }
+ };
+ instance.onerror=e=>{
+  if(mic!==instance)return;
+  const error=String(e.error||'unknown');
+  if(error==='language-not-supported'&&micLocale==='ar-IQ'){micLocale='ar-SA';return;}
+  if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(error)){
+   stopListening();showTyping('ما گدرت أفتح المايك. اسمح للمايك من إعدادات الموقع، أو اكتبلي.');return;
+  }
+  micFailures++;
+  if(error==='network'&&micFailures>2){stopListening();showTyping('خدمة السمع مقطوعة. اكتبلي لحد ما ترجع.');}
+ };
+ instance.onend=()=>{
+  if(mic!==instance)return;mic=null;
+  if(micRequested&&role&&!document.hidden)planRestart(Math.min(4500,700+micFailures*1000));
+ };
+ try{instance.start();}catch{mic=null;stopListening();showTyping('المتصفح منع المايك. اكتبلي.');}
+}
+function welcome(){
+ say(role==='director'?'هلا بيك أستاذ حسين، نورت المكتب. آني سهيل، حاضر وياك. شتريد نسوي اليوم؟':
+  'هلا حارث، نورت المكتب. آني سهيل، حاضر وياك. شتريد نسوي اليوم؟');
+}
+function toggleListening(){
+ if(!role){location.assign('/suhail-app/login.html');return;}
+ if(isSpeaking){stopSpeech();return;}
+ if(micRequested){stopListening();restingCaption();return;}
+ if(!canListen()){
+  if(!welcomed){welcomed=true;welcome();}
+  showTyping('هالمتصفح ما يدعم السمع بالعربي. اكتبلي، وآني أحچيلك.');return;
+ }
+ micRequested=true;micLocale='ar-IQ';micFailures=0;voiceArmedUntil=Date.now()+ARM_MS;
+ runRecognition(); // من ضغطة المستخدم مباشرة حتى المتصفح يسمح بالمايك
+ if(!welcomed){welcomed=true;welcome();}else{face('listening');restingCaption();}
+}
+
+// «↩ رجوع»: يطلع من أي حالة (السمع، الحچي، الشاشة، المناقصة المحددة بالخادم) ويبدي محادثة جديدة.
+function goHome(){
+ stopListening();stopSpeech();closeBoard();
+ conversationId=crypto.randomUUID();syncedId='';selected=null;results=null;
+ $('typeInput').value='';restingCaption();
+}
+
+// ---------- الأوامر ----------
+async function handle(text){
+ const command=String(text||'').trim();
+ if(!command||command.length>1200||!role)return;
+ const local=classifyOfficeCommand(command)||stageCommand(command);
+ // أوامر الشاشة والصوت محلية: صفر استدعاءات ذكاء اصطناعي
+ if(local)return runLocal(local);
+ return submit(command);
+}
+async function runLocal(c){
+ switch(c.type){
+  case 'stop':stopSpeech();setAuto(false);restingCaption();return;
+  case 'pause':setAuto(false);return;
+  case 'resume':setAuto(true);return;
+  case 'show_home':closeBoard();say('حاضر.');return;
+  case 'show_tenders':filter={governorate:'',query:''};results=null;closeDetail();selected=null;await openBoard();
+   say('حاضر، هاي شاشة المناقصات. '+countPhrase(boardStats(feed).open)+'.');return;
+  case 'filter_governorate':{
+   const name=MEMORY_GOVERNORATES[c.governorate]||c.governorate;
+   filter={governorate:name,query:''};results=null;closeDetail();selected=null;await openBoard();
+   say(`حاضر، هاي مناقصات ${name}. ${countPhrase(rows.length)}.`);return;}
+  case 'open':if(!boardShown())await openBoard();openRow(c.number,{speak:true});return;
+  case 'open_selected':if(selected)openRow(selected.number,{speak:true});else say('حددلي المناقصة برقمها، مثلاً «افتح مناقصة 2».');return;
+  case 'read_selected':if(selected)readRow(selected);else say('ماكو مناقصة مفتوحة. گول «افتح مناقصة» ورقمها.');return;
+  case 'deadline_selected':say(selected?selected.due.label:'ماكو مناقصة مفتوحة بعد.');return;
+  case 'download_selected':say(selected&&documentLinks(selected.tender).length?'رابط الملف موجود بالتفاصيل على الشاشة.':'ماكو ملف أصلي متاح بالبيانات، وما أنزّل ملف غير موثّق.');return;
+  case 'print_selected':say('الطباعة ما تصير بالصوت. تحتاج موافقة المدير من التلغرام.');return;
+  case 'fullscreen':toggleFullscreen();return;
+  case 'sound_check':{const tone=playTestTone();setTimeout(()=>say('هلا بيك، آني سهيل. إذا تسمعني فالصوت تمام.'),tone?650:0);return;}
+  case 'notifications':await readNotifications();return;
+ }
+}
+const turn=(text,action=null)=>api.turn({request_id:crypto.randomUUID(),conversation_id:conversationId,text,client:'aqsa-live',...(action?{action}:{})});
+// طلبات تحتاج مناقصة محددة عند الخادم (حللها، احسب الكلفة، جهّز…)
+const NEEDS_SELECTION=/(?:حلل|تحليل|تفاصيل|اشرح|تكلف|كلف|سعر|احسب|جهز|حضر|رتب|ندخل|تخويل|تمديد|موردين|مستندات|وثائق)/u;
+async function submit(text){
+ if(busy)return;
+ if(!await showSession()){say('انتهت الجلسة، سجّل دخولك من جديد.');return;}
+ busy=true;face('thinking');caption('…');
+ try{
+  if(NEEDS_SELECTION.test(normalizeSpeech(text)))await ensureServerSelection();
+  const r=await turn(text);
+  const result=presentationForTurn(r);
+  if(result.kind==='tender_list'){syncedId='';await showResults(result.items,result.total);}
+  else if(result.kind==='idle')closeBoard();
+  // ماكو بطاقات: تفاصيل النتيجة (التحليل، الكلفة، الحالة) تنقرا بعد جواب الخادم
+  const details=result.kind==='tender_list'||result.kind==='idle'?'':spokenSummary(insightModel(r.data));
+  say(String(r.speech_text||'ما وصلني رد من الخادم.')+(details?' '+details:''));
+  if(r.job?.job_id)watchJob(r.job.job_id);
+ }catch(e){
+  if(e instanceof AuthRequired){lock();return;}
+  say('ما گدرت أوصل لخادم الشركة. جرّب مرة ثانية.');
+ }finally{busy=false;if(!isSpeaking)face(micRequested?'listening':'idle');}
+}
+// المناقصة المفتوحة بالشاشة لازم يعرفها الخادم حتى «حللها» تشتغل عليها. الخادم يقبل بس مناقصة طلعت ببحث
+// بنفس المحادثة، فإذا ما طالعة: بحث صامت بقطعة من عنوانها، وبعدين تحديدها. ماكو حچي ولا شي ينحفظ.
+async function ensureServerSelection(){
+ const t=selected?.tender;
+ if(!t||syncedId===t.id)return;
+ try{
+  if(!results?.items?.some(x=>x.id===t.id)){
+   const phrase=searchPhrase(t.title)||searchPhrase(t.issuer);
+   if(!phrase)return;
+   const found=await turn('دور مناقصات '+phrase);
+   if(!(found?.data?.items||[]).some(x=>x?.id===t.id))return;
+  }
+  const opened=await turn('افتح المناقصة المحددة',{type:'open_tender',tender_id:t.id});
+  if(opened?.data?.kind==='get_tender_details')syncedId=t.id;
+ }catch(e){if(e instanceof AuthRequired)throw e;}
+}
+const JOB_DONE={completed:'خلصت المهمة',failed:'المهمة ما كملت',cancelled:'المهمة انلغت'};
+function watchJob(id){
+ const poll=async()=>{
+  if(!role)return;
+  try{
+   const j=await api.job(id);
+   if(JOB_DONE[j.state]){const m=jobResultModel(j);say(JOB_DONE[j.state]+(m?.title?': '+m.title:'')+'.');return;}
+   setTimeout(poll,6000);
+  }catch(e){if(e instanceof AuthRequired)lock();}
+ };
+ setTimeout(poll,4000);
+}
+async function readNotifications(){
+ try{
+  const response=await fetch(notificationApi+'?limit=5',{credentials:'same-origin',cache:'no-store'});
+  if(response.status===401){lock();return;}
+  if(response.status===503){say('صندوق الإشعارات مو مفعّل على الخادم بعد.');return;}
+  if(!response.ok)throw new Error('notifications');
+  const payload=await response.json();
+  const unread=(Array.isArray(payload.items)?payload.items:[]).filter(x=>x&&x.read_at===null);
+  if(!unread.length){say('ماكو إشعارات جديدة.');return;}
+  say(`عندك ${unread.length} إشعار. `+unread.map(x=>String(x.text||'إشعار عمل').slice(0,160)).join('. '));
+ }catch{say('ما گدرت أقرأ الإشعارات هسة.');}
+}
+async function checkNotifications(){
+ if(!role)return;
+ try{
+  const r=await fetch(notificationApi+'/unread-count',{credentials:'same-origin',cache:'no-store'});
+  if(!r.ok)return;
+  const {unread}=await r.json();
+  if(!Number.isSafeInteger(unread))return;
+  if(unreadSeen!==null&&unread>unreadSeen&&welcomed&&!isSpeaking&&!busy)say(`عندك إشعار جديد. گول «شنو الإشعارات».`);
+  unreadSeen=unread;
+ }catch{}
+}
+
+// ---------- شاشة المناقصات ----------
+const boardShown=()=>!$('board').hidden;
+async function loadFeed({force=false}={}){
+ if(!role)return;
+ if(!force&&feed.length&&Date.now()-feedAt<FEED_TTL)return;
+ if(feedLoading)return feedLoading;
+ feedLoading=(async()=>{
+  try{
+   const items=[];let total=0;
+   for(let page=0;page<FEED_PAGES;page++){
+    const data=await api.getTenderPage({page,pageSize:100});
+    items.push(...data.items);total=data.total;
+    if(items.length>=data.total||!data.items.length)break;
+   }
+   feed=items;feedTotal=total;feedAt=Date.now();
+  }catch(e){if(e instanceof AuthRequired)lock();}
+  finally{feedLoading=null;}
+ })();
+ return feedLoading;
+}
+async function openBoard(){
+ document.body.classList.add('board-open');$('board').hidden=false;caption('');
+ await loadFeed();paintBoard();setAuto(true);
+}
+function closeBoard(){
+ closeDetail();$('board').hidden=true;document.body.classList.remove('board-open');stopAuto();
+ results=null;selected=null;if(role)restingCaption();
+}
+async function showResults(items,total){
+ results={items,total};filter={governorate:'',query:''};closeDetail();selected=null;await openBoard();
+}
+function paintBoard(){
+ const source=results?results.items:feed;
+ rows=boardRows(source,filter);
+ const s=boardStats(feed);
+ $('sOpen').textContent=s.open;$('sKirkuk').textContent=s.kirkuk;$('sWeek').textContent=s.week;$('sUrgent').textContent=s.urgent;
+ const govs=$('bGovs');govs.replaceChildren();
+ for(const g of [{name:'',count:s.open},...boardGroups(feed)]){
+  const b=el('button','b-gov');b.type='button';b.setAttribute('aria-pressed',String(!results&&filter.governorate===g.name));
+  b.append(el('span','',g.name||'الكل'),el('b','',g.count));
+  b.addEventListener('click',()=>{results=null;filter={...filter,governorate:g.name};paintBoard();holdAuto();});
+  govs.append(b);
+ }
+ $('bTitle').textContent=results?`نتائج طلبك (${results.total})`:`${filter.governorate||'كل المحافظات'} (${rows.length})`;
+ // إذا المصدر أكبر من اللي انحمّل نگولها صراحة، ما نخفي العدد
+ $('bUpdated').textContent=(feedTotal>feed.length?`أول ${feed.length} من ${feedTotal} · `:'')+(feedAt?'آخر تحديث '+clockText(new Date(feedAt)):'');
+ const list=$('bRows');list.replaceChildren();
+ for(const row of rows){
+  const li=el('li','b-row tone-'+row.due.tone);li.dataset.tenderId=row.tender.id;li.tabIndex=0;
+  li.classList.toggle('selected',selected?.tender.id===row.tender.id);
+  const body=el('div','b-body');
+  body.append(el('span','b-gov-tag'+(row.kirkuk?' kirkuk':''),row.tender.governorate),el('span','b-title',row.tender.title),el('span','b-issuer',row.tender.issuer||'جهة غير مذكورة'));
+  const due=el('div','b-due');due.append(el('b','',row.due.label),el('small','',row.tender.closing_date||''));
+  li.append(el('span','b-num',row.number),body,due);
+  const open=()=>openRow(row.number,{speak:false});
+  li.addEventListener('click',open);
+  li.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
+  list.append(li);
+ }
+ if(!rows.length)list.append(el('li','b-empty',feed.length||results?'ماكو مناقصات مطابقة.':'جاري تحميل المناقصات…'));
+ const ticker=$('bTicker');ticker.replaceChildren();
+ for(const line of tickerItems(boardRows(feed))) ticker.append(el('span','',line));
+}
+function openRow(number,{speak}){
+ const row=rows[number-1];
+ if(!row){say(`ماكو مناقصة رقم ${number} بالقائمة الحالية.`);return;}
+ selected=row;setAuto(false);
+ for(const li of $('bRows').children)li.classList.toggle('selected',li.dataset.tenderId===row.tender.id);
+ $('bRows').children[number-1]?.scrollIntoView({behavior:'smooth',block:'center'});
+ showDetail(row);
+ if(speak)readRow(row);
+}
+function readRow(row){
+ say(`مناقصة رقم ${row.number}. ${row.tender.title}. ${row.tender.governorate}. الجهة ${row.tender.issuer||'غير مذكورة'}. ${row.due.label}.`);
+}
+function documentLinks(item){
+ const links=[];
+ const add=(label,raw)=>{try{const u=new URL(String(raw||''));if(u.protocol==='https:'&&!u.username&&!u.password)links.push([label,u.href]);}catch{}};
+ add('↗ صفحة المنصة',item.source_url);
+ for(const key of ['document_url','attachment_url','file_url'])add('⇩ ملف المناقصة',item[key]);
+ return links;
+}
+function showDetail(row){
+ const item=row.tender;
+ $('dNum').textContent='مناقصة '+row.number;$('dTitle').textContent=item.title;
+ $('dIssuer').textContent=item.issuer||'جهة غير مذكورة';$('dDue').textContent=row.due.label+(item.closing_date?' · '+item.closing_date:'');
+ const fields=[['المحافظة',item.governorate],['الرقم',item.id],['القطاع',item.sector],['المصدر',item.source_name||'غير مذكور'],['التحقق من المصدر',sourceLabel(item)]];
+ const dl=$('dFields');dl.replaceChildren();
+ for(const [k,v] of fields)dl.append(el('dt','',k),el('dd','',v||'غير متوفر'));
+ const links=$('dLinks');links.replaceChildren();
+ for(const [label,href] of documentLinks(item)){const a=el('a','',label);a.href=href;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}
+ $('bDetail').hidden=false;
+}
+function closeDetail(){$('bDetail').hidden=true;}
+
+// القائمة تمشي لحالها ببطء، وتوكف لمّا تلمسها أو تفتح مناقصة
+function setAuto(on){autoPlaying=on;stopAuto();if(on)startAuto();}
+function holdAuto(ms=6000){holdUntil=Date.now()+ms;}
+function stopAuto(){if(autoFrame)cancelAnimationFrame(autoFrame);autoFrame=0;autoFrameAt=0;}
+function startAuto(){
+ if(autoFrame||!autoPlaying||!boardShown()||document.hidden||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+ autoFrameAt=0;autoFrame=requestAnimationFrame(step);
+}
+function step(ts){
+ autoFrame=0;
+ if(!autoPlaying||!boardShown()||document.hidden)return;
+ const v=$('bViewport');
+ if(!autoFrameAt)autoFrameAt=ts;
+ const dt=Math.min(65,ts-autoFrameAt);autoFrameAt=ts;
+ if(Date.now()>holdUntil&&$('bDetail').hidden&&v.scrollHeight>v.clientHeight+1){
+  const max=v.scrollHeight-v.clientHeight;
+  if(v.scrollTop<max-2){v.scrollTop=Math.min(max,v.scrollTop+SCROLL_PX_PER_S*dt/1000);autoEndAt=0;}
+  else if(!autoEndAt)autoEndAt=ts;
+  else if(ts-autoEndAt>2500){autoEndAt=0;v.scrollTop=0;}
+ }
+ autoFrame=requestAnimationFrame(step);
+}
+const clockText=d=>new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Baghdad'}).format(d);
+function paintClock(){
+ const now=new Date();
+ $('bClock').textContent=clockText(now);
+ $('bDate').textContent=new Intl.DateTimeFormat('ar-IQ',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Baghdad'}).format(now);
+}
+function toggleFullscreen(){
+ if(!document.fullscreenElement&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>say('المتصفح منع ملء الشاشة.'));
+ else if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
+}
+
+// ---------- الربط ----------
+$('suhail').addEventListener('click',toggleListening);
+$('typeBox').addEventListener('submit',e=>{e.preventDefault();const t=$('typeInput').value;$('typeInput').value='';void handle(t);});
+$('homeBtn').addEventListener('click',goHome);
+if(embedded){const a=$('authWall').querySelector('a');a.href='/';a.target='_top';}
+$('logout').addEventListener('click',async()=>{try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
+$('bClose').addEventListener('click',closeBoard);
+$('dClose').addEventListener('click',()=>{closeDetail();setAuto(true);});
+let searchTimer=null;
+$('bSearch').addEventListener('input',()=>{if(searchTimer)clearTimeout(searchTimer);searchTimer=setTimeout(()=>{filter={...filter,query:$('bSearch').value};paintBoard();},250);});
+for(const ev of ['wheel','touchstart','pointerdown'])$('bViewport').addEventListener(ev,()=>holdAuto(),{passive:true});
+document.addEventListener('keydown',e=>{
+ const typing=/^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||'');
+ if(e.key==='/'&&!typing&&role){e.preventDefault();showTyping();return;}
+ if(e.key==='Escape'){
+  if(!$('bDetail').hidden){closeDetail();setAuto(true);return;}
+  if(boardShown()){closeBoard();return;}
+  if(isSpeaking)stopSpeech();
+ }
+});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){stopAuto();if(micRequested)pauseRecognition();}
+ else{if(autoPlaying)startAuto();if(micRequested)planRestart(400);if(role)void loadFeed().then(()=>{if(boardShown())paintBoard();});}
+});
+paintClock();setInterval(paintClock,15000);
+setInterval(()=>{if(role&&boardShown())void loadFeed({force:true}).then(paintBoard);},FEED_TTL);
+setInterval(()=>void checkNotifications(),60000);
+void showSession().then(ok=>{
+ restingCaption();
+ if(ok){void loadFeed();void checkNotifications();}
+});

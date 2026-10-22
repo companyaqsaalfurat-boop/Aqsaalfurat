@@ -1,0 +1,26 @@
+AQSA ONE | Agent 3 | Suhail Smart Notifications V2
+
+Local feature branch: feature/suhail-notifications-v2
+Local feature commit: 0ccd2a8a58c0ae23fab45ed045bed7ac5fb3be76
+Local artificial ZIP snapshot baseline: 282c55ead9f7991b8fcf0346b221eadfaa1f4122
+
+IMPORTANT: The uploaded source ZIP has no Git history. This local baseline is
+NOT the shared BASE_SHA from parallel agents. No GitHub PR, remote push or
+production deployment was performed.
+
+Integration:
+- From the real remote repository worktree checked out at the agreed shared BASE_SHA:
+    git apply --check suhail_notifications_agent3_v2.patch
+    git apply suhail_notifications_agent3_v2.patch
+  OR:
+    git am suhail_notifications_agent3_v2.patch
+- Resolve any file collisions and run tests.
+- Review docs/aqsa-next/notifications/HANDOFF.md before wiring.
+- Node 22, test command:
+    node --test bot/cloudflare/suhail-notifications/test/*.test.mjs
+- No existing source files from uploaded ZIP were altered.
+- Migration file is REVIEW_ONLY, do not run on production.
+
+Tests: 22/22 own; 45/45 existing executor.
+Web Push not activated without server VAPID / provider.
+Telegram uses legacy transport only through trusted adapter.

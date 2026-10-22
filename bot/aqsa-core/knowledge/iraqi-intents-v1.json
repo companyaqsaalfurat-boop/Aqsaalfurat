@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "source": "fixture:synthetic-only",
+    "observed_at": "2026-10-20T00:00:00Z",
+    "validation_status": "synthetic"
+  },
+  "executability": "never_direct",
+  "normalization": [
+    "strip_diacritics_and_tatweel",
+    "normalize_alef_ya_ta_marbuta",
+    "collapse_whitespace"
+  ],
+  "patterns": [
+    {
+      "id": "PATTERN_PRINT",
+      "canonical_intent": "print_document",
+      "examples": [
+        "اطبع الكتاب",
+        "طلعلي نسخة ورقية",
+        "دز الملف للطابعة"
+      ],
+      "requires_authenticated_approval": true,
+      "ambiguity": "النفي والإلغاء يوقفان التحويل إلى أمر",
+      "review_status": "needs_review"
+    },
+    {
+      "id": "PATTERN_AUTH",
+      "canonical_intent": "prepare_authorization_draft",
+      "examples": [
+        "سويلي تخويل",
+        "جهز كتاب تخويل",
+        "أريد تخويل للمناقصة"
+      ],
+      "requires_authenticated_approval": false,
+      "ambiguity": "إعداد المسودة فقط، لا إصدار كتاب رسمي",
+      "review_status": "needs_review"
+    },
+    {
+      "id": "PATTERN_EXT",
+      "canonical_intent": "prepare_extension_draft",
+      "examples": [
+        "جهز طلب تمديد",
+        "كتاب تمديد"
+      ],
+      "requires_authenticated_approval": false,
+      "ambiguity": "الجهة والموعد مطلوبان",
+      "review_status": "needs_review"
+    },
+    {
+      "id": "PATTERN_COST",
+      "canonical_intent": "estimate_cost",
+      "examples": [
+        "احسب الكلفة",
+        "شكد نحتاج فلوس"
+      ],
+      "requires_authenticated_approval": false,
+      "ambiguity": "لا تسعير بلا BOQ وأسعار موثقة",
+      "review_status": "needs_review"
+    },
+    {
+      "id": "PATTERN_SUP",
+      "canonical_intent": "search_suppliers",
+      "examples": [
+        "دورلي مصنع",
+        "شوف مصانع تركيا"
+      ],
+      "requires_authenticated_approval": false,
+      "ambiguity": "البحث المحفوظ مو مساوي بحث مباشر",
+      "review_status": "needs_review"
+    },
+    {
+      "id": "PATTERN_ANALYZE",
+      "canonical_intent": "analyze_tender",
+      "examples": [
+        "حلللي هاي المناقصة",
+        "شروطها",
+        "تنفعنا"
+      ],
+      "requires_authenticated_approval": false,
+      "ambiguity": "مرجع المناقصة من جلسة Backend مصادق عليها",
+      "review_status": "needs_review"
+    }
+  ],
+  "notes": "Patterns are suggestions only; approval and legal interpretation are external."
+}

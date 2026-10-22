@@ -1,0 +1,15 @@
+# SUHAIL V2 + R3 + R4.1/R4.2 + SCALABLE TENDERS R4.3 — LOCAL STAGING ONLY
+# NO-GO PRODUCTION. Derived from uploaded archives, not verified against latest GitHub HEAD.
+# npm run build: Exit 0; npm run check: 276 PASS / 0 FAIL / 21 SKIP / 297 JavaScript tests.
+# Python: 3 unittests PASS, py_compile PASS, basic secret scan PASS; incidental spreadsheet warmup stderr.
+# npm run test:integration: 72 PASS; overlaps main tests, DO NOT SUM.
+# R4.3: 25-row remote pages; unbounded-by-2000 conversation navigation (20/page);
+# rotating 20-at-a-time ticker; preserved memory, notifications, security gates.
+# CAUTION: backend still loads/canonicalizes full available source at each page request;
+# tender engine currently enforces a protective 10,000-record input limit.
+# No staging cloud test, physical Windows/TV/browser test, production deployment, paid API or printing.
+# Read docs/aqsa-next/R4_3_SCALABLE_TENDERS_REPORT_AR.md.
+sha256_inventory_file: docs/aqsa-next/R4_3_SOURCE_INVENTORY_SHA256.json
+sha256_inventory: 7ea903e6f4837871b0cba4ef8c7f2cf4d01b45097f82674dba8660f5c7e23d8c
+sha256_generated_worker: 56e52455aa24a5d29b8cfd5a9d460c0ff5fadb6de265b58c43b089d88cf80814
+file_count_excluding_manifest_and_inventory: 283

@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-INSTALL_FILES = ["README.md", "install.cmd", "install.ps1", "uninstall.cmd", "agent.ps1", "launcher.ps1", "VERSION"]
+INSTALL_FILES = ["README.md", "install.cmd", "install.ps1", "uninstall.cmd", "agent.ps1", "launcher.ps1", "VERSION", "live-setup.ps1"]
 # launcher.ps1 ما يتحدث عن بعد: هو اللي يرجّع النسخة القديمة إذا الجديدة خربت
 UPDATE_FILES = ["agent.ps1", "VERSION"]
 

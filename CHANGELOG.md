@@ -1,3 +1,14 @@
+## 2026-10-21 — Security Round 3 (test-only)
+- Fixed real `/office/ai` tender-analysis tagging; differentiated 422 manager review validation errors.
+- Routed sensitive device ACK through the serialized decision Durable Object; blocks revocation-before-ACK.
+- Added isolated staging template and guard; production release remains NO-GO (source provenance, live testing, account security).
+
+## 2026-10-21 — SUHAIL SECURITY ROUND 2 (TEST ONLY)
+- Strong, serialized per-tender decision gate via a Cloudflare Durable Object; fail-closed authorization.
+- Atomic D1 decision + audit batch; fail-closed LIVE decisions when bindings are missing.
+- Added transactional rollback, outage, simulated multi-region stale KV and concurrent decision tests.
+- No production deployment. See `docs/security/ROUND2_AR.md` for blocking issues.
+
 # Changelog — AQSA NEXUS COMMAND V2
 
 ## 3.0.0 — 2026-10-19 (أقصى ون: المكتب 3D داخل التطبيق)

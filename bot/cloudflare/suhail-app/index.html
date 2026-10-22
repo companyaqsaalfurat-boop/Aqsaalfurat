@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#071226">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="سُهيل — مساعد شركة أقصى الفرات: احچي وياه، وهو يعرض المناقصات">
+  <link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/suhail-app/manifest.webmanifest">
+  <link rel="stylesheet" href="/suhail-app/styles.css">
+  <script type="module" src="/suhail-app/src/app.mjs"></script>
+  <title>سُهيل | أقصى الفرات</title>
+</head>
+<body class="stage-home">
+<!-- سُهيل: صورته بس. دوسة عليه = يسمعك، ولمّا يحچي يتحرك وياه. -->
+<main id="stage" class="stage">
+  <button type="button" id="suhail" class="suhail is-idle" aria-label="احچي ويا سُهيل — دوس حتى يسمعك" aria-describedby="caption">
+    <svg viewBox="0 0 240 240" class="face" aria-hidden="true" focusable="false">
+      <defs>
+        <radialGradient id="faceFill" cx="42%" cy="32%" r="78%"><stop offset="0" stop-color="#27406f"/><stop offset=".6" stop-color="#132449"/><stop offset="1" stop-color="#0a1530"/></radialGradient>
+        <linearGradient id="ringGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6dfa6"/><stop offset=".5" stop-color="#d4a94f"/><stop offset="1" stop-color="#8a6420"/></linearGradient>
+        <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#d9b46a" stop-opacity=".0"/><stop offset=".8" stop-color="#d9b46a" stop-opacity=".28"/><stop offset="1" stop-color="#d9b46a" stop-opacity="0"/></radialGradient>
+      </defs>
+      <circle class="halo" cx="120" cy="120" r="118" fill="url(#glow)"/>
+      <circle class="wave w1" cx="120" cy="120" r="104"/>
+      <circle class="wave w2" cx="120" cy="120" r="104"/>
+      <circle class="ring" cx="120" cy="120" r="100" fill="none" stroke="url(#ringGold)" stroke-width="6"/>
+      <circle class="head" cx="120" cy="120" r="94" fill="url(#faceFill)"/>
+      <path class="star" d="M120 44 L125 59 L140 64 L125 69 L120 84 L115 69 L100 64 L115 59 Z" fill="url(#ringGold)"/>
+      <g class="eyes">
+        <ellipse class="eye" cx="88" cy="112" rx="10" ry="13"/>
+        <ellipse class="eye" cx="152" cy="112" rx="10" ry="13"/>
+        <circle class="spark" cx="92" cy="107" r="3"/><circle class="spark" cx="156" cy="107" r="3"/>
+      </g>
+      <g class="mouth">
+        <path class="smile" d="M92 156 Q120 176 148 156" fill="none" stroke-width="6" stroke-linecap="round"/>
+        <ellipse class="talk" cx="120" cy="160" rx="18" ry="11"/>
+      </g>
+      <g class="think"><circle cx="120" cy="18" r="5"/><circle cx="222" cy="120" r="5"/><circle cx="120" cy="222" r="5"/><circle cx="18" cy="120" r="5"/></g>
+    </svg>
+  </button>
+  <p id="caption" class="caption" role="status" aria-live="polite">دوس عليّ وأحچي</p>
+  <!-- مو بس حچي: تكدر تكتب، و«رجوع» يطلعك من أي حالة (الشاشة، السمع، المناقصة المحددة) ويرجعك لسُهيل من جديد. -->
+  <div id="controls" class="controls" hidden>
+    <form id="typeBox" class="type-box">
+      <label for="typeInput" class="visually-hidden">اكتب لسُهيل</label>
+      <input id="typeInput" type="text" maxlength="1200" autocomplete="off" enterkeyhint="send" placeholder="اكتب لسُهيل… مثلاً «تقرير حالة اللابتوب»">
+      <button type="submit" class="ctl send" aria-label="دز">➤</button>
+    </form>
+    <button type="button" id="homeBtn" class="ctl" title="اطلع من الحالة الحالية وارجع لسُهيل">↩ رجوع</button>
+  </div>
+  <p id="deviceMicStatus" class="visually-hidden" aria-live="polite">المايك مطفي</p>
+  <div id="authWall" class="auth-wall" hidden>
+    <a href="/suhail-app/login.html" class="btn primary">تسجيل الدخول</a>
+  </div>
+</main>
+
+<!-- شاشة المناقصات (كانت وركر منفصل): تطلع لمّا تگول «اعرض المناقصات» وترجع بـ«رجعني». -->
+<section id="board" class="board" hidden aria-label="شاشة المناقصات">
+  <header class="b-head">
+    <div class="b-brand"><span class="b-logo" aria-hidden="true">س</span><div><strong>مناقصات اليوم</strong><small>أقصى الفرات · منصة الإعلانات الموحدة</small></div></div>
+    <div class="b-clock"><strong id="bClock">--:--</strong><small id="bDate"></small></div>
+    <button type="button" id="bClose" class="b-close" aria-label="رجوع لسُهيل">✕</button>
+  </header>
+  <aside class="b-side">
+    <div class="b-stats">
+      <div class="b-stat"><strong id="sOpen">—</strong><span>مفتوحة</span></div>
+      <div class="b-stat kirkuk"><strong id="sKirkuk">—</strong><span>كركوك</span></div>
+      <div class="b-stat soon"><strong id="sWeek">—</strong><span>خلال أسبوع</span></div>
+      <div class="b-stat urgent"><strong id="sUrgent">—</strong><span>خلال 3 أيام</span></div>
+    </div>
+    <nav id="bGovs" class="b-govs" aria-label="المحافظات"></nav>
+  </aside>
+  <div class="b-main">
+    <div class="b-listhead">
+      <h2 id="bTitle">كل المحافظات</h2>
+      <label class="b-search"><span class="visually-hidden">بحث بالمناقصات</span><input id="bSearch" type="search" placeholder="دوّر بالعنوان أو الجهة" autocomplete="off"></label>
+      <small id="bUpdated"></small>
+    </div>
+    <div id="bViewport" class="b-viewport" tabindex="0" aria-label="قائمة المناقصات، تمشي لحالها"><ol id="bRows" class="b-rows"></ol></div>
+    <div class="b-ticker" aria-hidden="true"><div id="bTicker" class="b-ticker-track"></div></div>
+  </div>
+  <aside id="bDetail" class="b-detail" hidden aria-labelledby="dTitle">
+    <button type="button" id="dClose" class="b-close" aria-label="سد التفاصيل">✕</button>
+    <span id="dNum" class="d-num"></span>
+    <h3 id="dTitle"></h3>
+    <p id="dIssuer" class="d-issuer"></p>
+    <p id="dDue" class="d-due"></p>
+    <dl id="dFields" class="d-fields"></dl>
+    <div id="dLinks" class="d-links"></div>
+    <p class="d-note">بيانات قائمة المناقصات من الخادم، مو دراسة ولا موافقة رسمية. گول «حللها» أو «احسب الكلفة».</p>
+  </aside>
+</section>
+
+<button type="button" id="logout" class="corner" aria-label="تسجيل الخروج" title="تسجيل الخروج" hidden>⏻</button>
+</body></html>

@@ -48,7 +48,9 @@ def handle(route):
         if path == '/app/office3d.js':
             return route.fulfill(body=(base / 'bot/cloudflare/office3d.js').read_text('utf8'), content_type='text/javascript')
         if route.request.method == 'POST':
-            posts.append(path)
+            # دخول سُهيل (جلسة الخادم) جزء من تسجيل الدخول، مو تعديل بيانات
+            if path != '/api/aqsa/v1/session/login':
+                posts.append(path)
             return route.fulfill(body='{"ok":true}', content_type='application/json')
         key = next((k for k in fx if path.startswith(k)), None)
         return route.fulfill(body=json.dumps(fx[key] if key else {'ok': False, 'error': 'not mocked'}, ensure_ascii=False), content_type='application/json')

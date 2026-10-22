@@ -59,6 +59,7 @@ import mimetypes
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 MIME = {
@@ -326,5 +327,21 @@ def main(argv):
     print(json.dumps(out, ensure_ascii=False, indent=2))
 
 
+def http_error_text(e):
+    """الوسيط يرجّع سبب الرفض بـ JSON حتى ويّا 4xx/5xx؛ نطلّعه بدل Traceback."""
+    try:
+        body = json.loads(e.read().decode("utf-8"))
+        why = body.get("error") or body.get("message") or body
+    except Exception:
+        why = e.reason
+    text = "الوسيط رفض (HTTP %s): %s" % (e.code, why)
+    if why == "LEGACY_KV_QUEUE_DISABLED":
+        text += "\nطابور اللابتوب القديم مطفي بالوسيط (LEGACY_KV_QUEUE_ENABLED مو true)، فأوامر pc ما توصل للابتوب."
+    return text
+
+
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    try:
+        main(sys.argv[1:])
+    except urllib.error.HTTPError as e:
+        sys.exit(http_error_text(e))

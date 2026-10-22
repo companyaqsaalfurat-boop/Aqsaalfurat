@@ -1,0 +1,6 @@
+# SUHAIL SECURITY ROUND 3 TEST-ONLY PATCH
+# EXPECTED BASE ZIP: SUHAIL_SECURITY_ROUND2_FULL_PRIVATE_TEST_ONLY.zip
+# SHA256: 35b4f845555655c257c7a3be9f20ab323c80427d11e212381f81b97083f28644
+# This baseline is informational. Dev Agent does NOT automatically enforce revision match.
+# If your GitHub checkout differs, examine every changed file using SHOW before approval.
+# This patch does not deploy or configure Cloudflare, GitHub or any laptop.

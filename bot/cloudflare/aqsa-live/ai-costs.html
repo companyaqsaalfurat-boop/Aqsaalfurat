@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>سهيل — مصروف الذكاء الاصطناعي</title>
+<link rel="stylesheet" href="/aqsa-live/src/ai-costs.css">
+<script type="module" src="/aqsa-live/src/ai-costs.mjs"></script></head>
+<body><main>
+<header><div><p class="eyebrow">AQSA ONE · للمالك فقط</p><h1>استهلاك الذكاء الاصطناعي</h1></div>
+<a href="/">العودة لسهيل</a></header>
+<p class="hint">هذا التقرير قراءة من سجلات التطبيق فقط، مو فاتورة OpenAI أو Cloudflare. المبالغ بالدولار الأمريكي.</p>
+<div class="controls"><label for="month">شهر التقرير</label><input id="month" type="month"><button id="refresh">تحديث</button></div>
+<p id="state" role="status" aria-live="polite">جاري قراءة البيانات…</p>
+<section id="numbers" hidden aria-label="ملخص الاستهلاك">
+<div class="metric"><span>سقف الميزانية المعتمد</span><strong id="limit"></strong></div>
+<div class="metric"><span>المبلغ المحجوز للحد الآمن</span><strong id="reserved"></strong></div>
+<div class="metric"><span>كلفة الاستعمال المقدّرة</span><strong id="actual"></strong></div>
+<div class="metric"><span>عدد استدعاءات المزود</span><strong id="calls"></strong></div>
+<div class="metric"><span>طلبات صار بيها خطأ</span><strong id="errors"></strong></div>
+</section>
+<p id="warning" role="alert"></p>
+<p class="footer">ماكو زر لتغيير الميزانية أو تفعيل خدمات مدفوعة هنا. التفعيل يحتاج ضبط مفاتيح Cloudflare وموافقة المالك، وترحيل D1 منفصل.</p>
+</main></body></html>

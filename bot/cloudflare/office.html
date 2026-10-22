@@ -597,7 +597,20 @@ const PART = 16*1024*1024; // قطعة الرفع (الوسيط يقبل لحد 
 const OPEN_ST = ["ما تهمنا","اعتذرنا","منتهية","محالة لنا"];
 
 // ---------- helpers ----------
-function store(k, v){ try { if (v === undefined) return localStorage.getItem(k) || ""; if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch(e) { return ""; } }
+let transientOfficePin = "";
+function store(k, v){
+  // Never write the raw office PIN to browser storage; preferences may persist.
+  if(k === "aqsa-office-pin"){
+    if(v === undefined) return transientOfficePin;
+    transientOfficePin = v || ""; return transientOfficePin;
+  }
+  try { if(v === undefined) return localStorage.getItem(k) || "";
+    if(v) localStorage.setItem(k,v); else localStorage.removeItem(k);
+  }catch(e){return "";}
+}
+// Purge PINs retained by earlier versions; never restore them from localStorage.
+try { localStorage.removeItem("aqsa-office-pin"); } catch {}
+
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 function kirkukNow(){
   const parts = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Baghdad",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).formatToParts(new Date());
