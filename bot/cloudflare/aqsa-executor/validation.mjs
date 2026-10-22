@@ -30,11 +30,82 @@ export const JOB_STATES = new Set(['received','approval_required','queued','runn
 export const maxAttemptsFor = type => READ_ONLY_OPERATIONS.has(type)?2:1;
 // Read-only device operations may be re-run after a lost lease; anything else is never auto-retried once acknowledged.
 export const READ_ONLY_OPERATIONS = new Set(['mock_noop','device_status','printer_list']);
-export const DEVICE_OPERATIONS = new Set(['mock_noop','device_status','printer_list','draft_tender_request']);
+export const DEVICE_OPERATIONS = new Set(['mock_noop','device_status','printer_list','draft_tender_request','laptop_command']);
+// Laptop commands moved from the old KV queue onto signed D1 jobs. Every op is a fixed function of the office program;
+// the laptop re-checks every path against its own allowed folders. No free-form command exists.
+const PATH='path',PATH0='path?',FILE='file',FILE0='file?',BOOL='bool?',NUM='num?',CHAT='chat?';
+const T=n=>'text:'+n,T0=n=>'text?:'+n;
+export const LAPTOP_SENSITIVE = new Set(['install','default_printer','clear_queue','close_word','screenshot','wake_time','open_url','update']);
+export const OFFICE_FILE_OPS = new Set(['xlsx_sheets','xlsx_read','xlsx_find','xlsx_set','xlsx_append','xlsx_new','xlsx_add_sheet',
+ 'docx_read','docx_tables','docx_replace','docx_new','docx_append','pptx_read','pptx_replace','pptx_new','pptx_add',
+ 'pdf_info','pdf_text','pdf_merge','pdf_split','pdf_rotate']);
+export const LAPTOP_COMMANDS = Object.freeze({
+ // library (Claude, Codex, the site)
+ roots:{},ls:{path:PATH},find:{path:PATH,pattern:T0(120)},get:{path:PATH},put:{path:PATH,file:FILE,size:NUM},mkdir:{path:PATH},
+ copy:{from:PATH,to:PATH},pdf:{path:PATH,out:PATH0},print:{path:PATH},tender:{path:PATH0,file:FILE0,name:T0(120),dry:BOOL,quiet:BOOL,size:NUM,chat:CHAT},
+ check:{path:PATH},docs:{days:NUM},status:{},printers:{},log:{lines:NUM},zip:{path:PATH,out:PATH0},office:'office',
+ // sensitive: only after the owner taps ✅ in Telegram
+ install:{name:T(40)},default_printer:{name:T(120)},clear_queue:{},close_word:{},screenshot:{},
+ wake_time:{time:'hhmm'},open_url:{url:'url'},update:{version:'version',file:PATH,sha256:'hex64',sig:'hex64',notes:T0(300)},
+ // owner buttons (bot and site)
+ print_test:{chat:CHAT},shutdown:{chat:CHAT},restart:{chat:CHAT},sleep:{chat:CHAT},lock:{chat:CHAT},text:{text:T(300),chat:CHAT},
+ printfile:{file:FILE,name:T(120),size:NUM,chat:CHAT},printpath:{path:PATH,chat:CHAT},voice:{file:FILE,name:T(120),size:NUM,chat:CHAT},
+ volup:{chat:CHAT},voldown:{chat:CHAT},volmute:{chat:CHAT},report_status:{chat:CHAT},report_docs:{chat:CHAT}
+});
+// Ops whose args.file is a file the server keeps for the laptop (update's file is a path on the laptop itself).
+export const LAPTOP_FILE_OPS = new Set(['put','tender','printfile','voice']);
+const LAPTOP_PARAMS_MAX=16000,LAPTOP_RESULT_MAX=60000;
+export const LAPTOP_LEASE_SECONDS=900;
+export const LAPTOP_BLOB_MAX=24*1024*1024; // KV holds 25 MiB per value
+function laptopArgs(op,args){
+ const spec=LAPTOP_COMMANDS[op];
+ if(!spec||!Object.hasOwn(LAPTOP_COMMANDS,op))throw new ApiError('OPERATION_NOT_SUPPORTED',422);
+ if(!isRecord(args))throw new ApiError('INVALID_SCHEMA');
+ if(spec==='office'){
+  // Office/PDF edits run by office.py (fixed functions). Field names are plain words; paths are re-checked on the laptop.
+  if(!OFFICE_FILE_OPS.has(args.op))throw new ApiError('OPERATION_NOT_SUPPORTED',422);
+  const out={};
+  for(const [k,v] of Object.entries(args)){
+   if(!/^[a-z][a-z_]{0,31}$/.test(k))throw new ApiError('INVALID_SCHEMA');
+   if(['path','out','out_dir'].includes(k))out[k]=laptopPath(v);
+   else if(k==='paths'){if(!Array.isArray(v)||!v.length||v.length>50)throw new ApiError('INVALID_SCHEMA');out[k]=v.map(laptopPath);}
+   else out[k]=v;
+  }
+  return out;
+ }
+ strictKeys(args,Object.keys(spec));
+ const out={};
+ for(const [k,kind] of Object.entries(spec)){
+  const v=args[k],optional=kind.endsWith('?')||/^text\?:/.test(kind);
+  if(v===undefined||(optional&&v===''))continue;
+  if(kind===PATH||kind===PATH0)out[k]=laptopPath(v);
+  else if(kind===FILE||kind===FILE0){if(typeof v!=='string'||!/^f[a-z0-9]{8,24}$/.test(v))throw new ApiError('INVALID_FILE');out[k]=v;}
+  else if(kind===BOOL){if(typeof v!=='boolean')throw new ApiError('INVALID_SCHEMA');out[k]=v;}
+  else if(kind===NUM){const n=typeof v==='string'&&/^\d{1,10}$/.test(v)?Number(v):v;if(!Number.isSafeInteger(n)||n<0)throw new ApiError('INVALID_SCHEMA');out[k]=n;}
+  else if(kind===CHAT){if(typeof v!=='string'||!/^-?\d{1,20}$/.test(v))throw new ApiError('INVALID_SCHEMA');out[k]=v;}
+  else if(kind==='hhmm'){if(typeof v!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw new ApiError('INVALID_SCHEMA');out[k]=v;}
+  else if(kind==='url'){if(typeof v!=='string'||v.length>1000||!/^https?:\/\/[^\s]+$/i.test(v))throw new ApiError('INVALID_URL');out[k]=v;}
+  else if(kind==='version'){if(typeof v!=='string'||!/^\d+(\.\d+){1,3}$/.test(v))throw new ApiError('INVALID_SCHEMA');out[k]=v;}
+  else if(kind==='hex64'){if(typeof v!=='string'||!/^[a-f0-9]{64}$/i.test(v))throw new ApiError('INVALID_HASH');out[k]=v.toLowerCase();}
+  else out[k]=text(v,Number(kind.split(':')[1]));
+ }
+ for(const [k,kind] of Object.entries(spec))if(!kind.endsWith('?')&&!/^text\?:/.test(kind)&&out[k]===undefined)throw new ApiError('INVALID_SCHEMA');
+ return out;
+}
+function laptopPath(v){
+ if(typeof v!=='string'||!v.trim()||v.length>400||/[\u0000-\u001f]/.test(v))throw new ApiError('INVALID_PATH');
+ return v;
+}
 const DRAFT_REQUEST_KEYS=['tender_id','company_id','company_key','decision_id','binding_hash','title','number','entity','closing'];
 export function validateOperation(type,params={}) {
   const t = text(type,64);
-  strictKeys(params, t==='record_decision'?['tender_id']:t==='mock_noop'?['label']:t==='create_draft'?['draft_kind','tender_id','template_ref','output_ref']:t==='print_document'?['document_ref','content_sha256','printer_id']:t==='draft_tender_request'?DRAFT_REQUEST_KEYS:[]);
+  strictKeys(params, t==='record_decision'?['tender_id']:t==='mock_noop'?['label']:t==='create_draft'?['draft_kind','tender_id','template_ref','output_ref']:t==='print_document'?['document_ref','content_sha256','printer_id']:t==='draft_tender_request'?DRAFT_REQUEST_KEYS:t==='laptop_command'?['op','args']:[]);
+  if(t==='laptop_command'){
+    if(typeof params.op!=='string')throw new ApiError('INVALID_SCHEMA');
+    const out={op:params.op,args:laptopArgs(params.op,params.args??{})};
+    if(JSON.stringify(out).length>LAPTOP_PARAMS_MAX)throw new ApiError('PARAMS_TOO_LARGE',413);
+    return {type:t,params:out};
+  }
   if(t==='device_status'||t==='printer_list')return {type:t,params:{}};
   if(t==='draft_tender_request'){
     if(Object.keys(params).length!==DRAFT_REQUEST_KEYS.length)throw new ApiError('INVALID_SCHEMA');
@@ -67,7 +138,21 @@ export function validateResult(type,state,result){
   const num=v=>{if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1e7)throw new ApiError('INVALID_RESULT');return v;};
   if(state!=='completed'){
     if(result==null)return null;
+    if(type==='laptop_command'){
+      // The laptop's own error text (Arabic) is kept so Harith sees why; control characters become spaces.
+      strictKeys(result,['code','message']);
+      return {code:str(result.code,60),...(result.message!==undefined?{message:clampDisplay(typeof result.message==='string'?result.message:'',500)}:{})};
+    }
     strictKeys(result,['code']);return {code:str(result.code,60)};
+  }
+  if(type==='laptop_command'){
+    strictKeys(result,['op','data','blob']);
+    if(!Object.hasOwn(LAPTOP_COMMANDS,result.op)||!isRecord(result.data)||JSON.stringify(result.data).length>LAPTOP_RESULT_MAX)throw new ApiError('INVALID_RESULT');
+    const out={op:result.op,data:result.data};
+    if(result.blob!==undefined){strictKeys(result.blob,['name','size']);
+      if(!Number.isSafeInteger(result.blob.size)||result.blob.size<0||result.blob.size>LAPTOP_BLOB_MAX)throw new ApiError('INVALID_RESULT');
+      out.blob={name:str(result.blob.name,160),size:result.blob.size};}
+    return out;
   }
   if(type==='mock_noop'){if(!isRecord(result)||JSON.stringify(result).length>512)throw new ApiError('INVALID_RESULT');return result;}
   if(type==='device_status'){

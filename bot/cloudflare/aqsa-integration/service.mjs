@@ -3,11 +3,11 @@ import {createRoutes} from '../aqsa-executor/routes.mjs';
 import {runBusinessTool} from '../../aqsa-core/src/index.mjs';
 import {createSessionAuth,json} from './session.mjs';
 import {safeError} from '../aqsa-executor/validation.mjs';
-export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,onJobTransition=null,verifyDraftStart=null}){
+export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null}){
  const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
  const executor=createExecutor({store,ports:{runBusinessTool,businessPorts,...executorPorts},enabledOperations:ops,...(now?{now}:{})});
- const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,...(now?{now}:{})});
+ const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,blobs,...(now?{now}:{})});
  const addons=typeof addonFactory==='function'?addonFactory({auth,store,businessPorts,executor}):null;
  return {executor,auth,async fetch(req){
   try{

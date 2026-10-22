@@ -67,12 +67,21 @@ python3 bridge.py tenders-list
 JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,gov,category,cost,closing(YYYY-MM-DD),link,fit,notes}]}`.
 
 ## Claude ولابتوب المكتب (برنامج AqsaOffice) — اقرا هذا أول
-> ⚠️ **الوضع الحالي (2026-10-23):** الطابور القديم (`LEGACY_KV_QUEUE_ENABLED`) مطفي بقرار حارث، فكل أوامر `bridge.py pc ...` (الطباعة، المصنع، أدوات المكتب، الصوت، الملفات، التحديث عن بعد) **ما توصل** وترجع `LEGACY_KV_QUEUE_DISABLED`. اللابتوب مربوط بـ AQSA LIVE بس، والمسموح: `device_status` و`printer_list` (و`draft_tender_request`). أي تحديث للابتوب ينصّبه حارث بإيده. الكلام اللي تحت عن الأوامر يرجع يصح لمّا تنتقل لـ AQSA LIVE.
+> **الوضع (2026-10-23 بالليل):** الطابور القديم (`LEGACY_KV_QUEUE_ENABLED`) يبقى مطفي بقرار حارث، و**كل أوامر اللابتوب انتقلت لـ AQSA LIVE** (مهمة D1 موقّعة نوعها `laptop_command`). `bridge.py pc ...` والموقع والبوت وزر «اطبع» نفس ما چانوا، بس يشتغلون لمّا حارث يسوي خطوتين: يضيف `laptop_command` لـ `AQSA_DEVICE_OPS` بالوسيط، وينصّب برنامج اللابتوب 2.0 بإيده (`AqsaOffice-laptop.zip` ← `install.cmd` ← Enter لكل سؤال). قبلهن الأوامر ترجع `LEGACY_KV_QUEUE_DISABLED`. بعد 2.0 التحديث عن بعد (`pc update`) يرجع يشتغل بموافقة التلغرام.
 برنامج AqsaOffice منصّب على لابتوب المكتب (`bot/laptop`، DESKTOP-59B2ABG). أي جلسة Claude تكدر تشتغل على اللابتوب كأنها قاعدة عليه، عن طريق `python3 bot/bridge.py pc ...` (يحتاج `PC_KEY` بالبيئة، واللابتوب شغّال ومتصل). التفاصيل الكاملة بقسم «برنامج اللابتوب ومصنع المناقصات» جوّه.
 - **مباشرة (بدون موافقة):** الملفات والأرشيف (roots/ls/find/get/put/mkdir/copy)، **بناء المناقصات بمصنع المناقصات** (`pc tender`) وحفظها بالأرشيف، تحويل Word/Excel/PowerPoint لـ PDF والطباعة على EPSON (`pdf`/`print`)، تعديل Excel/Word/PowerPoint/PDF بدون فتح البرنامج (`pc office`)، فحص المستمسكات وحالة اللابتوب والطابعة.
 - **بموافقة حارث بالتلغرام:** install، open_url، default_printer، clear_queue، close_word، screenshot، wake_time، update.
 - **ما يسويه (مقصود للأمان، لا تحاول تبنيه):** أوامر عشوائية، والتحكم بكروم المسجّل دخوله.
 - طريقة الشغل بالمناقصة: حللها أول ودز الحكم للمدير، وإذا گال «ندخل» ابنيها على اللابتوب واطبعها.
+
+## وضع 2026-10-23 بالليل (أوامر اللابتوب انتقلت لـ AQSA LIVE)
+- بطلب حارث «رجع اللابتوب بكل قوته» و«انقل الأوامر»، بدون ما يتفعّل الطابور القديم: نوع مهمة واحد `laptop_command` بـ D1 ({op, args}). القائمة الثابتة والتحقق من القيم بـ `LAPTOP_COMMANDS` (`bot/cloudflare/aqsa-executor/validation.mjs`): مكتبة Claude (roots ls find get put mkdir copy pdf print tender check docs status printers log zip office)، الحساس (install default_printer clear_queue close_word screenshot wake_time open_url update)، وأزرار البوت والموقع (print_test shutdown restart sleep lock text printfile printpath voice vol* report_status report_docs).
+- الحساس ينحفظ بـ D1 «approval_required» ويوصل لحارث برسالة أزرارها `lvok:`/`lvno:` (صاحب البوت بس، `decideLaptopApproval`). الموافقة من المتصفح مسدودة مثل قبل.
+- الملفات: الوسيط يحفظ الملف بـ KV (رقم `f...`) والمهمة تحمل الرقم بس؛ اللابتوب ينزّله بطلب موقّع `/api/aqsa/v1/agent/blob` (بس وقت المهمة بإيده). ناتج كبير أو ملف (get، صورة الشاشة، قائمة طويلة) يصعد بـ `/agent/upload/<job>` ويرجع للـ bridge والموقع b64 أو JSON مثل قبل. مهلة المهمة 15 دقيقة.
+- `/office/poll` صار نبضة بس إذا الطابور مطفي (`{cmds:[],legacy:false}`)، فتنبيه «انقطع/رجع» رجع يشتغل. اللابتوب 2.0 يسأل AQSA LIVE كل ~10 ثواني.
+- `pc/result?id=job-...` يقرا D1. أي أمر من Claude ما يدز تلغرام؛ أزرار البوت والموقع تبلّغ حارث إذا فشلت.
+- الفحص: `tests/laptop-live-commands.test.mjs` (الوسيط)، و`tests/laptop-live-ps.test.mjs` (PowerShell 7 حقيقي على Linux، `AQSA_PWSH=<pwsh>`؛ فرع screenshot ينشال بالفحص لأن System.Drawing ويندوز بس).
+- **ينتظر حارث:** `AQSA_DEVICE_OPS=device_status,printer_list,laptop_command` بالوسيط، وتنصيب 2.0 يدوي. بعدها: `python3 bot/bridge.py pc status`.
 
 ## وضع 2026-10-23
 - `/` رجع لسُهيل مثل ما چان (رجوع 9fb8d39، فرع `ccr-4382b3ee`): حارث ما قصد التطبيق القديم (hq). اندمج ويه كلشي بطلب حارث «كله ارفعه».

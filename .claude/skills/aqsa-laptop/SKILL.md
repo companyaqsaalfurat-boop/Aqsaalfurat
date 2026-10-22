@@ -7,6 +7,8 @@ description: Operate the Aqsa Al-Furat office laptop (AqsaOffice program) from a
 
 يحتاج `PC_KEY` بالبيئة (تحقق: `env | grep -c PC_KEY`). كل الأوامر: `cd bot && python3 bridge.py pc <أمر>`.
 
+الأوامر تمشي بمهام AQSA LIVE موقّعة (`laptop_command` بـ D1، من 2026-10-23)، مو الطابور القديم. إذا رجع `LEGACY_KV_QUEUE_DISABLED`: يعني `laptop_command` مو مضاف لـ `AQSA_DEVICE_OPS` بالوسيط، أو اللابتوب بعده قبل 2.0. گول لحارث، لا تحاول تفعّل الطابور القديم.
+
 - 🟢 مباشرة: `roots`، `ls <مسار>`، `find <مسار> <نمط>`، `get <مسار> [محلي]`، `put <محلي> <مسار>`، `mkdir`، `copy`، `pdf <ملف>`، `print <مسار>`، `tender <طلب.xlsx>` (المصنع والأدوات)، `office <أمر> ...`، `status`، `printers`، `log`، `zip`.
 - 🟡 بموافقة حارث بالتلغرام: `install`، `update`، `screenshot`، `open_url`، `default_printer`، `clear_queue`، `close_word`، `wake_time`.
 - الأرشيف: `G:\My Drive\أرشيف شركة أقصى الفرات\`. مجلد المصنع: `C:\Users\SK.4.2\Documents\مصنع المناقصات`. مجلد الطباعة: `C:\Users\SK.4.2\Desktop\للطباعة` (أي ملف ينحط بيه ينطبع وينتقل لـ «انطبع» أو «ما انطبع»).

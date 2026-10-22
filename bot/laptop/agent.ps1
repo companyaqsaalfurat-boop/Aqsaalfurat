@@ -1,6 +1,7 @@
 ﻿# برنامج مكتب أقصى الفرات على اللابتوب (ويندوز). ما يستخدم Claude، فما يصرف توكنز.
 #
-# يسأل وسيط Cloudflare كل 5 ثواني عن الأوامر وينفّذها:
+# يسأل وسيط Cloudflare عن الأوامر وينفّذها. من 2.0 كل الأوامر تجي مهام AQSA LIVE موقّعة (قسم «AQSA LIVE adapter» جوّه)،
+# والطابور القديم (/office/poll) يبقى نبضة بس إذا الوسيط طافيه:
 #   - أوامر المكتب (من البوت أو المكتب الافتراضي): طباعة، رسالة، قفل، نوم، إعادة تشغيل، طفي
 #   - مصنع المناقصات: طلب مناقصة (xlsx) ينبني حزمة كاملة وينحفظ بالأرشيف بالدرايف
 #   - «إيد Claude»: مكتبة أوامر ثابتة من جلسة Claude، داخل المجلدات المسموحة بس، وماكو تشغيل كود عشوائي:
@@ -152,6 +153,7 @@ function Safe-Name($name, $fallback) {
 
 # ملف دزّه البوت (محفوظ بالوسيط): ينزل لمسار مؤقت
 function Fetch-File($c) {
+  if ($c.local) { return $c.local }   # نزل قبل بطلب AQSA LIVE موقّع
   $name = Safe-Name $c.name 'ملف'
   $tmp = Join-Path $env:TEMP ('aqsa-' + $c.file + [IO.Path]::GetExtension($name))
   Invoke-WebRequest -Uri "$base/office/file?id=$($c.file)" -Headers $headers -OutFile $tmp -TimeoutSec 1800 -UseBasicParsing
@@ -365,7 +367,8 @@ function Pc-Op($c) {
       $p = Allowed-Path $a.path
       New-Item -ItemType Directory -Force -Path (Split-Path $p -Parent) | Out-Null
       $old = Backup-Existing $p
-      [IO.File]::WriteAllBytes($p, [Convert]::FromBase64String($a.b64))
+      if ($a.local) { Copy-Item -LiteralPath $a.local -Destination $p -Force }
+      else { [IO.File]::WriteAllBytes($p, [Convert]::FromBase64String($a.b64)) }
       return @{ path = $p; backup = $old }
     }
     'mkdir' { $p = Allowed-Path $a.path; New-Item -ItemType Directory -Force -Path $p | Out-Null; return @{ path = $p } }
@@ -391,7 +394,7 @@ function Pc-Op($c) {
         $job = Join-Path $env:TEMP ('aqsa-job-' + $c.id + '.xlsx')
         if ("$($a.name)" -like '*.json') { $job = [IO.Path]::ChangeExtension($job, '.json') }
         [IO.File]::WriteAllBytes($job, [Convert]::FromBase64String($a.b64))
-      } else { $job = Allowed-Path $a.path }
+      } elseif ($a.local) { $job = $a.local } else { $job = Allowed-Path $a.path }
       $fargs = @('build', $job)
       if ($a.dry) { $fargs += '--dry' }
       $r = Run-Tool $job
@@ -400,7 +403,7 @@ function Pc-Op($c) {
       if (-not $a.quiet) {
         $pdf = ''
         if ($r.ok) { $pdf = $r.pdf }
-        if ($isTool) { Report (Tool-Summary $r) '' $pdf } else { Report (Tender-Summary $r) '' $pdf }
+        if ($isTool) { Report (Tool-Summary $r) "$($a.chat)" $pdf } else { Report (Tender-Summary $r) "$($a.chat)" $pdf }
       }
       return $r
     }
@@ -887,7 +890,17 @@ function Watch-Power {
 # والعملية اللي إلها أثر (مسودة) ما تتعاد أبداً حتى لو الوسيط رجّعها.
 # الفحص: tests/aqsa-adapter-ps.check.mjs يشغّل هذا القسم نفسه (بين #region و#endregion).
 $LiveReadOnly = @('mock_noop', 'device_status', 'printer_list')
-$LiveSideEffect = @('draft_tender_request')
+$LiveSideEffect = @('draft_tender_request', 'laptop_command')
+$LiveNeedsStart = @('draft_tender_request')   # مسودة الحزمة تتأكد من قرار المدير قبل ما تبدي
+# أوامر المكتبة (laptop_command): نفس دوال البرنامج اللي چان ينفّذها الطابور القديم، بأسماء ثابتة بس.
+# الوسيط يتأكد من القيم، وهنا كل مسار يمر على Allowed-Path. ماكو أمر حر.
+$LivePcOps = @('roots', 'ls', 'find', 'get', 'put', 'mkdir', 'copy', 'pdf', 'print', 'tender', 'check', 'docs', 'status', 'printers', 'log', 'zip', 'office',
+  'install', 'default_printer', 'clear_queue', 'close_word', 'screenshot', 'wake_time', 'open_url', 'update')
+$LiveButtons = @{ print_test = 'print'; shutdown = 'shutdown'; restart = 'restart'; sleep = 'sleep'; lock = 'lock'; text = 'text'
+  printfile = 'printfile'; printpath = 'printpath'; voice = 'voice'; volup = 'volup'; voldown = 'voldown'; volmute = 'volmute'
+  report_status = 'status'; report_docs = 'docs' }
+$LiveFileOps = @('put', 'tender', 'printfile', 'voice')
+$LiveResultMax = 60000
 $LiveDraftKeys = @('tender_id', 'company_id', 'company_key', 'decision_id', 'binding_hash', 'title', 'number', 'entity', 'closing')
 
 function Live-Hex([byte[]]$b) { return -join ($b | ForEach-Object { $_.ToString('x2') }) }
@@ -911,15 +924,25 @@ function Live-New($origin, $deviceId, $secret, $receipts, $handlers, [switch]$Al
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
   $http = New-Object System.Net.Http.HttpClient
   $http.Timeout = [TimeSpan]::FromSeconds(20)
-  return @{ origin = $o; deviceId = "$deviceId"; secret = "$secret"; receipts = $receipts; handlers = $handlers; http = $http }
+  $big = New-Object System.Net.Http.HttpClient   # ملفات (طباعة، طلب مناقصة، get): لحد 30 دقيقة
+  $big.Timeout = [TimeSpan]::FromMinutes(30)
+  return @{ origin = $o; deviceId = "$deviceId"; secret = "$secret"; receipts = $receipts; handlers = $handlers; http = $http; big = $big }
 }
 
 # طلب موقّع: HMAC-SHA256 على POST + المسار + بصمة الجسم + الوقت + nonce (الوسيط يرفض التكرار والوقت البعيد)
 function Live-Request($live, [string]$action, $body) {
   if ($action -notmatch '^(heartbeat|claim|ack|start|result)$') { throw 'LIVE_BAD_ACTION' }
-  $path = '/api/aqsa/v1/agent/' + $action
   $enc = New-Object System.Text.UTF8Encoding($false)
-  $bytes = $enc.GetBytes((ConvertTo-Json -InputObject $body -Compress -Depth 8))
+  $resp = Live-Send $live ('/api/aqsa/v1/agent/' + $action) $enc.GetBytes((ConvertTo-Json -InputObject $body -Compress -Depth 10)) 'application/json' $live.http
+  $text = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+  $obj = $null
+  if ($text) { try { $obj = $text | ConvertFrom-Json } catch { $obj = $null } }
+  return @{ status = [int]$resp.StatusCode; body = $obj }
+}
+
+function Live-Send($live, [string]$path, [byte[]]$bytes, [string]$type, $client) {
+  if ($path -notmatch '^/api/aqsa/v1/agent/(heartbeat|claim|ack|start|result|blob|upload/job-[0-9a-f-]{36})$') { throw 'LIVE_BAD_ACTION' }
+  $enc = New-Object System.Text.UTF8Encoding($false)
   $sha = [Security.Cryptography.SHA256]::Create()
   try { $bh = Live-Hex $sha.ComputeHash($bytes) } finally { $sha.Dispose() }
   $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
@@ -932,12 +955,25 @@ function Live-Request($live, [string]$action, $body) {
   $req.Headers.Add('X-Aqsa-Nonce', $nonce)
   $req.Headers.Add('X-Aqsa-Signature', $sig)
   $req.Content = New-Object System.Net.Http.ByteArrayContent (, $bytes)
-  $req.Content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue 'application/json'
-  $resp = $live.http.SendAsync($req).GetAwaiter().GetResult()
-  $text = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-  $obj = $null
-  if ($text) { try { $obj = $text | ConvertFrom-Json } catch { $obj = $null } }
-  return @{ status = [int]$resp.StatusCode; body = $obj }
+  $req.Content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue $type
+  return $client.SendAsync($req, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+}
+
+# ملف المهمة (طباعة، صوت، طلب مناقصة، put) من الوسيط، بس وقت ما المهمة بإيدنا (بعد الـ ACK)
+function Live-Download($live, $ctx, [string]$out) {
+  $enc = New-Object System.Text.UTF8Encoding($false)
+  $body = $enc.GetBytes((ConvertTo-Json -InputObject @{ job_id = $ctx.job_id; lease_token = $ctx.lease_token } -Compress))
+  $resp = Live-Send $live '/api/aqsa/v1/agent/blob' $body 'application/json' $live.big
+  if ([int]$resp.StatusCode -ne 200) { throw "الملف ما نزل من الوسيط ($([int]$resp.StatusCode))" }
+  $in = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+  $fs = [IO.File]::Create($out)
+  try { $in.CopyTo($fs) } finally { $fs.Dispose(); $in.Dispose() }
+}
+
+# ناتج كبير (ملف get، صورة الشاشة، قائمة طويلة) يصعد ملف لحاله، والنتيجة تحمل اسمه وحجمه بس
+function Live-Upload($live, $ctx, [byte[]]$bytes) {
+  $resp = Live-Send $live ('/api/aqsa/v1/agent/upload/' + $ctx.job_id) $bytes 'application/octet-stream' $live.big
+  if ([int]$resp.StatusCode -ne 200) { throw "الملف ما صعد للوسيط ($([int]$resp.StatusCode))" }
 }
 
 function Live-ReceiptPath($live, $jobId, [switch]$Done) {
@@ -1009,6 +1045,17 @@ function Live-CheckParams($type, $p) {
     foreach ($k in $keys) { if ($k -ne 'label') { throw 'LIVE_PARAMS' } }
     return @{}
   }
+  if ($type -eq 'laptop_command') {
+    foreach ($k in $keys) { if (@('op', 'args') -notcontains $k) { throw 'LIVE_PARAMS' } }
+    $op = "$($h.op)"
+    if ($LivePcOps -notcontains $op -and -not $LiveButtons.ContainsKey($op)) { throw 'LIVE_PARAMS' }
+    $a = $h.args
+    if ($null -eq $a) { $a = [pscustomobject]@{} }
+    if ($a -isnot [pscustomobject]) { throw 'LIVE_PARAMS' }
+    # ملف الوسيط رقم بس (f + حروف)؛ مسار update يمر على Allowed-Path بالتنفيذ
+    if ($LiveFileOps -contains $op -and $a.file -and "$($a.file)" -notmatch '^f[a-z0-9]{8,24}$') { throw 'LIVE_PARAMS' }
+    return @{ op = $op; args = $a }
+  }
   if ($type -ne 'draft_tender_request') {
     if ($keys.Count) { throw 'LIVE_PARAMS' }
     return @{}
@@ -1052,7 +1099,7 @@ function Live-Tick($live) {
     $r.state = 'executed'; Live-SaveReceipt $live $r; Live-Report $live $r | Out-Null
     return 'refused'
   }
-  if ($side) {
+  if ($LiveNeedsStart -contains $type) {
     # The ACK only acknowledges receipt; it is NOT permission to start.
     # Persist starting BEFORE the network request to avoid retrying on lost replies.
     $r.state = 'starting'; Live-SaveReceipt $live $r
@@ -1072,10 +1119,12 @@ function Live-Tick($live) {
   }
   $r.state = 'executing'; Live-SaveReceipt $live $r
   try {
-    $r.result = & $live.handlers[$type] $params
+    $r.result = & $live.handlers[$type] $params @{ live = $live; job_id = $jid; lease_token = $r.lease_token }
     $r.outcome = 'completed'
   } catch {
     $r.outcome = 'failed'; $r.result = @{ code = 'EXECUTION_FAILED' }
+    # أوامر المكتبة: سبب الفشل (مثل «المسار خارج المجلدات المسموحة») يرجع لحارث أو Claude
+    if ($type -eq 'laptop_command') { $r.result.message = Live-Text ("$_" -replace '[\x00-\x1f]', ' ') 500 }
     if (Get-Command Log -ErrorAction SilentlyContinue) { Log "live $type failed: $_" }
   }
   $r.state = 'executed'; Live-SaveReceipt $live $r
@@ -1084,6 +1133,51 @@ function Live-Tick($live) {
 }
 
 function Live-Text($v, $n) { $t = "$v"; if ($t.Length -gt $n) { $t = $t.Substring(0, $n) }; return $t }
+
+# أمر مكتبة (laptop_command): ينزّل ملف المهمة إذا اكو، ينفّذ نفس دالة البرنامج (Pc-Op أو Run-Command)،
+# والناتج الكبير أو الملف يصعد لحاله. النتيجة: { op; data; blob? }
+function Live-Laptop($p, $ctx) {
+  $op = $p.op
+  $a = $p.args
+  $tmp = $null
+  try {
+    if ($LiveFileOps -contains $op -and $a.file) {
+      $ext = [IO.Path]::GetExtension((Safe-Name $a.name 'ملف'))
+      $tmp = Join-Path $tmpDir ('live-' + $a.file + $ext)
+      Live-Download $ctx.live $ctx $tmp
+      if ($null -ne $a.size -and (Get-Item -LiteralPath $tmp).Length -ne [long]$a.size) { throw 'حجم الملف النازل ما يطابق' }
+      $a | Add-Member -NotePropertyName local -NotePropertyValue $tmp -Force
+    }
+    if ($LiveButtons.ContainsKey($op)) {
+      Run-Command @{ cmd = $LiveButtons[$op]; text = "$($a.text)"; chat = "$($a.chat)"; name = "$($a.name)"; path = "$($a.path)"; local = $tmp }
+      if ($op -eq 'printfile' -or $op -eq 'voice') { $tmp = $null }   # Run-Command نقله لمجلد «انطبع» أو «انشغل»
+      return @{ op = $op; data = @{ done = $true } }
+    }
+    $data = Pc-Op @{ id = 'l' + ($ctx.job_id -replace '[^0-9a-f]', '').Substring(0, 12); op = $op; args = $a }
+    if ($null -eq $data) { $data = @{} }
+    if ($data -isnot [hashtable] -and $data -isnot [pscustomobject]) { $data = @{ value = $data } }
+    $out = @{ op = $op; data = $data }
+    if ($data.b64) {
+      # ملف (get، صورة الشاشة): يصعد بايتات، والنتيجة بدون b64
+      $bytes = [Convert]::FromBase64String($data.b64)
+      Live-Upload $ctx.live $ctx $bytes
+      $name = Live-Text $(if ($data.name) { $data.name } else { 'file' }) 160
+      $out.data = @{ name = $name; path = "$($data.path)"; size = $bytes.Length }
+      $out.blob = @{ name = $name; size = $bytes.Length }
+    } else {
+      $json = ConvertTo-Json -InputObject $data -Depth 10 -Compress
+      if ($json.Length -gt $LiveResultMax) {
+        $jb = (New-Object System.Text.UTF8Encoding($false)).GetBytes($json)
+        Live-Upload $ctx.live $ctx $jb
+        $out.data = @{ truncated = $true }
+        $out.blob = @{ name = 'result.json'; size = $jb.Length }
+      }
+    }
+    return $out
+  } finally {
+    if ($tmp -and $op -ne 'tender') { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+  }
+}
 
 # العمليات الثابتة: كل وحدة تستدعي دالة موجودة بالبرنامج، والنتيجة بحقول محددة بس
 function Live-DefaultHandlers {
@@ -1100,6 +1194,7 @@ function Live-DefaultHandlers {
     'printer_list' = { param($p)
       return @{ printers = @(Printer-List | Select-Object -First 20 | ForEach-Object { @{ name = (Live-Text $_.name 120); default = [bool]$_.default; status = (Live-Text $_.status 60); jobs = [int]$_.jobs } }) }
     }
+    'laptop_command' = { param($p, $ctx) return (Live-Laptop $p $ctx) }
     'draft_tender_request' = { param($p)
       # مسودة «طلب مناقصة» بمجلد «مسودات»: المصنع ما يرقّم ولا يبني ولا يكتب بـ«طلبات»
       $spec = @{ company = $p.company_key; entity = $p.entity; number = $p.number; title = $p.title; closing = $p.closing; ref = $p.decision_id }
@@ -1141,14 +1236,17 @@ Report "💻 اللابتوب اشتغل وبرنامج المكتب متصل (�
 try { Set-PowerPolicy } catch { Log "power policy: $_" }
 $lastBeat = [datetime]::MinValue
 $confirmed = $false
+$legacyOff = $false
 while ($true) {
   try { Watch-Power } catch { Log "power: $_" }
   Flush-Outbox
   $beat = ((Get-Date) - $lastBeat).TotalMinutes -ge 3
   $uri = "$base/office/poll"
   if ($beat) { $uri += '?beat=1' }
-  try {
+  # الطابور القديم مطفي بالوسيط: نسأله بس للنبضة (كل 3 دقايق)، والأوامر تجي من AQSA LIVE
+  if (-not $legacyOff -or $beat) { try {
     $r = Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 20
+    $legacyOff = ($r.legacy -eq $false)
     if ($beat) { $lastBeat = Get-Date }
     if (-not $confirmed) {
       $confirmed = $true
@@ -1157,10 +1255,10 @@ while ($true) {
     foreach ($c in $r.cmds) {
       try { Run-Command $c } catch { Log "cmd failed $($c.cmd): $_"; Report "⚠️ ما تنفّذ: $($c.cmd) $($c.name) — $_" $c.chat }
     }
-  } catch { Log "poll: $_" }
+  } catch { Log "poll: $_" } }
   # بعد تحديث: نطلع، والـ launcher يشغّل النسخة الجديدة
   if ($restartNow) { Report "⬆️ انحطت النسخة الجديدة، البرنامج يعيد تشغيل نفسه"; exit 0 }
-  if ($liveState -and ((Get-Date) - $liveLast).TotalSeconds -ge 15) {
+  if ($liveState -and ((Get-Date) - $liveLast).TotalSeconds -ge $(if ($legacyOff) { 6 } else { 15 })) {
     $liveLast = Get-Date
     try { $lr = Live-Tick $liveState; if ($lr -ne 'idle') { Log "live: $lr" } } catch { Log "live: $_" }
   }

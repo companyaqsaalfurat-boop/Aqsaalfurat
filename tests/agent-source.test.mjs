@@ -8,6 +8,7 @@ test('Worker source rejects disabled uploads before all KV writes',()=>{
     const i=worker.indexOf('async function '+name+'(');
     assert.ok(i>=0,name+' exists');
     const start=worker.slice(i,i+600);
-    assert.match(start,/if \(!legacyKvQueueEnabled\(env\)\) return legacyQueueUnavailable\(\)/);
+    // Nothing is written unless the old queue is on or a signed AQSA LIVE laptop job can carry the file.
+    assert.match(start,/if \(!legacyKvQueueEnabled\(env\) && !liveOn\(env\)\) return legacyQueueUnavailable\(\)/);
   }
 });

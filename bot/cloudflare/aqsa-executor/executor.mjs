@@ -16,7 +16,7 @@ const shownJob=j=>({job_id:j.jobId,state:j.state,title:j.title});
 const shownApproval=a=>({approval_id:a.approvalId,summary:a.summary,expires_at:new Date(a.expiresAt*1000).toISOString()});
 export function createExecutor({store,ports={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000)}) {
  if(!store)throw new Error('STORE_REQUIRED');
- const canExecute=new Set(enabledOperations.filter(t=>['mock_noop','device_status','printer_list','draft_tender_request','record_decision','create_draft','print_document'].includes(t)));
+ const canExecute=new Set(enabledOperations.filter(t=>['mock_noop','device_status','printer_list','draft_tender_request','record_decision','create_draft','print_document','laptop_command'].includes(t)));
  async function business(tool,args,identity,requestId) {
    if(typeof ports.runBusinessTool!=='function')throw new ApiError('BUSINESS_TOOL_UNAVAILABLE',503);
    const output=await ports.runBusinessTool({tool,args,context:{user_id:identity.userId,request_id:requestId,company_id:identity.companyId}},ports.businessPorts);
