@@ -139,19 +139,6 @@ async function dropApproval(env, id) {
   const list = await pendingApprovals(env);
   await env.OFFICE_KV.put('ap:list', JSON.stringify(list.filter(a => a.id !== id)));
 }
-// التطبيق الكامل (hq.html) على / و/hq. سُهيل ينفتح جوّاه بإطار من نفس الأصل، فالمايك مسموح لنفس الأصل بس.
-function hqPage() {
-  return new Response(HQ_HTML, { headers: {
-    'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-store, private',
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'DENY',
-    'Referrer-Policy': 'no-referrer',
-    // سُهيل ينفتح داخل التطبيق بإطار من نفس الأصل، فالمايك مسموح لنفس الأصل بس
-    'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
-    'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'self' https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-  }});
-}
 const DAY = 24 * 3600;
 const FILE_TTL = 3 * 24 * 3600; // ملف الطباعة ينمسح من KV وحده بعد 3 أيام إذا ما انسحب
 
@@ -165,9 +152,14 @@ export default {
     }
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
     if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
-    // بطلب حارث (2026-10-23): الرابط الرئيسي = التطبيق الكامل (المناقصات، القرارات، الإشعارات…)، وسُهيل صفحة جوّاه.
-    // الصفحة نفسها عامة؛ كل البيانات تحتاج رمز المكتب أو جلسة.
-    if (request.method === 'GET' && url.pathname === '/') return hqPage();
+    // AQSA ONE opens directly into Suhail. Only the shell is public; all company data needs a session.
+    if (request.method === 'GET' && url.pathname === '/') {
+      const shell = await liveWorkerFetch(new Request(new URL('/suhail-app/', request.url), request), env, LIVE_ASSETS);
+      const headers = new Headers(shell.headers);
+      headers.set('X-Frame-Options','DENY');
+      if(headers.has('Content-Security-Policy'))headers.set('Content-Security-Policy',headers.get('Content-Security-Policy').replace("frame-ancestors 'self'","frame-ancestors 'none'"));
+      return new Response(shell.body,{status:shell.status,headers});
+    }
     // Deliberately accessed owner-only route. Legacy /hq is retained for compatibility, not navigation.
     if (request.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
       const session = await liveWorkerFetch(new Request(new URL('/api/aqsa/v1/session', request.url), request), env, LIVE_ASSETS);
@@ -183,7 +175,18 @@ export default {
         ...(session.headers.has('set-cookie')?{'Set-Cookie':session.headers.get('set-cookie')}:{})
       }});
     }
-    if (request.method === 'GET' && (url.pathname === '/hq' || url.pathname === '/hq/')) return hqPage();
+    if (request.method === 'GET' && (url.pathname === '/hq' || url.pathname === '/hq/')) {
+      return new Response(HQ_HTML, { headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store, private',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
+        // سُهيل ينفتح داخل التطبيق بإطار من نفس الأصل، فالمايك مسموح لنفس الأصل بس
+        'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
+        'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'self' https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+      }});
+    }
     // التطبيق ينضاف للشاشة الرئيسية بالموبايل مثل تطبيق
     if (request.method === 'GET' && url.pathname === '/manifest.webmanifest') {
       return new Response(JSON.stringify(APP_MANIFEST), { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'max-age=3600' } });
