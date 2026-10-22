@@ -136,9 +136,9 @@ function setView(name){
 async function submit(text,{action=null}={}){
  const command=String(text||'').trim();
  if(!command||command.length>1200||!role)return;
- const local=action?null:classifyOfficeCommand(command);
+ const local=classifyOfficeCommand(command);
   // All safe office/display commands (typed or spoken) stay local: zero LLM calls.
- if(local){void handleScreenCommand(local);return;}
+ if(local&&!action){void handleScreenCommand(local);return;}
  if(messageBusy)return;
  if(!await showSession()){notice('انتهت الجلسة. سجّل الدخول من جديد.');return;}
  setView('chat');
