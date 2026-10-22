@@ -38,9 +38,9 @@ for app_folder in ('aqsa-live', 'suhail-app'):
 assert src.count("'/*LIVE_ASSETS*/'") == 1
 src = src.replace("'/*LIVE_ASSETS*/'", json.dumps(assets, ensure_ascii=False))
 bundled, module_name = bundle_named(here / 'aqsa-integration' / 'worker.mjs')
-live_import = "import {liveWorkerFetch,bindManagerDecision} from './aqsa-integration/worker.mjs';"
+live_import = "import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob} from './aqsa-integration/worker.mjs';"
 assert src.count(live_import) == 1
-src = bundled + '\n' + src.replace(live_import, 'const {liveWorkerFetch,bindManagerDecision} = ' + module_name + ';') + '\nexport const SuhailDecisionGate = ' + module_name + '.SuhailDecisionGate;\n'
+src = bundled + '\n' + src.replace(live_import, 'const {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob} = ' + module_name + ';') + '\nexport const SuhailDecisionGate = ' + module_name + '.SuhailDecisionGate;\n'
 out = here.parent / 'single' / 'worker.js'
 out.write_text(src, encoding='utf-8')
 print('wrote', out, out.stat().st_size, 'bytes')

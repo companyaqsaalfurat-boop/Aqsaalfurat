@@ -1,4 +1,4 @@
-import {liveWorkerFetch,bindManagerDecision} from './aqsa-integration/worker.mjs';
+import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
 const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
@@ -245,6 +245,11 @@ export default {
       const handled = await printButton(env, body);
       if (handled) return new Response('ok', { status: 200 });
     }
+    // «💻 حالة اللابتوب»: تروح مهمة AQSA LIVE موقّعة (D1)، مو الطابور القديم
+    if (body.indexOf('"off:status"') >= 0) {
+      const handled = await liveStatusButton(env, body);
+      if (handled) return new Response('ok', { status: 200 });
+    }
     // موافقة صاحب البوت على أمر حساس
     if (body.indexOf('"pcok:') >= 0 || body.indexOf('"pcno:') >= 0) {
       const handled = await approvalButton(env, body);
@@ -371,6 +376,36 @@ async function printButton(env, body) {
   }
   await enqueue(env, { cmd: 'printpath', path: rec.path, chat: who });
   await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: '🖨️ انرسل للطابعة' });
+  return true;
+}
+
+/** «💻 حالة اللابتوب»: مهمة قراءة بس بـ AQSA LIVE. النتيجة يدزها الوسيط لصاحب البوت لمّا اللابتوب يرد. */
+const LIVE_STATUS_ERRORS = {
+  LIVE_DISABLED: 'AQSA LIVE مطفي بالوسيط',
+  DEVICE_NOT_CONFIGURED: 'مفاتيح الجهاز (AQSA_DEVICE_ID/SECRET) ناقصة بالوسيط',
+  OP_DISABLED: 'device_status مو مضاف لـ AQSA_DEVICE_OPS'
+};
+async function liveStatusButton(env, body) {
+  let u;
+  try { u = JSON.parse(body); } catch (e) { return false; }
+  const cb = u.callback_query;
+  if (!cb || cb.data !== 'off:status') return false;
+  if (String(cb.from && cb.from.id) !== String(env.OWNER_ID)) {
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'اللابتوب لصاحب البوت بس' });
+    return true;
+  }
+  let r;
+  try { r = await queueOwnerDeviceJob(env, 'device_status'); } catch (e) { r = { ok: false, error: 'LIVE_ERROR' }; }
+  if (!r.ok) {
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: '⚠️ ما انرسل' });
+    await tellOwner(env, '⚠️ ما انرسل «💻 حالة اللابتوب»: ' + (LIVE_STATUS_ERRORS[r.error] || r.error));
+    return true;
+  }
+  await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: '⏳ طلبت الحالة من اللابتوب' });
+  const seen = r.lastSeen ? new Date(r.lastSeen * 1000).toLocaleString('en-GB', { timeZone: 'Asia/Baghdad' }) : 'ولا مرة';
+  await tellOwner(env, r.online
+    ? '⏳ طلبت حالة اللابتوب، الجواب يوصلك خلال دقيقة.'
+    : '🔌 اللابتوب مو متصل هسه (آخر إشارة: ' + seen + '). الطلب ينتظر، ويوصلك الجواب أول ما يرجع.');
   return true;
 }
 

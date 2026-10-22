@@ -76,7 +76,7 @@ JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,go
 ## وضع 2026-10-22 (آخر الليل): اللابتوب انربط بـ AQSA LIVE
 - حارث نصّب 1.9 يدوياً، وضاف `AQSA_DEVICE_ID=office-laptop` و`AQSA_DEVICE_SECRET` و`AQSA_DEVICE_OPS=device_status,printer_list` بالوسيط، وشغّل `live-setup.ps1`. الجهاز `office-laptop` ظهر بـ D1 (`aqex_devices`، last_seen حي).
 - `live-setup.ps1` چان بلا BOM ويكسر بـ PowerShell 5.1 (انصلح بفرع `ccr-4382b3ee-s1d5nf`). إذا الحزمة القديمة: `& ([scriptblock]::Create((Get-Content .\live-setup.ps1 -Raw -Encoding UTF8)))`.
-- زر «💻 حالة اللابتوب» بالبوت بعده يمر بالطابور القديم ويرجع 503؛ يحتاج تحويل للطريق الجديد.
+- زر «💻 حالة اللابتوب» بالبوت صار الوسيط يمسكه بنفسه (`liveStatusButton` بـ worker.js، ما يروح لـ Apps Script): يسوي مهمة `device_status` بـ D1 (`queueOwnerDeviceJob`)، ولمّا اللابتوب يرد، `telegramJobResult` يدز الجواب لصاحب البوت. الفحص: `tests/telegram-laptop-status.test.mjs`.
 
 ## وضع 2026-10-22 بالليل (سُهيل للحچي بس + شاشة المناقصات جوّاه)
 - بطلب حارث: واجهة سُهيل (`/` و`/suhail-app/`) صارت صورته بس (SVG بـ `index.html`: يرمش، يسمع، يفكر، يحچي) وكلامه تحتها. ماكو قوائم ولا صفحات. دوسة على الصورة = يسمع؛ إذا المتصفح ما يدعم السمع يطلع مربع كتابة (أو `/`).

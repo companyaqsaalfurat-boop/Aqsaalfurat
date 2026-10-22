@@ -16,6 +16,7 @@ import {createCompanyKnowledge} from '../suhail-memory/knowledge.mjs';
 import {D1NotificationStore} from '../suhail-notifications/src/d1-store.mjs';
 import {createSuhailNotificationEngine} from '../suhail-notifications/src/engine.mjs';
 import {createExecutorJobResolver,notifyJobTransition} from '../suhail-notifications/src/executor-adapter.mjs';
+import {jobResultModel} from '../aqsa-live/src/insight.mjs';
 const GOV={كركوك:'Kirkuk',بغداد:'Baghdad',البصرة:'Basra',نينوى:'Nineveh','صلاح الدين':'Salah al-Din'};
 const ID=/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}$/;
 // Cached projection only. Never crawls, calls AI, invents qualifications or manufactures prices.
@@ -49,6 +50,38 @@ function deviceConfig(env){
  return {[id]:secret};
 }
 const deviceOps=env=>String(env.AQSA_DEVICE_OPS||'').split(',').map(x=>x.trim()).filter(x=>DEVICE_OPERATIONS.has(x));
+// Telegram owner buttons («💻 حالة اللابتوب») ride the signed D1 path, never the legacy KV queue.
+// Only read-only operations the owner already enabled in AQSA_DEVICE_OPS; the result is posted back by telegramJobResult.
+const TG_REQUEST='tg-',TG_DEVICE_OPS=['device_status','printer_list'];
+export async function queueOwnerDeviceJob(env,type){
+ if(env.AQSA_LIVE_ENABLED!=='1'||!env.AQSA_LIVE_DB)return {ok:false,error:'LIVE_DISABLED'};
+ if(!Object.keys(deviceConfig(env)).length)return {ok:false,error:'DEVICE_NOT_CONFIGURED'};
+ if(!TG_DEVICE_OPS.includes(type)||!deviceOps(env).includes(type))return {ok:false,error:'OP_DISABLED'};
+ const store=new D1Store(env.AQSA_LIVE_DB),now=Math.floor(Date.now()/1000);
+ const title=type==='printer_list'?'قائمة الطابعات من اللابتوب (تلغرام)':'تقرير حالة اللابتوب (تلغرام)';
+ const {job}=await store.newJob({userId:'harith',requestId:TG_REQUEST+crypto.randomUUID(),action:'device_report',type,params:{},title,now});
+ const status=await store.deviceStatus(now);
+ return {ok:true,jobId:job.jobId,online:status.online,lastSeen:status.lastSeen};
+}
+/** Message text for a finished Telegram-started job, or null for any other job. */
+export function telegramJobText(job){
+ if(!job||!String(job.requestId||'').startsWith(TG_REQUEST)||!['completed','failed'].includes(job.state))return null;
+ const model=jobResultModel(job);
+ if(!model)return '⚠️ اللابتوب ما كمّل «'+job.title+'»'+(job.error?' ('+job.error+')':'');
+ const rows=model.rows.map(([k,v])=>'• '+k+': '+v);
+ if(job.type==='device_status'&&job.result){
+  const r=job.result,yes=v=>v?'✓':'✗';
+  if(r.word!==undefined||r.python!==undefined||r.google_drive!==undefined)rows.push('• Word '+yes(r.word)+' · Python '+yes(r.python)+' · Drive '+yes(r.google_drive));
+  if(r.print_waiting!==undefined)rows.push('• ينتظر طباعة: '+r.print_waiting);
+ }
+ return '💻 '+model.title+'\n'+(rows.length?rows.join('\n'):'ماكو بيانات');
+}
+async function telegramJobResult(env,job){
+ const text=telegramJobText(job);
+ if(!text||!env.TG_TOKEN||!env.OWNER_ID)return;
+ await fetch('https://api.telegram.org/bot'+env.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({chat_id:env.OWNER_ID,text:text.slice(0,4000)})});
+}
 /** Shared by /office/decide: copies the manager's accepted decision into the bound D1 record (no-op if LIVE is off). */
 export async function bindManagerDecision(env,{tenderId,decision,companyId,analysisJobId,analysisReviewed}){
  if(env.AQSA_LIVE_ENABLED!=='1')return {bindable:false,reason:'legacy_mode_not_authoritative'};
@@ -117,10 +150,11 @@ export async function liveWorkerFetch(request,env,assets){
     })
   });
  }
- const onJobTransition=notificationEngine?async job=>{
+ const onJobTransition=async job=>{
   if(!job||!['queued','completed','failed'].includes(job.state))return;
-  await notifyJobTransition({engine:notificationEngine,job});
- }:null;
+  await telegramJobResult(env,job).catch(()=>console.warn('TELEGRAM_JOB_RESULT_FAILED'));
+  if(notificationEngine)await notifyJobTransition({engine:notificationEngine,job});
+ };
  let classifyWithAI=null;
  try{classifyWithAI=createOptInOpenAIClassifier({env,store});}
  catch{classifyWithAI=null;}
