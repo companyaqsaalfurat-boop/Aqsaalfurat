@@ -30,26 +30,24 @@ test('Wake gating rejects background talk, STT echo and unsafe mutations',()=>{
  assert.equal(shouldHandleTranscript('سهيل توقف',{wakeRequired:true}),true);
  assert.equal(shouldHandleTranscript('آني سهيل حاضر وياك',{speaking:true,spokenText:'آني سهيل حاضر وياك',wakeRequired:true}),false);
 });
-test('Office UI is a dedicated home, supports security-aware voice, and never claims automatic printing',async()=>{
+test('Suhail is a voice-only stage: no menus, wake gating and echo filter kept, printing never claimed',async()=>{
  const {readFile}=await import('node:fs/promises');
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
  const app=await readFile(new URL('../src/app.mjs',import.meta.url),'utf8');
  const css=await readFile(new URL('../styles.css',import.meta.url),'utf8');
- assert.match(html,/id="homeView"/);
- assert.match(html,/id="suhailAvatar"/);
- assert.match(html,/id="activateOffice"/);
- assert.match(html,/id="officeStop"/);
+ assert.match(html,/id="suhail"/);
  assert.match(html,/id="deviceMicStatus"/);
- assert.match(css,/\.suhail-avatar\.is-speaking/);
+ assert.doesNotMatch(html,/data-view=|id="navigation"|class="rail/,'no menus or pages around Suhail');
+ assert.match(css,/\.is-speaking \.talk/);
+ assert.match(css,/\.is-listening/);
  assert.match(app,/navigator/);
  assert.match(app,/isWakeWord\(words\)/);
- assert.match(app,/if\(command\.type==='open_selected'\)/);
- assert.match(app,/if\(!selectedTenderId\|\|!chosenTender\(\)\)/);
- // Commands typed in the UI must take the same no-token path as recognized speech.
- assert.match(app,/const local=classifyOfficeCommand\(command\);/);
- assert.doesNotMatch(app,/const local=parseScreenCommand\(command\);/);
+ assert.match(app,/shouldHandleTranscript\(words,\{wakeRequired:/);
+ // A deictic command only acts on a tender already opened on screen.
+ assert.match(app,/case 'open_selected':if\(selected\)/);
  assert.match(app,/instance\.lang=micLocale/);
  assert.match(app,/speechSynthesis/);
- assert.match(app,/safelyLinkedDocument/);
- assert.match(app,/setView\('home'\)/);
+ assert.match(app,/u\.protocol==='https:'&&!u\.username&&!u\.password/);
+ assert.match(app,/الطباعة ما تصير بالصوت/);
+ assert.doesNotMatch(app,/\/office\/cmd|\/office\/upload|\/pc\/cmd/);
 });
