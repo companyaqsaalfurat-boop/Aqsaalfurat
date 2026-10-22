@@ -73,7 +73,7 @@ async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  role=s.role;$('authWall').hidden=true;$('logout').hidden=false;
+  role=s.role;$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
   lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
@@ -83,7 +83,7 @@ async function showSession(){
 function lock(){
  role='';stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
  feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
- $('authWall').hidden=false;$('logout').hidden=true;$('typeBox').hidden=true;face('idle');restingCaption();
+ $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;face('idle');restingCaption();
 }
 
 // ---------- السمع ----------
@@ -92,7 +92,7 @@ function canListen(){
  return !!(globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition)&&globalThis.isSecureContext===true;
 }
 function showTyping(reason){
- $('typeBox').hidden=false;
+ $('controls').hidden=false;
  if(reason)caption(reason);
  setTimeout(()=>$('typeInput').focus({preventScroll:true}),30);
 }
@@ -161,6 +161,13 @@ function toggleListening(){
  micRequested=true;micLocale='ar-IQ';micFailures=0;voiceArmedUntil=Date.now()+ARM_MS;
  runRecognition(); // من ضغطة المستخدم مباشرة حتى المتصفح يسمح بالمايك
  if(!welcomed){welcomed=true;welcome();}else{face('listening');restingCaption();}
+}
+
+// «↩ رجوع»: يطلع من أي حالة (السمع، الحچي، الشاشة، المناقصة المحددة بالخادم) ويبدي محادثة جديدة.
+function goHome(){
+ stopListening();stopSpeech();closeBoard();
+ conversationId=crypto.randomUUID();syncedId='';selected=null;results=null;
+ $('typeInput').value='';restingCaption();
 }
 
 // ---------- الأوامر ----------
@@ -400,6 +407,7 @@ function toggleFullscreen(){
 // ---------- الربط ----------
 $('suhail').addEventListener('click',toggleListening);
 $('typeBox').addEventListener('submit',e=>{e.preventDefault();const t=$('typeInput').value;$('typeInput').value='';void handle(t);});
+$('homeBtn').addEventListener('click',goHome);
 $('logout').addEventListener('click',async()=>{try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
 $('bClose').addEventListener('click',closeBoard);
 $('dClose').addEventListener('click',()=>{closeDetail();setAuto(true);});

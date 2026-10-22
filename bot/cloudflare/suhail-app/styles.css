@@ -54,8 +54,13 @@ h1,h2,h3,p{margin-top:0}
 .face .star{opacity:.9}
 .caption{max-width:min(72ch,92vw);min-height:3.4em;margin:0;font-size:clamp(1.05rem,2.4vmin,1.6rem);font-weight:600;color:var(--muted);transition:opacity .4s}
 .caption.says{color:var(--text)}
-.type-box{width:min(560px,92vw)}
-.type-box input{width:100%;padding:13px 16px;border-radius:14px;border:1px solid var(--line2);background:var(--panel);text-align:center}
+.controls{display:flex;align-items:center;gap:8px;width:min(640px,92vw)}
+.controls[hidden]{display:none}
+.type-box{flex:1;display:flex;gap:6px;min-width:0}
+.type-box input{flex:1;min-width:0;padding:13px 16px;border-radius:14px;border:1px solid var(--line2);background:var(--panel);text-align:center}
+.ctl{flex:none;padding:12px 14px;border-radius:14px;border:1px solid var(--line2);background:var(--panel);color:var(--text);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.ctl:hover,.ctl:focus-visible{border-color:var(--gold);outline:none}
+.ctl.send{color:var(--gold)}
 .type-box input:focus{outline:none;border-color:var(--gold)}
 .auth-wall{display:grid;gap:12px;justify-items:center;color:var(--muted)}
 .corner{position:fixed;top:12px;left:12px;width:38px;height:38px;border-radius:50%;border:1px solid transparent;background:transparent;color:var(--faint);opacity:.35;font-size:1rem}
@@ -90,7 +95,7 @@ h1,h2,h3,p{margin-top:0}
 .board-open .caption{min-height:0;max-width:min(46ch,calc(50vw - 330px));font-size:.95rem;line-height:1.5;background:var(--panel2);border:1px solid var(--line2);border-radius:16px 16px 16px 4px;padding:6px 14px;box-shadow:var(--shadow);
  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .board-open .caption:empty{display:none}
-.board-open .type-box{width:min(380px,40vw)}
+.board-open .controls{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(560px,60vw);z-index:31;padding:6px;background:var(--panel2);border:1px solid var(--line2);border-radius:18px;box-shadow:var(--shadow)}
 
 /* ===== شاشة المناقصات ===== */
 .board{position:fixed;inset:0;z-index:20;display:grid;grid-template-columns:250px minmax(0,1fr);overflow:hidden;grid-template-rows:auto minmax(0,1fr);gap:14px;padding:0 14px 14px;background:var(--bg)}
@@ -169,7 +174,8 @@ h1,h2,h3,p{margin-top:0}
  .b-row{grid-template-columns:28px minmax(0,1fr) auto;gap:8px;padding:9px 10px}
  .b-due{min-width:70px}
  .b-detail{top:auto;left:8px;right:8px;width:auto;max-height:70dvh}
- .board-open .stage{top:auto;left:10px;bottom:50px;align-items:flex-end}
+ .board-open .stage{top:auto;left:10px;bottom:76px;align-items:flex-end}
+ .board-open .controls{width:calc(100vw - 20px);bottom:8px}
  .board-open .suhail{width:60px}
  .board-open .caption{max-width:calc(100vw - 96px);font-size:.92rem}
 }

@@ -40,10 +40,15 @@
     </svg>
   </button>
   <p id="caption" class="caption" role="status" aria-live="polite">دوس عليّ وأحچي</p>
-  <form id="typeBox" class="type-box" hidden>
-    <label for="typeInput" class="visually-hidden">اكتب لسُهيل</label>
-    <input id="typeInput" type="text" maxlength="1200" autocomplete="off" placeholder="اكتب لسُهيل… مثلاً «اعرض مناقصات كركوك»">
-  </form>
+  <!-- مو بس حچي: تكدر تكتب، و«رجوع» يطلعك من أي حالة (الشاشة، السمع، المناقصة المحددة) ويرجعك لسُهيل من جديد. -->
+  <div id="controls" class="controls" hidden>
+    <form id="typeBox" class="type-box">
+      <label for="typeInput" class="visually-hidden">اكتب لسُهيل</label>
+      <input id="typeInput" type="text" maxlength="1200" autocomplete="off" enterkeyhint="send" placeholder="اكتب لسُهيل… مثلاً «تقرير حالة اللابتوب»">
+      <button type="submit" class="ctl send" aria-label="دز">➤</button>
+    </form>
+    <button type="button" id="homeBtn" class="ctl" title="اطلع من الحالة الحالية وارجع لسُهيل">↩ رجوع</button>
+  </div>
   <p id="deviceMicStatus" class="visually-hidden" aria-live="polite">المايك مطفي</p>
   <div id="authWall" class="auth-wall" hidden>
     <a href="/suhail-app/login.html" class="btn primary">تسجيل الدخول</a>
