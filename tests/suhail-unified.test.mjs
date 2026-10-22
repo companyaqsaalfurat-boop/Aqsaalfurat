@@ -45,7 +45,8 @@ test('Backend has two authenticated accounts and blocks anonymous access',async(
 });
 test('Unified app does not claim upload or printing and does not store credentials in browser',async()=>{
  const src=await readFile(new URL('../bot/cloudflare/suhail-app/src/app.mjs',import.meta.url),'utf8');
- assert.match(src,/ملف محلي فقط؛ لم يُرفع أو يُطبع/);
+ assert.match(src,/الطباعة ما تصير بالصوت/);
  assert.doesNotMatch(src,/localStorage|sessionStorage|\/office\/cmd|\/office\/upload/);
+ assert.doesNotMatch(src,/\.innerHTML\s*=|outerHTML\s*=|insertAdjacentHTML/);
  assert.match(src,/createApi\(\{useSessionCsrf:true\}\)/);
 });

@@ -24,18 +24,17 @@ test('Use a native Arabic voice when the platform provides one, prefer Iraqi',()
  assert.equal(selectArabicVoice([{lang:'en-US'}]),null);
  assert.equal(selectArabicVoice([{lang:'ar-SA',name:'SA'},{lang:'ar-IQ',name:'IQ'}]).name,'IQ');
 });
-test('Interactive screen source presents a numbered list, voice controls and no paid model for commands',async()=>{
+test('Tenders board inside Suhail numbers rows in screen order with stable server IDs; voice and typing share the free local path',async()=>{
  const {readFile}=await import('node:fs/promises');
  const app=await readFile(new URL('../src/app.mjs',import.meta.url),'utf8');
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
- assert.match(app,/const globalNumber=\(tenderPage-1\)\*PAGE_SIZE\+index\+1/);
- assert.match(app,/box\.dataset\.tenderId=item\.id/);
- // R5 unifies voice and typed commands through the safe office classifier.
- assert.match(app,/const local=classifyOfficeCommand\(command\);/);
+ assert.match(app,/rows=boardRows\(source,filter\)/);
+ assert.match(app,/li\.dataset\.tenderId=row\.tender\.id/);
+ // Spoken and typed commands both go through the safe office classifier before any server call.
+ assert.match(app,/const local=classifyOfficeCommand\(command\)\|\|stageCommand\(command\);/);
  assert.doesNotMatch(app,/const local=parseScreenCommand\(command\);/);
  assert.match(app,/instance\.continuous=true/);
- assert.match(app,/SLOW_PIXELS_PER_SECOND=17/);
- assert.match(html,/id="screenMic"/);
- assert.match(html,/id="tenderViewport"/);
- assert.ok(html.indexOf('id="tenderViewport"')<html.indexOf('id="memoryGovernorate"'));
+ assert.match(app,/SCROLL_PX_PER_S=22/);
+ assert.match(html,/id="bViewport"/);
+ assert.ok(html.indexOf('id="suhail"')<html.indexOf('id="board"'),'Suhail first; the board lives inside his page');
 });

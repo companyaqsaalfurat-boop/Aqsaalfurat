@@ -47,20 +47,16 @@ test('Screen pagination shows all 235 loaded tenders without a hidden 20 or 80-c
 });
 
 
-test('server-side pagination and rotating broadcast preserve authenticated inbox',async()=>{
+test('board loads the whole authenticated feed page by page, says so when capped, and reads the inbox from the server',async()=>{
  const {readFileSync}=await import('node:fs');
- const {fileURLToPath}=await import('node:url');
  const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8');
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
  const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8');
- assert.match(app,/api\.getTenderPage\(\{/);
- assert.match(app,/renderTenderPagination\(page\)/);
- assert.match(app,/tenderPage=tenderPage<pages\?tenderPage\+1:1/);
- assert.match(app,/searchTendersDebounced/);
+ assert.match(app,/api\.getTenderPage\(\{page,pageSize:100\}\)/);
+ assert.match(app,/if\(items\.length>=data\.total\|\|!data\.items\.length\)break;/);
+ assert.match(app,/feedTotal>feed\.length\?`أول \$\{feed\.length\} من \$\{feedTotal\}/,'a capped feed is shown as capped');
  assert.doesNotMatch(app,/\.slice\(0,80\)/);
- assert.match(html,/id='tenderPagination'|id="tenderPagination"/);
- assert.match(html,/id='notificationItems'|id="notificationItems"/);
- assert.match(app,/async function loadNotifications\(\)/);
- assert.match(css,/\.tender-pagination/);
- assert.match(css,/\.notification-panel/);
+ assert.match(app,/notificationApi\+'\/unread-count'/);
+ assert.match(html,/id="bRows"/);
+ assert.match(css,/\.b-row/);
 });

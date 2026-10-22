@@ -94,7 +94,8 @@ test('Harith: one app — Suhail page, real laptop job cycle (mock device), offl
  assert.equal(await f.isVisible('#workScreen'),true,'completed job stays visible');
  assert.equal(await f.isVisible('#notice'),true);assert.match(await f.textContent('#notice'),/خلصت/);
  await b.shot('owner-suhail-job');
- const direct=await b.context.newPage();await direct.goto(p.origin+'/?embed=1&director=1');
+ // «/» صار سُهيل 2 (PR #10)؛ الواجهة اللي تقبل embed/director هي /aqsa-live/ (نفسها اللي ينفتح بالإطار)
+ const direct=await b.context.newPage();await direct.goto(p.origin+'/aqsa-live/?embed=1&director=1');
  await direct.waitForFunction(()=>Number(document.getElementById('tenderCount')?.textContent)>0);
  assert.equal(await direct.evaluate(()=>document.documentElement.classList.contains('embedded')),false,'top-level query cannot hide standalone controls');
  assert.equal(await direct.evaluate(()=>document.documentElement.classList.contains('director')),false,'query cannot change owner session role');

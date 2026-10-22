@@ -27,5 +27,6 @@ test('Unified tender button shows actual server fields rather than unknown natur
  const ui=readFileSync(new URL('../bot/cloudflare/suhail-app/src/app.mjs',import.meta.url),'utf8');
  assert.doesNotMatch(ui,/submit\('احچيلي عن المناقصة رقم/);
  assert.match(ui,/\['الرقم',item\.id\]/);
- assert.match(ui,/هذه بيانات قائمة المناقصات من الخادم، وليست دراسة أو موافقة رسمية/);
+ const page=readFileSync(new URL('../bot/cloudflare/suhail-app/index.html',import.meta.url),'utf8');
+ assert.match(page,/بيانات قائمة المناقصات من الخادم، مو دراسة ولا موافقة رسمية/);
 });
