@@ -1,8 +1,9 @@
-**تحديث أمني الجولة الثالثة — اختبار فقط:** راجع [README_SECURITY_FIX_ROUND3_AR.md](README_SECURITY_FIX_ROUND3_AR.md). لا تنشر إلى الإنتاج.
+> **الوضع (2026-10-22):** الجولات الأمنية الثلاث منشورة وشغّالة بالإنتاج ([1](README_SECURITY_FIX_AR.md) · [2](README_SECURITY_FIX_ROUND2_AR.md) · [3](README_SECURITY_FIX_ROUND3_AR.md)).
+> جداول ذاكرة سُهيل وصندوق الإشعارات جاهزة بـ D1 الحية؛ يشتغلن لمّا ينضاف `SUHAIL_MEMORY_V2_ENABLED=1` و`SUHAIL_NOTIFICATIONS_V2_ENABLED=1` بإعدادات الوسيط.
+> طابور اللابتوب القديم يشتغل بس إذا `LEGACY_KV_QUEUE_ENABLED=true` بإعدادات الوسيط. سُهيل R5.1 (الذكاء الاقتصادي) مدموج ومطفي افتراضياً.
+> تقرير الفحص الكامل: [docs/TEST_REPORT_2026-10-22_AR.md](docs/TEST_REPORT_2026-10-22_AR.md).
 
-**SECURITY ROUND 2 — STAGING ONLY:** اقرأ `README_SECURITY_FIX_ROUND2_AR.md` قبل أي نشر.
-
-> **تحديث أمني تجريبي (NO-GO للإنتاج):** راجع [README_SECURITY_FIX_AR.md](README_SECURITY_FIX_AR.md) قبل أي رفع أو نشر.\n\n# AQSA NEXUS — COMMAND V2
+# AQSA NEXUS — COMMAND V2
 
 **مركز قيادة متقدم مبني على المصدر الأصلي للأقصى الفرات.** واجهة عربية RTL، استجابة للموبايل والكمبيوتر، دون إطار عمل ثقيل ودون اشتراك API جديد.
 
