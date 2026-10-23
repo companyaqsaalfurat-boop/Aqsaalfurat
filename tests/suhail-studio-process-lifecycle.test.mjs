@@ -6,6 +6,8 @@ import {mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createStudioServer} from '../bot/local-studio/server.mjs';
+import fsPromises from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 
 async function alive(pid){
  if(!pid)return false;
@@ -111,5 +113,77 @@ test('cancellation queued before runner setup never launches the pipeline',async
   if(runner.connected)runner.send({type:'cancel'});
   if(runner.exitCode===null&&runner.signalCode===null)await once(runner,'exit');
   await rm(dir,{recursive:true,force:true});
+ }
+});
+
+test('cancellation during asynchronous directory creation never returns to running',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'suhail-cancel-mkdir-'));
+ const studio=createStudioServer({workspace:dir});
+ const {port}=await studio.start(),origin=`http://127.0.0.1:${port}`;
+ const actual=fsPromises.mkdtemp;
+ let release,entered;
+ const paused=new Promise(resolve=>{release=resolve;});
+ const waiting=new Promise(resolve=>{entered=resolve;});
+ fsPromises.mkdtemp=async(prefix,...args)=>{
+  const folder=await actual(prefix,...args);
+  if(String(prefix).startsWith(path.join(dir,'run-'))){entered();await paused;}
+  return folder;
+ };
+ syncBuiltinESMExports();
+ const call=async(route,method='GET',body)=>{
+  const r=await fetch(origin+route,{method,headers:{origin,'x-suhail-local-token':studio.token,
+   ...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  return {status:r.status,body:await r.json()};
+ };
+ try{
+  const created=await call('/api/reviews','POST',{input:{tender:{id:'DEMO'},company:{id:'DEMO'},source_files:[]},
+   files:[],template:'UEsAAA==',form_type:'works_boq',pricing:null});
+  assert.equal(created.status,202);await waiting;
+  const route='/api/reviews/'+created.body.id;
+  assert.equal((await call(route+'/cancel','POST')).status,202);
+  release();
+  const done=await waitFor(async()=>{const r=await call(route);return r.body.state==='cancelled'?r.body:null;});
+  const cancelled=done.events.findIndex(e=>e.state==='cancelling');
+  assert.notEqual(cancelled,-1);
+  assert.equal(done.events.slice(cancelled+1).some(e=>e.state==='running'),false);
+  assert.equal((await call(route+'/cancel','POST')).status,409);
+ }finally{
+  release();fsPromises.mkdtemp=actual;syncBuiltinESMExports();
+  await studio.close();await rm(dir,{recursive:true,force:true});
+ }
+});
+
+test('cancellation accepted during failed-review cleanup remains cancelled',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'suhail-cancel-cleanup-'));
+ // Node cannot execute the Python pipeline: cause a real subprocess refusal.
+ const studio=createStudioServer({workspace:dir,python:process.execPath});
+ const {port}=await studio.start(),origin=`http://127.0.0.1:${port}`;
+ const actual=fsPromises.rm;
+ let release,entered;
+ const paused=new Promise(resolve=>{release=resolve;});
+ const waiting=new Promise(resolve=>{entered=resolve;});
+ fsPromises.rm=async(target,...args)=>{
+  if(String(target).startsWith(path.join(dir,'run-'))){entered();await paused;}
+  return actual(target,...args);
+ };
+ syncBuiltinESMExports();
+ const call=async(route,method='GET',body)=>{
+  const r=await fetch(origin+route,{method,headers:{origin,'x-suhail-local-token':studio.token,
+   ...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  return {status:r.status,body:await r.json()};
+ };
+ try{
+  const created=await call('/api/reviews','POST',{input:{tender:{id:'DEMO'},company:{id:'DEMO'},source_files:[]},
+   files:[],template:'UEsAAA==',form_type:'works_boq',pricing:null});
+  assert.equal(created.status,202);await waiting;
+  const route='/api/reviews/'+created.body.id;
+  assert.equal((await call(route+'/cancel','POST')).status,202);
+  release();
+  const done=await waitFor(async()=>{const r=await call(route);return ['refused','cancelled'].includes(r.body.state)?r.body:null;});
+  assert.equal(done.state,'cancelled');assert.equal(done.error,'REVIEW_CANCELLED');
+  assert.deepEqual(done.files,[]);
+ }finally{
+  release();fsPromises.rm=actual;syncBuiltinESMExports();
+  await studio.close();await rm(dir,{recursive:true,force:true});
  }
 });

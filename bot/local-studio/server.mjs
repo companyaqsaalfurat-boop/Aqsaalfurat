@@ -315,7 +315,9 @@ export function createStudioServer({port=0,workspace=null,python=process.env.SUH
   try{
    assertNotCancelled(job);
    const parent=await mkdtemp(path.join(base,'run-'));
-job.dir=parent;mark(job,'running','preparing_inputs');persist();
+   job.dir=parent;
+   assertNotCancelled(job);
+   mark(job,'running','preparing_inputs');persist();
    await mkdir(path.join(parent,'in'),{mode:0o700});
    const input=path.join(parent,'in','INPUT.json');
    await writeFile(input,p.inputText,{mode:0o600});
@@ -383,7 +385,7 @@ mark(job,'completed','review_ready');persist();
     job.error='PIPELINE_STOP_UNCONFIRMED';
     mark(job,'cancelling','manual_process_review_required');persist();return;
    }
-   const cancelled=job.abort.signal.aborted;
+   let cancelled=job.abort.signal.aborted;
    job.error=cancelled?'REVIEW_CANCELLED':
     (e.status===422?'PIPELINE_REFUSED_NEEDS_LOCAL_REVIEW':(e.status?e.message:'LOCAL_REVIEW_FAILED'));
    // Scrub partial confidential source files before reporting terminal state.
@@ -392,6 +394,8 @@ mark(job,'completed','review_ready');persist();
     try{await rm(job.dir,{recursive:true,force:true});job.dir=null;}
     catch{job.error='LOCAL_CLEANUP_FAILED';}
    }
+   cancelled=job.abort.signal.aborted;
+   if(cancelled&&job.error!=='LOCAL_CLEANUP_FAILED')job.error='REVIEW_CANCELLED';
 mark(job,cancelled?'cancelled':'refused',cancelled?'stopped_by_user':'review_failed');persist();
 }finally{job.finished=Date.now();persist();}
  }
