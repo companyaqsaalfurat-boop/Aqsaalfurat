@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>سُهيل | استوديو مسودات المناقصات المحلي</title>
+<link rel="stylesheet" href="/style.css"></head>
+<body><div class="shell"><aside class="sidebar">
+ <div class="mark"><span class="orb">✦</span><div><strong>سُهيل</strong><small>أقصى الفرات · مساحة مراجعة آمنة</small></div></div>
+ <div class="side-title">بيئة العمل</div><nav><a href="#review" aria-current="page">◈ إعداد مسودة مناقصة</a><a href="#runs">▤ نتائج المراجعة</a></nav>
+ <div class="aside-note"><span>● محلي على جهازك فقط</span><p>ماكو إرسال، نشر، طباعة، اعتماد أسعار أو استدعاء ذكاء اصطناعي مدفوع.</p></div>
+ </aside><main><header><div><span class="eyebrow">TENDER WORKSPACE / LOCAL</span><h1>من المصدر إلى المسودة، مع دليل لكل خطوة.</h1>
+ <p>ارفع ملف الإدخال ومرفقات المناقصة والقالب. سُهيل يدقق المصادر ويولّد مسودة Word <strong>غير معتمدة</strong> أو يشرح النواقص بدون اختلاق.</p></div>
+ <div id="connection" class="pill">يتم فحص الاتصال المحلي…</div></header>
+ <section class="hero" id="review"><div><strong>مراجعة قبل أي إجراء</strong><span>لا تتجاوز المسودة مرحلة التحقق البشري والصلاحيات الرسمية</span></div>
+ <div class="steps"><span>١ — مصادر</span><span>٢ — تدقيق</span><span>٣ — مسودة</span></div></section>
+ <section class="workcard"><div class="sectionhead"><div><span class="eyebrow">01 / INPUTS</span><h2>بيانات المناقصة</h2></div><span class="hint">ملفات محلية، بلا رفع للسحابة</span></div>
+ <form id="reviewForm"><div class="fields">
+ <label>ملف الإدخال <code>INPUT.json</code><span>يحتوي بيانات المناقصة والشركة وقائمة <code>source_files</code></span>
+ <input id="inputFile" type="file" accept=".json,application/json" required></label>
+ <label>المرفقات الأصلية<span>Word / Excel / PDF (أسماء الملفات تطابق قائمة المصادر في JSON)</span>
+ <input id="sourceFiles" type="file" multiple accept=".xlsx,.docx,.pdf"></label>
+ <label>قالب القسم الرابع <code>.docx</code><span>استخدم نسخة معتمدة للمراجعة من الجهة أو الشركة</span>
+ <input id="templateFile" type="file" accept=".docx" required></label>
+ <label>نوع النموذج<span>تحديد هيكل الجدول عند توليد المسودة</span><select id="formType"><option value="works_boq">مقاولات / جدول كميات</option><option value="goods_supply">تجهيز سلع</option></select></label>
+ <label>جدول أسعار مقترحة (اختياري)<span>JSON منفصل، غير معتمد؛ لن تُنسخ أسعار الموردين تلقائياً</span>
+ <input id="pricingFile" type="file" accept=".json,application/json"></label></div>
+ <div class="submitrow"><button type="submit" id="runButton">تحقق من الأدلة وأنشئ مسودة مراجعة ←</button><span>أي نقص أو تعارض يُعرض كخطأ/تنبيه، مو نجاح وهمي.</span></div>
+ </form>
+ <div id="error" class="error hidden" role="alert"></div>
+ <div id="progress" class="progress hidden" role="status" aria-live="polite"><span class="spinner"></span><span id="progressText">جارٍ تشغيل خط المراجعة المحلي…</span></div>
+ </section>
+ <section class="workcard" id="runs"><div class="sectionhead"><div><span class="eyebrow">02 / EVIDENCE</span><h2>نتائج المراجعة</h2></div><button type="button" class="quiet" id="refresh">تحديث النتائج</button></div>
+ <div id="empty" class="empty">بعد معالجة المناقصة، راح تظهر هنا نتيجة التدقيق والملفات الحقيقية للتحميل.</div>
+ <div id="results" class="results"></div></section>
+ <footer>نسخة مراجعة محلية • الملفات تبقى في مجلد تشغيل محلي إلى أن تحذفها • لا تعدّ هذه المسودات وثائق تقديم رسمية.</footer>
+ </main></div><script type="module" src="/studio.js"></script></body></html>

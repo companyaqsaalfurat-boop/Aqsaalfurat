@@ -59,3 +59,8 @@ python scripts/suhail_tender_ai_router.py \
 راجع الوثيقة المفصلة: `docs/aqsa-next/SUHAIL_TENDER_COMPILER_STAGE5_FACTORY_ROUTER_AR.md`.
 
 **الحكم:** آمن للمراجعة المحلية والعمل على Staging معزولة؛ غير معتمد للنشر الإنتاجي.
+
+
+## سُهيل — استوديو مسودات المناقصات المحلي (مراجعة آمنة)
+
+لتشغيل دورة تدقيق المصدر وإنتاج مسودة Word حقيقية أو تقرير نواقص من واجهة عربية محلية، راجع [دليل الاستوديو المحلي](docs/SUHAIL_LOCAL_STUDIO_AR.md). التشغيل: `npm run studio:local` أو `START_SUHAIL_STUDIO.cmd` على Windows. **لا تتضمن هذه الوظيفة نشرًا أو طباعة أو اعتمادًا رسميًا**.

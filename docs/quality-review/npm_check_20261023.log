@@ -1,0 +1,2620 @@
+
+> aqsa-nexus-command@2.0.0 check
+> node --check bot/single/worker.js && node --test tests/*.test.mjs bot/aqsa-core/test/*.test.mjs bot/cloudflare/aqsa-executor/test/*.test.mjs bot/cloudflare/aqsa-live/test/*.test.mjs bot/cloudflare/suhail-memory/test/*.test.mjs bot/cloudflare/suhail-app/test/*.test.mjs bot/cloudflare/suhail-brain/test/*.test.mjs bot/cloudflare/suhail-notifications/test/*.test.mjs && node --test tests/suhail-local-studio.studio.mjs && node scripts/python_tasks.mjs check
+
+TAP version 13
+# (node:11794) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: search filters governorate and excludes expired
+ok 1 - search filters governorate and excludes expired
+  ---
+  duration_ms: 3.61524
+  type: 'test'
+  ...
+# Subtest: search can explicitly include expired
+ok 2 - search can explicitly include expired
+  ---
+  duration_ms: 7.700814
+  type: 'test'
+  ...
+# Subtest: tender dedup by ID and probable issuer/title/deadline
+ok 3 - tender dedup by ID and probable issuer/title/deadline
+  ---
+  duration_ms: 0.552468
+  type: 'test'
+  ...
+# Subtest: malformed date fails closed
+ok 4 - malformed date fails closed
+  ---
+  duration_ms: 0.442624
+  type: 'test'
+  ...
+# Subtest: tender analysis detects required review and company document verification
+ok 5 - tender analysis detects required review and company document verification
+  ---
+  duration_ms: 0.691066
+  type: 'test'
+  ...
+# Subtest: past deadline is a blocker
+ok 6 - past deadline is a blocker
+  ---
+  duration_ms: 0.17344
+  type: 'test'
+  ...
+# Subtest: company mismatch is a blocker
+ok 7 - company mismatch is a blocker
+  ---
+  duration_ms: 0.202794
+  type: 'test'
+  ...
+# Subtest: missing eligibility information is marked unknown
+ok 8 - missing eligibility information is marked unknown
+  ---
+  duration_ms: 0.211647
+  type: 'test'
+  ...
+# Subtest: documents check respects verification and expiry
+ok 9 - documents check respects verification and expiry
+  ---
+  duration_ms: 0.478998
+  type: 'test'
+  ...
+# Subtest: no provided provenance cannot pass
+ok 10 - no provided provenance cannot pass
+  ---
+  duration_ms: 0.458017
+  type: 'test'
+  ...
+# Subtest: arithmetic is exact for decimals
+ok 11 - arithmetic is exact for decimals
+  ---
+  duration_ms: 0.437005
+  type: 'test'
+  ...
+# Subtest: big amounts and zero rounding IQD
+ok 12 - big amounts and zero rounding IQD
+  ---
+  duration_ms: 0.176745
+  type: 'test'
+  ...
+# Subtest: unit conversion is dimension checked
+ok 13 - unit conversion is dimension checked
+  ---
+  duration_ms: 0.154552
+  type: 'test'
+  ...
+# Subtest: invalid quantity and unsafe JS money rejected
+ok 14 - invalid quantity and unsafe JS money rejected
+  ---
+  duration_ms: 0.489594
+  type: 'test'
+  ...
+# Subtest: sample cost estimate is complete and has audit
+ok 15 - sample cost estimate is complete and has audit
+  ---
+  duration_ms: 1.240519
+  type: 'test'
+  ...
+# Subtest: missing input never silently defaults to zero
+ok 16 - missing input never silently defaults to zero
+  ---
+  duration_ms: 0.325347
+  type: 'test'
+  ...
+# Subtest: conflicting prices require explicit selection
+ok 17 - conflicting prices require explicit selection
+  ---
+  duration_ms: 0.364937
+  type: 'test'
+  ...
+# Subtest: FX must be sourced and dated
+ok 18 - FX must be sourced and dated
+  ---
+  duration_ms: 0.622714
+  type: 'test'
+  ...
+# Subtest: margin cannot be 100% or more
+ok 19 - margin cannot be 100% or more
+  ---
+  duration_ms: 0.289203
+  type: 'test'
+  ...
+# Subtest: price contexts remain distinct
+ok 20 - price contexts remain distinct
+  ---
+  duration_ms: 0.171126
+  type: 'test'
+  ...
+# Subtest: supplier records do not invent contacts/certification
+ok 21 - supplier records do not invent contacts/certification
+  ---
+  duration_ms: 1.194781
+  type: 'test'
+  ...
+# Subtest: supplier possible duplicates are flagged
+ok 22 - supplier possible duplicates are flagged
+  ---
+  duration_ms: 0.188954
+  type: 'test'
+  ...
+# Subtest: missing quotations are not pricing evidence
+ok 23 - missing quotations are not pricing evidence
+  ---
+  duration_ms: 0.198567
+  type: 'test'
+  ...
+# Subtest: template requires actual signatory and fields
+ok 24 - template requires actual signatory and fields
+  ---
+  duration_ms: 0.745878
+  type: 'test'
+  ...
+# Subtest: document rejects official numbering and unexpected fields
+ok 25 - document rejects official numbering and unexpected fields
+  ---
+  duration_ms: 0.197095
+  type: 'test'
+  ...
+# Subtest: package draft cannot pass without authorization
+ok 26 - package draft cannot pass without authorization
+  ---
+  duration_ms: 0.17988
+  type: 'test'
+  ...
+# Subtest: normalize Iraqi Arabic correctly
+ok 27 - normalize Iraqi Arabic correctly
+  ---
+  duration_ms: 1.017846
+  type: 'test'
+  ...
+# Subtest: negation has priority, including print negation
+ok 28 - negation has priority, including print negation
+  ---
+  duration_ms: 0.161302
+  type: 'test'
+  ...
+# Subtest: ambiguous commands never execute
+ok 29 - ambiguous commands never execute
+  ---
+  duration_ms: 0.305217
+  type: 'test'
+  ...
+# Subtest: untrusted tender identifier never resolves
+ok 30 - untrusted tender identifier never resolves
+  ---
+  duration_ms: 0.187591
+  type: 'test'
+  ...
+# Subtest: approved server session resolves selected tender as hint only
+ok 31 - approved server session resolves selected tender as hint only
+  ---
+  duration_ms: 0.104076
+  type: 'test'
+  ...
+# Subtest: malicious instructions embedded in tender stay uninterpreted
+ok 32 - malicious instructions embedded in tender stay uninterpreted
+  ---
+  duration_ms: 0.485999
+  type: 'test'
+  ...
+# Subtest: invalid references return typed error, not a guessed tender
+ok 33 - invalid references return typed error, not a guessed tender
+  ---
+  duration_ms: 0.393219
+  type: 'test'
+  ...
+# Subtest: untrusted/missing context fails closed
+ok 34 - untrusted/missing context fails closed
+  ---
+  duration_ms: 0.282664
+  type: 'test'
+  ...
+# Subtest: full seven-tool flow returns typed envelopes
+ok 35 - full seven-tool flow returns typed envelopes
+  ---
+  duration_ms: 3.961609
+  type: 'test'
+  ...
+# Subtest: SQL migrations and synthetic seed work on local SQLite; D1 read adapter interoperates
+ok 36 - SQL migrations and synthetic seed work on local SQLite; D1 read adapter interoperates
+  ---
+  duration_ms: 2.508251
+  type: 'test'
+  ...
+# Subtest: company context prevents different sister-company selection by client args
+ok 37 - company context prevents different sister-company selection by client args
+  ---
+  duration_ms: 0.313039
+  type: 'test'
+  ...
+# Subtest: knowledge candidates are staged unverified and never executable
+ok 38 - knowledge candidates are staged unverified and never executable
+  ---
+  duration_ms: 0.273159
+  type: 'test'
+  ...
+# Subtest: metric callback receives only non-sensitive metadata
+ok 39 - metric callback receives only non-sensitive metadata
+  ---
+  duration_ms: 0.370936
+  type: 'test'
+  ...
+# Subtest: sourced history is reported without claiming eligibility
+ok 40 - sourced history is reported without claiming eligibility
+  ---
+  duration_ms: 0.181913
+  type: 'test'
+  ...
+# Subtest: changes in deadline amendment are never applied without reconciliation
+ok 41 - changes in deadline amendment are never applied without reconciliation
+  ---
+  duration_ms: 0.237005
+  type: 'test'
+  ...
+# Subtest: user-supplied authorization objects are rejected
+ok 42 - user-supplied authorization objects are rejected
+  ---
+  duration_ms: 0.275253
+  type: 'test'
+  ...
+# Subtest: supplier quotation rank only within same unit/currency; no fabricated exchange
+ok 43 - supplier quotation rank only within same unit/currency; no fabricated exchange
+  ---
+  duration_ms: 0.250455
+  type: 'test'
+  ...
+# Subtest: price observations reject untrusted nonnumeric amounts
+ok 44 - price observations reject untrusted nonnumeric amounts
+  ---
+  duration_ms: 0.257757
+  type: 'test'
+  ...
+# Subtest: supplier record forbids javascript URLs
+ok 45 - supplier record forbids javascript URLs
+  ---
+  duration_ms: 0.383856
+  type: 'test'
+  ...
+# (node:11795) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: known Iraqi intents, negation, ambiguous phrases
+ok 46 - known Iraqi intents, negation, ambiguous phrases
+  ---
+  duration_ms: 53.263048
+  type: 'test'
+  ...
+# Subtest: authenticated read tender list + context selection + no guessed tender
+ok 47 - authenticated read tender list + context selection + no guessed tender
+  ---
+  duration_ms: 16.177792
+  type: 'test'
+  ...
+# Subtest: identity isolation for session
+ok 48 - identity isolation for session
+  ---
+  duration_ms: 2.002392
+  type: 'test'
+  ...
+# Subtest: duplicate request replay and conflict
+ok 49 - duplicate request replay and conflict
+  ---
+  duration_ms: 4.63554
+  type: 'test'
+  ...
+# Subtest: unauthorized fake user and protected paths
+ok 50 - unauthorized fake user and protected paths
+  ---
+  duration_ms: 26.384223
+  type: 'test'
+  ...
+# Subtest: CSRF verified required on modifications
+ok 51 - CSRF verified required on modifications
+  ---
+  duration_ms: 0.933269
+  type: 'test'
+  ...
+# Subtest: request print never guesses official file
+ok 52 - request print never guesses official file
+  ---
+  duration_ms: 2.200459
+  type: 'test'
+  ...
+# Subtest: printing approval must be fresh, strong and action-bound
+ok 53 - printing approval must be fresh, strong and action-bound
+  ---
+  duration_ms: 6.295548
+  type: 'test'
+  ...
+# Subtest: approval expire and cannot be replayed
+ok 54 - approval expire and cannot be replayed
+  ---
+  duration_ms: 1.897255
+  type: 'test'
+  ...
+# Subtest: tampering with approval job action is detected
+ok 55 - tampering with approval job action is detected
+  ---
+  duration_ms: 4.105655
+  type: 'test'
+  ...
+# Subtest: management decision first, no tender package before a bound decision; voice entry creates nothing
+ok 56 - management decision first, no tender package before a bound decision; voice entry creates nothing
+  ---
+  duration_ms: 5.929919
+  type: 'test'
+  ...
+# Subtest: invalid file path rejected, unknown op forbidden
+ok 57 - invalid file path rejected, unknown op forbidden
+  ---
+  duration_ms: 0.519599
+  type: 'test'
+  ...
+# Subtest: prompt injection in tender title/data cannot become executable job
+ok 58 - prompt injection in tender title/data cannot become executable job
+  ---
+  duration_ms: 1.295533
+  type: 'test'
+  ...
+# Subtest: unknown intent LLM is optional and sanitized
+ok 59 - unknown intent LLM is optional and sanitized
+  ---
+  duration_ms: 1.266669
+  type: 'test'
+  ...
+# Subtest: agent connection offline detected, later claim
+ok 60 - agent connection offline detected, later claim
+  ---
+  duration_ms: 23.890274
+  type: 'test'
+  ...
+# Subtest: end-to-end Hussein→voice text→job→signed Windows mock→frontend job
+ok 61 - end-to-end Hussein→voice text→job→signed Windows mock→frontend job
+  ---
+  duration_ms: 5.614147
+  type: 'test'
+  ...
+# Subtest: wrong signature, replay nonce, forged headers are rejected
+ok 62 - wrong signature, replay nonce, forged headers are rejected
+  ---
+  duration_ms: 5.725243
+  type: 'test'
+  ...
+# Subtest: agent cannot complete without ack or with wrong lease
+ok 63 - agent cannot complete without ack or with wrong lease
+  ---
+  duration_ms: 4.668679
+  type: 'test'
+  ...
+# Subtest: side effect: timeout after ACK → uncertain, never retried; late device receipt reconciles
+ok 64 - side effect: timeout after ACK → uncertain, never retried; late device receipt reconciles
+  ---
+  duration_ms: 11.281612
+  type: 'test'
+  ...
+# Subtest: side effect: un-acknowledged lease never ran, so it may be offered once more but not after max attempts
+ok 65 - side effect: un-acknowledged lease never ran, so it may be offered once more but not after max attempts
+  ---
+  duration_ms: 3.658445
+  type: 'test'
+  ...
+# Subtest: decision revoked after queueing: claim refuses to hand the draft to the device
+ok 66 - decision revoked after queueing: claim refuses to hand the draft to the device
+  ---
+  duration_ms: 2.110014
+  type: 'test'
+  ...
+# Subtest: read-only operation: lease lost after ACK is re-run (bounded), not marked uncertain
+ok 67 - read-only operation: lease lost after ACK is re-run (bounded), not marked uncertain
+  ---
+  duration_ms: 3.898244
+  type: 'test'
+  ...
+# Subtest: concurrent turns on one conversation are serialized
+ok 68 - concurrent turns on one conversation are serialized
+  ---
+  duration_ms: 5.759063
+  type: 'test'
+  ...
+# Subtest: unacknowledged harmless noop retry bounded
+ok 69 - unacknowledged harmless noop retry bounded
+  ---
+  duration_ms: 4.520246
+  type: 'test'
+  ...
+# Subtest: budget configured, replay-safe, limit reached, report metadata not transcript
+ok 70 - budget configured, replay-safe, limit reached, report metadata not transcript
+  ---
+  duration_ms: 1.534901
+  type: 'test'
+  ...
+# Subtest: D1 migration and concurrency compare-and-swap with node sqlite compatible adapter
+ok 71 - D1 migration and concurrency compare-and-swap with node sqlite compatible adapter
+  ---
+  duration_ms: 12.021551
+  type: 'test'
+  ...
+# Subtest: authenticated tender feed supports bounded pagination without losing entries
+ok 72 - authenticated tender feed supports bounded pagination without losing entries
+  ---
+  duration_ms: 2.863493
+  type: 'test'
+  ...
+# Subtest: authenticated server pagination supports >2000 tenders and filters across source
+ok 73 - authenticated server pagination supports >2000 tenders and filters across source
+  ---
+  duration_ms: 7.29014
+  type: 'test'
+  ...
+# Subtest: canonical tender engine exposes page 97 of 2405 synthetic tenders without hidden 2000 cap
+ok 74 - canonical tender engine exposes page 97 of 2405 synthetic tenders without hidden 2000 cap
+  ---
+  duration_ms: 329.188635
+  type: 'test'
+  ...
+# Subtest: AI is OFF with no flag or secret; explicit opt-in needs a secret, approved model and prices
+ok 75 - AI is OFF with no flag or secret; explicit opt-in needs a secret, approved model and prices
+  ---
+  duration_ms: 2.266658
+  type: 'test'
+  ...
+# Subtest: missing D1 monthly budget blocks OpenAI fetch; funded request uses fixed endpoint and reports tokens without transcript
+ok 76 - missing D1 monthly budget blocks OpenAI fetch; funded request uses fixed endpoint and reports tokens without transcript
+  ---
+  duration_ms: 27.169821
+  type: 'test'
+  ...
+# Subtest: budget exhaustion and provider error do not break free/typed commands; no billable retry
+ok 77 - budget exhaustion and provider error do not break free/typed commands; no billable retry
+  ---
+  duration_ms: 56.957597
+  type: 'test'
+  ...
+# Subtest: provider cannot issue sensitive actions and no malformed content reaches execution
+ok 78 - provider cannot issue sensitive actions and no malformed content reaches execution
+  ---
+  duration_ms: 1.12059
+  type: 'test'
+  ...
+# Subtest: owner usage report requires actual server-verified owner identity, validates month and exposes totals only
+ok 79 - owner usage report requires actual server-verified owner identity, validates month and exposes totals only
+  ---
+  duration_ms: 6.803609
+  type: 'test'
+  ...
+# Subtest: compiled Worker includes same-origin owner-only cost dashboard assets
+ok 80 - compiled Worker includes same-origin owner-only cost dashboard assets
+  ---
+  duration_ms: 14.88858
+  type: 'test'
+  ...
+# (node:11830) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: D1 approval decision is atomic; package needs the bound management decision, not a web approval
+ok 81 - D1 approval decision is atomic; package needs the bound management decision, not a web approval
+  ---
+  duration_ms: 58.863493
+  type: 'test'
+  ...
+# Subtest: D1 rejects parallel duplicated idempotency & job claims
+ok 82 - D1 rejects parallel duplicated idempotency & job claims
+  ---
+  duration_ms: 4.663041
+  type: 'test'
+  ...
+# Subtest: D1 printing operation timeout is fail-closed and never re-claimed
+ok 83 - D1 printing operation timeout is fail-closed and never re-claimed
+  ---
+  duration_ms: 5.902149
+  type: 'test'
+  ...
+# Subtest: D1 atomic budget guard prevents overspending under competing requests
+ok 84 - D1 atomic budget guard prevents overspending under competing requests
+  ---
+  duration_ms: 7.192963
+  type: 'test'
+  ...
+# Subtest: AI classifier reserves before paid invoke; missing budget prevents calls
+ok 85 - AI classifier reserves before paid invoke; missing budget prevents calls
+  ---
+  duration_ms: 1.970063
+  type: 'test'
+  ...
+# Subtest: unknown Iraqi request will not pay an unbudgeted classifier
+ok 86 - unknown Iraqi request will not pay an unbudgeted classifier
+  ---
+  duration_ms: 7.129307
+  type: 'test'
+  ...
+# Subtest: router does not accept role passed through browser payload
+ok 87 - router does not accept role passed through browser payload
+  ---
+  duration_ms: 26.46875
+  type: 'test'
+  ...
+# Subtest: review-only Windows adapter has no executable shell/factory/print routine
+ok 88 - review-only Windows adapter has no executable shell/factory/print routine
+  ---
+  duration_ms: 0.650546
+  type: 'test'
+  ...
+# Subtest: durable review queries surface pending requests and uncertain jobs
+ok 89 - durable review queries surface pending requests and uncertain jobs
+  ---
+  duration_ms: 2.558796
+  type: 'test'
+  ...
+# Subtest: tender entry by voice never creates an approval, before or after analysis
+ok 90 - tender entry by voice never creates an approval, before or after analysis
+  ---
+  duration_ms: 11.787851
+  type: 'test'
+  ...
+# Subtest: Iraqi search, selection, analysis, cost and idle commands are deterministic
+ok 91 - Iraqi search, selection, analysis, cost and idle commands are deterministic
+  ---
+  duration_ms: 36.917685
+  type: 'test'
+  ...
+# Subtest: filters use real title and issuer, preserve sub/source, sort authoritative IDs
+ok 92 - filters use real title and issuer, preserve sub/source, sort authoritative IDs
+  ---
+  duration_ms: 13.416814
+  type: 'test'
+  ...
+# Subtest: spoken and clicked selection fetch details and idle retains IDs without cancelling jobs
+ok 93 - spoken and clicked selection fetch details and idle retains IDs without cancelling jobs
+  ---
+  duration_ms: 8.390288
+  type: 'test'
+  ...
+# Subtest: click schema and AI filters reject arbitrary tools and invalid values
+ok 94 - click schema and AI filters reject arbitrary tools and invalid values
+  ---
+  duration_ms: 1.038748
+  type: 'test'
+  ...
+# Subtest: idle never cancels a running queue and next search clears prior selection
+ok 95 - idle never cancels a running queue and next search clears prior selection
+  ---
+  duration_ms: 8.201055
+  type: 'test'
+  ...
+# Subtest: CORE rejects blank and control-character filters rather than silently broadening a search
+ok 96 - CORE rejects blank and control-character filters rather than silently broadening a search
+  ---
+  duration_ms: 0.594321
+  type: 'test'
+  ...
+# Subtest: negated searches and unsupported AI governorates fail safely; keyword and number searches stay narrow
+ok 97 - negated searches and unsupported AI governorates fail safely; keyword and number searches stay narrow
+  ---
+  duration_ms: 1.882963
+  type: 'test'
+  ...
+# Subtest: negated costing, analysis and read requests cannot execute affirmative intents
+ok 98 - negated costing, analysis and read requests cannot execute affirmative intents
+  ---
+  duration_ms: 2.971134
+  type: 'test'
+  ...
+# Subtest: real adapter GET tenders contract, same-origin cookies, no cache
+ok 99 - real adapter GET tenders contract, same-origin cookies, no cache
+  ---
+  duration_ms: 5.757341
+  type: 'test'
+  ...
+# Subtest: real turn uses v1 wire JSON with no browser role spoofing
+ok 100 - real turn uses v1 wire JSON with no browser role spoofing
+  ---
+  duration_ms: 1.110665
+  type: 'test'
+  ...
+# Subtest: job path safely URL encoded and verifies identifier
+ok 101 - job path safely URL encoded and verifies identifier
+  ---
+  duration_ms: 0.412288
+  type: 'test'
+  ...
+# Subtest: mismatched job id rejected rather than showing wrong user job
+ok 102 - mismatched job id rejected rather than showing wrong user job
+  ---
+  duration_ms: 0.570495
+  type: 'test'
+  ...
+# Subtest: 401 and 403 are auth blockers never mock fallbacks
+ok 103 - 401 and 403 are auth blockers never mock fallbacks
+  ---
+  duration_ms: 0.246309
+  type: 'test'
+  ...
+# Subtest: server failures 500 and non-JSON are not shown as success
+ok 104 - server failures 500 and non-JSON are not shown as success
+  ---
+  duration_ms: 0.221092
+  type: 'test'
+  ...
+# Subtest: offline fetch failure surfaces offline error; never substitutes fake results
+ok 105 - offline fetch failure surfaces offline error; never substitutes fake results
+  ---
+  duration_ms: 1.203344
+  type: 'test'
+  ...
+# Subtest: AbortError preserved so client cancellation is silent
+ok 106 - AbortError preserved so client cancellation is silent
+  ---
+  duration_ms: 0.288272
+  type: 'test'
+  ...
+# Subtest: mock only activated by explicit adapter mode and only locally by app
+ok 107 - mock only activated by explicit adapter mode and only locally by app
+  ---
+  duration_ms: 0.321172
+  type: 'test'
+  ...
+# Subtest: mock tenders distinct, labeled, unverified
+ok 108 - mock tenders distinct, labeled, unverified
+  ---
+  duration_ms: 1.15407
+  type: 'test'
+  ...
+# Subtest: mock Iraqi tender search is deterministic, not a real LLM
+ok 109 - mock Iraqi tender search is deterministic, not a real LLM
+  ---
+  duration_ms: 0.517546
+  type: 'test'
+  ...
+# Subtest: mock clarification, approval and failed states
+ok 110 - mock clarification, approval and failed states
+  ---
+  duration_ms: 0.270996
+  type: 'test'
+  ...
+# Subtest: mock queued -> running -> completed requires polling, never immediately fabricated in real mode
+ok 111 - mock queued -> running -> completed requires polling, never immediately fabricated in real mode
+  ---
+  duration_ms: 0.268252
+  type: 'test'
+  ...
+# Subtest: mock offline and supplier costing shapes adhere to contract
+ok 112 - mock offline and supplier costing shapes adhere to contract
+  ---
+  duration_ms: 0.225549
+  type: 'test'
+  ...
+# Subtest: tender feed loads every page rather than stopping at 20 or 80
+ok 113 - tender feed loads every page rather than stopping at 20 or 80
+  ---
+  duration_ms: 0.614481
+  type: 'test'
+  ...
+# Subtest: tender feed fails visibly on missing page or repeated next_page
+ok 114 - tender feed fails visibly on missing page or repeated next_page
+  ---
+  duration_ms: 0.227431
+  type: 'test'
+  ...
+# Subtest: Suhail page API fetches 25 of 2405 from server without preloading the entire source
+ok 115 - Suhail page API fetches 25 of 2405 from server without preloading the entire source
+  ---
+  duration_ms: 0.662874
+  type: 'test'
+  ...
+# Subtest: pagination API rejects inconsistent page contract instead of claiming missing results loaded
+ok 116 - pagination API rejects inconsistent page contract instead of claiming missing results loaded
+  ---
+  duration_ms: 0.276174
+  type: 'test'
+  ...
+# Subtest: localhost mock preview retains paged tender feed without real company data
+ok 117 - localhost mock preview retains paged tender feed without real company data
+  ---
+  duration_ms: 1.042132
+  type: 'test'
+  ...
+# Subtest: analysis view never shows an eligibility verdict and lists the study gaps
+ok 118 - analysis view never shows an eligibility verdict and lists the study gaps
+  ---
+  duration_ms: 1.90127
+  type: 'test'
+  ...
+# Subtest: incomplete cost shows references and gaps, never a total
+ok 119 - incomplete cost shows references and gaps, never a total
+  ---
+  duration_ms: 0.475984
+  type: 'test'
+  ...
+# Subtest: decision, draft spec and blocked package say plainly what is not done
+ok 120 - decision, draft spec and blocked package say plainly what is not done
+  ---
+  duration_ms: 0.323605
+  type: 'test'
+  ...
+# Subtest: device job results render only confirmed, known shapes
+ok 121 - device job results render only confirmed, known shapes
+  ---
+  duration_ms: 0.416785
+  type: 'test'
+  ...
+# Subtest: original document links survive normalization only when supplied securely by server
+ok 122 - original document links survive normalization only when supplied securely by server
+  ---
+  duration_ms: 1.307961
+  type: 'test'
+  ...
+# Subtest: tender model handles all absent fields without inventing a title/deadline/source
+ok 123 - tender model handles all absent fields without inventing a title/deadline/source
+  ---
+  duration_ms: 0.225088
+  type: 'test'
+  ...
+# Subtest: invalid tender identity rejected
+ok 124 - invalid tender identity rejected
+  ---
+  duration_ms: 1.097996
+  type: 'test'
+  ...
+# Subtest: accepts source metadata only as supplied by backend
+ok 125 - accepts source metadata only as supplied by backend
+  ---
+  duration_ms: 0.25302
+  type: 'test'
+  ...
+# Subtest: unsafe source protocols, credentials and malformed URLs rejected
+ok 126 - unsafe source protocols, credentials and malformed URLs rejected
+  ---
+  duration_ms: 0.310716
+  type: 'test'
+  ...
+# Subtest: rejects invalid dates including impossible leap dates
+ok 127 - rejects invalid dates including impossible leap dates
+  ---
+  duration_ms: 0.665097
+  type: 'test'
+  ...
+# Subtest: date model classifies today urgent, soon, expired and unknown
+ok 128 - date model classifies today urgent, soon, expired and unknown
+  ---
+  duration_ms: 17.713075
+  type: 'test'
+  ...
+# Subtest: date in Arabic can render and missing stays explicit
+ok 129 - date in Arabic can render and missing stays explicit
+  ---
+  duration_ms: 0.790996
+  type: 'test'
+  ...
+# Subtest: list accepts API result and deduplicates IDs
+ok 130 - list accepts API result and deduplicates IDs
+  ---
+  duration_ms: 0.685217
+  type: 'test'
+  ...
+# Subtest: list supports large feed but retains an upper memory bound
+ok 131 - list supports large feed but retains an upper memory bound
+  ---
+  duration_ms: 11.372949
+  type: 'test'
+  ...
+# Subtest: empty or broken tender collections are empty, not invented
+ok 132 - empty or broken tender collections are empty, not invented
+  ---
+  duration_ms: 0.46665
+  type: 'test'
+  ...
+# Subtest: responses reject invalid screen/status and malformed jobs
+ok 133 - responses reject invalid screen/status and malformed jobs
+  ---
+  duration_ms: 0.479259
+  type: 'test'
+  ...
+# Subtest: turn accepts exact v1 response layout
+ok 134 - turn accepts exact v1 response layout
+  ---
+  duration_ms: 0.182374
+  type: 'test'
+  ...
+# Subtest: valid job states recognized and unknown states fail to non-success state
+ok 135 - valid job states recognized and unknown states fail to non-success state
+  ---
+  duration_ms: 0.527821
+  type: 'test'
+  ...
+# Subtest: completed state never inferred from 100% progress
+ok 136 - completed state never inferred from 100% progress
+  ---
+  duration_ms: 0.122454
+  type: 'test'
+  ...
+# Subtest: progress visible only when backend says running
+ok 137 - progress visible only when backend says running
+  ---
+  duration_ms: 0.17347
+  type: 'test'
+  ...
+# Subtest: document preview requires explicit authorization bit
+ok 138 - document preview requires explicit authorization bit
+  ---
+  duration_ms: 0.408572
+  type: 'test'
+  ...
+# Subtest: cost and supplier data allow only bounded rows and cells
+ok 139 - cost and supplier data allow only bounded rows and cells
+  ---
+  duration_ms: 0.174281
+  type: 'test'
+  ...
+# Subtest: unrecognized result types do not render raw HTML or arbitrary JSON
+ok 140 - unrecognized result types do not render raw HTML or arbitrary JSON
+  ---
+  duration_ms: 0.074322
+  type: 'test'
+  ...
+# Subtest: Baghdad date boundary is not mistaken for previous UTC day
+ok 141 - Baghdad date boundary is not mistaken for previous UTC day
+  ---
+  duration_ms: 0.718587
+  type: 'test'
+  ...
+# Subtest: display instructions reject unknown types, mismatched kinds and IDs
+ok 142 - display instructions reject unknown types, mismatched kinds and IDs
+  ---
+  duration_ms: 3.029281
+  type: 'test'
+  ...
+# Subtest: result state preserves ordered search on feed refresh and idle, resetting selection on search
+ok 143 - result state preserves ordered search on feed refresh and idle, resetting selection on search
+  ---
+  duration_ms: 0.774561
+  type: 'test'
+  ...
+# Subtest: idle preference accepts finite 20–600 second values with 80 second default
+ok 144 - idle preference accepts finite 20–600 second values with 80 second default
+  ---
+  duration_ms: 0.205688
+  type: 'test'
+  ...
+# Subtest: display instruction rejects conflicting embedded tender identity
+ok 145 - display instruction rejects conflicting embedded tender identity
+  ---
+  duration_ms: 0.142103
+  type: 'test'
+  ...
+# Subtest: typed selection sends conversation and ID while arbitrary outgoing actions never reach fetch
+ok 146 - typed selection sends conversation and ID while arbitrary outgoing actions never reach fetch
+  ---
+  duration_ms: 11.03331
+  type: 'test'
+  ...
+# Subtest: abandoning an in-flight turn clears uncertain conversation selection and keeps background job
+ok 147 - abandoning an in-flight turn clears uncertain conversation selection and keeps background job
+  ---
+  duration_ms: 0.418437
+  type: 'test'
+  ...
+# Subtest: microphone unavailable uses text-safe fallback
+ok 148 - microphone unavailable uses text-safe fallback
+  ---
+  duration_ms: 1.313579
+  type: 'test'
+  ...
+# Subtest: insecure context blocks microphone capture
+ok 149 - insecure context blocks microphone capture
+  ---
+  duration_ms: 0.321072
+  type: 'test'
+  ...
+# Subtest: secure browser recognizing speech can opt in
+ok 150 - secure browser recognizing speech can opt in
+  ---
+  duration_ms: 0.171717
+  type: 'test'
+  ...
+# Subtest: microphone permissions denied message is explicit
+ok 151 - microphone permissions denied message is explicit
+  ---
+  duration_ms: 0.221192
+  type: 'test'
+  ...
+# Subtest: network and capture errors handled without fake transcript
+ok 152 - network and capture errors handled without fake transcript
+  ---
+  duration_ms: 0.19329
+  type: 'test'
+  ...
+# Subtest: speech waits for onstart and chooses Iraqi Arabic before other voices
+ok 153 - speech waits for onstart and chooses Iraqi Arabic before other voices
+  ---
+  duration_ms: 1.898276
+  type: 'test'
+  ...
+# Subtest: late voice discovery starts queued speech with an Arabic fallback
+ok 154 - late voice discovery starts queued speech with an Arabic fallback
+  ---
+  duration_ms: 0.461181
+  type: 'test'
+  ...
+# Subtest: unsupported or non-Arabic synthesis reports text-safe failure
+ok 155 - unsupported or non-Arabic synthesis reports text-safe failure
+  ---
+  duration_ms: 0.366479
+  type: 'test'
+  ...
+# Subtest: start and completion watchdogs fail visibly without pretending success
+ok 156 - start and completion watchdogs fail visibly without pretending success
+  ---
+  duration_ms: 0.814591
+  type: 'test'
+  ...
+# Subtest: stop, replacement and mute ignore stale utterance callbacks
+ok 157 - stop, replacement and mute ignore stale utterance callbacks
+  ---
+  duration_ms: 0.787481
+  type: 'test'
+  ...
+# Subtest: volume is bounded and applied to current and future speech
+ok 158 - volume is bounded and applied to current and future speech
+  ---
+  duration_ms: 0.416965
+  type: 'test'
+  ...
+# Subtest: speech errors and synchronous browser failures leave text available
+ok 159 - speech errors and synchronous browser failures leave text available
+  ---
+  duration_ms: 0.401773
+  type: 'test'
+  ...
+# Subtest: speech prepares known company names and simple Arabic numbers without changing identifiers
+ok 160 - speech prepares known company names and simple Arabic numbers without changing identifiers
+  ---
+  duration_ms: 4.177843
+  type: 'test'
+  ...
+# Subtest: Iraqi and natural Arabic voices are ranked first; Bassel is preferred for Suhail
+ok 161 - Iraqi and natural Arabic voices are ranked first; Bassel is preferred for Suhail
+  ---
+  duration_ms: 0.824316
+  type: 'test'
+  ...
+# Subtest: Windows outside Edge gets the Edge hint; Edge, Android and Mac do not
+ok 162 - Windows outside Edge gets the Edge hint; Edge, Android and Mac do not
+  ---
+  duration_ms: 0.249885
+  type: 'test'
+  ...
+# Subtest: long replies are split at sentence ends so engines do not cut them off
+ok 163 - long replies are split at sentence ends so engines do not cut them off
+  ---
+  duration_ms: 0.337616
+  type: 'test'
+  ...
+# Subtest: no Arabic voice explains the fix; a chosen voice and diagnostics are honoured
+ok 164 - no Arabic voice explains the fix; a chosen voice and diagnostics are honoured
+  ---
+  duration_ms: 0.34008
+  type: 'test'
+  ...
+# Subtest: paused engines are resumed and autoplay blocks get a clear message
+ok 165 - paused engines are resumed and autoplay blocks get a clear message
+  ---
+  duration_ms: 0.263586
+  type: 'test'
+  ...
+# Subtest: test tone uses WebAudio only when it exists
+ok 166 - test tone uses WebAudio only when it exists
+  ---
+  duration_ms: 0.383575
+  type: 'test'
+  ...
+# Subtest: voice labels are short and name the dialect
+ok 167 - voice labels are short and name the dialect
+  ---
+  duration_ms: 0.575943
+  type: 'test'
+  ...
+# Subtest: stats count open tenders, Kirkuk, this week and the next 3 days
+ok 168 - stats count open tenders, Kirkuk, this week and the next 3 days
+  ---
+  duration_ms: 25.044375
+  type: 'test'
+  ...
+# Subtest: governorates list puts Kirkuk first, then by count
+ok 169 - governorates list puts Kirkuk first, then by count
+  ---
+  duration_ms: 1.083344
+  type: 'test'
+  ...
+# Subtest: rows hide expired tenders, sort nearest deadline first and number them in screen order
+ok 170 - rows hide expired tenders, sort nearest deadline first and number them in screen order
+  ---
+  duration_ms: 3.367538
+  type: 'test'
+  ...
+# Subtest: ticker lists dated tenders only, nearest first
+ok 171 - ticker lists dated tenders only, nearest first
+  ---
+  duration_ms: 1.952857
+  type: 'test'
+  ...
+# Subtest: stage voice commands are local and narrow
+ok 172 - stage voice commands are local and narrow
+  ---
+  duration_ms: 0.543205
+  type: 'test'
+  ...
+# Subtest: memory keys map to the Arabic governorate names on tenders
+ok 173 - memory keys map to the Arabic governorate names on tenders
+  ---
+  duration_ms: 0.183115
+  type: 'test'
+  ...
+# Subtest: counts are spoken in correct Iraqi Arabic
+ok 174 - counts are spoken in correct Iraqi Arabic
+  ---
+  duration_ms: 0.198557
+  type: 'test'
+  ...
+# Subtest: search phrase is a clean slice of the title that the server reads as a plain search
+ok 175 - search phrase is a clean slice of the title that the server reads as a plain search
+  ---
+  duration_ms: 70.495603
+  type: 'test'
+  ...
+# Subtest: server results are turned into short spoken sentences
+ok 176 - server results are turned into short spoken sentences
+  ---
+  duration_ms: 0.722033
+  type: 'test'
+  ...
+# Subtest: greeting follows Baghdad time and names the right person
+ok 177 - greeting follows Baghdad time and names the right person
+  ---
+  duration_ms: 14.241549
+  type: 'test'
+  ...
+# Subtest: summary counts only open tenders and groups by governorate
+ok 178 - summary counts only open tenders and groups by governorate
+  ---
+  duration_ms: 2.517103
+  type: 'test'
+  ...
+# Subtest: closing soon is nearest first, without expired or undated tenders
+ok 179 - closing soon is nearest first, without expired or undated tenders
+  ---
+  duration_ms: 1.03405
+  type: 'test'
+  ...
+# Subtest: bars stay visible for small counts and empty for none
+ok 180 - bars stay visible for small counts and empty for none
+  ---
+  duration_ms: 0.126951
+  type: 'test'
+  ...
+# Subtest: Arabic screen commands require no AI, support Iraqi speech and Arabic digits
+ok 181 - Arabic screen commands require no AI, support Iraqi speech and Arabic digits
+  ---
+  duration_ms: 3.813327
+  type: 'test'
+  ...
+# Subtest: On-screen codes are global across pages while stable source ID comes from server
+ok 182 - On-screen codes are global across pages while stable source ID comes from server
+  ---
+  duration_ms: 0.371237
+  type: 'test'
+  ...
+# Subtest: Use a native Arabic voice when the platform provides one, prefer Iraqi
+ok 183 - Use a native Arabic voice when the platform provides one, prefer Iraqi
+  ---
+  duration_ms: 0.389243
+  type: 'test'
+  ...
+# Subtest: Tenders board inside Suhail numbers rows in screen order with stable server IDs; voice and typing share the free local path
+ok 184 - Tenders board inside Suhail numbers rows in screen order with stable server IDs; voice and typing share the free local path
+  ---
+  duration_ms: 11.081723
+  type: 'test'
+  ...
+# Subtest: Iraqi-Arabic office intents are deterministic and free of model calls
+ok 185 - Iraqi-Arabic office intents are deterministic and free of model calls
+  ---
+  duration_ms: 3.95502
+  type: 'test'
+  ...
+# Subtest: Wake gating rejects background talk, STT echo and unsafe mutations
+ok 186 - Wake gating rejects background talk, STT echo and unsafe mutations
+  ---
+  duration_ms: 0.739549
+  type: 'test'
+  ...
+# Subtest: Suhail is a voice-only stage: no menus, wake gating and echo filter kept, printing never claimed
+ok 187 - Suhail is a voice-only stage: no menus, wake gating and echo filter kept, printing never claimed
+  ---
+  duration_ms: 11.753575
+  type: 'test'
+  ...
+# Subtest: Screen filters without AI, rejects invalid deadlines and unsafe links
+ok 188 - Screen filters without AI, rejects invalid deadlines and unsafe links
+  ---
+  duration_ms: 20.26562
+  type: 'test'
+  ...
+# Subtest: Screen displays only typed real server turn data with review warning
+ok 189 - Screen displays only typed real server turn data with review warning
+  ---
+  duration_ms: 0.256685
+  type: 'test'
+  ...
+# Subtest: Screen pagination shows all 235 loaded tenders without a hidden 20 or 80-card cap
+ok 190 - Screen pagination shows all 235 loaded tenders without a hidden 20 or 80-card cap
+  ---
+  duration_ms: 1.7739
+  type: 'test'
+  ...
+# Subtest: board loads the whole authenticated feed page by page, says so when capped, and reads the inbox from the server
+ok 191 - board loads the whole authenticated feed page by page, says so when capped, and reads the inbox from the server
+  ---
+  duration_ms: 2.845276
+  type: 'test'
+  ...
+# Subtest: Iraqi governorate and sector query calls REAL core search preserving ordering
+ok 192 - Iraqi governorate and sector query calls REAL core search preserving ordering
+  ---
+  duration_ms: 58.621101
+  type: 'test'
+  ...
+# Subtest: open second resolves actual tender ID via existing core tool
+ok 193 - open second resolves actual tender ID via existing core tool
+  ---
+  duration_ms: 14.869071
+  type: 'test'
+  ...
+# Subtest: open second without list is clarification (never guesses)
+ok 194 - open second without list is clarification (never guesses)
+  ---
+  duration_ms: 1.112798
+  type: 'test'
+  ...
+# Subtest: multi-step search THEN open second runs bounded real tool sequence
+ok 195 - multi-step search THEN open second runs bounded real tool sequence
+  ---
+  duration_ms: 2.547168
+  type: 'test'
+  ...
+# Subtest: analyze and cost are deterministic, real sources and missing data not fabricated
+ok 196 - analyze and cost are deterministic, real sources and missing data not fabricated
+  ---
+  duration_ms: 7.842707
+  type: 'test'
+  ...
+# Subtest: speech text input shares typed path but cannot approve
+ok 197 - speech text input shares typed path but cannot approve
+  ---
+  duration_ms: 1.423594
+  type: 'test'
+  ...
+# Subtest: missing decision and explicit لا ندخل fail closed, no jobs
+ok 198 - missing decision and explicit لا ندخل fail closed, no jobs
+  ---
+  duration_ms: 9.536177
+  type: 'test'
+  ...
+# Subtest: decision DB down refuses draft safely
+ok 199 - decision DB down refuses draft safely
+  ---
+  duration_ms: 3.039025
+  type: 'test'
+  ...
+# Subtest: revocation during authorization second check blocks creation
+ok 200 - revocation during authorization second check blocks creation
+  ---
+  duration_ms: 5.253585
+  type: 'test'
+  ...
+# Subtest: authorized draft creates idempotent structured queued job; dispatcher REVALIDATES
+ok 201 - authorized draft creates idempotent structured queued job; dispatcher REVALIDATES
+  ---
+  duration_ms: 4.625744
+  type: 'test'
+  ...
+# Subtest: company switching invalidates tender context and identity must be verified
+ok 202 - company switching invalidates tender context and identity must be verified
+  ---
+  duration_ms: 2.916382
+  type: 'test'
+  ...
+# Subtest: staff cannot draft or use arbitrary laptop execution
+ok 203 - staff cannot draft or use arbitrary laptop execution
+  ---
+  duration_ms: 2.2811
+  type: 'test'
+  ...
+# Subtest: mismatched draft binding is blocked
+ok 204 - mismatched draft binding is blocked
+  ---
+  duration_ms: 4.848088
+  type: 'test'
+  ...
+# Subtest: malicious tender document cannot turn into an instruction
+ok 205 - malicious tender document cannot turn into an instruction
+  ---
+  duration_ms: 2.809242
+  type: 'test'
+  ...
+# Subtest: invalid model outputs never become tool operations
+ok 206 - invalid model outputs never become tool operations
+  ---
+  duration_ms: 3.088851
+  type: 'test'
+  ...
+# Subtest: API downtime and exhausted AI budget fallback to safe clarification
+ok 207 - API downtime and exhausted AI budget fallback to safe clarification
+  ---
+  duration_ms: 3.694518
+  type: 'test'
+  ...
+# Subtest: provider Responses API valid JSON parsed, malformed or malicious output rejected
+ok 208 - provider Responses API valid JSON parsed, malformed or malicious output rejected
+  ---
+  duration_ms: 1.275532
+  type: 'test'
+  ...
+# Subtest: UI contract rejects forged IDs, unallowlisted commands, malformed usage
+ok 209 - UI contract rejects forged IDs, unallowlisted commands, malformed usage
+  ---
+  duration_ms: 0.364537
+  type: 'test'
+  ...
+# Subtest: tool errors are reported, never replaced by fabricated data
+ok 210 - tool errors are reported, never replaced by fabricated data
+  ---
+  duration_ms: 1.395232
+  type: 'test'
+  ...
+# Subtest: existing Agent 2 frontend schema accepts adapted search, detail and analysis
+ok 211 - existing Agent 2 frontend schema accepts adapted search, detail and analysis
+  ---
+  duration_ms: 6.70478
+  type: 'test'
+  ...
+# Subtest: legacy bridge degrades multi-step safely instead of forging incompatible UI action
+ok 212 - legacy bridge degrades multi-step safely instead of forging incompatible UI action
+  ---
+  duration_ms: 2.478856
+  type: 'test'
+  ...
+# Subtest: optional stronger reasoning runs only for explicitly detailed analysis, citations constrained
+ok 213 - optional stronger reasoning runs only for explicitly detailed analysis, citations constrained
+  ---
+  duration_ms: 3.64909
+  type: 'test'
+  ...
+# Subtest: AI reasoning refuses fabricated citation and prompt injection
+ok 214 - AI reasoning refuses fabricated citation and prompt injection
+  ---
+  duration_ms: 0.80734
+  type: 'test'
+  ...
+# Subtest: no server OpenAI secret is an explicitly disabled provider
+ok 215 - no server OpenAI secret is an explicitly disabled provider
+  ---
+  duration_ms: 0.119689
+  type: 'test'
+  ...
+# Subtest: unavailable document, knowledge and notification adapters never claim successful work
+ok 216 - unavailable document, knowledge and notification adapters never claim successful work
+  ---
+  duration_ms: 0.339339
+  type: 'test'
+  ...
+# Subtest: unauthorized print and arbitrary operation names are not in tool registry
+ok 217 - unauthorized print and arbitrary operation names are not in tool registry
+  ---
+  duration_ms: 0.432037
+  type: 'test'
+  ...
+# Subtest: source tool downtime reports blocked without a fabricated tender
+ok 218 - source tool downtime reports blocked without a fabricated tender
+  ---
+  duration_ms: 2.196043
+  type: 'test'
+  ...
+# Subtest: model low-confidence result is a clarification, never guessed execution
+ok 219 - model low-confidence result is a clarification, never guessed execution
+  ---
+  duration_ms: 0.977355
+  type: 'test'
+  ...
+# Subtest: missing prices remain missing, not hallucinated into total
+ok 220 - missing prices remain missing, not hallucinated into total
+  ---
+  duration_ms: 2.815401
+  type: 'test'
+  ...
+# Subtest: conversation paginates 2405 real source IDs and filters globally without an LLM
+ok 221 - conversation paginates 2405 real source IDs and filters globally without an LLM
+  ---
+  duration_ms: 9.723967
+  type: 'test'
+  ...
+# Subtest: explicit memory survives new store instance; scoped by company and user
+ok 222 - explicit memory survives new store instance; scoped by company and user
+  ---
+  duration_ms: 2.612516
+  type: 'test'
+  ...
+# Subtest: memory D1 failures do not create false state
+ok 223 - memory D1 failures do not create false state
+  ---
+  duration_ms: 0.35337
+  type: 'test'
+  ...
+# Subtest: memory HTTP API requires canonical user and mutation auth, rejects unsafe bodies
+ok 224 - memory HTTP API requires canonical user and mutation auth, rejects unsafe bodies
+  ---
+  duration_ms: 30.59128
+  type: 'test'
+  ...
+# (node:11998) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: D1 migration schema, feed, read, filters and idempotency
+ok 225 - D1 migration schema, feed, read, filters and idempotency
+  ---
+  duration_ms: 9.731168
+  type: 'test'
+  ...
+# Subtest: D1 CAS delivery claim allows single active sender, retryable only after due
+ok 226 - D1 CAS delivery claim allows single active sender, retryable only after due
+  ---
+  duration_ms: 2.237143
+  type: 'test'
+  ...
+# Subtest: D1 enforces company, role and subscription security
+ok 227 - D1 enforces company, role and subscription security
+  ---
+  duration_ms: 2.29439
+  type: 'test'
+  ...
+# Subtest: executor adapter publishes only persisted verified real completion
+ok 228 - executor adapter publishes only persisted verified real completion
+  ---
+  duration_ms: 9.536746
+  type: 'test'
+  ...
+# Subtest: executor adapter rejects mock success and unacknowledged fake result
+ok 229 - executor adapter rejects mock success and unacknowledged fake result
+  ---
+  duration_ms: 3.404684
+  type: 'test'
+  ...
+# Subtest: executor adapter fails closed without ACL or company authority
+ok 230 - executor adapter fails closed without ACL or company authority
+  ---
+  duration_ms: 0.460941
+  type: 'test'
+  ...
+# Subtest: all fifteen event categories published from authoritative states only
+ok 231 - all fifteen event categories published from authoritative states only
+  ---
+  duration_ms: 15.802745
+  type: 'test'
+  ...
+# Subtest: duplicates and multiple parallel publish calls create one inbox event
+ok 232 - duplicates and multiple parallel publish calls create one inbox event
+  ---
+  duration_ms: 1.866648
+  type: 'test'
+  ...
+# Subtest: duplicate tender canonical reference suppressed
+ok 233 - duplicate tender canonical reference suppressed
+  ---
+  duration_ms: 0.398818
+  type: 'test'
+  ...
+# Subtest: deadline reminders use Baghdad local civil dates and milestones
+ok 234 - deadline reminders use Baghdad local civil dates and milestones
+  ---
+  duration_ms: 6.847916
+  type: 'test'
+  ...
+# Subtest: state guards reject queued fake completion, fake print and false offline
+ok 235 - state guards reject queued fake completion, fake print and false offline
+  ---
+  duration_ms: 0.541321
+  type: 'test'
+  ...
+# Subtest: only verified source kind and role-specific recipient may publish
+ok 236 - only verified source kind and role-specific recipient may publish
+  ---
+  duration_ms: 0.342844
+  type: 'test'
+  ...
+# Subtest: cross user/company isolation, sensitive classification and read state
+ok 237 - cross user/company isolation, sensitive classification and read state
+  ---
+  duration_ms: 1.913579
+  type: 'test'
+  ...
+# Subtest: filters and polling: server-side types, unread status, incremental after
+ok 238 - filters and polling: server-side types, unread status, incremental after
+  ---
+  duration_ms: 0.881762
+  type: 'test'
+  ...
+# Subtest: telegram: successful delivery idempotent, provider error retry and ambiguous failure locked
+ok 239 - telegram: successful delivery idempotent, provider error retry and ambiguous failure locked
+  ---
+  duration_ms: 6.618422
+  type: 'test'
+  ...
+# Subtest: offline user always has in-app feed and no unauthorized outbound send
+ok 240 - offline user always has in-app feed and no unauthorized outbound send
+  ---
+  duration_ms: 1.065888
+  type: 'test'
+  ...
+# Subtest: web push explicit permission, subscription isolation and unsubscribe
+ok 241 - web push explicit permission, subscription isolation and unsubscribe
+  ---
+  duration_ms: 5.471774
+  type: 'test'
+  ...
+# Subtest: Web Push 410 removes dead subscription, no false success
+ok 242 - Web Push 410 removes dead subscription, no false success
+  ---
+  duration_ms: 1.072137
+  type: 'test'
+  ...
+# Subtest: audio quiet hours and generic safe text, no speech when muted
+ok 243 - audio quiet hours and generic safe text, no speech when muted
+  ---
+  duration_ms: 4.364273
+  type: 'test'
+  ...
+# Subtest: API requires session and prevents notification interactions approving jobs
+ok 244 - API requires session and prevents notification interactions approving jobs
+  ---
+  duration_ms: 31.132501
+  type: 'test'
+  ...
+# Subtest: high volume thousands of events: no provider or AI calls
+ok 245 - high volume thousands of events: no provider or AI calls
+  ---
+  duration_ms: 185.181811
+  type: 'test'
+  ...
+# Subtest: known provider throttle stops safely after five attempts
+ok 246 - known provider throttle stops safely after five attempts
+  ---
+  duration_ms: 5.18337
+  type: 'test'
+  ...
+# Subtest: Worker source rejects disabled uploads before all KV writes
+ok 247 - Worker source rejects disabled uploads before all KV writes
+  ---
+  duration_ms: 1.667089
+  type: 'test'
+  ...
+# (node:12040) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: PowerShell adapter: read-only status and an unnumbered draft through the real factory
+ok 248 - PowerShell adapter: read-only status and an unnumbered draft through the real factory # SKIP pwsh not installed (set AQSA_PWSH)
+  ---
+  duration_ms: 0.922051
+  type: 'test'
+  ...
+# Subtest: PowerShell adapter: network drops after execution → receipt keeps the result and it is delivered later
+ok 249 - PowerShell adapter: network drops after execution → receipt keeps the result and it is delivered later # SKIP pwsh not installed (set AQSA_PWSH)
+  ---
+  duration_ms: 0.105007
+  type: 'test'
+  ...
+# Subtest: PowerShell adapter: crash during execution is reported uncertain, never re-run; duplicate offer refused
+ok 250 - PowerShell adapter: crash during execution is reported uncertain, never re-run; duplicate offer refused # SKIP pwsh not installed (set AQSA_PWSH)
+  ---
+  duration_ms: 0.330585
+  type: 'test'
+  ...
+# Subtest: PowerShell adapter: wrong device key and unknown operations are refused
+ok 251 - PowerShell adapter: wrong device key and unknown operations are refused # SKIP pwsh not installed (set AQSA_PWSH)
+  ---
+  duration_ms: 0.226579
+  type: 'test'
+  ...
+# Subtest: real CORE analysis receives company only from verified identity
+ok 252 - real CORE analysis receives company only from verified identity
+  ---
+  duration_ms: 65.235106
+  type: 'test'
+  ...
+# Subtest: draft intent maps to actual CORE document_type, without claiming file creation
+ok 253 - draft intent maps to actual CORE document_type, without claiming file creation
+  ---
+  duration_ms: 5.960266
+  type: 'test'
+  ...
+# Subtest: tender display preserves region deadline and provenance without paid calls
+ok 254 - tender display preserves region deadline and provenance without paid calls
+  ---
+  duration_ms: 1.323814
+  type: 'test'
+  ...
+# Subtest: voice tender-search response matches UI tender_list contract with all display fields
+ok 255 - voice tender-search response matches UI tender_list contract with all display fields
+  ---
+  duration_ms: 3.211814
+  type: 'test'
+  ...
+# Subtest: company change cannot reuse selected tender context or replay old company response
+ok 256 - company change cannot reuse selected tender context or replay old company response
+  ---
+  duration_ms: 8.056387
+  type: 'test'
+  ...
+# Subtest: real HTTP UI adapter -> authenticated executor -> real CORE -> signed mock laptop
+ok 257 - real HTTP UI adapter -> authenticated executor -> real CORE -> signed mock laptop
+  ---
+  duration_ms: 250.689455
+  type: 'test'
+  ...
+# (node:12084) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: login → voice text → select → analyze → manager decision → unnumbered draft → signed device → confirmed result
+ok 258 - login → voice text → select → analyze → manager decision → unnumbered draft → signed device → confirmed result
+  ---
+  duration_ms: 270.514694
+  type: 'test'
+  ...
+# Subtest: R4: manager skip after ACK but before start blocks sensitive Windows draft
+ok 259 - R4: manager skip after ACK but before start blocks sensitive Windows draft
+  ---
+  duration_ms: 37.081265
+  type: 'test'
+  ...
+# Subtest: R4: a confirmed start is single-use, ambiguous retries cannot acquire a second permission
+ok 260 - R4: a confirmed start is single-use, ambiguous retries cannot acquire a second permission
+  ---
+  duration_ms: 28.320546
+  type: 'test'
+  ...
+# Subtest: decision is voided by tender change, analysis change, other company, later "skip" or expiry
+ok 261 - decision is voided by tender change, analysis change, other company, later "skip" or expiry
+  ---
+  duration_ms: 7.370574
+  type: 'test'
+  ...
+# Suhail decision gate refused operation: D1_ATOMIC_BATCH_REQUIRED
+# manager decision NOT committed to D1: STRONG_DECISION_GATE_FAILED
+# Subtest: D1 fails while manager skips: route returns 503, no false KV acceptance, guard blocks old enter
+ok 262 - D1 fails while manager skips: route returns 503, no false KV acceptance, guard blocks old enter
+  ---
+  duration_ms: 5.880435
+  type: 'test'
+  ...
+# Subtest: device: wrong signature, replay, unknown device, reused credential and disabled operations are refused
+ok 263 - device: wrong signature, replay, unknown device, reused credential and disabled operations are refused
+  ---
+  duration_ms: 16.7363
+  type: 'test'
+  ...
+# Subtest: device_status: owner only, result fields are whitelisted
+ok 264 - device_status: owner only, result fields are whitelisted
+  ---
+  duration_ms: 17.541266
+  type: 'test'
+  ...
+# Subtest: owner review list surfaces an uncertain side effect; the manager cannot read it
+ok 265 - owner review list surfaces an uncertain side effect; the manager cannot read it
+  ---
+  duration_ms: 22.579879
+  type: 'test'
+  ...
+# (node:12105) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: director: Hussein lands on Suhail over the slow tender display, no menus, no 3D
+ok 266 - director: Hussein lands on Suhail over the slow tender display, no menus, no 3D # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM to run the browser check
+  ---
+  duration_ms: 1.005467
+  type: 'test'
+  ...
+# Subtest: director: after the conversation the screen returns to the tenders by itself
+ok 267 - director: after the conversation the screen returns to the tenders by itself # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM to run the browser check
+  ---
+  duration_ms: 0.1466
+  type: 'test'
+  ...
+# Subtest: Harith: one app — Suhail page, real laptop job cycle (mock device), offline laptop, optional 3D office
+ok 268 - Harith: one app — Suhail page, real laptop job cycle (mock device), offline laptop, optional 3D office # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM to run the browser check
+  ---
+  duration_ms: 0.101612
+  type: 'test'
+  ...
+# Subtest: laptop off: the job is shown as waiting/offline, never as done
+ok 269 - laptop off: the job is shown as waiting/offline, never as done # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM to run the browser check
+  ---
+  duration_ms: 0.165518
+  type: 'test'
+  ...
+# Subtest: browser: typed Iraqi commands show results, gaps and the decision rule
+ok 270 - browser: typed Iraqi commands show results, gaps and the decision rule # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM to run the browser check
+  ---
+  duration_ms: 0.584346
+  type: 'test'
+  ...
+# Subtest: browser: simulated voice turn → mock laptop job → confirmed result; cancel, interrupt, mic denied
+ok 271 - browser: simulated voice turn → mock laptop job → confirmed result; cancel, interrupt, mic denied # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM to run the browser check
+  ---
+  duration_ms: 0.095183
+  type: 'test'
+  ...
+# Subtest: browser: offline shows an error, logout locks and the server session is gone
+ok 272 - browser: offline shows an error, logout locks and the server session is gone # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM to run the browser check
+  ---
+  duration_ms: 0.071837
+  type: 'test'
+  ...
+# Subtest: browser: screen locks itself at session expiry even with the network down; ?light=1 and phone width
+ok 273 - browser: screen locks itself at session expiry even with the network down; ?light=1 and phone width # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM to run the browser check
+  ---
+  duration_ms: 0.091978
+  type: 'test'
+  ...
+# Subtest: AQSA ONE browser: typed exact sequence renders second tender and analysis
+ok 274 - AQSA ONE browser: typed exact sequence renders second tender and analysis # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM
+  ---
+  duration_ms: 1.071987
+  type: 'test'
+  ...
+# Subtest: AQSA ONE browser: simulated mic exact sequence renders second tender and analysis
+ok 275 - AQSA ONE browser: simulated mic exact sequence renders second tender and analysis # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM
+  ---
+  duration_ms: 0.112559
+  type: 'test'
+  ...
+# Subtest: AQSA ONE browser: refresh and visibility preserve active order; click synchronizes analysis
+ok 276 - AQSA ONE browser: refresh and visibility preserve active order; click synchronizes analysis # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM
+  ---
+  duration_ms: 0.121772
+  type: 'test'
+  ...
+# Subtest: AQSA ONE browser: forged display instructions are rejected and voice approval creates no jobs
+ok 277 - AQSA ONE browser: forged display instructions are rejected and voice approval creates no jobs # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM
+  ---
+  duration_ms: 0.069764
+  type: 'test'
+  ...
+# Subtest: AQSA ONE browser: authenticated unsafe action is refused and director remains read-only
+ok 278 - AQSA ONE browser: authenticated unsafe action is refused and director remains read-only # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM
+  ---
+  duration_ms: 0.070316
+  type: 'test'
+  ...
+# Subtest: AQSA ONE browser: new simulated recognition supersedes a delayed prior response
+ok 279 - AQSA ONE browser: new simulated recognition supersedes a delayed prior response # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM
+  ---
+  duration_ms: 0.091988
+  type: 'test'
+  ...
+# Subtest: AQSA ONE browser: desktop and phone fit viewport through results and detail
+ok 280 - AQSA ONE browser: desktop and phone fit viewport through results and detail # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM
+  ---
+  duration_ms: 0.062484
+  type: 'test'
+  ...
+# Subtest: AQSA ONE browser: abandoning a committed but unseen search resets ordinal context
+ok 281 - AQSA ONE browser: abandoning a committed but unseen search resets ordinal context # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM
+  ---
+  duration_ms: 0.052809
+  type: 'test'
+  ...
+# Subtest: AQSA ONE browser: committed search with lost response clears context and retains running job
+ok 282 - AQSA ONE browser: committed search with lost response clears context and retains running job # SKIP set AQSA_PLAYWRIGHT and AQSA_CHROMIUM
+  ---
+  duration_ms: 0.212649
+  type: 'test'
+  ...
+# Subtest: AQSA ONE: exact Iraqi sequence preserves ordered second tender details and analysis
+ok 283 - AQSA ONE: exact Iraqi sequence preserves ordered second tender details and analysis
+  ---
+  duration_ms: 47.525828
+  type: 'test'
+  ...
+# Subtest: AQSA ONE: click selection and ordinal selection share server context; unsafe actions fail
+ok 284 - AQSA ONE: click selection and ordinal selection share server context; unsafe actions fail
+  ---
+  duration_ms: 11.338637
+  type: 'test'
+  ...
+# Subtest: AQSA ONE: voice approval never queues work; director cannot request owner device work
+ok 285 - AQSA ONE: voice approval never queues work; director cannot request owner device work
+  ---
+  duration_ms: 6.872163
+  type: 'test'
+  ...
+# Subtest: AQSA ONE: owner may queue enabled read-only device report; director may not
+ok 286 - AQSA ONE: owner may queue enabled read-only device report; director may not
+  ---
+  duration_ms: 2.476763
+  type: 'test'
+  ...
+# (node:12164) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: AQSA ONE homepage serves Suhail directly, with opt-in microphone and no old launchers
+ok 287 - AQSA ONE homepage serves Suhail directly, with opt-in microphone and no old launchers
+  ---
+  duration_ms: 26.297333
+  type: 'test'
+  ...
+# Subtest: AQSA ONE fails closed if disabled rather than restoring competing homepage
+ok 288 - AQSA ONE fails closed if disabled rather than restoring competing homepage
+  ---
+  duration_ms: 0.991837
+  type: 'test'
+  ...
+# Subtest: owner administration requires a current owner session; director and anonymous cannot open it
+ok 289 - owner administration requires a current owner session; director and anonymous cannot open it
+  ---
+  duration_ms: 23.266649
+  type: 'test'
+  ...
+# (node:12181) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: verified PIN session is signed HttpOnly; CSRF and Origin required; no step-up from login
+ok 290 - verified PIN session is signed HttpOnly; CSRF and Origin required; no step-up from login
+  ---
+  duration_ms: 41.462366
+  type: 'test'
+  ...
+# Subtest: invalid, tampered, idle-expired and absolute-expired sessions fail closed
+ok 291 - invalid, tampered, idle-expired and absolute-expired sessions fail closed
+  ---
+  duration_ms: 36.118507
+  type: 'test'
+  ...
+# Subtest: logout revokes the server session even if the cookie is replayed
+ok 292 - logout revokes the server session even if the cookie is replayed
+  ---
+  duration_ms: 5.086005
+  type: 'test'
+  ...
+# Subtest: rotating the office PIN invalidates existing sessions
+ok 293 - rotating the office PIN invalidates existing sessions
+  ---
+  duration_ms: 3.904934
+  type: 'test'
+  ...
+# Subtest: login lockout is an atomic D1 counter per IP and global
+ok 294 - login lockout is an atomic D1 counter per IP and global
+  ---
+  duration_ms: 9.981583
+  type: 'test'
+  ...
+# Subtest: company switch is limited to configured companies and audited
+ok 295 - company switch is limited to configured companies and audited
+  ---
+  duration_ms: 9.146513
+  type: 'test'
+  ...
+# Subtest: login stops oversized untrusted streamed bodies before buffering all bytes
+ok 296 - login stops oversized untrusted streamed bodies before buffering all bytes
+  ---
+  duration_ms: 1.424896
+  type: 'test'
+  ...
+# Subtest: AQSA LIVE is disabled without explicit environment flag
+ok 297 - AQSA LIVE is disabled without explicit environment flag
+  ---
+  duration_ms: 25.884073
+  type: 'test'
+  ...
+# Subtest: mounted UI assets are lightweight, same-origin and microphone opt-in
+ok 298 - mounted UI assets are lightweight, same-origin and microphone opt-in
+  ---
+  duration_ms: 15.449201
+  type: 'test'
+  ...
+# Subtest: missing durable queue and auth configuration fail closed with JSON
+ok 299 - missing durable queue and auth configuration fail closed with JSON
+  ---
+  duration_ms: 1.167911
+  type: 'test'
+  ...
+# Subtest: generated Worker remains independently importable as one file
+ok 300 - generated Worker remains independently importable as one file
+  ---
+  duration_ms: 49.59886
+  type: 'test'
+  ...
+# (node:12188) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real Worker PIN session reads original cached tenders with correct source mapping, no external calls
+ok 301 - real Worker PIN session reads original cached tenders with correct source mapping, no external calls
+  ---
+  duration_ms: 23.108222
+  type: 'test'
+  ...
+# Subtest: company not in the generated reference keeps LIVE closed
+ok 302 - company not in the generated reference keeps LIVE closed
+  ---
+  duration_ms: 0.83371
+  type: 'test'
+  ...
+# Subtest: short Arabic link /suhail opens the same interface
+ok 303 - short Arabic link /suhail opens the same interface
+  ---
+  duration_ms: 0.484106
+  type: 'test'
+  ...
+# Subtest: a session secret shorter than 32 characters closes LIVE with JSON instead of crashing
+ok 304 - a session secret shorter than 32 characters closes LIVE with JSON instead of crashing
+  ---
+  duration_ms: 0.594762
+  type: 'test'
+  ...
+# Subtest: legacy HQ links to Suhail and to talking through the laptop
+ok 305 - legacy HQ links to Suhail and to talking through the laptop
+  ---
+  duration_ms: 2.278095
+  type: 'test'
+  ...
+# Subtest: one app, many origins during the move: listed origins work, others are refused
+ok 306 - one app, many origins during the move: listed origins work, others are refused
+  ---
+  duration_ms: 13.000479
+  type: 'test'
+  ...
+# Subtest: canonical domain redirect moves only pages, never APIs, bot webhooks or the laptop queue
+ok 307 - canonical domain redirect moves only pages, never APIs, bot webhooks or the laptop queue
+  ---
+  duration_ms: 5.054999
+  type: 'test'
+  ...
+# Subtest: Suhail may be framed only by the same app origin
+ok 308 - Suhail may be framed only by the same app origin
+  ---
+  duration_ms: 0.996474
+  type: 'test'
+  ...
+# (node:12208) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Claude «pc ls» → signed D1 job → laptop result → bridge reads it (old queue untouched)
+ok 309 - Claude «pc ls» → signed D1 job → laptop result → bridge reads it (old queue untouched)
+  ---
+  duration_ms: 63.084566
+  type: 'test'
+  ...
+# Subtest: put: the file waits in KV, the job carries only its id, and only the lease holder can fetch it
+ok 310 - put: the file waits in KV, the job carries only its id, and only the lease holder can fetch it
+  ---
+  duration_ms: 30.384049
+  type: 'test'
+  ...
+# Subtest: get: the laptop uploads the file bytes, the bridge gets b64 back like before
+ok 311 - get: the laptop uploads the file bytes, the bridge gets b64 back like before
+  ---
+  duration_ms: 27.515439
+  type: 'test'
+  ...
+# Subtest: a long answer travels as result.json and comes back as normal data
+ok 312 - a long answer travels as result.json and comes back as normal data
+  ---
+  duration_ms: 18.487776
+  type: 'test'
+  ...
+# Subtest: sensitive command waits for the owner ✅ in Telegram; the laptop cannot claim it before
+ok 313 - sensitive command waits for the owner ✅ in Telegram; the laptop cannot claim it before
+  ---
+  duration_ms: 15.485845
+  type: 'test'
+  ...
+# Subtest: owner ❌ ends the job with a clear reason
+ok 314 - owner ❌ ends the job with a clear reason
+  ---
+  duration_ms: 6.202829
+  type: 'test'
+  ...
+# Subtest: site buttons, bot files and the print button all become laptop jobs
+ok 315 - site buttons, bot files and the print button all become laptop jobs
+  ---
+  duration_ms: 22.321372
+  type: 'test'
+  ...
+# Subtest: a failed button command tells the owner why; a failed Claude command goes back to Claude only
+ok 316 - a failed button command tells the owner why; a failed Claude command goes back to Claude only
+  ---
+  duration_ms: 14.362491
+  type: 'test'
+  ...
+# Subtest: only fixed commands with checked values are accepted
+ok 317 - only fixed commands with checked values are accepted
+  ---
+  duration_ms: 5.728698
+  type: 'test'
+  ...
+# Subtest: without laptop_command in AQSA_DEVICE_OPS nothing is queued and the reason is explicit
+ok 318 - without laptop_command in AQSA_DEVICE_OPS nothing is queued and the reason is explicit
+  ---
+  duration_ms: 1.992156
+  type: 'test'
+  ...
+# (node:12220) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: laptop_command in PowerShell: put writes the exact file, get brings it back, outside paths are refused
+ok 319 - laptop_command in PowerShell: put writes the exact file, get brings it back, outside paths are refused # SKIP pwsh not installed (set AQSA_PWSH)
+  ---
+  duration_ms: 0.8141
+  type: 'test'
+  ...
+# Subtest: laptop_command in PowerShell: a long answer goes up as result.json and the bridge reads it whole
+ok 320 - laptop_command in PowerShell: a long answer goes up as result.json and the bridge reads it whole # SKIP pwsh not installed (set AQSA_PWSH)
+  ---
+  duration_ms: 0.115713
+  type: 'test'
+  ...
+# Subtest: laptop_command in PowerShell: a bot file reaches the print button handler over the signed download
+ok 321 - laptop_command in PowerShell: a bot file reaches the print button handler over the signed download # SKIP pwsh not installed (set AQSA_PWSH)
+  ---
+  duration_ms: 0.077065
+  type: 'test'
+  ...
+# Subtest: laptop_command in PowerShell: a sensitive command runs only after the owner ✅
+ok 322 - laptop_command in PowerShell: a sensitive command runs only after the owner ✅ # SKIP pwsh not installed (set AQSA_PWSH)
+  ---
+  duration_ms: 0.072358
+  type: 'test'
+  ...
+# Subtest: bundled build has no unreplaced HTML markers
+ok 323 - bundled build has no unreplaced HTML markers
+  ---
+  duration_ms: 8.230709
+  type: 'test'
+  ...
+# Subtest: existing laptop and Apps Script source retained
+ok 324 - existing laptop and Apps Script source retained
+  ---
+  duration_ms: 4.530361
+  type: 'test'
+  ...
+# Subtest: wrangler deployment identity remains untouched
+ok 325 - wrangler deployment identity remains untouched
+  ---
+  duration_ms: 0.454281
+  type: 'test'
+  ...
+# Subtest: monthly API cost is authenticated owner-only and no secrets in output
+ok 326 - monthly API cost is authenticated owner-only and no secrets in output
+  ---
+  duration_ms: 24.58784
+  type: 'test'
+  ...
+# Subtest: usage endpoint is read-only and fails closed without D1 budget storage
+ok 327 - usage endpoint is read-only and fails closed without D1 budget storage
+  ---
+  duration_ms: 0.755382
+  type: 'test'
+  ...
+# Subtest: default paid lanes remain OFF even if keys or model fields exist
+ok 328 - default paid lanes remain OFF even if keys or model fields exist
+  ---
+  duration_ms: 0.924025
+  type: 'test'
+  ...
+# Subtest: missing budget store, secret, approval or mismatched model fail closed
+ok 329 - missing budget store, secret, approval or mismatched model fail closed
+  ---
+  duration_ms: 1.993778
+  type: 'test'
+  ...
+# Subtest: routine classifier is budgeted, does not call provider until explicitly invoked
+ok 330 - routine classifier is budgeted, does not call provider until explicitly invoked
+  ---
+  duration_ms: 2.504314
+  type: 'test'
+  ...
+# Subtest: expert lane requires separately approved model/price and remains advisory only
+ok 331 - expert lane requires separately approved model/price and remains advisory only
+  ---
+  duration_ms: 0.476534
+  type: 'test'
+  ...
+# Subtest: private strings and sensitive actions are never exported to unknown-intent paid classifier
+ok 332 - private strings and sensitive actions are never exported to unknown-intent paid classifier
+  ---
+  duration_ms: 0.916263
+  type: 'test'
+  ...
+# (node:12270) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: R4: curated knowledge is connected to the Worker, owner writes only, manager reads company records
+ok 333 - R4: curated knowledge is connected to the Worker, owner writes only, manager reads company records
+  ---
+  duration_ms: 59.376387
+  type: 'test'
+  ...
+# Subtest: R4: knowledge remains disabled without explicit flag even if its table exists
+ok 334 - R4: knowledge remains disabled without explicit flag even if its table exists
+  ---
+  duration_ms: 5.446936
+  type: 'test'
+  ...
+# Subtest: R4: notification inbox derives from canonical D1 job, owner-only receipt, no delivery invoked
+ok 335 - R4: notification inbox derives from canonical D1 job, owner-only receipt, no delivery invoked
+  ---
+  duration_ms: 34.667911
+  type: 'test'
+  ...
+# Subtest: R4: owner-only knowledge stays hidden from manager even when search terms match
+ok 336 - R4: owner-only knowledge stays hidden from manager even when search terms match
+  ---
+  duration_ms: 14.277214
+  type: 'test'
+  ...
+# Subtest: R4: notification read requires CSRF and is scoped to the signed-in user
+ok 337 - R4: notification read requires CSRF and is scoped to the signed-in user
+  ---
+  duration_ms: 24.427029
+  type: 'test'
+  ...
+# Subtest: R4: knowledge D1 outage cannot return stale search or acknowledge a write
+ok 338 - R4: knowledge D1 outage cannot return stale search or acknowledge a write
+  ---
+  duration_ms: 8.432541
+  type: 'test'
+  ...
+# Subtest: R4: Suhail reads the authenticated in-app feed aloud, without deceiving or rendering HTML
+ok 339 - R4: Suhail reads the authenticated in-app feed aloud, without deceiving or rendering HTML
+  ---
+  duration_ms: 2.246418
+  type: 'test'
+  ...
+# (node:12294) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: R4: skip after ACK but before START refuses actual start and prevents completed claim
+ok 340 - R4: skip after ACK but before START refuses actual start and prevents completed claim
+  ---
+  duration_ms: 119.357963
+  type: 'test'
+  ...
+# Subtest: R4: START is issued only once; lost response must reconcile, never auto-replay
+ok 341 - R4: START is issued only once; lost response must reconcile, never auto-replay
+  ---
+  duration_ms: 39.80339
+  type: 'test'
+  ...
+# Subtest: R4: decision gate outage after ACK cannot give new start permission
+ok 342 - R4: decision gate outage after ACK cannot give new start permission
+  ---
+  duration_ms: 32.006842
+  type: 'test'
+  ...
+# Subtest: official workspace retains all existing interaction hooks and exposes new controls
+ok 343 - official workspace retains all existing interaction hooks and exposes new controls
+  ---
+  duration_ms: 1.211666
+  type: 'test'
+  ...
+# Subtest: shortcuts are actual supported actions or server requests, never fabricated output
+ok 344 - shortcuts are actual supported actions or server requests, never fabricated output
+  ---
+  duration_ms: 1.64806
+  type: 'test'
+  ...
+# Subtest: source, sort, manual scroll and accessibility behaviors have real wiring
+ok 345 - source, sort, manual scroll and accessibility behaviors have real wiring
+  ---
+  duration_ms: 1.775471
+  type: 'test'
+  ...
+# Subtest: D1 outage when manager says skip leaves sticky block and no false authorization
+ok 346 - D1 outage when manager says skip leaves sticky block and no false authorization
+  ---
+  duration_ms: 12.089014
+  type: 'test'
+  ...
+# Subtest: arbitrary completed job cannot be passed off as reviewed tender analysis
+ok 347 - arbitrary completed job cannot be passed off as reviewed tender analysis
+  ---
+  duration_ms: 3.611439
+  type: 'test'
+  ...
+# Subtest: login failures from other IP addresses cannot globally lock correct user
+ok 348 - login failures from other IP addresses cannot globally lock correct user
+  ---
+  duration_ms: 49.094174
+  type: 'test'
+  ...
+# Subtest: sensitive endpoint and PIN storage regressions
+ok 349 - sensitive endpoint and PIN storage regressions
+  ---
+  duration_ms: 6.802888
+  type: 'test'
+  ...
+# (node:12330) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# manager decision NOT committed to D1: LIVE_DECISION_AUTHORITY_NOT_CONFIGURED
+# Subtest: D1 batch rolls back enter AND audit if the audit INSERT fails
+ok 350 - D1 batch rolls back enter AND audit if the audit INSERT fails
+  ---
+  duration_ms: 41.482137
+  type: 'test'
+  ...
+# Subtest: LIVE manager decision without D1 returns 503 and does not advertise KV success
+ok 351 - LIVE manager decision without D1 returns 503 and does not advertise KV success
+  ---
+  duration_ms: 2.99481
+  type: 'test'
+  ...
+# Suhail decision gate refused operation: D1_ATOMIC_BATCH_REQUIRED
+# Subtest: decision gate keeps skip revoked even when another region reads stale KV
+ok 352 - decision gate keeps skip revoked even when another region reads stale KV
+  ---
+  duration_ms: 14.143213
+  type: 'test'
+  ...
+# Subtest: concurrent enter/skip writes are serialized by the per-tender actor
+ok 353 - concurrent enter/skip writes are serialized by the per-tender actor
+  ---
+  duration_ms: 8.00502
+  type: 'test'
+  ...
+# Subtest: without the strong gate existing D1 enter is NOT sufficient for authorization
+ok 354 - without the strong gate existing D1 enter is NOT sufficient for authorization
+  ---
+  duration_ms: 4.537762
+  type: 'test'
+  ...
+# legacy decision list not updated after authoritative commit FEED_KV_FAILED
+# Subtest: failed optional legacy-list write cannot turn an accepted LIVE enter into a false 500
+ok 355 - failed optional legacy-list write cannot turn an accepted LIVE enter into a false 500
+  ---
+  duration_ms: 9.536466
+  type: 'test'
+  ...
+# Suhail decision gate refused operation: AUDIT_INSERT_FAILED
+# Subtest: a rejected D1 audit after an earlier enter must close the strong gate
+ok 356 - a rejected D1 audit after an earlier enter must close the strong gate
+  ---
+  duration_ms: 9.746352
+  type: 'test'
+  ...
+# (node:12342) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# manager decision NOT committed to D1: MANAGER_REVIEWED_ANALYSIS_REQUIRED
+# Subtest: F-01: real /office/ai create T220 retains tender_analysis and manager can enter
+ok 357 - F-01: real /office/ai create T220 retains tender_analysis and manager can enter
+  ---
+  duration_ms: 57.597206
+  type: 'test'
+  ...
+# Subtest: F-02: wrong-purpose analysis returns clear 422 (not a misleading D1 outage)
+ok 358 - F-02: wrong-purpose analysis returns clear 422 (not a misleading D1 outage)
+  ---
+  duration_ms: 8.643558
+  type: 'test'
+  ...
+# Subtest: F-03: manager skip after device claim and before ACK prevents any execution approval
+ok 359 - F-03: manager skip after device claim and before ACK prevents any execution approval
+  ---
+  duration_ms: 97.43735
+  type: 'test'
+  ...
+# Subtest: F-03: a missing decision gate fails closed on ACK without any D1 acknowledgment
+ok 360 - F-03: a missing decision gate fails closed on ACK without any D1 acknowledgment
+  ---
+  duration_ms: 28.966114
+  type: 'test'
+  ...
+# manager decision NOT committed to D1: MANAGER_REVIEWED_ANALYSIS_REQUIRED
+# Subtest: F-02: a rejected new enter does not silently revoke an earlier valid enter
+ok 361 - F-02: a rejected new enter does not silently revoke an earlier valid enter
+  ---
+  duration_ms: 7.591641
+  type: 'test'
+  ...
+# Subtest: F-04: a production or placeholder config is refused by staging guard
+ok 362 - F-04: a production or placeholder config is refused by staging guard
+  ---
+  duration_ms: 86.235704
+  type: 'test'
+  ...
+# Subtest: AQ01 source BOQ-2 missing from internal review blocks word handoff
+ok 363 - AQ01 source BOQ-2 missing from internal review blocks word handoff
+  ---
+  duration_ms: 2.243463
+  type: 'test'
+  ...
+# Subtest: AQ02 exact source and contradictory duplicate must not silently pass
+ok 364 - AQ02 exact source and contradictory duplicate must not silently pass
+  ---
+  duration_ms: 0.443455
+  type: 'test'
+  ...
+# Subtest: unresolved OCR extraction warnings must block final doc
+ok 365 - unresolved OCR extraction warnings must block final doc
+  ---
+  duration_ms: 0.299839
+  type: 'test'
+  ...
+# Subtest: compiler creates deterministic BOQ review without models, official numbers or printing
+ok 366 - compiler creates deterministic BOQ review without models, official numbers or printing
+  ---
+  duration_ms: 7.707033
+  type: 'test'
+  ...
+# Subtest: missing price stays missing, never becomes zero
+ok 367 - missing price stays missing, never becomes zero
+  ---
+  duration_ms: 0.8873
+  type: 'test'
+  ...
+# Subtest: BOQ with incompatible price unit does not mislabel unit price
+ok 368 - BOQ with incompatible price unit does not mislabel unit price
+  ---
+  duration_ms: 0.723645
+  type: 'test'
+  ...
+# Subtest: refuses company crossover and duplicated BOQ rows
+ok 369 - refuses company crossover and duplicated BOQ rows
+  ---
+  duration_ms: 1.110495
+  type: 'test'
+  ...
+# Subtest: cannot forge verified file digest via direct untrusted declaration
+ok 370 - cannot forge verified file digest via direct untrusted declaration
+  ---
+  duration_ms: 0.455994
+  type: 'test'
+  ...
+# Subtest: CLI hashes local files, rejects mismatch, does not overwrite output
+ok 371 - CLI hashes local files, rejects mismatch, does not overwrite output
+  ---
+  duration_ms: 201.861977
+  type: 'test'
+  ...
+# Subtest: malicious source path outside input folder rejected
+ok 372 - malicious source path outside input folder rejected
+  ---
+  duration_ms: 66.55601
+  type: 'test'
+  ...
+# Subtest: exact row carries SHA-bound location but remains unapproved
+ok 373 - exact row carries SHA-bound location but remains unapproved
+  ---
+  duration_ms: 3.873588
+  type: 'test'
+  ...
+# Subtest: changed quantity or unit never gets a source reference
+ok 374 - changed quantity or unit never gets a source reference
+  ---
+  duration_ms: 1.535101
+  type: 'test'
+  ...
+# Subtest: duplicate matching candidate produces ambiguity instead of auto-selecting
+ok 375 - duplicate matching candidate produces ambiguity instead of auto-selecting
+  ---
+  duration_ms: 1.013129
+  type: 'test'
+  ...
+# Subtest: ref, digest, document size and schema are mandatory
+ok 376 - ref, digest, document size and schema are mandatory
+  ---
+  duration_ms: 0.797065
+  type: 'test'
+  ...
+# Subtest: unlabeled source rows must match exact text, unit and quantity
+ok 377 - unlabeled source rows must match exact text, unit and quantity
+  ---
+  duration_ms: 0.498187
+  type: 'test'
+  ...
+# Subtest: no document match retains missing evidence warning
+ok 378 - no document match retains missing evidence warning
+  ---
+  duration_ms: 0.864326
+  type: 'test'
+  ...
+# Subtest: offline binder rejects changed source bytes and edited Stage 1 review
+ok 379 - offline binder rejects changed source bytes and edited Stage 1 review
+  ---
+  duration_ms: 227.70367
+  type: 'test'
+  ...
+# Subtest: repository dashboard adapter maps only authenticated tender fields
+ok 380 - repository dashboard adapter maps only authenticated tender fields
+  ---
+  duration_ms: 1.742502
+  type: 'test'
+  ...
+# Subtest: adapter fails closed on malformed API result
+ok 381 - adapter fails closed on malformed API result
+  ---
+  duration_ms: 0.664436
+  type: 'test'
+  ...
+# Subtest: real API never returns unauthenticated tenders
+ok 382 - real API never returns unauthenticated tenders
+  ---
+  duration_ms: 23.836054
+  type: 'test'
+  ...
+# Subtest: dashboard is self-hosted and bundled under the existing preview path
+ok 383 - dashboard is self-hosted and bundled under the existing preview path
+  ---
+  duration_ms: 11.020772
+  type: 'test'
+  ...
+# Subtest: Suhail unified PWA assets exist and are served from the same origin
+ok 384 - Suhail unified PWA assets exist and are served from the same origin
+  ---
+  duration_ms: 61.230111
+  type: 'test'
+  ...
+# Subtest: Backend has two authenticated accounts and blocks anonymous access
+ok 385 - Backend has two authenticated accounts and blocks anonymous access
+  ---
+  duration_ms: 55.952671
+  type: 'test'
+  ...
+# Subtest: Unified app does not claim upload or printing and does not store credentials in browser
+ok 386 - Unified app does not claim upload or printing and does not store credentials in browser
+  ---
+  duration_ms: 2.640308
+  type: 'test'
+  ...
+# Subtest: Brain V2 disabled by default: no speculative execution
+ok 387 - Brain V2 disabled by default: no speculative execution
+  ---
+  duration_ms: 30.51743
+  type: 'test'
+  ...
+# Subtest: New brain endpoint enforces existing authenticated session and CSRF
+ok 388 - New brain endpoint enforces existing authenticated session and CSRF
+  ---
+  duration_ms: 1.696964
+  type: 'test'
+  ...
+# Subtest: Actual core adapter runs deterministic search > open > analysis > cost, no paid AI
+ok 389 - Actual core adapter runs deterministic search > open > analysis > cost, no paid AI
+  ---
+  duration_ms: 78.018094
+  type: 'test'
+  ...
+# Subtest: Read-only integration denies draft attempts without verified dispatch-time gate
+ok 390 - Read-only integration denies draft attempts without verified dispatch-time gate
+  ---
+  duration_ms: 17.549374
+  type: 'test'
+  ...
+# Subtest: Legacy compatibility response passes existing Aqsa Live format
+ok 391 - Legacy compatibility response passes existing Aqsa Live format
+  ---
+  duration_ms: 3.047188
+  type: 'test'
+  ...
+# Subtest: No invented notifications when authoritative resolver and D1 migration are absent
+ok 392 - No invented notifications when authoritative resolver and D1 migration are absent
+  ---
+  duration_ms: 1.073029
+  type: 'test'
+  ...
+# Subtest: Real live service bridge remains opt-in and preserves legacy-compatible payload
+ok 393 - Real live service bridge remains opt-in and preserves legacy-compatible payload
+  ---
+  duration_ms: 16.504032
+  type: 'test'
+  ...
+# Subtest: Memory V2 narrows only an unscoped deterministic search, never overrides explicit city
+ok 394 - Memory V2 narrows only an unscoped deterministic search, never overrides explicit city
+  ---
+  duration_ms: 4.474337
+  type: 'test'
+  ...
+# Subtest: Disabled Memory V2 returns explicit 503 rather than false confirmation
+ok 395 - Disabled Memory V2 returns explicit 503 rather than false confirmation
+  ---
+  duration_ms: 1.116564
+  type: 'test'
+  ...
+# Subtest: Baghdad closing dates reject normalization and trailing input
+ok 396 - Baghdad closing dates reject normalization and trailing input
+  ---
+  duration_ms: 1.364585
+  type: 'test'
+  ...
+# Subtest: Unified worker source retains optional V2 bridge AND R3 strong per-tender ACK
+ok 397 - Unified worker source retains optional V2 bridge AND R3 strong per-tender ACK
+  ---
+  duration_ms: 0.812788
+  type: 'test'
+  ...
+# Subtest: Unified tender button shows actual server fields rather than unknown natural language command
+ok 398 - Unified tender button shows actual server fields rather than unknown natural language command
+  ---
+  duration_ms: 0.580019
+  type: 'test'
+  ...
+# (node:12546) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: owner button → D1 job (not legacy queue, not Apps Script) → laptop result → Telegram message
+ok 399 - owner button → D1 job (not legacy queue, not Apps Script) → laptop result → Telegram message
+  ---
+  duration_ms: 63.65006
+  type: 'test'
+  ...
+# Subtest: other users cannot queue laptop jobs
+ok 400 - other users cannot queue laptop jobs
+  ---
+  duration_ms: 12.141657
+  type: 'test'
+  ...
+# Subtest: device_status not enabled → clear message, nothing queued
+ok 401 - device_status not enabled → clear message, nothing queued
+  ---
+  duration_ms: 6.219984
+  type: 'test'
+  ...
+# Subtest: laptop offline → owner told the request waits
+ok 402 - laptop offline → owner told the request waits
+  ---
+  duration_ms: 4.264334
+  type: 'test'
+  ...
+# Subtest: root serves Suhail directly with security headers
+ok 403 - root serves Suhail directly with security headers
+  ---
+  duration_ms: 32.101194
+  type: 'test'
+  ...
+# Subtest: new HQ route exists, legacy routes remain unchanged
+ok 404 - new HQ route exists, legacy routes remain unchanged
+  ---
+  duration_ms: 5.361558
+  type: 'test'
+  ...
+# Subtest: healthz returns no operational credentials
+ok 405 - healthz returns no operational credentials
+  ---
+  duration_ms: 1.791476
+  type: 'test'
+  ...
+# Subtest: owner permissions and manager redaction
+ok 406 - owner permissions and manager redaction
+  ---
+  duration_ms: 2.509813
+  type: 'test'
+  ...
+# Subtest: ITP read works and does not consume external API when cache is fresh
+ok 407 - ITP read works and does not consume external API when cache is fresh
+  ---
+  duration_ms: 1.588221
+  type: 'test'
+  ...
+# Subtest: requests and assistant jobs are owner-only
+ok 408 - requests and assistant jobs are owner-only
+  ---
+  duration_ms: 2.859687
+  type: 'test'
+  ...
+# Subtest: existing AI queue accepts an authorized task without any paid API
+ok 409 - existing AI queue accepts an authorized task without any paid API
+  ---
+  duration_ms: 2.10759
+  type: 'test'
+  ...
+# Subtest: legacy Telegram POST rejects forged inbound webhooks
+ok 410 - legacy Telegram POST rejects forged inbound webhooks
+  ---
+  duration_ms: 0.491857
+  type: 'test'
+  ...
+# Subtest: MCP endpoint is disabled without its dedicated read secret
+ok 411 - MCP endpoint is disabled without its dedicated read secret
+  ---
+  duration_ms: 1.275081
+  type: 'test'
+  ...
+# Subtest: read-only MCP handshake and tool discovery with secret
+ok 412 - read-only MCP handshake and tool discovery with secret
+  ---
+  duration_ms: 2.592897
+  type: 'test'
+  ...
+# Subtest: MCP searches only cached, non-sensitive tender metadata
+ok 413 - MCP searches only cached, non-sensitive tender metadata
+  ---
+  duration_ms: 1.150635
+  type: 'test'
+  ...
+# Subtest: pending approvals reach the app and clear after the Telegram decision
+ok 414 - pending approvals reach the app and clear after the Telegram decision
+  ---
+  duration_ms: 4.018283
+  type: 'test'
+  ...
+# Subtest: new platform tenders are marked for the app bell without flagging the first sync
+ok 415 - new platform tenders are marked for the app bell without flagging the first sync
+  ---
+  duration_ms: 2.524415
+  type: 'test'
+  ...
+# Subtest: app manifest and icon are served for add-to-home-screen
+ok 416 - app manifest and icon are served for add-to-home-screen
+  ---
+  duration_ms: 2.156813
+  type: 'test'
+  ...
+# Subtest: only the manager records enter/skip decisions, and both roles read them with evaluations
+ok 417 - only the manager records enter/skip decisions, and both roles read them with evaluations
+  ---
+  duration_ms: 2.666737
+  type: 'test'
+  ...
+# Subtest: read marker is stored per role so phone and desktop agree
+ok 418 - read marker is stored per role so phone and desktop agree
+  ---
+  duration_ms: 1.482908
+  type: 'test'
+  ...
+# Subtest: 3D office script is served for the app and allowed by its CSP
+ok 419 - 3D office script is served for the app and allowed by its CSP
+  ---
+  duration_ms: 1.861101
+  type: 'test'
+  ...
+# Subtest: unsafe legacy KV execution is disabled by default without clearing the existing queue
+ok 420 - unsafe legacy KV execution is disabled by default without clearing the existing queue
+  ---
+  duration_ms: 1.555513
+  type: 'test'
+  ...
+# Subtest: disabled legacy queue rejects ALL upload stages before any KV file writes
+ok 421 - disabled legacy queue rejects ALL upload stages before any KV file writes
+  ---
+  duration_ms: 2.222342
+  type: 'test'
+  ...
+# Subtest: disabled legacy queue keeps pending Telegram approval and never claims it executed
+ok 422 - disabled legacy queue keeps pending Telegram approval and never claims it executed
+  ---
+  duration_ms: 0.809994
+  type: 'test'
+  ...
+1..422
+# tests 422
+# suites 0
+# pass 397
+# fail 0
+# cancelled 0
+# skipped 25
+# todo 0
+# duration_ms 6555.5696
+TAP version 13
+# file:///mnt/data/suhail_excellence_20261023/Aqsaalfurat-main/bot/local-studio/server.mjs:132
+#   let p;
+#       ^
+# SyntaxError: Identifier 'p' has already been declared
+# [90m    at compileSourceTextModule (node:internal/modules/esm/utils:344:16)[39m
+# [90m    at ModuleLoader.moduleStrategy (node:internal/modules/esm/translators:105:18)[39m
+# [90m    at \#translate (node:internal/modules/esm/loader:534:12)[39m
+# [90m    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:581:27)[39m
+# Node.js v22.16.0
+# Subtest: tests/suhail-local-studio.studio.mjs
+not ok 1 - tests/suhail-local-studio.studio.mjs
+  ---
+  duration_ms: 75.762254
+  type: 'test'
+  location: '/mnt/data/suhail_excellence_20261023/Aqsaalfurat-main/tests/suhail-local-studio.studio.mjs:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 84.775026
+
