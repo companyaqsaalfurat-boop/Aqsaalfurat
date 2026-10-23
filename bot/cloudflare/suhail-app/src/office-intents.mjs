@@ -37,7 +37,8 @@ export function classifyOfficeCommand(text,{wakeRequired=false}={}){
  if(/^(?:وضع المكتب|افتح وضع المكتب|ملء الشاشة|فل سكرين)$/u.test(clean))
   return {type:'fullscreen'};
  for(const [label,value] of governorates){
-  if(clean.includes(label)&&/^(?:جيب|جيبلي|جيب لي|اعرض|اعرضلي|اعرض لي|شوف|شوفلي|شوف لي|افتح|وريني|مناقصات)/u.test(clean)
+  // «نينوى» تنگال وتنكتب «نينوي» بعد التطبيع، فنقارن الاسم مطبّع هم
+  if(clean.includes(normalizeSpeech(label))&&/^(?:جيب|جيبلي|جيب لي|اعرض|اعرضلي|اعرض لي|شوف|شوفلي|شوف لي|افتح|وريني|مناقصات)/u.test(clean)
      &&/مناقص/u.test(clean))return {type:'filter_governorate',governorate:value};
  }
  return null;

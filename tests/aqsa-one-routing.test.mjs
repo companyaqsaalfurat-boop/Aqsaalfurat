@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import worker from '../bot/single/worker.js';
 import {sqliteD1,MemoryKV} from './helpers/d1.mjs';
 const ctx={waitUntil(){}};
-test('AQSA ONE homepage serves Suhail directly, with opt-in microphone and no old launchers',async()=>{
+test('AQSA ONE homepage serves Suhail directly, with opt-in microphone and the full app one tap away',async()=>{
  const r=await worker.fetch(new Request('https://office.test/'),{AQSA_LIVE_ENABLED:'1'},ctx);
  assert.equal(r.status,200);
- const html=await r.text();assert.match(html,/id="deviceMicStatus"/);assert.match(html,/\/suhail-app\/styles.css/);
- assert.doesNotMatch(html,/data-link="\/(?:suhail|nexus|office)/);
+ const html=await r.text();assert.match(html,/id="deviceMicStatus"/);assert.match(html,/\/suhail-app\/styles.css/);assert.match(html,/id="menuBtn"/);
  assert.match(r.headers.get('permissions-policy'),/microphone=\(self\)/);
+ assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+ const hq=await worker.fetch(new Request('https://office.test/hq'),{},ctx);
+ assert.equal(hq.status,200);assert.match(await hq.text(),/id="page-tenders"/);
+});
+test('AQSA ONE fails closed if disabled rather than restoring competing homepage',async()=>{
+ const r=await worker.fetch(new Request('https://office.test/'),{},ctx);assert.equal(r.status,503);
 });
 test('AQSA ONE fails closed if disabled rather than restoring competing homepage',async()=>{
  const r=await worker.fetch(new Request('https://office.test/'),{},ctx);assert.equal(r.status,503);
