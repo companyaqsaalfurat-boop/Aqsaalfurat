@@ -1,0 +1,8 @@
+{
+  "tender_id": "T-123",
+  "company_id": "DEMO_CO_A",
+  "invitation_number": "DEMO-123",
+  "company_key": "شركة تجريبية فقط",
+  "entity_recipe": "جهة تجريبية فقط",
+  "reviewed_by_owner": true
+}

@@ -1,0 +1,237 @@
+{
+  "tender": {
+    "id": "T-123",
+    "title": "DEMO ONLY - تجهيز معدات كهربائية",
+    "issuer": "جهة افتراضية للاختبار",
+    "governorate": "Kirkuk",
+    "sector": "electricity",
+    "deadline": "2027-04-30",
+    "company_id": "DEMO_CO_A",
+    "source_url": null,
+    "source_type": "fixture",
+    "documents": [
+      {
+        "code": "DOC_REG",
+        "storage_ref": null
+      }
+    ],
+    "amendments": [
+      {
+        "id": "AM-001",
+        "date": "2026-10-19",
+        "requires_review": true,
+        "provenance": {
+          "source": "fixture:synthetic-only",
+          "observed_at": "2026-10-20T00:00:00Z",
+          "validation_status": "synthetic"
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "code": "DOC_REG",
+        "label": "وثيقة تسجيل الشركة",
+        "mandatory": true,
+        "provenance": {
+          "source": "fixture:synthetic-only",
+          "observed_at": "2026-10-20T00:00:00Z",
+          "validation_status": "synthetic"
+        }
+      },
+      {
+        "code": "DOC_AUTH",
+        "label": "كتاب تخويل موقع",
+        "mandatory": true,
+        "provenance": {
+          "source": "fixture:synthetic-only",
+          "observed_at": "2026-10-20T00:00:00Z",
+          "validation_status": "synthetic"
+        }
+      }
+    ],
+    "eligibility": [
+      {
+        "type": "qualification",
+        "value": "ELEC_CERT",
+        "provenance": {
+          "source": "fixture:synthetic-only",
+          "observed_at": "2026-10-20T00:00:00Z",
+          "validation_status": "synthetic"
+        }
+      },
+      {
+        "type": "company_identity",
+        "value": "DEMO_CO_A",
+        "provenance": {
+          "source": "fixture:synthetic-only",
+          "observed_at": "2026-10-20T00:00:00Z",
+          "validation_status": "synthetic"
+        }
+      },
+      {
+        "type": "unstructured",
+        "value": "فقرة فنية جديدة غير مفسرة — ليست تصريح امتثال.",
+        "provenance": {
+          "source": "fixture:synthetic-only",
+          "observed_at": "2026-10-20T00:00:00Z",
+          "validation_status": "synthetic"
+        }
+      }
+    ],
+    "boq": [
+      {
+        "id": "BOQ-1",
+        "item_id": "MAT-1",
+        "spec": "Copper cable DEMO 10 mm2",
+        "quantity": "12.5",
+        "unit": "kg"
+      },
+      {
+        "id": "BOQ-2",
+        "item_id": "MAT-2",
+        "spec": "Metal box DEMO",
+        "quantity": "6",
+        "unit": "pcs"
+      }
+    ],
+    "entry_decision": {
+      "status": "not_decided",
+      "decided_by": null,
+      "decided_at": null
+    },
+    "submission": {
+      "status": "not_submitted",
+      "submitted_at": null
+    },
+    "historic_outcomes": [],
+    "provenance": {
+      "source": "fixture:synthetic-only",
+      "observed_at": "2026-10-20T00:00:00Z",
+      "validation_status": "synthetic"
+    }
+  },
+  "company": {
+    "id": "DEMO_CO_A",
+    "legal_name": "شركة اختبار ألف (غير حقيقية)",
+    "company_group": "DEMO_GROUP",
+    "authorized_representatives": [],
+    "qualifications": [
+      {
+        "code": "ELEC_CERT",
+        "category": "sector",
+        "provenance": {
+          "source": "fixture:synthetic-only",
+          "observed_at": "2026-10-20T00:00:00Z",
+          "validation_status": "synthetic"
+        }
+      }
+    ],
+    "documents": [
+      {
+        "code": "DOC_REG",
+        "expires_at": null,
+        "storage_ref": "external://synthetic-placeholder",
+        "provenance": {
+          "source": "fixture:synthetic-only",
+          "observed_at": "2026-10-20T00:00:00Z",
+          "validation_status": "synthetic"
+        }
+      }
+    ],
+    "templates": [
+      "DEMO_TEMPLATE_AUTH",
+      "DEMO_TEMPLATE_EXT"
+    ],
+    "provenance": {
+      "source": "fixture:synthetic-only",
+      "observed_at": "2026-10-20T00:00:00Z",
+      "validation_status": "synthetic"
+    }
+  },
+  "prices": [
+    {
+      "id": "PRICE-1",
+      "item_id": "MAT-1",
+      "spec": "Copper cable DEMO 10 mm2",
+      "unit": "kg",
+      "currency": "IQD",
+      "unit_price": "32000.25",
+      "price_type": "supplier_quote",
+      "location": "SIMULATED_TEST_MARKET",
+      "observation_date": "2026-10-20",
+      "provenance": {
+        "source": "fixture:synthetic-only",
+        "observed_at": "2026-10-20T00:00:00Z",
+        "validation_status": "synthetic"
+      }
+    },
+    {
+      "id": "PRICE-2",
+      "item_id": "MAT-1",
+      "spec": "Copper cable DEMO 10 mm2",
+      "unit": "tonne",
+      "currency": "USD",
+      "unit_price": "2500.00",
+      "price_type": "commodity_indicator",
+      "location": "SIMULATED_INTERNATIONAL",
+      "observation_date": "2026-10-18",
+      "provenance": {
+        "source": "fixture:synthetic-only",
+        "observed_at": "2026-10-20T00:00:00Z",
+        "validation_status": "synthetic"
+      }
+    },
+    {
+      "id": "PRICE-3",
+      "item_id": "MAT-2",
+      "spec": "Metal box DEMO",
+      "unit": "pcs",
+      "currency": "IQD",
+      "unit_price": "125000",
+      "price_type": "company_purchase",
+      "location": "SIMULATED_TEST_MARKET",
+      "observation_date": "2026-10-20",
+      "provenance": {
+        "source": "fixture:synthetic-only",
+        "observed_at": "2026-10-20T00:00:00Z",
+        "validation_status": "synthetic"
+      }
+    }
+  ],
+  "cost_inputs": {
+    "id": "T-123",
+    "selected_price_ids": {
+      "BOQ-1": "PRICE-1",
+      "BOQ-2": "PRICE-3"
+    },
+    "labor": {
+      "amount": "100000",
+      "currency": "IQD",
+      "provenance": {
+        "source": "fixture:synthetic-only",
+        "observed_at": "2026-10-20T00:00:00Z",
+        "validation_status": "synthetic"
+      }
+    },
+    "transport": {
+      "amount": "50000",
+      "currency": "IQD",
+      "provenance": {
+        "source": "fixture:synthetic-only",
+        "observed_at": "2026-10-20T00:00:00Z",
+        "validation_status": "synthetic"
+      }
+    },
+    "overhead_percent": "5",
+    "contingency_percent": "10",
+    "profit_margin_percent": "12.5",
+    "exchange_rates": [],
+    "provenance": {
+      "source": "fixture:synthetic-only",
+      "observed_at": "2026-10-20T00:00:00Z",
+      "validation_status": "synthetic"
+    }
+  },
+  "as_of": "2026-10-20",
+  "source_files": []
+}

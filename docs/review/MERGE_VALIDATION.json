@@ -1,0 +1,69 @@
+{
+  "date": "2026-10-23",
+  "scope": "isolated local review merge, no staging cloud / production / Windows",
+  "base": "AQSA_Suhail_Elite_Redesign_2026-10-23.zip",
+  "patch": "SUHAIL_REVIEW_HARDENED_PATCH_2026-10-23(1).zip",
+  "manifest_items_verified": 32,
+  "patch_files_added_without_overwrite": 33,
+  "commands": [
+    {
+      "command": "npm run check",
+      "exit_code": 0,
+      "node_tests": 422,
+      "node_passed": 397,
+      "node_skipped": 25,
+      "node_failed": 0,
+      "python_tests": 50,
+      "python_result": "OK",
+      "log": "npm_check.txt"
+    },
+    {
+      "command": "npm run build",
+      "exit_code": 0,
+      "log": "npm_build.txt"
+    },
+    {
+      "command": "python scripts/safety_scan.py",
+      "exit_code": 0,
+      "log": "safety_scan.txt",
+      "note": "limited static scan"
+    },
+    {
+      "command": "python -m unittest discover -s tests -p test_suhail_independent_audit.py",
+      "exit_code": 0,
+      "tests": 3,
+      "log": "python_independent_audit.txt"
+    },
+    {
+      "command": "python -m unittest discover -s tests -p test_suhail_strict_audit_regressions.py",
+      "exit_code": 0,
+      "tests": 8,
+      "log": "python_strict_regressions.txt"
+    },
+    {
+      "command": "python -m unittest discover -s tests -p test_suhail_tender_final_delivery.py",
+      "exit_code": 0,
+      "tests": 16,
+      "log": "python_final_delivery.txt"
+    },
+    {
+      "command": "node --test tests/suhail-tender-compiler.test.mjs tests/suhail-tender-stage2.test.mjs tests/suhail-strict-audit-regression.test.mjs",
+      "exit_code": 0,
+      "tests": 17,
+      "log": "node_tender_tests.txt"
+    },
+    {
+      "command": "node scripts/suhail_tender_compile.mjs --input examples/suhail_tender_compiler_DEMO_ONLY.json --output ISOLATED_OUT.json",
+      "exit_code": 0,
+      "result": "draft_requires_human_review",
+      "log": "demo_compile.txt"
+    },
+    {
+      "command": "python -m unittest discover -s tests -p test_*.py (separate early run)",
+      "status": "TIMEOUT at 32s",
+      "note": "Later completed as part of npm run check, 50 tests OK",
+      "log": "python_all_tests.txt"
+    }
+  ],
+  "production_decision": "NO-GO"
+}

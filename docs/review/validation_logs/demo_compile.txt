@@ -1,0 +1,3 @@
+$ node scripts/suhail_tender_compile.mjs --input examples/suhail_tender_compiler_DEMO_ONLY.json --output /mnt/data/suhail_hardened_review_workspace/demo_tender_result.json
+STATUS: EXIT 0
+Saved offline, unnumbered review: /mnt/data/suhail_hardened_review_workspace/demo_tender_result.json

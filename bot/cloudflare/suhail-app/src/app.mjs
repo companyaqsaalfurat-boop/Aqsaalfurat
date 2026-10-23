@@ -8,7 +8,6 @@ import {classifyOfficeCommand,isWakeWord,shouldHandleTranscript} from './office-
 import {greeting} from './dashboard.mjs';
 import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
 import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES} from './board.mjs';
-import {QUICK,commandGroups,tenderCommands,appPages} from './commands.mjs';
 
 const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
@@ -20,12 +19,17 @@ let role='',busy=false,conversationId=crypto.randomUUID(),lockTimer=null,syncedI
 let mic=null,micRequested=false,micRestartTimer=null,micLocale='ar-IQ',micFailures=0,welcomed=false;
 let voiceArmedUntil=0,isSpeaking=false,speakingText='',lastVoiceCommand='',lastVoiceAt=0,noVoiceWarned=false;
 let feed=[],feedTotal=0,feedAt=0,feedLoading=null,results=null,filter={governorate:'',query:''},rows=[],selected=null;
-let autoPlaying=true,autoFrame=0,autoFrameAt=0,autoEndAt=0,holdUntil=0;
+let autoPlaying=false,autoFrame=0,autoFrameAt=0,autoEndAt=0,holdUntil=0;
+let feedError='';
 let unreadSeen=null;
 
 // ---------- صورة سُهيل والكلام اللي تحتها ----------
 const FACE_LABELS={idle:'سُهيل ينتظرك — دوس حتى يسمعك',listening:'سُهيل يسمعك',thinking:'سُهيل يفكر',speaking:'سُهيل يحچي'};
-function face(state){const s=$('suhail');s.className='suhail is-'+state;s.setAttribute('aria-label',FACE_LABELS[state]||'سُهيل');}
+function face(state){
+ const s=$('suhail');s.className='suhail is-'+state;s.setAttribute('aria-label',FACE_LABELS[state]||'سُهيل');
+ const status=$('liveVoiceState');
+ if(status)status.textContent=({idle:'جاهز للمحادثة',listening:'دا أسمعك الآن',thinking:'أراجع طلبك',speaking:'دا أرد عليك'})[state]||'جاهز للمحادثة';
+}
 let captionTimer=null;
 function caption(text,{says=false}={}){
  if(captionTimer){clearTimeout(captionTimer);captionTimer=null;}
@@ -70,12 +74,17 @@ function explainNoVoice(){
 }
 
 // ---------- الجلسة ----------
+function updateSessionUi(ready){
+ $('sessionBadge').classList.toggle('ready',ready);
+ $('sessionBadge').classList.toggle('locked',!ready);
+ $('sessionText').textContent=ready?'جلسة موثّقة':'تحتاج تسجيل دخول';
+ for(const button of document.querySelectorAll('[data-command], [data-action]'))button.disabled=!ready;
+}
 async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  if(role!==s.role){role=s.role;paintQuick();}
-  $('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;$('quick').hidden=false;
+  role=s.role;$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
   lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
@@ -85,7 +94,7 @@ async function showSession(){
 function lock(){
  role='';stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
  feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
- $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;$('quick').hidden=true;closeMenu();face('idle');restingCaption();
+ $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;updateSessionUi(false);face('idle');restingCaption();
 }
 
 // ---------- السمع ----------
@@ -167,44 +176,10 @@ function toggleListening(){
 
 // «↩ رجوع»: يطلع من أي حالة (السمع، الحچي، الشاشة، المناقصة المحددة بالخادم) ويبدي محادثة جديدة.
 function goHome(){
- stopListening();stopSpeech();closeMenu();closeBoard();
+ stopListening();stopSpeech();closeBoard();
  conversationId=crypto.randomUUID();syncedId='';selected=null;results=null;
  $('typeInput').value='';restingCaption();
 }
-
-// ---------- الأزرار: نفس أوامر الحچي ----------
-function commandButton(c){
- const b=el('button','chip',c.label);b.type='button';
- b.addEventListener('click',()=>runButton(c));
- return b;
-}
-function runButton(c){
- closeMenu();
- if(c.action==='listen'){toggleListening();return;}
- if(c.fill){showTyping('كمّل الكتابة ودوس ➤');const i=$('typeInput');i.value=c.fill;setTimeout(()=>i.setSelectionRange(i.value.length,i.value.length),40);return;}
- void handle(c.say);
-}
-function paintQuick(){
- const q=$('quick');q.replaceChildren();
- for(const c of QUICK)q.append(commandButton(c));
-}
-function openMenu(){
- if(!role)return;
- const box=$('menuGroups');box.replaceChildren();
- for(const g of commandGroups(role)){
-  const sec=el('section','cmd-group');sec.append(el('h3','',g.title));
-  const off=g.needsTender&&!selected;
-  if(off)sec.append(el('p','cmd-hint','افتح مناقصة من شاشة المناقصات أول، وهاي الأزرار تشتغل عليها.'));
-  else if(g.needsTender)sec.append(el('p','cmd-hint','على: '+selected.tender.title));
-  const list=el('div','cmd-list');
-  for(const c of g.items){const b=commandButton(c);b.disabled=off;list.append(b);}
-  sec.append(list);box.append(sec);
- }
- const links=$('menuLinks');links.replaceChildren();
- for(const p of appPages(role)){const a=el('a','chip',p.label);a.href=p.href;links.append(a);}
- $('menu').hidden=false;$('menuClose').focus({preventScroll:true});
-}
-function closeMenu(){if(!$('menu').hidden){$('menu').hidden=true;$('menuBtn').focus({preventScroll:true});}}
 
 // ---------- الأوامر ----------
 async function handle(text){
@@ -326,15 +301,22 @@ async function loadFeed({force=false}={}){
     items.push(...data.items);total=data.total;
     if(items.length>=data.total||!data.items.length)break;
    }
-   feed=items;feedTotal=total;feedAt=Date.now();
-  }catch(e){if(e instanceof AuthRequired)lock();}
+   feed=items;feedTotal=total;feedAt=Date.now();feedError='';
+   $('bError').hidden=true;
+   $('feedConnection').textContent='المصدر متصل · البيانات المعروضة من خادم الشركة';
+  }catch(e){
+   if(e instanceof AuthRequired){lock();return;}
+   feedError='تعذّر الاتصال بمصدر المناقصات. المعلومات القديمة — إن وجدت — قد تكون غير محدّثة. جرّب التحديث.';
+   $('bError').textContent=feedError;$('bError').hidden=false;
+   $('feedConnection').textContent='المصدر غير متاح حالياً';
+  }
   finally{feedLoading=null;}
  })();
  return feedLoading;
 }
 async function openBoard(){
  document.body.classList.add('board-open');$('board').hidden=false;caption('');
- await loadFeed();paintBoard();setAuto(true);
+ await loadFeed();paintBoard();setAuto(false);
 }
 function closeBoard(){
  closeDetail();$('board').hidden=true;document.body.classList.remove('board-open');stopAuto();
@@ -346,6 +328,12 @@ async function showResults(items,total){
 function paintBoard(){
  const source=results?results.items:feed;
  rows=boardRows(source,filter);
+ // Sort only the actually retrieved source rows. Re-number after sorting so
+ // speech selection and keyboard selection always refer to the same row.
+ const order=$('bSort').value;
+ if(order==='title')rows.sort((a,b)=>a.tender.title.localeCompare(b.tender.title,'ar')||a.number-b.number);
+ else if(order==='governorate')rows.sort((a,b)=>a.tender.governorate.localeCompare(b.tender.governorate,'ar')||a.number-b.number);
+ rows=rows.map((r,i)=>({...r,number:i+1}));
  const s=boardStats(feed);
  $('sOpen').textContent=s.open;$('sKirkuk').textContent=s.kirkuk;$('sWeek').textContent=s.week;$('sUrgent').textContent=s.urgent;
  const govs=$('bGovs');govs.replaceChildren();
@@ -371,7 +359,7 @@ function paintBoard(){
   li.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
   list.append(li);
  }
- if(!rows.length)list.append(el('li','b-empty',feed.length||results?'ماكو مناقصات مطابقة.':'جاري تحميل المناقصات…'));
+ if(!rows.length)list.append(el('li','b-empty',feedError?'البيانات غير متاحة الآن؛ أعد المحاولة عند عودة الاتصال.':feedAt||results?'ماكو مناقصات مطابقة.':'بانتظار وصول المناقصات من الخادم…'));
  const ticker=$('bTicker');ticker.replaceChildren();
  for(const line of tickerItems(boardRows(feed))) ticker.append(el('span','',line));
 }
@@ -401,8 +389,6 @@ function showDetail(row){
  const fields=[['المحافظة',item.governorate],['الرقم',item.id],['القطاع',item.sector],['المصدر',item.source_name||'غير مذكور'],['التحقق من المصدر',sourceLabel(item)]];
  const dl=$('dFields');dl.replaceChildren();
  for(const [k,v] of fields)dl.append(el('dt','',k),el('dd','',v||'غير متوفر'));
- const actions=$('dActions');actions.replaceChildren();
- for(const c of tenderCommands(role))actions.append(commandButton(c));
  const links=$('dLinks');links.replaceChildren();
  for(const [label,href] of documentLinks(item)){const a=el('a','',label);a.href=href;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}
  $('bDetail').hidden=false;
@@ -410,7 +396,12 @@ function showDetail(row){
 function closeDetail(){$('bDetail').hidden=true;}
 
 // القائمة تمشي لحالها ببطء، وتوكف لمّا تلمسها أو تفتح مناقصة
-function setAuto(on){autoPlaying=on;stopAuto();if(on)startAuto();}
+function setAuto(on){
+ autoPlaying=on;stopAuto();
+ const b=$('bAuto');b.setAttribute('aria-pressed',String(on));
+ b.textContent=on?'إيقاف التمرير التلقائي':'تشغيل التمرير التلقائي';
+ if(on)startAuto();
+}
 function holdAuto(ms=6000){holdUntil=Date.now()+ms;}
 function stopAuto(){if(autoFrame)cancelAnimationFrame(autoFrame);autoFrame=0;autoFrameAt=0;}
 function startAuto(){
@@ -435,6 +426,8 @@ const clockText=d=>new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-dig
 function paintClock(){
  const now=new Date();
  $('bClock').textContent=clockText(now);
+ $('homeClock').textContent=clockText(now);
+ $('todayDate').textContent=new Intl.DateTimeFormat('ar-IQ',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Baghdad'}).format(now);
  $('bDate').textContent=new Intl.DateTimeFormat('ar-IQ',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Baghdad'}).format(now);
 }
 function toggleFullscreen(){
@@ -443,12 +436,33 @@ function toggleFullscreen(){
 }
 
 // ---------- الربط ----------
+// The quick actions use the exact same real command path as voice and typing.
+for(const button of document.querySelectorAll('[data-command]')){
+ button.addEventListener('click',()=>{
+  if(!role)return;
+  void handle(button.dataset.command);
+ });
+}
+for(const button of document.querySelectorAll('[data-action]')){
+ button.addEventListener('click',()=>{
+  if(!role)return;
+  const action=button.dataset.action;
+  if(action==='home')goHome();
+  else if(action==='board')void handle('اعرض المناقصات');
+  else if(action==='notifications')void handle('شنو الاشعارات');
+ });
+}
+$('bSort').addEventListener('change',()=>{paintBoard();holdAuto();});
+$('bAuto').addEventListener('click',()=>setAuto(!autoPlaying));
+$('bRefresh').addEventListener('click',async()=>{
+ if(!role)return;
+ const button=$('bRefresh');button.disabled=true;button.textContent='جاري التحديث…';
+ try{await loadFeed({force:true});if(boardShown())paintBoard();}
+ finally{button.disabled=false;button.textContent='↻ تحديث';}
+});
 $('suhail').addEventListener('click',toggleListening);
 $('typeBox').addEventListener('submit',e=>{e.preventDefault();const t=$('typeInput').value;$('typeInput').value='';void handle(t);});
 $('homeBtn').addEventListener('click',goHome);
-$('menuBtn').addEventListener('click',openMenu);
-$('menuClose').addEventListener('click',closeMenu);
-$('menu').addEventListener('click',e=>{if(e.target===$('menu'))closeMenu();});
 $('logout').addEventListener('click',async()=>{try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
 $('bClose').addEventListener('click',closeBoard);
 $('dClose').addEventListener('click',()=>{closeDetail();setAuto(true);});
@@ -459,7 +473,6 @@ document.addEventListener('keydown',e=>{
  const typing=/^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||'');
  if(e.key==='/'&&!typing&&role){e.preventDefault();showTyping();return;}
  if(e.key==='Escape'){
-  if(!$('menu').hidden){closeMenu();return;}
   if(!$('bDetail').hidden){closeDetail();setAuto(true);return;}
   if(boardShown()){closeBoard();return;}
   if(isSpeaking)stopSpeech();

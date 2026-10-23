@@ -1,0 +1,22 @@
+{
+  "providers": {
+    "openai_economy": {
+      "model": "example-openai-economy-model",
+      "usd_per_million_input": 1,
+      "usd_per_million_output": 2
+    },
+    "anthropic_opus": {
+      "model": "example-anthropic-opus-model",
+      "usd_per_million_input": 4,
+      "usd_per_million_output": 20
+    }
+  },
+  "opus_issue_codes": [
+    "critical_contradiction",
+    "complex_legal_clause",
+    "complex_condition"
+  ],
+  "max_output_tokens": 450,
+  "monthly_budget_micro_usd": 10000000,
+  "tender_budget_micro_usd": 250000
+}

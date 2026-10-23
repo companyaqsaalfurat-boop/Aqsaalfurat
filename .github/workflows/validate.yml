@@ -17,6 +17,11 @@ jobs:
           python-version: '3.12'
       - name: Install Python test dependencies
         run: python3 -m pip install -r .github/requirements-ci.txt
+      - name: Install document conversion test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-writer fonts-dejavu-core
+          soffice --version
       - name: Validate bundled worker and run tests
         run: npm run check
       - name: Check accidental source credentials

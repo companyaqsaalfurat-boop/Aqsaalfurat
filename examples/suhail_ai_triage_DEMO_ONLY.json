@@ -1,0 +1,13 @@
+{
+  "kind": "suhail_human_reviewed_ai_triage",
+  "reviewed_for_external_ai": true,
+  "tender_id": "DEMO-TENDER",
+  "company_id": "DEMO-COMPANY",
+  "issue_code": "complex_legal_clause",
+  "evidence_excerpts": [
+    {
+      "source_ref": "DOC-EXAMPLE:p4",
+      "text": "نص توضيحي صناعي فقط لا ينتمي لمناقصة حقيقية، يُستخدم لفحص اختيار نموذج المراجعة وإسناد ملاحظة إلى مصدرها."
+    }
+  ]
+}
