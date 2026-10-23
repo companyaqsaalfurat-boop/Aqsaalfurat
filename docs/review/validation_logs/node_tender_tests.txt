@@ -1,0 +1,114 @@
+$ node --test tests/suhail-tender-compiler.test.mjs tests/suhail-tender-stage2.test.mjs tests/suhail-strict-audit-regression.test.mjs
+STATUS: EXIT 0
+TAP version 13
+# Subtest: AQ01 source BOQ-2 missing from internal review blocks word handoff
+ok 1 - AQ01 source BOQ-2 missing from internal review blocks word handoff
+  ---
+  duration_ms: 2.791532
+  type: 'test'
+  ...
+# Subtest: AQ02 exact source and contradictory duplicate must not silently pass
+ok 2 - AQ02 exact source and contradictory duplicate must not silently pass
+  ---
+  duration_ms: 0.487156
+  type: 'test'
+  ...
+# Subtest: unresolved OCR extraction warnings must block final doc
+ok 3 - unresolved OCR extraction warnings must block final doc
+  ---
+  duration_ms: 0.309732
+  type: 'test'
+  ...
+# Subtest: compiler creates deterministic BOQ review without models, official numbers or printing
+ok 4 - compiler creates deterministic BOQ review without models, official numbers or printing
+  ---
+  duration_ms: 13.545337
+  type: 'test'
+  ...
+# Subtest: missing price stays missing, never becomes zero
+ok 5 - missing price stays missing, never becomes zero
+  ---
+  duration_ms: 0.888795
+  type: 'test'
+  ...
+# Subtest: BOQ with incompatible price unit does not mislabel unit price
+ok 6 - BOQ with incompatible price unit does not mislabel unit price
+  ---
+  duration_ms: 0.926371
+  type: 'test'
+  ...
+# Subtest: refuses company crossover and duplicated BOQ rows
+ok 7 - refuses company crossover and duplicated BOQ rows
+  ---
+  duration_ms: 1.347589
+  type: 'test'
+  ...
+# Subtest: cannot forge verified file digest via direct untrusted declaration
+ok 8 - cannot forge verified file digest via direct untrusted declaration
+  ---
+  duration_ms: 0.30862
+  type: 'test'
+  ...
+# Subtest: CLI hashes local files, rejects mismatch, does not overwrite output
+ok 9 - CLI hashes local files, rejects mismatch, does not overwrite output
+  ---
+  duration_ms: 211.938411
+  type: 'test'
+  ...
+# Subtest: malicious source path outside input folder rejected
+ok 10 - malicious source path outside input folder rejected
+  ---
+  duration_ms: 68.135953
+  type: 'test'
+  ...
+# Subtest: exact row carries SHA-bound location but remains unapproved
+ok 11 - exact row carries SHA-bound location but remains unapproved
+  ---
+  duration_ms: 6.794531
+  type: 'test'
+  ...
+# Subtest: changed quantity or unit never gets a source reference
+ok 12 - changed quantity or unit never gets a source reference
+  ---
+  duration_ms: 0.662218
+  type: 'test'
+  ...
+# Subtest: duplicate matching candidate produces ambiguity instead of auto-selecting
+ok 13 - duplicate matching candidate produces ambiguity instead of auto-selecting
+  ---
+  duration_ms: 0.566835
+  type: 'test'
+  ...
+# Subtest: ref, digest, document size and schema are mandatory
+ok 14 - ref, digest, document size and schema are mandatory
+  ---
+  duration_ms: 0.779482
+  type: 'test'
+  ...
+# Subtest: unlabeled source rows must match exact text, unit and quantity
+ok 15 - unlabeled source rows must match exact text, unit and quantity
+  ---
+  duration_ms: 0.486416
+  type: 'test'
+  ...
+# Subtest: no document match retains missing evidence warning
+ok 16 - no document match retains missing evidence warning
+  ---
+  duration_ms: 4.009759
+  type: 'test'
+  ...
+# Subtest: offline binder rejects changed source bytes and edited Stage 1 review
+ok 17 - offline binder rejects changed source bytes and edited Stage 1 review
+  ---
+  duration_ms: 268.632783
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 405.596525

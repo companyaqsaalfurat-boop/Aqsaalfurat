@@ -1,114 +1,168 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#071226">
-  <meta name="color-scheme" content="dark">
-  <meta name="description" content="سُهيل — مساعد شركة أقصى الفرات: احچي وياه، وهو يعرض المناقصات">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0e1e2d">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="سُهيل من أقصى الفرات — مساعد عربي تفاعلي للمناقصات ومتابعة أعمال المكتب، مع عرض حالة الخدمات بوضوح.">
   <link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/suhail-app/manifest.webmanifest">
   <link rel="stylesheet" href="/suhail-app/styles.css">
   <script type="module" src="/suhail-app/src/app.mjs"></script>
-  <title>سُهيل | أقصى الفرات</title>
+  <title>سُهيل | مساحة عمل أقصى الفرات</title>
 </head>
 <body class="stage-home">
-<!-- سُهيل: صورته بس. دوسة عليه = يسمعك، ولمّا يحچي يتحرك وياه. -->
-<main id="stage" class="stage">
-  <button type="button" id="suhail" class="suhail is-idle" aria-label="احچي ويا سُهيل — دوس حتى يسمعك" aria-describedby="caption">
-    <svg viewBox="0 0 240 240" class="face" aria-hidden="true" focusable="false">
-      <defs>
-        <radialGradient id="faceFill" cx="42%" cy="32%" r="78%"><stop offset="0" stop-color="#27406f"/><stop offset=".6" stop-color="#132449"/><stop offset="1" stop-color="#0a1530"/></radialGradient>
-        <linearGradient id="ringGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6dfa6"/><stop offset=".5" stop-color="#d4a94f"/><stop offset="1" stop-color="#8a6420"/></linearGradient>
-        <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#d9b46a" stop-opacity=".0"/><stop offset=".8" stop-color="#d9b46a" stop-opacity=".28"/><stop offset="1" stop-color="#d9b46a" stop-opacity="0"/></radialGradient>
-      </defs>
-      <circle class="halo" cx="120" cy="120" r="118" fill="url(#glow)"/>
-      <circle class="wave w1" cx="120" cy="120" r="104"/>
-      <circle class="wave w2" cx="120" cy="120" r="104"/>
-      <circle class="ring" cx="120" cy="120" r="100" fill="none" stroke="url(#ringGold)" stroke-width="6"/>
-      <circle class="head" cx="120" cy="120" r="94" fill="url(#faceFill)"/>
-      <path class="star" d="M120 44 L125 59 L140 64 L125 69 L120 84 L115 69 L100 64 L115 59 Z" fill="url(#ringGold)"/>
-      <g class="eyes">
-        <ellipse class="eye" cx="88" cy="112" rx="10" ry="13"/>
-        <ellipse class="eye" cx="152" cy="112" rx="10" ry="13"/>
-        <circle class="spark" cx="92" cy="107" r="3"/><circle class="spark" cx="156" cy="107" r="3"/>
-      </g>
-      <g class="mouth">
-        <path class="smile" d="M92 156 Q120 176 148 156" fill="none" stroke-width="6" stroke-linecap="round"/>
-        <ellipse class="talk" cx="120" cy="160" rx="18" ry="11"/>
-      </g>
-      <g class="think"><circle cx="120" cy="18" r="5"/><circle cx="222" cy="120" r="5"/><circle cx="120" cy="222" r="5"/><circle cx="18" cy="120" r="5"/></g>
-    </svg>
-  </button>
-  <p id="caption" class="caption" role="status" aria-live="polite">دوس عليّ وأحچي</p>
-  <!-- مو بس حچي: تكدر تكتب، و«رجوع» يطلعك من أي حالة (الشاشة، السمع، المناقصة المحددة) ويرجعك لسُهيل من جديد. -->
-  <div id="controls" class="controls" hidden>
-    <form id="typeBox" class="type-box">
-      <label for="typeInput" class="visually-hidden">اكتب لسُهيل</label>
-      <input id="typeInput" type="text" maxlength="1200" autocomplete="off" enterkeyhint="send" placeholder="اكتب لسُهيل… مثلاً «تقرير حالة اللابتوب»">
-      <button type="submit" class="ctl send" aria-label="دز">➤</button>
-    </form>
-    <button type="button" id="homeBtn" class="ctl" title="اطلع من الحالة الحالية وارجع لسُهيل">↩ رجوع</button>
-    <button type="button" id="menuBtn" class="ctl" aria-haspopup="dialog" aria-controls="menu" title="كل الأوامر وباقي الأقسام">☰ كلشي</button>
-  </div>
-  <!-- أزرار سريعة: نفس اللي تگوله لسُهيل بالحچي -->
-  <nav id="quick" class="quick" aria-label="أوامر سريعة" hidden></nav>
-  <p id="deviceMicStatus" class="visually-hidden" aria-live="polite">المايك مطفي</p>
-  <div id="authWall" class="auth-wall" hidden>
-    <a href="/suhail-app/login.html" class="btn primary">تسجيل الدخول</a>
-  </div>
-</main>
+  <div class="workspace-shell">
+    <aside class="sidebar" aria-label="تنقل مساحة العمل">
+      <div class="sidebar-brand">
+        <span class="brand-symbol" aria-hidden="true">س</span>
+        <div><strong>سُهيل</strong><small>مكتب أقصى الفرات</small></div>
+      </div>
+      <div class="sidebar-section-label">مساحة العمل</div>
+      <nav class="main-nav" aria-label="الأقسام">
+        <button type="button" class="nav-item active" data-action="home" aria-current="page" disabled><span class="nav-ico" aria-hidden="true">⌂</span> المساعد الذكي</button>
+        <button type="button" class="nav-item" data-action="board" disabled><span class="nav-ico" aria-hidden="true">▤</span> مرصد المناقصات <span class="nav-arrow" aria-hidden="true">↗</span></button>
+        <button type="button" class="nav-item" data-action="notifications" disabled><span class="nav-ico" aria-hidden="true">◉</span> الإشعارات</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="security-note"><span class="security-icon" aria-hidden="true">♢</span><div><strong>بيئة عمل محمية</strong><small>الأوامر الحسّاسة تتطلب موافقة موثّقة.</small></div></div>
+        <div class="sidebar-brandline" dir="ltr">AQSA ALFURAT <span> / </span> SUHAIL</div>
+      </div>
+    </aside>
 
-<!-- شاشة المناقصات (كانت وركر منفصل): تطلع لمّا تگول «اعرض المناقصات» وترجع بـ«رجعني». -->
-<section id="board" class="board" hidden aria-label="شاشة المناقصات">
-  <header class="b-head">
-    <div class="b-brand"><span class="b-logo" aria-hidden="true">س</span><div><strong>مناقصات اليوم</strong><small>أقصى الفرات · منصة الإعلانات الموحدة</small></div></div>
-    <div class="b-clock"><strong id="bClock">--:--</strong><small id="bDate"></small></div>
-    <button type="button" id="bClose" class="b-close" aria-label="رجوع لسُهيل">✕</button>
-  </header>
-  <aside class="b-side">
-    <div class="b-stats">
-      <div class="b-stat"><strong id="sOpen">—</strong><span>مفتوحة</span></div>
-      <div class="b-stat kirkuk"><strong id="sKirkuk">—</strong><span>كركوك</span></div>
-      <div class="b-stat soon"><strong id="sWeek">—</strong><span>خلال أسبوع</span></div>
-      <div class="b-stat urgent"><strong id="sUrgent">—</strong><span>خلال 3 أيام</span></div>
+    <div class="app-main">
+      <header class="site-header">
+        <div class="breadcrumb"><span>منصة العمل</span><span class="crumb-divider">/</span><strong>سُهيل</strong></div>
+        <div class="header-actions">
+          <div class="service-status" id="sessionBadge" role="status"><span class="status-light"></span><span id="sessionText">جاري التحقق من الجلسة</span></div>
+          <span class="header-clock" id="homeClock" aria-label="توقيت بغداد">--:--</span>
+          <button type="button" id="logout" class="icon-text-btn" hidden>تسجيل الخروج <span aria-hidden="true">↗</span></button>
+        </div>
+      </header>
+
+      <main id="stage" class="stage">
+        <div class="welcome-head">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> YOUR INTELLIGENT WORKSPACE <span class="eyebrow-mark">✦</span></div>
+            <h1>هلا بيك، <em>آني سُهيل.</em></h1>
+            <p>مساعدك بالمكتب. احچي وياي، افتح المناقصات، وتابع شغلك من مكان واحد.</p>
+          </div>
+          <div class="date-stack"><span>توقيت بغداد</span><strong id="todayDate">—</strong></div>
+        </div>
+
+        <div class="dashboard-grid">
+          <section class="assistant-surface" aria-labelledby="assistantTitle">
+            <div class="assistant-heading">
+              <div><span class="section-kicker"><span class="tiny-dot"></span> محادثة مباشرة</span><h2 id="assistantTitle">احچي ويا سُهيل</h2></div>
+              <span class="feature-chip">صوت + كتابة</span>
+            </div>
+
+            <div class="avatar-area">
+              <div class="avatar-label"><span class="glow-indicator"></span><span id="liveVoiceState">جاهز للمحادثة</span></div>
+              <div class="avatar-frame">
+                <div class="orbit orbit-one" aria-hidden="true"></div><div class="orbit orbit-two" aria-hidden="true"></div>
+                <button type="button" id="suhail" class="suhail is-idle" aria-label="احچي ويا سُهيل — دوس حتى يسمعك" aria-describedby="caption">
+                  <svg viewBox="0 0 240 240" class="face" aria-hidden="true" focusable="false">
+                    <defs>
+                      <radialGradient id="faceFill" cx="42%" cy="32%" r="78%"><stop offset="0" stop-color="#314b62"/><stop offset=".6" stop-color="#162d43"/><stop offset="1" stop-color="#0c1c2d"/></radialGradient>
+                      <linearGradient id="ringGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffedbd"/><stop offset=".5" stop-color="#d5ae67"/><stop offset="1" stop-color="#84612d"/></linearGradient>
+                      <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#d9b46a" stop-opacity="0"/><stop offset=".8" stop-color="#d9b46a" stop-opacity=".18"/><stop offset="1" stop-color="#d9b46a" stop-opacity="0"/></radialGradient>
+                    </defs>
+                    <circle class="halo" cx="120" cy="120" r="118" fill="url(#glow)"/>
+                    <circle class="wave w1" cx="120" cy="120" r="104"/>
+                    <circle class="wave w2" cx="120" cy="120" r="104"/>
+                    <circle class="ring" cx="120" cy="120" r="100" fill="none" stroke="url(#ringGold)" stroke-width="6"/>
+                    <circle class="head" cx="120" cy="120" r="94" fill="url(#faceFill)"/>
+                    <path class="star" d="M120 44 L125 59 L140 64 L125 69 L120 84 L115 69 L100 64 L115 59 Z" fill="url(#ringGold)"/>
+                    <g class="eyes"><ellipse class="eye" cx="88" cy="112" rx="10" ry="13"/><ellipse class="eye" cx="152" cy="112" rx="10" ry="13"/>
+                      <circle class="spark" cx="92" cy="107" r="3"/><circle class="spark" cx="156" cy="107" r="3"/></g>
+                    <g class="mouth"><path class="smile" d="M92 156 Q120 176 148 156" fill="none" stroke-width="6" stroke-linecap="round"/><ellipse class="talk" cx="120" cy="160" rx="18" ry="11"/></g>
+                    <g class="think"><circle cx="120" cy="18" r="5"/><circle cx="222" cy="120" r="5"/><circle cx="120" cy="222" r="5"/><circle cx="18" cy="120" r="5"/></g>
+                  </svg>
+                </button>
+              </div>
+              <p id="caption" class="caption" role="status" aria-live="polite">دوس عليّ وأحچي</p>
+              <p id="deviceMicStatus" class="mic-status" role="status" aria-live="polite">المايك مطفي</p>
+            </div>
+
+            <div id="authWall" class="auth-wall" hidden>
+              <strong>لازم تسجّل دخول حتى نقدر نشتغل على بيانات المكتب.</strong>
+              <a href="/suhail-app/login.html" class="btn primary">تسجيل الدخول الآمن <span aria-hidden="true">↗</span></a>
+            </div>
+            <div id="controls" class="controls" hidden>
+              <form id="typeBox" class="type-box">
+                <label for="typeInput" class="visually-hidden">اكتب لسُهيل</label>
+                <input id="typeInput" type="text" maxlength="1200" autocomplete="off" enterkeyhint="send" placeholder="اكتب طلبك هنا… مثل: اعرض مناقصات كركوك">
+                <button type="submit" class="ctl send" aria-label="إرسال الطلب">إرسال <span aria-hidden="true">↗</span></button>
+              </form>
+              <button type="button" id="homeBtn" class="ctl" title="إيقاف الحالة الحالية وبدء محادثة جديدة">↶ <span class="reset-label">بداية جديدة</span></button>
+            </div>
+            <div class="assistant-footer"><span>اضغط على وجه سُهيل لتشغيل المايك.</span><span>الأوامر الحساسة لا تُنفّذ بالصوت وحده.</span></div>
+          </section>
+
+          <aside class="insights-side" aria-label="أدوات سريعة">
+            <section class="workflow-card">
+              <div class="side-card-heading"><div><span class="section-kicker">ابدأ من هنا</span><h2>شنو ننجز اليوم؟</h2></div><span class="card-asterisk">✳</span></div>
+              <p>اختار أمر جاهز أو اكتب طلبك بطريقتك.</p>
+              <div class="quick-actions">
+                <button type="button" data-command="اعرض المناقصات" class="quick-action" disabled><span class="action-icon">▤</span><span class="action-copy"><strong>افتح المناقصات</strong><small>الفرص والمواعيد من المصدر</small></span><span class="action-arrow">↗</span></button>
+                <button type="button" data-command="اعرض مناقصات كركوك" class="quick-action" disabled><span class="action-icon">⌖</span><span class="action-copy"><strong>مناقصات كركوك</strong><small>عرض حسب المحافظة</small></span><span class="action-arrow">↗</span></button>
+                <button type="button" data-command="شنو الاشعارات" class="quick-action" disabled><span class="action-icon">◉</span><span class="action-copy"><strong>اقرأ الإشعارات</strong><small>من صندوق الإشعارات الموثّق</small></span><span class="action-arrow">↗</span></button>
+                <button type="button" data-command="تقرير حالة اللابتوب" class="quick-action" disabled><span class="action-icon">⌘</span><span class="action-copy"><strong>حالة اللابتوب</strong><small>طلب تقرير من الخادم</small></span><span class="action-arrow">↗</span></button>
+              </div>
+            </section>
+            <section class="guide-card">
+              <span class="guide-icon">✦</span><div class="guide-body"><span class="section-kicker">تلميحة سريعة</span><strong>تگدر تكمّل المحادثة.</strong><p>من يخلص سُهيل الرد، تكدر تكمل سؤالك بنفس السياق. وإذا الصوت ما يشتغل، الكتابة تبقى متوفرة.</p></div>
+            </section>
+            <section class="source-card"><span class="source-glyph">◇</span><div><strong>الحقيقة قبل الإبهار</strong><p>أي نتيجة تعتمد على بيانات الخادم؛ ما نعرض تنفيذ رسمي بدون تأكيد.</p></div></section>
+          </aside>
+        </div>
+      </main>
+      <footer class="site-footer"><span>© أقصى الفرات · SUHAIL WORKSPACE</span><span>واجهتك مصممة للوضوح، والقرار يبقى بيدك.</span></footer>
     </div>
-    <nav id="bGovs" class="b-govs" aria-label="المحافظات"></nav>
-  </aside>
-  <div class="b-main">
-    <div class="b-listhead">
-      <h2 id="bTitle">كل المحافظات</h2>
-      <label class="b-search"><span class="visually-hidden">بحث بالمناقصات</span><input id="bSearch" type="search" placeholder="دوّر بالعنوان أو الجهة" autocomplete="off"></label>
-      <small id="bUpdated"></small>
+  </div>
+
+  <section id="board" class="board" hidden aria-label="مرصد المناقصات">
+    <header class="b-head">
+      <div class="b-brand"><span class="b-logo" aria-hidden="true">س</span><div><span class="b-kicker">SUHAIL / OPPORTUNITIES</span><strong>مرصد المناقصات</strong><small>الفرص والمواعيد من خادم الشركة</small></div></div>
+      <div class="b-clock"><strong id="bClock">--:--</strong><small id="bDate"></small></div>
+      <button type="button" id="bClose" class="b-close" aria-label="رجوع لسُهيل">↩ <span>رجوع للمساعد</span></button>
+    </header>
+
+    <aside class="b-side">
+      <div class="board-aside-title"><span>ملخص الفرص</span><span>✦</span></div>
+      <div class="b-stats">
+        <div class="b-stat"><strong id="sOpen">—</strong><span>مفتوحة</span></div>
+        <div class="b-stat kirkuk"><strong id="sKirkuk">—</strong><span>كركوك</span></div>
+        <div class="b-stat soon"><strong id="sWeek">—</strong><span>خلال أسبوع</span></div>
+        <div class="b-stat urgent"><strong id="sUrgent">—</strong><span>خلال 3 أيام</span></div>
+      </div>
+      <div class="board-filter-label">فلتر حسب المحافظة</div>
+      <nav id="bGovs" class="b-govs" aria-label="المحافظات"></nav>
+    </aside>
+
+    <div class="b-main">
+      <div class="b-listhead">
+        <div class="listhead-copy"><span class="section-kicker">قائمة الفرص</span><h2 id="bTitle">كل المحافظات</h2><small id="bUpdated">بانتظار البيانات</small></div>
+        <div class="board-toolbar">
+          <label class="b-search"><span class="visually-hidden">بحث بالمناقصات</span><span aria-hidden="true">⌕</span><input id="bSearch" type="search" placeholder="ابحث بعنوان المناقصة أو الجهة" autocomplete="off"></label>
+          <label class="b-sort-label"><span class="visually-hidden">ترتيب المناقصات</span><select id="bSort" aria-label="ترتيب المناقصات"><option value="deadline">الأقرب إغلاقاً</option><option value="title">حسب العنوان</option><option value="governorate">حسب المحافظة</option></select></label>
+          <button type="button" id="bRefresh" class="b-tool-btn" aria-label="تحديث المناقصات من المصدر">↻ تحديث</button>
+        </div>
+      </div>
+      <div id="bError" class="b-error" role="alert" hidden></div>
+      <div class="b-scroll-help"><span id="feedConnection">البيانات من خادم الشركة</span><button type="button" id="bAuto" aria-pressed="false">تشغيل التمرير التلقائي</button></div>
+      <div id="bViewport" class="b-viewport" tabindex="0" aria-label="قائمة المناقصات؛ اضغط على أي صف لعرض تفاصيله"><ol id="bRows" class="b-rows"></ol></div>
+      <div class="b-ticker" aria-hidden="true"><div id="bTicker" class="b-ticker-track"></div></div>
     </div>
-    <div id="bViewport" class="b-viewport" tabindex="0" aria-label="قائمة المناقصات، تمشي لحالها"><ol id="bRows" class="b-rows"></ol></div>
-    <div class="b-ticker" aria-hidden="true"><div id="bTicker" class="b-ticker-track"></div></div>
-  </div>
-  <aside id="bDetail" class="b-detail" hidden aria-labelledby="dTitle">
-    <button type="button" id="dClose" class="b-close" aria-label="سد التفاصيل">✕</button>
-    <span id="dNum" class="d-num"></span>
-    <h3 id="dTitle"></h3>
-    <p id="dIssuer" class="d-issuer"></p>
-    <p id="dDue" class="d-due"></p>
-    <dl id="dFields" class="d-fields"></dl>
-    <div id="dActions" class="d-actions" aria-label="أوامر هاي المناقصة"></div>
-    <div id="dLinks" class="d-links"></div>
-    <p class="d-note">بيانات قائمة المناقصات من الخادم، مو دراسة ولا موافقة رسمية. گول «حللها» أو «احسب الكلفة»، أو دوس الأزرار.</p>
-  </aside>
-</section>
 
-<!-- «كلشي»: كل أوامر سُهيل كأزرار، وروابط باقي أقسام التطبيق. -->
-<div id="menu" class="menu" role="dialog" aria-modal="true" aria-labelledby="menuTitle" hidden>
-  <div class="menu-card">
-    <header class="menu-head"><h2 id="menuTitle">كلشي بمكان واحد</h2><button type="button" id="menuClose" class="b-close" aria-label="سد">✕</button></header>
-    <p class="menu-note">كل زر يسوي نفس الشي اللي يسويه سُهيل لمّا تحچيه.</p>
-    <div id="menuGroups"></div>
-    <section class="cmd-group" id="menuPages">
-      <h3>باقي الأقسام</h3>
-      <p class="cmd-hint">تنفتح بالتطبيق الكامل، وتدخل بنفس الرمز.</p>
-      <div id="menuLinks" class="cmd-list"></div>
-    </section>
-  </div>
-</div>
-
-<button type="button" id="logout" class="corner" aria-label="تسجيل الخروج" title="تسجيل الخروج" hidden>⏻</button>
-</body></html>
+    <aside id="bDetail" class="b-detail" hidden aria-labelledby="dTitle">
+      <div class="detail-top"><span class="section-kicker">تفاصيل من المصدر</span><button type="button" id="dClose" class="b-close" aria-label="إغلاق التفاصيل">✕</button></div>
+      <span id="dNum" class="d-num"></span>
+      <h3 id="dTitle"></h3><p id="dIssuer" class="d-issuer"></p><p id="dDue" class="d-due"></p>
+      <dl id="dFields" class="d-fields"></dl><div id="dLinks" class="d-links"></div>
+      <p class="d-note">بيانات قائمة المناقصات من الخادم، مو دراسة ولا موافقة رسمية. تگدر تطلب من سُهيل تحليل المناقصة أو حساب تكلفتها.</p>
+    </aside>
+  </section>
+</body>
+</html>
