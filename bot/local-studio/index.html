@@ -13,6 +13,9 @@
  <div class="steps"><span>١ — مصادر</span><span>٢ — تدقيق</span><span>٣ — مسودة</span></div></section>
  <section class="workcard"><div class="sectionhead"><div><span class="eyebrow">01 / INPUTS</span><h2>بيانات المناقصة</h2></div><span class="hint">ملفات محلية، بلا رفع للسحابة</span></div>
  <form id="reviewForm"><div class="fields">
+ <label>تسليم من مرصد سُهيل (اختياري) <code>SUHAIL_TENDER_HANDOFF.json</code>
+ <span>انقل الملف من شاشة تفاصيل المناقصة. تتطابق الشركة ورقم المناقصة قبل بدء المراجعة؛ الملف ليس تفويضاً أو دليلاً على أصالة المصدر.</span>
+ <input id="handoffFile" type="file" accept=".json,application/json"></label>
  <label>ملف الإدخال <code>INPUT.json</code><span>يحتوي بيانات المناقصة والشركة وقائمة <code>source_files</code></span>
  <input id="inputFile" type="file" accept=".json,application/json" required></label>
  <label>المرفقات الأصلية<span>Word / Excel / PDF (أسماء الملفات تطابق قائمة المصادر في JSON)</span>
@@ -28,6 +31,7 @@
  <div id="progress" class="progress hidden" role="status" aria-live="polite"><span class="spinner"></span><span id="progressText">جارٍ تشغيل خط المراجعة المحلي…</span></div>
  </section>
  <section class="workcard" id="runs"><div class="sectionhead"><div><span class="eyebrow">02 / EVIDENCE</span><h2>نتائج المراجعة</h2></div><button type="button" class="quiet" id="refresh">تحديث النتائج</button></div>
+ <div class="voiceStatus"><button type="button" class="quiet" id="voiceStatus">اسأل عن حالة المراجعة بالصوت</button><span id="voiceStatusText" role="status" aria-live="polite">اختياري؛ قد يرسل المتصفح الكلام لخدمة التعرف الصوتي التابعة له. لا توجد أوامر تنفيذية بالصوت هنا.</span></div>
  <div id="empty" class="empty">بعد معالجة المناقصة، راح تظهر هنا نتيجة التدقيق والملفات الحقيقية للتحميل.</div>
  <div id="results" class="results"></div></section>
  <footer>نسخة مراجعة محلية • الملفات تبقى في مجلد تشغيل محلي إلى أن تحذفها • لا تعدّ هذه المسودات وثائق تقديم رسمية.</footer>

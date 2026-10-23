@@ -1,0 +1,27 @@
+{
+  "schema": "suhail_r1_to_r7_source_bundle_v1",
+  "date": "2026-10-23",
+  "source": "AQSA_Suhail_Beyond_Idea_R3_2026-10-23.zip",
+  "environment": "local_review_only",
+  "production_ready": false,
+  "verification": {
+    "npm_check_exit": 0,
+    "javascript_pass": 410,
+    "javascript_skip": 25,
+    "javascript_fail": 0,
+    "local_studio_pass": 9,
+    "python_pass": 51,
+    "npm_build_exit": 0,
+    "r1_r7_new_tests_pass": 3
+  },
+  "files": {
+    "package.json": "250a0fcb31f086e0b62bc35c43e4381e0a09e716dd5f5bcf8852ac795313dcf8",
+    "bot/local-studio/server.mjs": "d702b080ff66c0012d335a793ba5b35945312e4d88fbcc03b9e5c808ae4c799f",
+    "bot/local-studio/studio.js": "2f773ea4709d6c3350bb9c53d1a04cd33f1f44a791d0316c57e61411dc00a417",
+    "bot/local-studio/style.css": "16d275b1ad8ef38afc9cb75154ab50a8497b7eb124f7b5856cbe380ad0bcb7e2",
+    "bot/local-studio/index.html": "50b8601a7996f617a2a33c3e82283ab1669f36e391e70f084ea9485465730d9b",
+    "bot/local-studio/voice-readonly.mjs": "8eb516b1f51c0bb6c0d7c1871d167bbc37dc6011fbc8f5c8c3ef5daf988fc496",
+    "tests/suhail-r1-r7-integration.test.mjs": "c1be06ac786e3c97eb3fda0eae938f033e7f0353fbfd64143c1f301765bc3110",
+    "docs/R1_R7_INTEGRATED_READINESS_AR.md": "0eceb3e182c4235b6fdff121751a5c4a36f4a9a8b846613b4be0e5231c0042c9"
+  }
+}

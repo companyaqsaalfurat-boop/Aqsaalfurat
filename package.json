@@ -6,7 +6,7 @@
   "description": "AQSA NEXUS — source-compatible premium command center on Cloudflare Workers",
   "scripts": {
     "build": "node scripts/python_tasks.mjs build",
-    "check": "node --check bot/single/worker.js && node --test tests/*.test.mjs bot/aqsa-core/test/*.test.mjs bot/cloudflare/aqsa-executor/test/*.test.mjs bot/cloudflare/aqsa-live/test/*.test.mjs bot/cloudflare/suhail-memory/test/*.test.mjs bot/cloudflare/suhail-app/test/*.test.mjs bot/cloudflare/suhail-brain/test/*.test.mjs bot/cloudflare/suhail-notifications/test/*.test.mjs && node --test tests/suhail-local-studio.studio.mjs && node scripts/python_tasks.mjs check",
+    "check": "node --check bot/single/worker.js && node --check bot/local-studio/server.mjs && node --check bot/local-studio/studio.js && node --test tests/*.test.mjs bot/aqsa-core/test/*.test.mjs bot/cloudflare/aqsa-executor/test/*.test.mjs bot/cloudflare/aqsa-live/test/*.test.mjs bot/cloudflare/suhail-memory/test/*.test.mjs bot/cloudflare/suhail-app/test/*.test.mjs bot/cloudflare/suhail-brain/test/*.test.mjs bot/cloudflare/suhail-notifications/test/*.test.mjs && node --test tests/suhail-local-studio.studio.mjs && node scripts/python_tasks.mjs check",
     "test": "node --test tests/*.test.mjs",
     "test:live": "node --test tests/aqsa-*.test.mjs bot/aqsa-core/test/*.test.mjs bot/cloudflare/aqsa-executor/test/*.test.mjs bot/cloudflare/aqsa-live/test/*.test.mjs",
     "live:dev": "npm run build && node scripts/aqsa-live-dev.mjs",
@@ -18,7 +18,8 @@
     "test:one:browser": "node --test tests/aqsa-one-browser.test.mjs tests/aqsa-hq-browser.test.mjs",
     "test:integration": "node --test tests/suhail-v2-integration.test.mjs tests/suhail-tenders-upload.test.mjs bot/cloudflare/suhail-brain/test/brain.test.mjs bot/cloudflare/suhail-notifications/test/*.test.mjs bot/cloudflare/suhail-memory/test/*.test.mjs bot/cloudflare/suhail-app/test/*.test.mjs",
     "studio:local": "node bot/local-studio/server.mjs",
-    "test:studio": "node --test tests/suhail-local-studio.studio.mjs"
+    "test:studio": "node --test tests/suhail-local-studio.studio.mjs",
+    "test:r1-r7": "node --test tests/suhail-r1-r7-integration.test.mjs"
   },
   "engines": {
     "node": ">=22.16"

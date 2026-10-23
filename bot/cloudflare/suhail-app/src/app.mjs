@@ -8,6 +8,7 @@ import {classifyOfficeCommand,isWakeWord,shouldHandleTranscript} from './office-
 import {greeting} from './dashboard.mjs';
 import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
 import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES} from './board.mjs';
+import {buildTenderHandoff} from './review-handoff.mjs';
 
 const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
@@ -391,7 +392,26 @@ function showDetail(row){
  for(const [k,v] of fields)dl.append(el('dt','',k),el('dd','',v||'غير متوفر'));
  const links=$('dLinks');links.replaceChildren();
  for(const [label,href] of documentLinks(item)){const a=el('a','',label);a.href=href;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}
+ $('dHandoffStatus').textContent='ملف تسليم للمراجعة فقط؛ لا يحتوي المرفقات ولا يثبت أصالة المصدر.';
  $('bDetail').hidden=false;
+}
+async function exportSelectedHandoff(){
+ const button=$('dHandoff'),status=$('dHandoffStatus');
+ if(!selected){status.textContent='اختار مناقصة من القائمة أولاً.';return;}
+ button.disabled=true;status.textContent='أتحقق من جلسة الشركة…';
+ try{
+  const session=await api.session();
+  if(!session.company_id)throw new Error('ماكو شركة محددة في الجلسة.');
+  const handoff=buildTenderHandoff(selected.tender,session.company_id);
+  const blob=new Blob([JSON.stringify(handoff,null,2)+'\n'],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  try{
+   const a=document.createElement('a');a.href=url;a.download='SUHAIL_TENDER_HANDOFF.json';
+   document.body.append(a);a.click();a.remove();
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
+  status.textContent='نزل ملف التسليم. افتح الاستوديو المحلي وارفعه مع INPUT.json والمرفقات والقالب. لا توجد موافقة رسمية.';
+ }catch(e){status.textContent='تعذر إنشاء ملف التسليم: '+(e?.message||'تحقق من الاتصال والجلسة.');}
+ finally{button.disabled=false;}
 }
 function closeDetail(){$('bDetail').hidden=true;}
 
@@ -466,6 +486,7 @@ $('homeBtn').addEventListener('click',goHome);
 $('logout').addEventListener('click',async()=>{try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
 $('bClose').addEventListener('click',closeBoard);
 $('dClose').addEventListener('click',()=>{closeDetail();setAuto(true);});
+$('dHandoff').addEventListener('click',()=>{if(role)void exportSelectedHandoff();});
 let searchTimer=null;
 $('bSearch').addEventListener('input',()=>{if(searchTimer)clearTimeout(searchTimer);searchTimer=setTimeout(()=>{filter={...filter,query:$('bSearch').value};paintBoard();},250);});
 for(const ev of ['wheel','touchstart','pointerdown'])$('bViewport').addEventListener(ev,()=>holdAuto(),{passive:true});

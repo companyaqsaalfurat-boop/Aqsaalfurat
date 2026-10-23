@@ -1,0 +1,13 @@
+{
+  "date": "2026-10-23",
+  "files": {
+    "bot/cloudflare/suhail-app/src/app.mjs": "4d2635a5de8a836cbdc634f8a85655fb59556fe9b9e6ae558b12c7d0fcbf059c",
+    "bot/local-studio/studio.js": "0a974fba171c4a3221a4b87ed6e0eed34bfaecf7c1737661c0d4afdbf5bc42ca",
+    "bot/local-studio/server.mjs": "272e50ab67207a95f10dad8f677e3aebd4b7ddfe691a4ae8b6bef6ffc08379d0",
+    "bot/local-studio/pipeline-runner.mjs": "e2dc6bc0adb9e1ad8d4c9633bc0426ad7d3bd62ee88370f600794cb2562e5ccf",
+    "tests/suhail-download-json.test.mjs": "ff44ab93b3788cd1a14be70ec83b8a4f378a0378b0cd5b88c25eae3e8ae4e65c",
+    "tests/suhail-post-audit-recovery.test.mjs": "3ca15eb289504c6b7704997799a82264ca6fb8147be1918c1857fa23f555f3bc",
+    "tests/suhail-studio-process-lifecycle.test.mjs": "a09c6f64e3d03bec7cbcd206771dd9726f3fffd1669ae00c92b6d2164daa22d5",
+    "scripts/aqsa_live_staging_check.mjs": "14407dda76be379950ff1e2445dc116c9cc38be00eb94576bd025d0c8c120481"
+  }
+}

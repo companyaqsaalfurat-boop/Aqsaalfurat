@@ -132,7 +132,8 @@ try{
  await step('security','baseline',async()=>{
   ok('security','unauthenticated tender read refused',(await fetch(O+'/api/aqsa/v1/tenders')).status===401);
   const poll=await fetch(O+'/office/poll?beat=1',{headers:{'X-Office-Pin':OWNER_PIN}});
-  ok('security','legacy KV queue stays OFF (/office/poll)',poll.status===503&&(await poll.json()).error==='LEGACY_KV_QUEUE_DISABLED');
+  const heartbeat=await poll.json();
+  ok('security','legacy KV queue stays OFF (/office/poll)',poll.status===200&&heartbeat.legacy===false&&Array.isArray(heartbeat.cmds)&&heartbeat.cmds.length===0);
   owner=await login(OWNER_PIN);ok('security','owner session with HttpOnly cookie + CSRF',owner.status===200&&owner.cookie.startsWith('aqsa_session=')&&!!owner.csrf);
   ok('security','spoken/typed «yes» is never an approval',(await turn(owner,'نعم موافق','c-yes')).data?.kind==='voice_approval_rejected');
  });

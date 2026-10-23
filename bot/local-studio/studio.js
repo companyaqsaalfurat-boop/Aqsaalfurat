@@ -1,3 +1,4 @@
+import {voiceReadIntent,localStatusSentence} from './voice-readonly.mjs';
 // Browser is a client of the isolated local service. No cloud endpoints.
 const $=id=>document.getElementById(id);
 const token=new URLSearchParams(location.hash.replace(/^#/, '')).get('token')||'';
@@ -13,6 +14,7 @@ document.querySelectorAll('.sidebar a[href^="#"]').forEach(link=>{
 const message={
  'PIPELINE_REFUSED_NEEDS_LOCAL_REVIEW':'محرك المناقصات رفض المعالجة. راجع الملف الأصلي والقالب ومطابقة البنود ثم جرّب من جديد.',
  'MISSING_SOURCE':'ناقص واحد أو أكثر من مستندات source_files.',
+ 'HANDOFF_CONTEXT_MISMATCH':'ملف التسليم لا يطابق الشركة أو رقم المناقصة في INPUT.json، أو تنسيقه غير صالح. لا يمكن متابعة المعالجة.',
  'SOURCE_DIGEST_MISMATCH':'بصمة المستند لا تطابق ملف الإدخال.',
  'INVALID_PRICE_SCHEDULE':'جدول الأسعار لا يخص المناقصة أو الشركة المحددة، أو صيغته غير صحيحة.',
  'REVIEW_ALREADY_RUNNING':'توجد مراجعة قيد التشغيل. انتظر اكتمالها.',
@@ -22,8 +24,15 @@ const message={
  'NOT_A_DOCX_TEMPLATE':'القالب ليس ملف DOCX صحيحاً.',
  'SOURCE_BUDGET_EXCEEDED':'حجم المرفقات أكبر من الحد المحلي.',
  'LOCAL_REVIEW_FAILED':'تعذر تشغيل المراجعة محلياً؛ تحقق من تثبيت Python وملحقات المستندات.',
+ 'REVIEW_CANCELLED':'أُلغيت المراجعة بناءً على طلبك، ولم تُسلّم مسودة.',
+ 'REVIEW_NOT_CANCELLABLE':'المهمة انتهت أو يجري إيقافها بالفعل.',
+ 'ARTIFACT_INTEGRITY_FAILED':'ملف الناتج تغيّر بعد إنشائه؛ التحميل محجوب لحمايتك. احذف المراجعة وأعد تشغيلها.',
+ 'REQUEST_ID_CONFLICT':'معرّف المهمة مستخدم لطلب مختلف. تأكد من المدخلات وأعد فتح الصفحة إذا تريد تبدأ مهمة جديدة.',
+ 'INVALID_REQUEST_ID':'معرّف المهمة غير صالح.',
+ 'PIPELINE_TIMEOUT':'تجاوز محرك المراجعة مهلة التنفيذ.',
+ 'EVIDENCE_RECEIPT_REVIEW_ONLY.json':'إيصال سلامة محلي مع بصمات الملفات' ,
 };
-let isRunning=false;
+let isRunning=false,pendingRequestId=null;
 const api=async(path,options={})=>{
  const response=await fetch(path,{...options,headers:{'x-suhail-local-token':token,...options.headers}});
  let result=null;
@@ -41,10 +50,15 @@ async function asBase64(file){
 }
 function safeText(element,value){element.textContent=String(value??'');}
 async function getData(){
- const file=$('inputFile').files[0],template=$('templateFile').files[0],prices=$('pricingFile').files[0];
+ const file=$('inputFile').files[0],template=$('templateFile').files[0],
+  prices=$('pricingFile').files[0],handoffFile=$('handoffFile').files[0];
  if(!file||!template)throw new Error('اختر ملف الإدخال وقالب القسم الرابع.');
  if(file.size>3*1024*1024||template.size>5*1024*1024)throw new Error('ملف الإدخال أو القالب أكبر من الحد المسموح.');
  const input=JSON.parse(await file.text());
+ if(handoffFile&&handoffFile.size>12000)throw new Error('ملف التسليم أكبر من الحد المتوقع.');
+ const handoff=handoffFile?JSON.parse(await handoffFile.text()):undefined;
+ if(handoff&&(handoff.tender?.id!==input.tender?.id||handoff.company_id!==input.company?.id))
+  throw new Error('رقم المناقصة أو الشركة في ملف التسليم لا يطابق INPUT.json.');
  const source=Array.from($('sourceFiles').files),references=input.source_files;
  if(!Array.isArray(references)||references.length!==source.length)
   throw new Error('عدد المرفقات ما يطابق source_files داخل INPUT.json.');
@@ -57,7 +71,7 @@ async function getData(){
  const files=[];
  for(const f of source)files.push({name:f.name,base64:await asBase64(f)});
  return {input,files,template:await asBase64(template),form_type:$('formType').value,
-   pricing:prices?JSON.parse(await prices.text()):null};
+   pricing:prices?JSON.parse(await prices.text()):null,...(handoff?{handoff}:{})};
 }
 const labels={
  'PART4_PRICE_PROPOSAL_DRAFT.docx':'تنزيل مسودة Word غير معتمدة',
@@ -67,7 +81,8 @@ const labels={
  'PART4_PRICE_PROPOSAL_AUDIT.json':'تدقيق الأسعار',
  'PROPOSED_PRICING_TEMPLATE_UNAPPROVED.json':'قالب إدخال أسعار مقترحة',
  'FACTORY_HANDOFF_REVIEW_ONLY.json':'تسليم للمراجعة فقط',
- 'API_ROUTER_BOUNDARY_DISABLED.json':'حالة الربط الخارجي المعطّل'
+ 'API_ROUTER_BOUNDARY_DISABLED.json':'حالة الربط الخارجي المعطّل',
+ 'EVIDENCE_RECEIPT_REVIEW_ONLY.json':'إيصال محلي لبصمات المصدر والمخرجات'
 };
 function render(jobs){
  const root=$('results');root.replaceChildren();$('empty').classList.toggle('hidden',jobs.length>0);
@@ -75,9 +90,28 @@ function render(jobs){
   const panel=document.createElement('article');panel.className='result';
   const h=document.createElement('h3');safeText(h,'مراجعة '+job.id.slice(0,8));panel.append(h);
   const status=document.createElement('div');status.className='status'+(job.state==='refused'?' fail':'');
-  safeText(status,job.state==='completed'?'اكتملت المعالجة المحلية — ليست موافقة رسمية':
+  safeText(status,job.state==='cancelled'?'أُلغيت المراجعة — لا توجد مخرجات قابلة للتسليم':
+    job.state==='cancelling'?'جارٍ إيقاف العمليات المحلية…':job.state==='completed'?'اكتملت المعالجة المحلية — ليست موافقة رسمية':
     job.state==='refused'?'المراجعة مرفوضة — لم تُنتج مستندات معتمدة':'جارٍ تحليل المصادر…');
   panel.append(status);
+  const phaseNames={waiting:'بانتظار بدء المراجعة',preparing_inputs:'حفظ الملفات محلياً',
+   running_offline_pipeline:'المحرك يفحص ويولّد المخرجات',verifying_artifacts:'فحص سلامة المخرجات',
+   stopping_pipeline:'إيقاف المحرك',stopped_by_user:'أُلغيت دون تسليم',review_failed:'فشلت المراجعة',
+   review_ready:'الملفات جاهزة للمراجعة البشرية'};
+  const phase=document.createElement('p');phase.className='phase';
+  safeText(phase,phaseNames[job.phase]||job.phase||'');panel.append(phase);
+  if(job.events?.length){
+   const history=document.createElement('details');history.className='history';
+   const head=document.createElement('summary');safeText(head,'سجل مراحل التنفيذ ('+job.events.length+')');history.append(head);
+   const timeline=document.createElement('ol');
+   for(const step of job.events){
+    const row=document.createElement('li');
+    const time=new Date(step.at).toLocaleTimeString('ar-IQ');
+    safeText(row,time+' — '+(phaseNames[step.phase]||step.phase));
+    timeline.append(row);
+   }
+   history.append(timeline);panel.append(history);
+  }
   if(job.error){const e=document.createElement('p');safeText(e,message[job.error]||job.error);panel.append(e);}
   if(job.summary){
    const metrics=document.createElement('div');metrics.className='metrics';
@@ -97,6 +131,46 @@ function render(jobs){
      safeText(p,'نواقص/تنبيهات (راجع ملفات JSON للتفاصيل): '+JSON.stringify(issues).slice(0,1200));panel.append(p);}
   }
   const actions=document.createElement('div');actions.className='downloads';
+  if(job.state==='running'||job.state==='queued'){
+   const cancel=document.createElement('button');cancel.type='button';cancel.className='danger';
+   safeText(cancel,'إلغاء المراجعة الجارية');
+   cancel.addEventListener('click',async()=>{
+    if(!confirm('إيقاف المهمة الحالية؟ لا يمكن استرجاع المعالجة الملغاة.'))return;
+    cancel.disabled=true;
+    try{await api('/api/reviews/'+job.id+'/cancel',{method:'POST'});await refresh();}
+    catch(e){showError(e.message);cancel.disabled=false;}
+   });
+   actions.append(cancel);
+  }
+  if(job.state==='cancelling'){
+   const stopping=document.createElement('span');safeText(stopping,'جارٍ إيقاف العمليات…');actions.append(stopping);
+  }
+  if(job.state==='completed'){
+   const verify=document.createElement('button');verify.type='button';
+   safeText(verify,'فحص سلامة الملفات الآن');
+   verify.addEventListener('click',async()=>{
+    try{
+     const r=await api('/api/reviews/'+job.id+'/verify');
+     if(r.verified)alert(`✓ ${r.checked} ملفات سليمة محلياً. هذا ليس إثباتاً لأصالة المصدر.`);
+     else showError('تم رصد تغيير في ملفات الناتج: '+r.altered.join('، '));
+    }catch(e){showError(e.message);}
+   });
+   actions.append(verify);
+  }
+  if(job.state==='completed'){
+   const manifest=document.createElement('button');manifest.type='button';
+   safeText(manifest,'تنزيل سجل المهمة للمراجعة (بدون مرفقات)');
+   manifest.addEventListener('click',async()=>{
+    try{
+     const result=await api('/api/reviews/'+job.id+'/manifest');
+     const blob=new Blob([JSON.stringify(result,null,2)+'\n'],{type:'application/json'});
+     const url=URL.createObjectURL(blob),link=document.createElement('a');
+     link.href=url;link.download='SUHAIL_REVIEW_WORKFLOW_MANIFEST.json';
+     document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }catch(e){showError(e.message);}
+   });
+   actions.append(manifest);
+  }
   for(const filename of job.files||[]){
    if(!labels[filename]&&filename!=='STAGE1_REVIEW.json')continue;
    const button=document.createElement('button');button.type='button';button.className=filename.endsWith('.docx')?'primary':'';
@@ -132,14 +206,19 @@ $('reviewForm').addEventListener('submit',async e=>{
  e.preventDefault();if(isRunning)return;isRunning=true;$('runButton').disabled=true;showError('');
  $('progress').classList.remove('hidden');$('progressText').textContent='جارٍ رفع الملفات إلى الخادم المحلي وتشغيل التدقيق…';
  try{
-  const body=await getData(),job=await api('/api/reviews',{method:'POST',
-   headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const body=await getData();
+  // Preserve this key if the network fails before we receive an acknowledgement.
+  pendingRequestId ||= crypto.randomUUID();
+  const job=await api('/api/reviews',{method:'POST',
+   headers:{'Content-Type':'application/json','x-suhail-request-id':pendingRequestId},
+   body:JSON.stringify(body)});
+  pendingRequestId=null;
   for(let i=0;i<65;i++){
    await new Promise(resolve=>setTimeout(resolve,1000));
    const current=await api('/api/reviews/'+job.id);
    await refresh();
    if(current.state==='completed'){break;}
-   if(current.state==='refused')throw new Error(message[current.error]||current.error||'المعالجة لم تكتمل.');
+   if(current.state==='refused'||current.state==='cancelled')throw new Error(message[current.error]||current.error||'المعالجة لم تكتمل.');
    if(i===64)throw new Error('المعالجة مستمرة: استخدم تحديث النتائج لمعرفة حالتها.');
   }
  }catch(e){showError(e.message);}finally{
@@ -148,3 +227,43 @@ $('reviewForm').addEventListener('submit',async e=>{
 });
 $('refresh').addEventListener('click',()=>{void refresh();});
 void refresh();
+
+// Optional, user-activated voice recognition for read-only status questions.
+// Browser recognition may use a vendor service; never promise offline speech processing.
+const voiceButton=$('voiceStatus'),voiceMessage=$('voiceStatusText');
+const Recognition=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
+if(!Recognition){
+ voiceButton.disabled=true;
+ safeText(voiceMessage,'المتصفح ما يدعم التعرف الصوتي. زر تحديث النتائج والواجهة النصية يشتغلن بدون صوت.');
+}else{
+ let activeRecognizer=null;
+ voiceButton.addEventListener('click',()=>{
+  if(activeRecognizer){activeRecognizer.stop();return;}
+  const recognizer=new Recognition();
+  activeRecognizer=recognizer;
+  recognizer.lang='ar-IQ';recognizer.interimResults=false;recognizer.continuous=false;
+  voiceButton.textContent='إيقاف الاستماع';
+  safeText(voiceMessage,'أسمع سؤالك عن حالة المراجعة أو النتائج…');
+  recognizer.onresult=async event=>{
+   const text=event.results?.[0]?.[0]?.transcript??'';
+   const intent=voiceReadIntent(text);
+   try{
+    if(intent==='status'){
+     const listing=await api('/api/reviews');
+     safeText(voiceMessage,'سمعت: '+text+' — '+localStatusSentence(listing.items));
+    }else if(intent==='results'){
+     await refresh();
+     safeText(voiceMessage,'سمعت: '+text+' — حدثت النتائج أدناه. تگدر تراجع الملفات بنفسك.');
+    }else if(intent==='unsafe'){
+     safeText(voiceMessage,'سمعت: '+text+' — الأوامر التنفيذية ما تتنفذ بالصوت هنا. استخدم زر الموافقة اليدوي المناسب.');
+    }else{
+     safeText(voiceMessage,'سمعت: '+text+' — اگدر أجاوب عن حالة المراجعة أو أحدث النتائج فقط.');
+    }
+   }catch(e){safeText(voiceMessage,'تعذر قراءة الحالة: '+e.message);}
+  };
+  recognizer.onerror=e=>safeText(voiceMessage,'التعرف الصوتي تعطل أو الإذن مرفوض: '+(e.error||'غير معروف')+'. استخدم الواجهة النصية.');
+  recognizer.onend=()=>{activeRecognizer=null;voiceButton.textContent='اسأل عن حالة المراجعة بالصوت';};
+  try{recognizer.start();}
+  catch{activeRecognizer=null;voiceButton.textContent='اسأل عن حالة المراجعة بالصوت';safeText(voiceMessage,'تعذر تشغيل الميكروفون. استخدم الواجهة النصية.');}
+ });
+}
