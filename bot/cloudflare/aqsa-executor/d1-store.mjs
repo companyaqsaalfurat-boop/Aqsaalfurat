@@ -1,4 +1,4 @@
-import {ApiError,validateOperation,READ_ONLY_OPERATIONS,maxAttemptsFor} from './validation.mjs';
+import {ApiError,validateOperation,READ_ONLY_OPERATIONS,maxAttemptsFor,LAPTOP_LEASE_SECONDS} from './validation.mjs';
 const READ_ONLY_SQL=[...READ_ONLY_OPERATIONS].map(t=>`'${t}'`).join(',');
 import {fingerprint,randomId} from './crypto.mjs';
 const decode=x=>x===null||x===undefined?null:JSON.parse(x);
@@ -116,11 +116,13 @@ export class D1Store {
    if(!enabledOperations?.length)return null;
    const placeholders=enabledOperations.map(()=>'?').join(',');
    const token=randomId('lease');
+   // Laptop commands (tender builds, PDF, installs) can take minutes: they keep a longer lease.
+   // rowid keeps first-in-first-out inside the same second (job ids are random).
    const r=await first(this.db,`UPDATE aqex_jobs SET state='running', attempts=attempts+1,lease_token=?,lease_device=?,
-      lease_until=?,ack_at=NULL,updated_at=?
+      lease_until=CASE WHEN type='laptop_command' THEN ? ELSE ? END,ack_at=NULL,updated_at=?
       WHERE job_id=(SELECT job_id FROM aqex_jobs WHERE state IN ('queued','offline') AND attempts<max_attempts AND type IN (${placeholders})
-        ORDER BY created_at,job_id LIMIT 1) AND state IN ('queued','offline') AND attempts<max_attempts RETURNING *`,
-      token,deviceId,now+leaseSeconds,now,...enabledOperations);
+        ORDER BY created_at,rowid LIMIT 1) AND state IN ('queued','offline') AND attempts<max_attempts RETURNING *`,
+      token,deviceId,now+LAPTOP_LEASE_SECONDS,now+leaseSeconds,now,...enabledOperations);
    return jobRow(r);
  }
  async ack(jobId,deviceId,leaseToken,now){

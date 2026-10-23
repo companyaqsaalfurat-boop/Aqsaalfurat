@@ -11,10 +11,6 @@ import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,se
 import {QUICK,commandGroups,tenderCommands,appPages} from './commands.mjs';
 
 const $=id=>document.getElementById(id);
-// داخل التطبيق (إطار من نفس الأصل): الدخول والخروج من التطبيق نفسه، فنشيل زر الخروج ونخلي رابط الدخول يفتح التطبيق.
-let embedded=false;
-try{embedded=new URLSearchParams(location.search).get('embed')==='1'&&window.parent!==window&&window.parent.location.origin===location.origin;}catch{}
-if(embedded)document.documentElement.classList.add('embedded');
 const api=createApi({useSessionCsrf:true});
 function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=String(text);return x;}
 const ARM_MS=18000; // بعد ما يخلص سُهيل حچيه، تكدر تكمّل بدون ما تنادي «سهيل» من جديد
@@ -79,7 +75,7 @@ async function showSession(){
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
   if(role!==s.role){role=s.role;paintQuick();}
-  $('authWall').hidden=true;$('logout').hidden=embedded;$('controls').hidden=false;$('quick').hidden=false;
+  $('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;$('quick').hidden=false;
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
   lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
@@ -205,7 +201,7 @@ function openMenu(){
   sec.append(list);box.append(sec);
  }
  const links=$('menuLinks');links.replaceChildren();
- for(const p of appPages(role)){const a=el('a','chip',p.label);a.href=p.href;if(embedded)a.target='_top';links.append(a);}
+ for(const p of appPages(role)){const a=el('a','chip',p.label);a.href=p.href;links.append(a);}
  $('menu').hidden=false;$('menuClose').focus({preventScroll:true});
 }
 function closeMenu(){if(!$('menu').hidden){$('menu').hidden=true;$('menuBtn').focus({preventScroll:true});}}
@@ -453,7 +449,6 @@ $('homeBtn').addEventListener('click',goHome);
 $('menuBtn').addEventListener('click',openMenu);
 $('menuClose').addEventListener('click',closeMenu);
 $('menu').addEventListener('click',e=>{if(e.target===$('menu'))closeMenu();});
-if(embedded){const a=$('authWall').querySelector('a');a.href='/';a.target='_top';}
 $('logout').addEventListener('click',async()=>{try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
 $('bClose').addEventListener('click',closeBoard);
 $('dClose').addEventListener('click',()=>{closeDetail();setAuto(true);});

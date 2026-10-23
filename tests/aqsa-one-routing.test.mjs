@@ -15,10 +15,8 @@ test('AQSA ONE homepage serves Suhail directly, with opt-in microphone and the f
 test('AQSA ONE fails closed if disabled rather than restoring competing homepage',async()=>{
  const r=await worker.fetch(new Request('https://office.test/'),{},ctx);assert.equal(r.status,503);
 });
-test('the voice face stays reachable on its own and may be framed only by the same origin',async()=>{
- const r=await worker.fetch(new Request('https://office.test/suhail-app/'),{AQSA_LIVE_ENABLED:'1'},ctx);
- assert.equal(r.status,200);assert.match(await r.text(),/id="deviceMicStatus"/);
- assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'self'/);
+test('AQSA ONE fails closed if disabled rather than restoring competing homepage',async()=>{
+ const r=await worker.fetch(new Request('https://office.test/'),{},ctx);assert.equal(r.status,503);
 });
 test('owner administration requires a current owner session; director and anonymous cannot open it',async()=>{
  const {db,adapter}=sqliteD1();

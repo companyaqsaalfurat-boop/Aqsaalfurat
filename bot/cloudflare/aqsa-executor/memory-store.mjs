@@ -1,4 +1,4 @@
-import {ApiError,validateOperation,READ_ONLY_OPERATIONS,maxAttemptsFor} from './validation.mjs';
+import {ApiError,validateOperation,READ_ONLY_OPERATIONS,maxAttemptsFor,LAPTOP_LEASE_SECONDS} from './validation.mjs';
 import {randomId} from './crypto.mjs';
 const copy=x=>x===undefined?undefined:structuredClone(x);
 export class MemoryStore {
@@ -78,7 +78,7 @@ export class MemoryStore {
    await this.sweepLeases(now);
    const job=[...this.jobs.values()].find(j=>['queued','offline'].includes(j.state) && j.attempts<j.maxAttempts && enabledOperations.includes(j.type));
    if(!job)return null;
-   job.state='running';job.attempts++;job.leaseToken=randomId('lease');job.leaseDevice=deviceId;job.leaseUntil=now+leaseSeconds;job.ackAt=null;job.updatedAt=now;
+   job.state='running';job.attempts++;job.leaseToken=randomId('lease');job.leaseDevice=deviceId;job.leaseUntil=now+(job.type==='laptop_command'?LAPTOP_LEASE_SECONDS:leaseSeconds);job.ackAt=null;job.updatedAt=now;
    this.log('job_claimed',job.jobId,deviceId,now,{attempt:job.attempts});
    return copy(job);
  }

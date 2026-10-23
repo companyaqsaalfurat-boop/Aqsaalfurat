@@ -1,11 +1,9 @@
-import {ApiError,safeError,id,isRecord,strictKeys,validateResult} from './validation.mjs';
+import {ApiError,safeError,id,isRecord,strictKeys,validateResult,LAPTOP_BLOB_MAX,LAPTOP_FILE_OPS} from './validation.mjs';
 import {requireUser} from './policy.mjs';
 import {deviceMessage,hmacVerify} from './crypto.mjs';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
-async function readBody(req){
- const max=32768;
+async function readBytes(req,max){
  if(Number(req.headers.get('content-length'))>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
- let raw='';
  if(!req.body)throw new ApiError('BAD_JSON');
  const chunks=[];let total=0;
  const reader=req.body.getReader();
@@ -20,12 +18,17 @@ async function readBody(req){
  }catch(e){await reader.cancel().catch(()=>{});throw e;}
  const bytes=new Uint8Array(total);let offset=0;
  for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}
+ return bytes;
+}
+async function readBody(req,max=32768){
+ const bytes=await readBytes(req,max);
+ let raw='';
  try{raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw new ApiError('BAD_ENCODING');}
  let data;try{data=JSON.parse(raw);}catch{throw new ApiError('BAD_JSON');}
  if(!isRecord(data))throw new ApiError('BAD_JSON');
  return {raw,data};
 }
-export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null}){
+export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null,blobs=null}){
  if(!executor||!store)throw new Error('DEPENDENCIES_REQUIRED');
  async function human(req,mutation=false){
    if(typeof verifyHumanRequest!=='function')throw new ApiError('AUTH_NOT_CONFIGURED',503);
@@ -99,8 +102,20 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
        strictKeys(data,['decision']);if(!['approve','reject'].includes(data.decision))throw new ApiError('INVALID_DECISION');
        return json(await executor.decision(id(approval[1]),data.decision,identity));
      }
+     // A laptop command's file result (get, screenshot, a long listing): raw bytes, signed like every device call,
+     // accepted only for a running laptop_command that this device holds and has acknowledged.
+     const upload=/^\/api\/aqsa\/v1\/agent\/upload\/([^/]+)$/.exec(path);
+     if(upload&&request.method==='POST'){
+       const bytes=await readBytes(request,LAPTOP_BLOB_MAX);
+       const deviceId=await device(request,bytes,url);
+       const j=await store.readJob(id(upload[1]));
+       if(!j||j.type!=='laptop_command'||j.state!=='running'||j.leaseDevice!==deviceId||j.ackAt===null)throw new ApiError('INVALID_LEASE',409);
+       if(typeof blobs?.saveResult!=='function')throw new ApiError('BLOB_STORE_UNAVAILABLE',503);
+       await blobs.saveResult(j.jobId,bytes);
+       return json({job_id:j.jobId,size:bytes.byteLength});
+     }
      if(path.startsWith('/api/aqsa/v1/agent/')&&request.method==='POST'){
-       const {raw,data}=await readBody(request);
+       const {raw,data}=await readBody(request,path==='/api/aqsa/v1/agent/result'?131072:32768);
        const deviceId=await device(request,raw,url);
        if(path==='/api/aqsa/v1/agent/heartbeat'){
          strictKeys(data,[]);
@@ -118,6 +133,17 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
          const j=await executor.ackForDevice(id(data.job_id),deviceId,id(data.lease_token));
          return json({job_id:j.jobId,state:j.state,acknowledged:true});
        }
+       if(path==='/api/aqsa/v1/agent/blob'){
+         // The file a laptop command works on (print, voice, tender request, put), only while its lease is live.
+         strictKeys(data,['job_id','lease_token']);
+         const j=await store.readJob(id(data.job_id));
+         if(!j||j.type!=='laptop_command'||j.state!=='running'||j.leaseDevice!==deviceId||j.leaseToken!==id(data.lease_token)||j.ackAt===null)throw new ApiError('INVALID_LEASE',409);
+         const file=LAPTOP_FILE_OPS.has(j.params?.op)?j.params.args?.file:null;
+         if(typeof file!=='string'||typeof blobs?.read!=='function')throw new ApiError('NO_FILE',404);
+         const res=await blobs.read(file);
+         if(!res)throw new ApiError('FILE_GONE',410);
+         return res;
+       }
        if(path==='/api/aqsa/v1/agent/start'){
          strictKeys(data,['job_id','lease_token']);
          if(typeof executor.startForDevice!=='function')throw new ApiError('DEVICE_START_UNAVAILABLE',503);
@@ -127,8 +153,8 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
        if(path==='/api/aqsa/v1/agent/result'){
          strictKeys(data,['job_id','lease_token','state','result']);
          if(!['completed','failed','uncertain'].includes(data.state))throw new ApiError('INVALID_RESULT');
-         if(data.result!==undefined && JSON.stringify(data.result).length>2048)throw new ApiError('RESULT_TOO_LARGE',413);
          const current=await store.readJob(id(data.job_id));
+         if(data.result!==undefined && JSON.stringify(data.result).length>(current?.type==='laptop_command'?65536:2048))throw new ApiError('RESULT_TOO_LARGE',413);
          if(!current||current.leaseDevice!==deviceId||(current.state==='running'&&current.ackAt===null))throw new ApiError('INVALID_LEASE',409);
          if(current.type==='draft_tender_request'&&data.state==='completed'){
            if(typeof verifyDraftStart!=='function'||!await verifyDraftStart({job:current,deviceId}))

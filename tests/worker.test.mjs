@@ -179,9 +179,13 @@ test('unsafe legacy KV execution is disabled by default without clearing the exi
  const {env,OFFICE_KV}=setup();
  OFFICE_KV.map.set('queue',JSON.stringify([{id:'old-pending',cmd:'print'}]));
  env.PC_KEY='pc-secret';
- const poll=await worker.fetch(await req('/office/poll',{pin:'owner-secret'}),env,context());
- assert.equal(poll.status,503);
- assert.equal((await poll.json()).error,'LEGACY_KV_QUEUE_DISABLED');
+ // The laptop still polls (heartbeat only): it gets no commands and the old queue is neither read nor emptied.
+ for(const path of ['/office/poll','/office/poll?beat=1']){
+  const poll=await worker.fetch(await req(path,{pin:'owner-secret'}),env,context());
+  assert.equal(poll.status,200);
+  assert.deepEqual(await poll.json(),{cmds:[],legacy:false});
+ }
+ assert.ok(Number(OFFICE_KV.map.get('seen'))>0,'heartbeat still recorded');
  const command=await worker.fetch(await req('/pc/cmd',{method:'POST',headers:{'X-PC-Key':'pc-secret'},body:{op:'screenshot',args:{}}}),env,context());
  assert.equal((await command.json()).error,'LEGACY_KV_QUEUE_DISABLED');
  assert.equal(JSON.parse(OFFICE_KV.map.get('queue')).length,1,'pending commands are preserved, never silently deleted');

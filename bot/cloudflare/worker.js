@@ -1,4 +1,4 @@
-import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob} from './aqsa-integration/worker.mjs';
+import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
 const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
@@ -139,19 +139,6 @@ async function dropApproval(env, id) {
   const list = await pendingApprovals(env);
   await env.OFFICE_KV.put('ap:list', JSON.stringify(list.filter(a => a.id !== id)));
 }
-// التطبيق الكامل (hq.html) على / و/hq. سُهيل ينفتح جوّاه بإطار من نفس الأصل، فالمايك مسموح لنفس الأصل بس.
-function hqPage() {
-  return new Response(HQ_HTML, { headers: {
-    'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-store, private',
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'DENY',
-    'Referrer-Policy': 'no-referrer',
-    // سُهيل ينفتح داخل التطبيق بإطار من نفس الأصل، فالمايك مسموح لنفس الأصل بس
-    'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
-    'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'self' https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-  }});
-}
 const DAY = 24 * 3600;
 const FILE_TTL = 3 * 24 * 3600; // ملف الطباعة ينمسح من KV وحده بعد 3 أيام إذا ما انسحب
 
@@ -164,7 +151,7 @@ export default {
       return Response.redirect(env.CANONICAL_ORIGIN + url.pathname + url.search, 301);
     }
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
-    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
+    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx);
     // بطلب حارث (2026-10-23): الرابط الرئيسي يفتح سُهيل وهو يحچي، ومن زر «☰ كلشي» يطلع لباقي التطبيق (/hq).
     // الصفحة نفسها عامة؛ كل البيانات تحتاج جلسة.
     if (request.method === 'GET' && url.pathname === '/') {
@@ -189,7 +176,18 @@ export default {
         ...(session.headers.has('set-cookie')?{'Set-Cookie':session.headers.get('set-cookie')}:{})
       }});
     }
-    if (request.method === 'GET' && (url.pathname === '/hq' || url.pathname === '/hq/')) return hqPage();
+    if (request.method === 'GET' && (url.pathname === '/hq' || url.pathname === '/hq/')) {
+      return new Response(HQ_HTML, { headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store, private',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
+        // سُهيل ينفتح داخل التطبيق بإطار من نفس الأصل، فالمايك مسموح لنفس الأصل بس
+        'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
+        'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'self' https://www.google.com https://drive.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+      }});
+    }
     // التطبيق ينضاف للشاشة الرئيسية بالموبايل مثل تطبيق
     if (request.method === 'GET' && url.pathname === '/manifest.webmanifest') {
       return new Response(JSON.stringify(APP_MANIFEST), { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'max-age=3600' } });
@@ -253,7 +251,12 @@ export default {
       const handled = await liveStatusButton(env, body);
       if (handled) return new Response('ok', { status: 200 });
     }
-    // موافقة صاحب البوت على أمر حساس
+    // موافقة صاحب البوت على أمر حساس (مهمة AQSA LIVE)
+    if (body.indexOf('"lvok:') >= 0 || body.indexOf('"lvno:') >= 0) {
+      const handled = await liveApprovalButton(env, body);
+      if (handled) return new Response('ok', { status: 200 });
+    }
+    // موافقة صاحب البوت على أمر حساس (الطابور القديم)
     if (body.indexOf('"pcok:') >= 0 || body.indexOf('"pcno:') >= 0) {
       const handled = await approvalButton(env, body);
       if (handled) return new Response('ok', { status: 200 });
@@ -300,7 +303,13 @@ async function officeCommand(request, env) {
   if (deniedCmd) return deniedCmd;
   const title = OFFICE_CMDS[data.cmd];
   if (!title) return new Response('unknown command', { status: 400 });
-  if (data.cmd !== 'wake' && !legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
+  if (data.cmd !== 'wake' && !legacyKvQueueEnabled(env)) {
+    if (!liveOn(env)) return legacyQueueUnavailable();
+    const sent = await liveLaptop(env, PUSH_TO_LIVE[data.cmd] || data.cmd, data.cmd === 'text' ? { text: String(data.text || '').slice(0, 300) } : {}, 'site', 'الموقع');
+    if (!sent.ok) return json(sent, 503);
+    await addFeed(env, 'cmd', '🌐 ' + title + (data.cmd === 'text' ? ': ' + String(data.text || '').slice(0, 300) : ''));
+    return new Response('ok', { status: 200 });
+  }
   const extra = typeof data.text === 'string' && data.cmd === 'text' ? '\n' + data.text.slice(0, 300) : '';
   const time = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit' });
   // الأمر يروح لطابور اللابتوب (إذا KV مربوط) ورسالة تلغرام بنفس الوقت
@@ -341,6 +350,84 @@ async function enqueue(env, cmd) {
   return cmd.id;
 }
 
+// ---------------------------------------------------------------- أوامر اللابتوب بـ AQSA LIVE
+// الطابور القديم (KV) مطفي. كل أمر للابتوب (البوت، الموقع، Claude/Codex) يصير مهمة D1 موقّعة (laptop_command):
+// اللابتوب يسحبها بطلب موقّع بمفتاح الجهاز وينفّذ دالة ثابتة من برنامجه. الحساس ينتظر ✅ صاحب البوت بالتلغرام.
+const LIVE_ERRORS = {
+  LIVE_DISABLED: 'AQSA LIVE مطفي بالوسيط',
+  DEVICE_NOT_CONFIGURED: 'مفاتيح الجهاز (AQSA_DEVICE_ID/SECRET) ناقصة بالوسيط',
+  OP_DISABLED: 'laptop_command مو مضاف لـ AQSA_DEVICE_OPS بالوسيط'
+};
+// أزرار البوت والموقع اللي اسمها يختلف بمكتبة اللابتوب (print هناك = طباعة مسار)
+const PUSH_TO_LIVE = { print: 'print_test', status: 'report_status', docs: 'report_docs' };
+const liveOn = env => !laptopLiveError(env);
+
+async function liveLaptop(env, op, args, source, who) {
+  const title = APPROVE_OPS[op] || OFFICE_CMDS[op] || OFFICE_CMDS[Object.keys(PUSH_TO_LIVE).find(k => PUSH_TO_LIVE[k] === op)] || 'أمر المكتبة: ' + op;
+  const r = await queueLaptopCommand(env, { op, args, source, title, summary: APPROVE_OPS[op] || '' });
+  if (!r.ok) return { ok: false, error: LIVE_ERRORS[r.error] || r.error };
+  const seen = r.lastSeen ? r.lastSeen * 1000 : 0;
+  if (r.approvalId) {
+    // نفس رسالة الموافقة القديمة، والزر يمسك المهمة الموقّعة (ما تتنفذ إلا بعد ✅)
+    const pending = await pendingApprovals(env);
+    pending.unshift({ id: r.approvalId, op, desc: APPROVE_OPS[op], who, at: Date.now(),
+      args: Object.keys(args).slice(0, 6).map(k => k + ': ' + String(args[k]).slice(0, 120)) });
+    await env.OFFICE_KV.put('ap:list', JSON.stringify(pending.slice(0, 20)));
+    await addFeed(env, 'ask', '🟡 ' + who + ' يطلب: ' + APPROVE_OPS[op] + ' (ينتظر موافقتك بالتلغرام)');
+    const lines = Object.keys(args).map(k => '• ' + k + ': ' + String(args[k]).slice(0, 300));
+    await tellOwner(env, '🟡 ' + who + ' يطلب أمر على اللابتوب:\n' + APPROVE_OPS[op] + ' (' + op + ')' +
+      (lines.length ? '\n' + lines.join('\n') : '') + '\n\nما يتنفذ إلا توافق (خلال ساعة).',
+      { inline_keyboard: [[{ text: '✅ نفّذ', callback_data: 'lvok:' + r.approvalId }, { text: '❌ ارفض', callback_data: 'lvno:' + r.approvalId }]] });
+    return { ok: true, id: r.jobId, awaiting_approval: true, now: Date.now(), seen };
+  }
+  return { ok: true, id: r.jobId, now: Date.now(), seen };
+}
+
+/** ملف base64 (من البوت أو الجلسة) ينحفظ بـ KV برقم ملف، حتى المهمة تحمل الرقم بس. */
+async function saveB64File(env, b64) {
+  let bytes;
+  try {
+    const bin = atob(b64);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } catch (e) { return { ok: false, error: 'bad file' }; }
+  if (!bytes.length || bytes.length > UPLOAD_MAX) return { ok: false, error: 'too big' };
+  const file = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  await env.OFFICE_KV.put(file, bytes, { expirationTtl: FILE_TTL });
+  return { ok: true, file, size: bytes.length };
+}
+
+/** ✅ أو ❌ على أمر حساس بـ AQSA LIVE. صاحب البوت بس، والموافقة تنسجل بـ D1 مربوطة ببصمة الأمر. */
+async function liveApprovalButton(env, body) {
+  let u;
+  try { u = JSON.parse(body); } catch (e) { return false; }
+  const cb = u.callback_query;
+  if (!cb || typeof cb.data !== 'string' || !/^lv(ok|no):apr-[0-9a-f-]{36}$/.test(cb.data)) return false;
+  if (String(cb.from && cb.from.id) !== String(env.OWNER_ID)) {
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'الموافقة لصاحب البوت بس' });
+    return true;
+  }
+  const ok = cb.data.indexOf('lvok:') === 0;
+  const id = cb.data.slice(5);
+  const r = await decideLaptopApproval(env, id, ok ? 'approve' : 'reject');
+  if (!r.ok) {
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: r.error === 'APPROVAL_REPLAY' ? 'الطلب انعالج قبل' : r.error === 'APPROVAL_EXPIRED' ? 'الطلب انتهى' : '⚠️ ' + r.error });
+    return true;
+  }
+  if (env.OFFICE_KV) {
+    await dropApproval(env, id);
+    await addFeed(env, ok ? 'ok' : 'no', (ok ? '✅ وافقت: ' : '❌ رفضت: ') + (APPROVE_OPS[r.op] || 'أمر حساس'));
+  }
+  const sentOk = ok && r.state === 'queued';
+  await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: !ok ? '❌ انرفض' : sentOk ? '✅ انرسل للابتوب' : '⚠️ ما انرسل (' + (r.state || '') + ')' });
+  const msg = cb.message || {};
+  if (msg.chat && msg.message_id) {
+    await tg(env, 'editMessageText', { chat_id: msg.chat.id, message_id: msg.message_id,
+      text: String(msg.text || '').slice(0, 3500) + (!ok ? '\n\n❌ رفضت' : sentOk ? '\n\n✅ وافقت' : '\n\n⚠️ وافقت بس ما انرسل: laptop_command مو بـ AQSA_DEVICE_OPS') });
+  }
+  return true;
+}
+
 async function tg(env, method, payload) {
   const res = await fetch('https://api.telegram.org/bot' + env.TG_TOKEN + '/' + method, {
     method: 'POST',
@@ -374,7 +461,8 @@ async function printButton(env, body) {
     return true;
   }
   if (!legacyKvQueueEnabled(env)) {
-    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'Old queue disabled; not sent to printer' });
+    const sent = liveOn(env) ? await liveLaptop(env, 'printpath', who === String(env.OWNER_ID) ? { path: rec.path } : { path: rec.path, chat: who }, 'tg', 'تلغرام') : { ok: false };
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: sent.ok ? '🖨️ انرسل للطابعة' : '⚠️ ما انرسل: ' + (sent.error || 'AQSA LIVE مو جاهز') });
     return true;
   }
   await enqueue(env, { cmd: 'printpath', path: rec.path, chat: who });
@@ -463,7 +551,23 @@ async function officePush(request, env) {
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || PUSH_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
-  if (!legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
+  if (!legacyKvQueueEnabled(env)) {
+    if (!liveOn(env)) return legacyQueueUnavailable();
+    const args = {};
+    if (data.cmd === 'text') args.text = String(data.text || '').slice(0, 300);
+    if (/^-?\d{1,20}$/.test(String(data.chat || '')) && String(data.chat) !== String(env.OWNER_ID)) args.chat = String(data.chat);
+    if (FILE_CMDS.indexOf(data.cmd) >= 0) {
+      if (typeof data.b64 !== 'string' || !data.b64) return json({ ok: false, error: 'no file' }, 400);
+      const f = await saveB64File(env, data.b64);
+      if (!f.ok) return json(f, 400);
+      args.file = f.file; args.size = f.size;
+      args.name = String(data.name || 'ملف').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120);
+    }
+    const sent = await liveLaptop(env, PUSH_TO_LIVE[data.cmd] || data.cmd, args, 'tg', 'البوت');
+    if (!sent.ok) return json(sent, 503);
+    await addFeed(env, 'cmd', '🤖 ' + (OFFICE_CMDS[data.cmd] || data.cmd) + (args.name ? ': ' + args.name : ''));
+    return json({ ok: true, seen: sent.seen, now: Date.now() });
+  }
   const cmd = { cmd: data.cmd, text: String(data.text || '').slice(0, 300), chat: String(data.chat || '') };
   if (FILE_CMDS.indexOf(data.cmd) >= 0) {
     if (typeof data.b64 !== 'string' || !data.b64) return json({ ok: false, error: 'no file' }, 400);
@@ -516,9 +620,10 @@ const json = (obj, status) => new Response(JSON.stringify(obj), { status: status
 async function officePoll(request, env, url) {
   if (!pinOk(request, env)) return new Response('forbidden', { status: 403 });
   if (!env.OFFICE_KV) return new Response('OFFICE_KV not bound', { status: 503 });
-  if (!legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
-  // الكتابة بـ KV محدودة (1000 باليوم ببلاش)، فنكتب بس إذا اكو أوامر أو نبضة (كل 3 دقايق)
-  const raw = await env.OFFICE_KV.get('queue');
+  // الطابور القديم مطفي: ما نقرا ولا نفرّغ أوامر. النبضة بس (تنبيه الانقطاع والرجوع)، والأوامر تجي من AQSA LIVE.
+  const legacy = legacyKvQueueEnabled(env);
+  if (!legacy && url.searchParams.get('beat') !== '1') return json({ cmds: [], legacy: false });
+  const raw = legacy ? await env.OFFICE_KV.get('queue') : '[]';
   const cmds = JSON.parse(raw || '[]');
   if (cmds.length) await env.OFFICE_KV.put('queue', '[]');
   if (url.searchParams.get('beat') === '1') {
@@ -531,7 +636,7 @@ async function officePoll(request, env, url) {
       await tellOwner(env, '🟢 اللابتوب رجع متصل بعد انقطاع ' + mins + ' دقيقة.');
     }
   }
-  return json({ cmds });
+  return json(legacy ? { cmds } : { cmds: [], legacy: false });
 }
 
 async function officeDone(request, env) {
@@ -620,7 +725,7 @@ async function officeUpload(request, env) {
   const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
   if (denied) return denied;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
-  if (!legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
+  if (!legacyKvQueueEnabled(env) && !liveOn(env)) return legacyQueueUnavailable();
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
@@ -637,7 +742,10 @@ async function officeUpload(request, env) {
   const cmd = { cmd: data.cmd, text: '', chat: '', name };
   cmd.file = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   await env.OFFICE_KV.put(cmd.file, bytes, { expirationTtl: FILE_TTL });
-  await enqueue(env, cmd);
+  if (!legacyKvQueueEnabled(env)) {
+    const sent = await liveLaptop(env, data.cmd, { file: cmd.file, name: name.replace(/[\u0000-\u001f]/g, '_'), size: bytes.length }, 'site', 'الموقع');
+    if (!sent.ok) return json(sent, 503);
+  } else await enqueue(env, cmd);
   await addFeed(env, 'cmd', '🌐 ' + OFFICE_CMDS[data.cmd] + ': ' + name);
   if (data.cmd !== 'voice') await tellOwner(env, '🖥️ الموقع\n' + OFFICE_CMDS[data.cmd] + ': ' + name);
   const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
@@ -652,7 +760,7 @@ async function officePart(request, env, url) {
   const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
   if (denied) return denied;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
-  if (!legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
+  if (!legacyKvQueueEnabled(env) && !liveOn(env)) return legacyQueueUnavailable();
   const id = url.searchParams.get('id') || '';
   const n = Number(url.searchParams.get('n'));
   if (!/^f[a-z0-9]{8,24}$/.test(id) || !Number.isInteger(n) || n < 0 || n >= PART_COUNT) return json({ ok: false, error: 'bad part' }, 400);
@@ -670,7 +778,7 @@ async function officeCommit(request, env) {
   const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
   if (denied) return denied;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
-  if (!legacyKvQueueEnabled(env)) return legacyQueueUnavailable();
+  if (!legacyKvQueueEnabled(env) && !liveOn(env)) return legacyQueueUnavailable();
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
@@ -685,7 +793,10 @@ async function officeCommit(request, env) {
   for (let i = 0; i < parts; i++) if (!have.has(id + '.' + i)) return json({ ok: false, error: 'missing part ' + i }, 409);
   await env.OFFICE_KV.put('m:' + id, JSON.stringify({ parts, size }), { expirationTtl: FILE_TTL });
   const cmd = { cmd: data.cmd, text: '', chat: '', name, file: id };
-  await enqueue(env, cmd);
+  if (!legacyKvQueueEnabled(env)) {
+    const sent = await liveLaptop(env, data.cmd, { file: id, name: name.replace(/[\u0000-\u001f]/g, '_'), size }, 'site', 'الموقع');
+    if (!sent.ok) return json(sent, 503);
+  } else await enqueue(env, cmd);
   const mb = (size / 1048576).toFixed(1);
   await addFeed(env, 'cmd', '🌐 ' + OFFICE_CMDS[data.cmd] + ': ' + name + ' (' + mb + ' ميغا)');
   await tellOwner(env, '🖥️ الموقع\n' + OFFICE_CMDS[data.cmd] + ': ' + name + ' (' + mb + ' ميغا)');
@@ -907,6 +1018,7 @@ async function pcRoute(request, env, url) {
   if (path === '/pc/ai') return aiRoute(request, env, pcWho(request, env));
   if (path === '/pc/result' && request.method === 'GET') {
     if (!pcOk(request, env)) return new Response('forbidden', { status: 403 });
+    if (/^job-[0-9a-f-]{36}$/.test(id)) return json(await laptopJobView(env, id));
     const r = await env.OFFICE_KV.get('pr:' + id);
     if (!r) return json({ ok: true, pending: true });
     return new Response(r, { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
@@ -931,7 +1043,18 @@ async function pcRoute(request, env, url) {
 
 /** يحط أمر من المكتبة بطابور اللابتوب. الحساس يروح لصاحب البوت يوافق عليه أول. who: منو طلبه (Claude أو الموقع). */
 async function pcEnqueue(env, op, args, who) {
-  if (!legacyKvQueueEnabled(env)) return {ok:false,error:'LEGACY_KV_QUEUE_DISABLED'};
+  if (!legacyKvQueueEnabled(env)) {
+    if (!liveOn(env)) return { ok: false, error: 'LEGACY_KV_QUEUE_DISABLED' };
+    // ملف من الجلسة (put، طلب مناقصة): ينحفظ بـ KV والمهمة تحمل رقمه بس، واللابتوب يسحبه بطلب موقّع
+    const a = Object.assign({}, args);
+    if (typeof a.b64 === 'string' && (op === 'put' || op === 'tender')) {
+      const f = await saveB64File(env, a.b64);
+      if (!f.ok) return f;
+      delete a.b64;
+      a.file = f.file; a.size = f.size;
+    }
+    return liveLaptop(env, op, a, who === 'NEXUS' ? 'site' : 'pc', who);
+  }
   const cmd = { cmd: 'pc', op };
   const raw = JSON.stringify(args);
   cmd.id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1071,6 +1194,7 @@ async function officePc(request, env, url) {
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
   if (request.method === 'GET') {
     const id = url.searchParams.get('id') || '';
+    if (/^job-[0-9a-f-]{36}$/.test(id)) return json(await laptopJobView(env, id));
     if (!/^p[a-z0-9]+$/.test(id)) return json({ ok: false, error: 'bad id' }, 400);
     const r = await env.OFFICE_KV.get('pr:' + id);
     if (!r) return json({ ok: true, pending: true });
