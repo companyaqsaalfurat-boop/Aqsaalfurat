@@ -1,0 +1,16 @@
+{
+  "schema": "suhail_tender_handoff_v1",
+  "review_only": true,
+  "authority": "unverified_context_only",
+  "exported_at": "2026-10-23T00:00:00.000Z",
+  "company_id": "DEMO_CO_A",
+  "tender": {
+    "id": "T-123",
+    "title": "DEMO ONLY - تجهيز معدات كهربائية",
+    "issuer": "جهة افتراضية للاختبار",
+    "governorate": "Kirkuk",
+    "closing_date": "2027-04-30",
+    "source_name": "DEMO ONLY — بيانات صناعية",
+    "source_url": null
+  }
+}

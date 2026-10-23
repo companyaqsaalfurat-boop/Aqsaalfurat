@@ -1,0 +1,18 @@
+{
+  "runtime": "real Chromium; local authenticated UI and real Python synthetic review",
+  "passed": true,
+  "results": [
+    {
+      "name": "authenticated browser handoff export",
+      "filename": "SUHAIL_TENDER_HANDOFF.json",
+      "valid_json": true,
+      "schema": "suhail_tender_handoff_v1"
+    },
+    {
+      "name": "real local review workflow manifest export",
+      "filename": "SUHAIL_REVIEW_WORKFLOW_MANIFEST.json",
+      "valid_json": true,
+      "schema": "suhail_review_workflow_manifest_v1"
+    }
+  ]
+}

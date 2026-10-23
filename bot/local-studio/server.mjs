@@ -6,11 +6,12 @@
 import http from 'node:http';
 import os from 'node:os';
 import fs from 'node:fs';
-import {readFile, writeFile, mkdir, mkdtemp, readdir, rm, stat, realpath} from 'node:fs/promises';
+import {readFile, writeFile, mkdir, mkdtemp, readdir, rm, lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes,randomUUID,createHash,timingSafeEqual} from 'node:crypto';
-import {spawn} from 'node:child_process';
+import {fork} from 'node:child_process';
+import {validateTenderHandoff} from '../cloudflare/suhail-app/src/review-handoff.mjs';
 
 const REPO=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const ASSETS=path.dirname(fileURLToPath(import.meta.url));
@@ -19,7 +20,8 @@ const RESULTS=new Set([
  'STAGE1_REVIEW.json','STAGE2_EVIDENCE.json','STAGE2_RECONCILED.json',
  'SUMMARY_REVIEW_ONLY.json','PROPOSED_PRICING_TEMPLATE_UNAPPROVED.json',
  'PART4_PRICE_PROPOSAL_DRAFT.docx','PART4_PRICE_PROPOSAL_AUDIT.json',
- 'FACTORY_HANDOFF_REVIEW_ONLY.json','API_ROUTER_BOUNDARY_DISABLED.json'
+ 'FACTORY_HANDOFF_REVIEW_ONLY.json','API_ROUTER_BOUNDARY_DISABLED.json',
+ 'EVIDENCE_RECEIPT_REVIEW_ONLY.json'
 ]);
 const MAX_POST=38*1024*1024,MAX_SOURCE=25*1024*1024,MAX_ALL=27*1024*1024;
 const json=(res,status,obj)=>send(res,status,Buffer.from(JSON.stringify(obj)), 'application/json; charset=utf-8');
@@ -71,6 +73,13 @@ function validate(body){
     (body.pricing!==null&&body.pricing!==undefined&&typeof body.pricing!=='object'))
   throw invalid('INVALID_REVIEW_PACKAGE');
  const config=body.input, sources=config.source_files;
+ // A browser-exported handoff is untrusted context. Match identifiers only;
+ // it never authorizes printing, submitting, pricing or running code.
+ if(body.handoff!==undefined&&(
+    !validateTenderHandoff(body.handoff)||
+    body.handoff.tender.id!==config.tender?.id||
+    body.handoff.company_id!==config.company?.id))
+   throw invalid('HANDOFF_CONTEXT_MISMATCH');
  if(!config.tender||typeof config.tender.id!=='string'||!config.company||typeof config.company.id!=='string'||
     !Array.isArray(sources)||sources.length!==body.files.length||sources.length>20||
     !sources.every(validSource))throw invalid('INVALID_INPUT_MANIFEST');
@@ -104,58 +113,287 @@ function validate(body){
  const inputText=JSON.stringify(config);
  if(Buffer.byteLength(inputText)>3*1024*1024)throw invalid('INPUT_TOO_LARGE',413);
  if(pricing && Buffer.byteLength(JSON.stringify(pricing))>256*1024)throw invalid('PRICES_TOO_LARGE');
- return {config,uploaded,template,pricing,inputText};
+ return {config,uploaded,template,pricing,inputText,handoff:body.handoff??null};
 }
-function runCommand(command,args,{cwd,timeout=150000}){
+// A cancelled review is only marked cancelled AFTER its process closes.
+function runCommand(command,args,{cwd,timeout=150000,signal,marker}){
  return new Promise((resolve,reject)=>{
-  const child=spawn(command,args,{cwd,windowsHide:true,env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'},stdio:['ignore','pipe','pipe']});
-  let err='',out='',settled=false;
-  const timer=setTimeout(()=>{child.kill('SIGKILL');if(!settled){settled=true;reject(invalid('PIPELINE_TIMEOUT',504));}},timeout);
-  const record=(field,buf)=>{
-   if(field==='err')err=(err+buf.toString('utf8')).slice(-4000);
-   else out=(out+buf.toString('utf8')).slice(-4000);
-  };
-  child.stderr.on('data',b=>record('err',b));
-  child.stdout.on('data',b=>record('out',b));
-  child.on('error',e=>{clearTimeout(timer);if(!settled){settled=true;reject(invalid(e.code==='ENOENT'?'PYTHON_NOT_INSTALLED':'PIPELINE_FAILED',503));}});
-  child.on('close',code=>{
-   clearTimeout(timer);if(settled)return;settled=true;
-   if(code!==0)reject(invalid('PIPELINE_REFUSED',422));
-   else resolve(out);
+  if(signal?.aborted)return reject(invalid('REVIEW_CANCELLED',409));
+  const token=randomUUID();
+  // Reserve before spawning. An unreconciled runner must block restart and new jobs.
+  fs.writeFileSync(marker,JSON.stringify({schema:'suhail_pipeline_active_v1',token}),{flag:'wx',mode:0o600});
+  const child=fork(path.join(ASSETS,'pipeline-runner.mjs'),[],{
+   cwd,windowsHide:true,execArgv:[],stdio:['ignore','ignore','ignore','ipc']});
+  let outcome,aborted=false,timedOut=false,settled=false;
+  const killTree=()=>{if(child.connected)child.send({type:'cancel'},()=>{});};
+  const onAbort=()=>{aborted=true;killTree();};
+  signal?.addEventListener('abort',onAbort,{once:true});
+  if(signal?.aborted)onAbort();
+  const timer=setTimeout(()=>{timedOut=true;killTree();},timeout);
+  const cleanup=()=>{clearTimeout(timer);signal?.removeEventListener('abort',onAbort);};
+  child.on('message',message=>{if(message?.type==='complete')outcome=message;});
+  child.on('error',e=>{cleanup();if(settled)return;settled=true;
+   reject(invalid('PIPELINE_STOP_UNCONFIRMED',503));});
+  child.on('close',()=>{cleanup();if(settled)return;settled=true;
+   if(!outcome?.stopped)reject(invalid('PIPELINE_STOP_UNCONFIRMED',503));
+   else if(aborted)reject(invalid('REVIEW_CANCELLED',409));
+   else if(timedOut)reject(invalid('PIPELINE_TIMEOUT',504));
+   else if(outcome.code!==0)reject(invalid('PIPELINE_REFUSED',422));
+   else resolve(outcome.output);
   });
+  child.send({type:'start',command,args,cwd,marker,token},()=>{});
  });
 }
+const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
+const ACTIVE_STATES=new Set(['queued','running','cancelling']);
+const PERSISTED_STATES=new Set([...ACTIVE_STATES,'completed','cancelled','refused']);
+const INDEX_FILE='.suhail-studio-review-index-v1.json';
+const PIPELINE_MARKER='.suhail-studio-pipeline-active-v1.json';
+const RUN_NAME=/^run-[A-Za-z0-9_-]+$/;
+const HEX_SHA=/^[a-f0-9]{64}$/;
+// The local index is NOT signed and is NOT permission for remote execution.
+// Atomic write + rename: after abrupt shutdown, the index is either old or new.
+function atomicIndexWrite(base,entries){
+ const target=path.join(base,INDEX_FILE),tmp=path.join(base,`.suhail-index-${randomUUID()}.tmp`);
+ const data=JSON.stringify({schema:'suhail_local_review_index_v1',entries})+'\n';
+ if(Buffer.byteLength(data)>1024*1024)throw invalid('REVIEW_INDEX_TOO_LARGE',507);
+ const existing=fs.existsSync(target)?fs.lstatSync(target):null;
+ if(existing&&!existing.isFile())throw invalid('UNSAFE_REVIEW_INDEX',409);
+ try{
+  fs.writeFileSync(tmp,data,{mode:0o600,flag:'wx'});
+  fs.renameSync(tmp,target);
+ }finally{try{fs.rmSync(tmp,{force:true});}catch{}}
+}
+function persistedJob(job){
+ return {
+  id:job.id,requestId:job.requestId,requestDigest:job.requestDigest,
+  state:job.state,phase:job.phase,created:job.created,finished:job.finished??null,
+  error:job.error??null,dir:job.dir?path.basename(job.dir):null,
+  files:job.files??[],digests:job.digests??{},sizes:job.sizes??{},
+  summary:job.summary??null,events:job.events
+ };
+}
+function restoreRecord(entry,base){
+ if(!entry||typeof entry!=='object'||!REQUEST_ID.test(entry.id)||
+    !REQUEST_ID.test(entry.requestId)||!HEX_SHA.test(entry.requestDigest)||
+    !PERSISTED_STATES.has(entry.state)||typeof entry.phase!=='string'||
+    !Number.isFinite(entry.created)||!Array.isArray(entry.events)||
+    entry.events.length>100||
+    (entry.dir!==null&&(!RUN_NAME.test(entry.dir)||typeof entry.dir!=='string'))||
+    !Array.isArray(entry.files)||entry.files.length>RESULTS.size||
+    entry.files.some(name=>!RESULTS.has(name))||
+    typeof entry.digests!=='object'||!entry.digests||
+    typeof entry.sizes!=='object'||!entry.sizes)
+     throw invalid('INVALID_REVIEW_INDEX',409);
+ return {...entry,dir:entry.dir?path.join(base,entry.dir):null,
+  abort:new AbortController(),task:null};
+}
+
+const REQUEST_ID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+// Local-only request reservations survive restart via an atomic, private workspace index.
+// Unfinished jobs restart as REFUSED (never auto-rerun Python); finished artifacts are rehashed.
+// Stable JSON hashing: different object-member ordering is the same request.
+ const canonicalJson=value=>Array.isArray(value)?value.map(canonicalJson):
+   value!==null&&typeof value==='object'?
+   Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalJson(value[key])])):value;
+ const requestDigest=body=>sha256(Buffer.from(JSON.stringify(canonicalJson(body))));
+
+function mark(job,state,phase){
+ job.state=state;job.phase=phase;job.events.push({state,phase,at:Date.now()});
+}
+function assertNotCancelled(job){
+ if(job.abort.signal.aborted)throw invalid('REVIEW_CANCELLED',409);
+}
+// Refuse changed outputs; checksum is local integrity evidence, not proof of issuer authenticity.
+async function checkedArtifact(job,filename){
+ if(!job.files?.includes(filename)||!RESULTS.has(filename))
+  throw invalid('FILE_NOT_FOUND',404);
+ const f=path.join(job.dir,'review',filename);
+ let info,bytes;
+ try{info=await lstat(f);if(!info.isFile()||info.size>30*1024*1024)
+  throw invalid('ARTIFACT_INTEGRITY_FAILED',409);
+  bytes=await readFile(f);
+ }catch(e){if(e.status)throw e;throw invalid('ARTIFACT_INTEGRITY_FAILED',409);}
+ if(sha256(bytes)!==job.digests?.[filename]||bytes.length!==job.sizes?.[filename])
+  throw invalid('ARTIFACT_INTEGRITY_FAILED',409);
+ return bytes;
+}
 export function createStudioServer({port=0,workspace=null,python=process.env.SUHAIL_PYTHON||'python'}={}){
- const token=randomBytes(32).toString('hex'),jobs=new Map();
- let base,createdBase=false,server;
- async function runReview(id,body,p){
+ const token=randomBytes(32).toString('hex'),jobs=new Map(),requests=new Map();
+  let base,createdBase=false,server,lockToken=null;
+  const persist=()=>atomicIndexWrite(base,[...jobs.values()].map(persistedJob));
+  const lockPath=()=>path.join(base,'.suhail-studio-single-instance.lock');
+  function unlock(){
+   if(!lockToken)return;
+   try{
+    const record=JSON.parse(fs.readFileSync(lockPath(),'utf8'));
+    if(record.token===lockToken)fs.rmSync(lockPath());
+   }catch{}
+   lockToken=null;
+  }
+  function lock(){
+   const name=lockPath();
+   for(let attempt=0;attempt<2;attempt++){
+    const token=randomUUID();
+    try{
+     const fd=fs.openSync(name,'wx',0o600);
+     try{fs.writeFileSync(fd,JSON.stringify({pid:process.pid,token}));}
+     finally{fs.closeSync(fd);}
+     lockToken=token;return;
+    }catch(e){
+     if(e.code!=='EEXIST')throw e;
+     let info;
+     try{
+      const stat=fs.lstatSync(name);
+      if(!stat.isFile()||stat.size>1024)throw Error('invalid lock');
+      info=JSON.parse(fs.readFileSync(name,'utf8'));
+      if(!Number.isSafeInteger(info.pid)||info.pid<=0||
+         typeof info.token!=='string')throw Error('invalid lock');
+     }catch{throw invalid('STUDIO_LOCK_NEEDS_MANUAL_REVIEW',409);}
+     try{process.kill(info.pid,0);}
+     catch(error){
+      if(error.code==='ESRCH'){fs.rmSync(name);continue;}
+      throw invalid('STUDIO_LOCK_NEEDS_MANUAL_REVIEW',409);
+     }
+     throw invalid('STUDIO_WORKSPACE_IN_USE',409);
+    }
+   }
+   throw invalid('STUDIO_WORKSPACE_IN_USE',409);
+  }
+  async function recover(){
+   const index=path.join(base,INDEX_FILE);
+   if(fs.existsSync(index)){
+    const stat=await lstat(index);
+    if(!stat.isFile()||stat.size>1024*1024)throw invalid('UNSAFE_REVIEW_INDEX',409);
+    const raw=JSON.parse(await readFile(index,'utf8'));
+    if(raw?.schema!=='suhail_local_review_index_v1'||!Array.isArray(raw.entries)||
+       raw.entries.length>10)throw invalid('INVALID_REVIEW_INDEX',409);
+    for(const entry of raw.entries){
+     const job=restoreRecord(entry,base);
+     if(jobs.has(job.id))throw invalid('DUPLICATE_REVIEW_INDEX',409);
+     jobs.set(job.id,job);
+     // Restored keys may have been explicitly supplied by the caller.
+     if(requests.has(job.requestId))throw invalid('DUPLICATE_REVIEW_REQUEST',409);
+     requests.set(job.requestId,{id:job.id,digest:job.requestDigest});
+    }
+   }
+   // Unfinished tasks never restart automatically: prevent duplicate side effects.
+   for(const job of jobs.values()){
+    if(ACTIVE_STATES.has(job.state)){
+     if(job.dir)await rm(job.dir,{recursive:true,force:true});
+     job.dir=null;job.files=[];job.digests={};job.sizes={};job.summary=null;
+     job.error='REVIEW_INTERRUPTED_RESTART';job.finished=Date.now();
+     mark(job,'refused','interrupted_requires_new_request');
+    }else if(job.state==='completed'){
+     try{
+      if(!job.dir||!job.files?.includes('EVIDENCE_RECEIPT_REVIEW_ONLY.json'))
+       throw Error('missing receipt');
+      for(const name of job.files)await checkedArtifact(job,name);
+      const receipt=JSON.parse(await readFile(path.join(job.dir,'review',
+       'EVIDENCE_RECEIPT_REVIEW_ONLY.json'),'utf8'));
+      if(receipt.review_id!==job.id||receipt.request_sha256!==job.requestDigest)
+       throw Error('receipt mismatch');
+     }catch{
+      // Preserve for manual review, but never expose a changed output as successful.
+      job.error='RECOVERY_INTEGRITY_FAILED';job.files=[];job.summary=null;
+      job.finished=Date.now();mark(job,'refused','recovery_integrity_failed');
+     }
+    }
+   }
+   // Unknown runs include completed pre-upgrade drafts with no receipt/index.
+   // Preserve them for manual review; never infer permission to delete from absence.
+   const tracked=new Set([...jobs.values()].map(j=>j.dir&&path.basename(j.dir)).filter(Boolean));
+   for(const name of await readdir(base)){
+    if(!RUN_NAME.test(name)||tracked.has(name))continue;
+    const folder=path.join(base,name),info=await lstat(folder);
+    if(!info.isDirectory())throw invalid('UNSAFE_REVIEW_WORKSPACE',409);
+   }
+   persist();
+  }
+  async function runReview(id,body,p){
   const job=jobs.get(id);
   try{
+   assertNotCancelled(job);
    const parent=await mkdtemp(path.join(base,'run-'));
-   job.dir=parent;job.state='running';
+job.dir=parent;mark(job,'running','preparing_inputs');persist();
    await mkdir(path.join(parent,'in'),{mode:0o700});
    const input=path.join(parent,'in','INPUT.json');
    await writeFile(input,p.inputText,{mode:0o600});
-   for(const [name,bytes] of p.uploaded)await writeFile(path.join(parent,'in',name),bytes,{flag:'wx',mode:0o600});
+   for(const [name,bytes] of p.uploaded){
+    assertNotCancelled(job);
+    await writeFile(path.join(parent,'in',name),bytes,{flag:'wx',mode:0o600});
+   }
    const template=path.join(parent,'in','TEMPLATE_REVIEW.docx');
-   // Reserved input filename cannot replace uploaded source.
    if(p.uploaded.has('TEMPLATE_REVIEW.docx')||p.uploaded.has('INPUT.json'))
     throw invalid('RESERVED_INPUT_FILENAME');
    await writeFile(template,p.template,{flag:'wx',mode:0o600});
    let prices;
    if(p.pricing){prices=path.join(parent,'in','PRICES_UNAPPROVED.json');
     await writeFile(prices,JSON.stringify(p.pricing),{mode:0o600});}
+   assertNotCancelled(job);
    const output=path.join(parent,'review');
    const args=[path.join(REPO,'scripts/suhail_tender_offline_pipeline.py'),
      '--input',input,'--template',template,'--form-type',body.form_type,'--output-dir',output,
      ...(prices?['--pricing',prices]:[])];
-   await runCommand(python,args,{cwd:REPO});
+   mark(job,'running','running_offline_pipeline');
+   await runCommand(python,args,{cwd:REPO,signal:job.abort.signal,marker:path.join(base,PIPELINE_MARKER)});
+   assertNotCancelled(job);
+   mark(job,'running','verifying_artifacts');
    const summary=JSON.parse(await readFile(path.join(output,'SUMMARY_REVIEW_ONLY.json'),'utf8'));
-   const names=(await readdir(output)).filter(x=>RESULTS.has(x));
-   job.state='completed';job.summary=summary;job.files=names;
+   const names=(await readdir(output)).filter(x=>RESULTS.has(x)).sort();
+   if(!summary||typeof summary!=='object'||!summary.result||
+      !names.includes('SUMMARY_REVIEW_ONLY.json')||
+      names.includes('PART4_PRICE_PROPOSAL_DRAFT.docx')!==
+       (summary.result==='word_draft_created_requires_human_review'))
+    throw invalid('PIPELINE_RESULT_MISMATCH',422);
+   const digests={},sizes={},artifacts=[];
+   for(const name of names){
+    const f=path.join(output,name),info=await lstat(f);
+    if(!info.isFile()||info.size>30*1024*1024)throw invalid('INVALID_ARTIFACT',422);
+    const bytes=await readFile(f);
+    const item={name,sha256:sha256(bytes),bytes:bytes.byteLength};
+    artifacts.push(item);digests[name]=item.sha256;sizes[name]=item.bytes;
+   }
+   const receipt={
+    schema:'suhail_local_review_receipt_v1',review_only:true,
+    request_id:job.requestId,request_sha256:job.requestDigest,
+    // Generated by the local service. Does not attest official source authenticity.
+    review_id:id,created_at:new Date().toISOString(),
+    tender_id:p.config.tender.id,company_id:p.config.company.id,
+    outcome:summary.result,printed:false,submitted:false,approved:false,
+    sources:[...p.uploaded].map(([name,bytes])=>({name,sha256:sha256(bytes),bytes:bytes.length})),
+    template_sha256:sha256(p.template),artifacts,
+     handoff:p.handoff?{
+      schema:p.handoff.schema,sha256:sha256(Buffer.from(JSON.stringify(p.handoff))),
+      company_id:p.handoff.company_id,tender_id:p.handoff.tender.id,
+      context_only:true,source_authenticity_verified:false
+     }:null
+   };
+   const receiptName='EVIDENCE_RECEIPT_REVIEW_ONLY.json';
+   const receiptBytes=Buffer.from(JSON.stringify(receipt,null,2)+'\n');
+   await writeFile(path.join(output,receiptName),receiptBytes,{flag:'wx',mode:0o600});
+   names.push(receiptName);digests[receiptName]=sha256(receiptBytes);sizes[receiptName]=receiptBytes.length;
+   assertNotCancelled(job);
+   job.summary=summary;job.files=names;job.digests=digests;job.sizes=sizes;
+mark(job,'completed','review_ready');persist();
   }catch(e){
-   job.state='refused';job.error=e.status===422?'PIPELINE_REFUSED_NEEDS_LOCAL_REVIEW':e.message||'LOCAL_REVIEW_FAILED';
-  }finally{job.finished=Date.now();}
+   if(fs.existsSync(path.join(base,PIPELINE_MARKER))){
+    // A runner that did not confirm process-tree shutdown cannot release its slot
+    // or scrub inputs while another process could still be writing them.
+    job.error='PIPELINE_STOP_UNCONFIRMED';
+    mark(job,'cancelling','manual_process_review_required');persist();return;
+   }
+   const cancelled=job.abort.signal.aborted;
+   job.error=cancelled?'REVIEW_CANCELLED':
+    (e.status===422?'PIPELINE_REFUSED_NEEDS_LOCAL_REVIEW':(e.status?e.message:'LOCAL_REVIEW_FAILED'));
+   // Scrub partial confidential source files before reporting terminal state.
+   job.files=[];job.summary=null;job.digests={};job.sizes={};
+   if(job.dir){
+    try{await rm(job.dir,{recursive:true,force:true});job.dir=null;}
+    catch{job.error='LOCAL_CLEANUP_FAILED';}
+   }
+mark(job,cancelled?'cancelled':'refused',cancelled?'stopped_by_user':'review_failed');persist();
+}finally{job.finished=Date.now();persist();}
  }
  async function handler(req,res){
   try{
@@ -168,6 +406,8 @@ export function createStudioServer({port=0,workspace=null,python=process.env.SUH
    }
    if(url.pathname==='/studio.js'&&req.method==='GET')
     return send(res,200,await readFile(path.join(ASSETS,'studio.js')),'application/javascript; charset=utf-8');
+   if(url.pathname==='/voice-readonly.mjs'&&req.method==='GET')
+    return send(res,200,await readFile(path.join(ASSETS,'voice-readonly.mjs')),'application/javascript; charset=utf-8');
    if(url.pathname==='/style.css'&&req.method==='GET')
     return send(res,200,await readFile(path.join(ASSETS,'style.css')),'text/css; charset=utf-8');
    if(url.pathname==='/favicon.ico')return send(res,404,'');
@@ -178,47 +418,113 @@ export function createStudioServer({port=0,workspace=null,python=process.env.SUH
    if(req.method!=='GET'&&origin!=='http://'+expectedHost)
     return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
    if(url.pathname==='/api/reviews'&&req.method==='POST'){
-    if([...jobs.values()].some(j=>['queued','running'].includes(j.state)))
+    const keyHeader=req.headers['x-suhail-request-id'];
+    if(keyHeader!==undefined&&(typeof keyHeader!=='string'||!REQUEST_ID.test(keyHeader)))
+      return json(res,400,{error:'INVALID_REQUEST_ID'});
+    const key=keyHeader?.toLowerCase()??null;
+    const body=await readJson(req);
+    const digest=requestDigest(body);
+    // Retry always wins over the single-worker occupancy check, even while running.
+    // No second child process is spawned for the same authenticated request key.
+    const previous=key?requests.get(key):null;
+    if(previous){
+     if(previous.digest!==digest)return json(res,409,{error:'REQUEST_ID_CONFLICT'});
+     const job=jobs.get(previous.id);
+     if(job)return json(res,200,{id:job.id,state:job.state,replayed:true});
+     requests.delete(key);
+    }
+    if([...jobs.values()].some(j=>ACTIVE_STATES.has(j.state)))
       return json(res,429,{error:'REVIEW_ALREADY_RUNNING'});
     if(jobs.size>=10)return json(res,429,{error:'REVIEW_SESSION_LIMIT'});
-    const body=await readJson(req);
     const payload=validate(body);
     // A second request can pass the initial guard while this request still streams.
-    // Reserve only after repeating the guard synchronously following the last await.
-    if([...jobs.values()].some(j=>['queued','running'].includes(j.state)))
+    // Reserve synchronously after the last await, with no path to concurrent duplicate jobs.
+    if(key&&requests.has(key)){
+     const entry=requests.get(key);
+     if(entry.digest!==digest)return json(res,409,{error:'REQUEST_ID_CONFLICT'});
+     const job=jobs.get(entry.id);
+     if(job)return json(res,200,{id:job.id,state:job.state,replayed:true});
+    }
+    if([...jobs.values()].some(j=>ACTIVE_STATES.has(j.state)))
       return json(res,429,{error:'REVIEW_ALREADY_RUNNING'});
     if(jobs.size>=10)return json(res,429,{error:'REVIEW_SESSION_LIMIT'});
-    // No side effects on validation error. Keep source bytes only long enough to write local files.
-    const id=randomUUID(),job={id,state:'queued',created:Date.now()};
-    jobs.set(id,job);
-    void runReview(id,body,payload);
-    return json(res,202,{id,state:'queued'});
+    const id=randomUUID(),requestId=key??randomUUID(),job={id,state:'queued',phase:'waiting',created:Date.now(),
+     requestId,requestDigest:digest,
+     abort:new AbortController(),events:[{state:'queued',phase:'waiting',at:Date.now()}]};
+jobs.set(id,job);
+     if(key)requests.set(key,{id,digest});
+     try{persist();}catch(e){jobs.delete(id);if(key)requests.delete(key);throw e;}
+     job.task=runReview(id,body,payload);
+    return json(res,202,{id,state:'queued',replayed:false});
    }
    if(url.pathname==='/api/reviews'&&req.method==='GET')
-    return json(res,200,{items:[...jobs.values()].map(({id,state,created,finished})=>({id,state,created,finished}))});
+    return json(res,200,{items:[...jobs.values()].map(({id,state,phase,created,finished})=>({id,state,phase,created,finished}))});
    const get=/^\/api\/reviews\/([a-f0-9-]{36})$/.exec(url.pathname);
    if(get&&req.method==='GET'){
     const job=jobs.get(get[1]);if(!job)return json(res,404,{error:'NOT_FOUND'});
     return json(res,200,{id:job.id,state:job.state,summary:job.summary??null,
-      files:job.files??[],error:job.error??null,created:job.created,finished:job.finished??null});
+      files:job.files??[],error:job.error??null,phase:job.phase,events:job.events,
+      created:job.created,finished:job.finished??null,request_id:job.requestId});
+   }
+   const cancel=/^\/api\/reviews\/([a-f0-9-]{36})\/cancel$/.exec(url.pathname);
+   if(cancel&&req.method==='POST'){
+    const job=jobs.get(cancel[1]);if(!job)return json(res,404,{error:'NOT_FOUND'});
+    if(!['queued','running'].includes(job.state))
+     return json(res,409,{error:'REVIEW_NOT_CANCELLABLE'});
+    // A cancelling job continues to occupy the single-worker slot until process exit.
+mark(job,'cancelling','stopping_pipeline');job.abort.abort();persist();
+    return json(res,202,{id:job.id,state:'cancelling'});
+   }
+   const verify=/^\/api\/reviews\/([a-f0-9-]{36})\/verify$/.exec(url.pathname);
+   if(verify&&req.method==='GET'){
+    const job=jobs.get(verify[1]);if(!job||job.state!=='completed')
+     return json(res,404,{error:'REVIEW_NOT_READY'});
+    const altered=[];
+    for(const name of job.files)try{await checkedArtifact(job,name);}
+     catch{altered.push(name);}
+    return json(res,200,{verified:altered.length===0,checked:job.files.length,altered});
+   }
+   // Export a bounded, local-only result manifest (NOT a device command or issuer signature).
+   // All artifact hashes are reverified immediately before publishing the manifest.
+   const exportRun=/^\/api\/reviews\/([a-f0-9-]{36})\/manifest$/.exec(url.pathname);
+   if(exportRun&&req.method==='GET'){
+    const job=jobs.get(exportRun[1]);
+    if(!job||job.state!=='completed')return json(res,404,{error:'REVIEW_NOT_READY'});
+    for(const name of job.files)await checkedArtifact(job,name);
+    const receipt=JSON.parse(await readFile(path.join(job.dir,'review',
+     'EVIDENCE_RECEIPT_REVIEW_ONLY.json'),'utf8'));
+    if(receipt.review_id!==job.id||receipt.request_sha256!==job.requestDigest)
+     throw invalid('ARTIFACT_INTEGRITY_FAILED',409);
+    return json(res,200,{
+     schema:'suhail_review_workflow_manifest_v1',review_only:true,
+     authority:'local_unverified_review_only',source_authenticity_verified:false,
+     approved:false,printed:false,submitted:false,remote_execution_allowed:false,
+     job_id:job.id,request_id:job.requestId,request_sha256:job.requestDigest,
+     state:job.state,created_at:new Date(job.created).toISOString(),
+     completed_at:new Date(job.finished??Date.now()).toISOString(),
+     company_id:receipt.company_id,tender_id:receipt.tender_id,
+     outcome:receipt.outcome,artifacts:receipt.artifacts,
+     evidence_receipt_sha256:job.digests['EVIDENCE_RECEIPT_REVIEW_ONLY.json'],
+     events:job.events.map(e=>({state:e.state,phase:e.phase,at:new Date(e.at).toISOString()}))
+    });
    }
    if(get&&req.method==='DELETE'){
     const job=jobs.get(get[1]);if(!job)return json(res,404,{error:'NOT_FOUND'});
-    if(['running','queued'].includes(job.state))return json(res,409,{error:'REVIEW_RUNNING'});
+    if(ACTIVE_STATES.has(job.state))return json(res,409,{error:'REVIEW_RUNNING'});
     if(job.dir)await rm(job.dir,{recursive:true,force:true});
     jobs.delete(job.id);
-    return json(res,200,{deleted:true});
+    // Forget the request key only after deleting the associated review and its files.
+if(requests.get(job.requestId)?.id===job.id)requests.delete(job.requestId);
+     persist();
+     return json(res,200,{deleted:true});
    }
    const file=/^\/api\/reviews\/([a-f0-9-]{36})\/files\/([A-Za-z0-9_.]+)$/.exec(url.pathname);
    if(file&&req.method==='GET'){
     const job=jobs.get(file[1]),filename=file[2];
     if(!job||job.state!=='completed'||!job.files.includes(filename)||!RESULTS.has(filename))
      return json(res,404,{error:'FILE_NOT_FOUND'});
-    const f=path.join(job.dir,'review',filename);
-    const info=await stat(f);
-    if(!info.isFile()||info.size>30*1024*1024)return json(res,409,{error:'INVALID_ARTIFACT'});
-    const bytes=await readFile(f);
-    const hash=createHash('sha256').update(bytes).digest('hex');
+    const bytes=await checkedArtifact(job,filename);
+    const hash=job.digests[filename];
     return send(res,200,bytes,filename.endsWith('.docx')?
        'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/json; charset=utf-8',
        {'content-disposition':`attachment; filename="${filename}"`,'x-suhail-sha256':hash});
@@ -229,17 +535,27 @@ export function createStudioServer({port=0,workspace=null,python=process.env.SUH
  server=http.createServer((req,res)=>{void handler(req,res);});
  return {
   token,server,
-  async start(){
-   base=workspace?path.resolve(workspace):await mkdtemp(path.join(os.tmpdir(),'suhail-review-studio-'));
-   createdBase=!workspace;
-   if(workspace)await mkdir(base,{recursive:true,mode:0o700});
-   await new Promise((resolve,reject)=>server.once('error',reject).listen(port,'127.0.0.1',resolve));
-   return {port:server.address().port,token,workspace:base};
-  },
-  async close({deleteWorkspace=false}={}){
-   await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
-   if(deleteWorkspace&&createdBase)await rm(base,{recursive:true,force:true});
-  }
+   async start(){
+    base=workspace?path.resolve(workspace):await mkdtemp(path.join(os.tmpdir(),'suhail-review-studio-'));
+    createdBase=!workspace;
+    if(workspace)await mkdir(base,{recursive:true,mode:0o700});
+    if(!(await lstat(base)).isDirectory())throw invalid('UNSAFE_REVIEW_WORKSPACE',409);
+    lock();
+    try{
+     if(fs.existsSync(path.join(base,PIPELINE_MARKER)))
+      throw invalid('STUDIO_PIPELINE_NEEDS_RECONCILIATION',409);
+     await recover();
+     await new Promise((resolve,reject)=>server.once('error',reject).listen(port,'127.0.0.1',resolve));
+    }catch(e){unlock();throw e;}
+    return {port:server.address().port,token,workspace:base};
+   },
+   async close({deleteWorkspace=false}={}){
+    for(const job of jobs.values())if(ACTIVE_STATES.has(job.state))job.abort.abort();
+    await Promise.allSettled([...jobs.values()].map(job=>job.task).filter(Boolean));
+    try{await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
+    finally{unlock();}
+    if(deleteWorkspace&&createdBase)await rm(base,{recursive:true,force:true});
+   }
  };
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){

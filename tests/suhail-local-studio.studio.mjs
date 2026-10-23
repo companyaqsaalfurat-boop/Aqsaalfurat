@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
-import {mkdtemp,rm,readFile} from 'node:fs/promises';
+import {mkdtemp,rm,readFile,readdir,writeFile,chmod} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {request as httpRequest} from 'node:http';
 import {createStudioServer} from '../bot/local-studio/server.mjs';
+import {buildTenderHandoff} from '../bot/cloudflare/suhail-app/src/review-handoff.mjs';
 
 const fixture=JSON.parse(await readFile(new URL('../examples/suhail_tender_compiler_DEMO_ONLY.json',import.meta.url),'utf8'));
 const inMemory=()=>structuredClone(fixture);
@@ -38,7 +39,7 @@ async function session(fn){
   if(res.headers.get('content-type')?.includes('application/json'))data=await res.json();
   return {status:res.status,data,response:res};
  };
- try{await fn({call,url,studio});}
+ try{await fn({call,url,studio,dir});}
  finally{await studio.close();await rm(dir,{recursive:true,force:true});}
 }
 function body(){
@@ -46,9 +47,9 @@ function body(){
  return {input,files:[{name:'source.xlsx',base64:source}],template,form_type:'works_boq',pricing:null};
 }
 async function poll(call,id){
- for(let i=0;i<60;i++){
+ for(let i=0;i<150;i++){
   const item=(await call('/api/reviews/'+id)).data;
-  if(['completed','refused'].includes(item.state))return item;
+  if(['completed','refused','cancelled'].includes(item.state))return item;
   await new Promise(resolve=>setTimeout(resolve,150));
  }
  throw new Error('TIMEOUT');
@@ -103,5 +104,141 @@ test('local studio refuses altered price schedule before creating a job',{skip:m
   const invalid=body();invalid.pricing={kind:'suhail_proposed_bid_prices',schema_version:1,
    tender_id:invalid.input.tender.id,company_id:'FOREIGN_COMPANY',currency:'IQD',items:[]};
   assert.equal((await call('/api/reviews','POST',invalid)).status,400);
+ });
+});
+
+
+test('local studio emits verifiable receipt and blocks changed output after completion',{skip:missingDeps},async()=>{
+ await session(async({call,dir})=>{
+  const started=await call('/api/reviews','POST',body());
+  assert.equal(started.status,202);
+  const result=await poll(call,started.data.id);
+  assert.equal(result.state,'completed',result.error);
+  assert.ok(result.events.some(x=>x.phase==='running_offline_pipeline'));
+  assert.ok(result.events.some(x=>x.phase==='verifying_artifacts'));
+  assert.equal((await call(`/api/reviews/${result.id}/verify`)).data.verified,true);
+  const receipt=await call(`/api/reviews/${result.id}/files/EVIDENCE_RECEIPT_REVIEW_ONLY.json`);
+  assert.equal(receipt.status,200);
+  // The receipt is from the completed run and describes actual source/artifact hashes.
+  const data=receipt.data;
+  assert.equal(data.review_id,result.id);
+  assert.equal(data.review_only,true);
+  assert.equal(data.approved,false);
+  assert.equal(data.printed,false);
+  assert.equal(data.sources[0].name,'source.xlsx');
+  assert.match(data.sources[0].sha256,/^[a-f0-9]{64}$/);
+  assert.ok(data.artifacts.some(x=>x.name==='PART4_PRICE_PROPOSAL_DRAFT.docx'));
+  const run=(await readdir(dir)).find(x=>x.startsWith('run-'));
+  assert.ok(run);
+  await writeFile(path.join(dir,run,'review','PART4_PRICE_PROPOSAL_DRAFT.docx'),'tampered');
+  const verify=await call(`/api/reviews/${result.id}/verify`);
+  assert.equal(verify.data.verified,false);
+  assert.deepEqual(verify.data.altered,['PART4_PRICE_PROPOSAL_DRAFT.docx']);
+  assert.equal((await call(`/api/reviews/${result.id}/files/PART4_PRICE_PROPOSAL_DRAFT.docx`)).status,409);
+  assert.equal((await call('/api/reviews/'+result.id,'DELETE')).status,200);
+ });
+});
+test('local studio cancellation is authorized, idempotently refuses repeat, and never exposes partial results',{skip:missingDeps},async()=>{
+ await session(async({call})=>{
+  const started=await call('/api/reviews','POST',body());
+  assert.equal(started.status,202);
+  const id=started.data.id;
+  const cancelling=await call(`/api/reviews/${id}/cancel`,'POST');
+  assert.equal(cancelling.status,202);
+  assert.equal(cancelling.data.state,'cancelling');
+  // Cancelling can finish before the next HTTP request; either way no second cancel is allowed.
+  assert.equal((await call(`/api/reviews/${id}/cancel`,'POST')).status,409);
+  const outcome=await poll(call,id);
+  assert.equal(outcome.state,'cancelled');
+  assert.equal(outcome.error,'REVIEW_CANCELLED');
+  assert.deepEqual(outcome.files,[]);
+  assert.equal((await call(`/api/reviews/${id}/files/PART4_PRICE_PROPOSAL_DRAFT.docx`)).status,404);
+  assert.equal((await call('/api/reviews/'+id,'DELETE')).status,200);
+  assert.equal((await call(`/api/reviews/${id}/verify`)).status,404);
+ });
+});
+test('local studio requires token and local origin for cancellation',{skip:missingDeps},async()=>{
+ await session(async({call,url})=>{
+  const started=await call('/api/reviews','POST',body());
+  const id=started.data.id;
+  assert.equal((await call(`/api/reviews/${id}/cancel`,'POST',null,{token:'bad'})).status,401);
+  assert.equal((await call(`/api/reviews/${id}/cancel`,'POST',null,{origin:'https://unsafe.invalid'})).status,403);
+  // Cancel and join task before shutting down the session.
+  const cancelled=await call(`/api/reviews/${id}/cancel`,'POST');
+  assert.equal(cancelled.status,202);
+  assert.equal((await poll(call,id)).state,'cancelled');
+ });
+});
+
+test('cancelling an already running Python process stops it before exposing results',
+ {skip:missingDeps||process.platform==='win32'},async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'suhail-cancel-test-'));
+ const executable=path.join(dir,'slow-python');
+ await writeFile(executable,'#!/usr/bin/env python3\nimport time\ntime.sleep(60)\n');
+ await chmod(executable,0o700);
+ const studio=createStudioServer({workspace:dir,python:executable});
+ const {port}=await studio.start(),url=`http://127.0.0.1:${port}`;
+ const call=async(route,method='GET',body)=>{
+  const response=await fetch(url+route,{
+   method,headers:{'x-suhail-local-token':studio.token,
+    ...(method!=='GET'?{origin:url}:{}),
+    ...(body?{'content-type':'application/json'}:{})},
+   ...(body?{body:JSON.stringify(body)}:{})
+  });
+  return {status:response.status,data:await response.json()};
+ };
+ try{
+  const started=await call('/api/reviews','POST',body());
+  assert.equal(started.status,202);
+  let active;
+  for(let i=0;i<100;i++){
+   active=(await call('/api/reviews/'+started.data.id)).data;
+   if(active.phase==='running_offline_pipeline')break;
+   await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  assert.equal(active.phase,'running_offline_pipeline');
+  const cancelling=await call(`/api/reviews/${started.data.id}/cancel`,'POST');
+  assert.equal(cancelling.status,202);
+  let result;
+  for(let i=0;i<80;i++){
+   result=(await call('/api/reviews/'+started.data.id)).data;
+   if(result.state==='cancelled')break;
+   await new Promise(resolve=>setTimeout(resolve,30));
+  }
+  assert.equal(result.state,'cancelled');
+  assert.deepEqual(result.files,[]);
+  assert.equal((await call(`/api/reviews/${started.data.id}/verify`)).status,404);
+ }finally{
+  await studio.close();
+  await rm(dir,{recursive:true,force:true});
+ }
+});
+
+
+test('cloud tender handoff must match local tender and company before acceptance',{skip:missingDeps},async()=>{
+ await session(async({call})=>{
+  const valid=body();valid.handoff=buildTenderHandoff({
+   id:valid.input.tender.id,title:valid.input.tender.title,
+   issuer:valid.input.tender.issuer,governorate:valid.input.tender.governorate,
+   closing_date:valid.input.tender.deadline,source_name:'fixture',source_url:null
+  },valid.input.company.id);
+  const wrongTender=structuredClone(valid);wrongTender.handoff.tender.id='SPOOF-9';
+  assert.equal((await call('/api/reviews','POST',wrongTender)).data.error,'HANDOFF_CONTEXT_MISMATCH');
+  const wrongCompany=structuredClone(valid);wrongCompany.handoff.company_id='OTHER_CO';
+  assert.equal((await call('/api/reviews','POST',wrongCompany)).data.error,'HANDOFF_CONTEXT_MISMATCH');
+  const official=structuredClone(valid);official.handoff.authority='approved';
+  assert.equal((await call('/api/reviews','POST',official)).status,400);
+  const started=await call('/api/reviews','POST',valid);
+  assert.equal(started.status,202);
+  const job=await poll(call,started.data.id);
+  assert.equal(job.state,'completed');
+  const file=await call('/api/reviews/'+job.id+'/files/EVIDENCE_RECEIPT_REVIEW_ONLY.json');
+  assert.equal(file.status,200);
+  const receipt=file.data;
+  assert.equal(receipt.handoff.context_only,true);
+  assert.equal(receipt.handoff.source_authenticity_verified,false);
+  assert.match(receipt.handoff.sha256,/^[0-9a-f]{64}$/);
+  assert.equal(receipt.handoff.tender_id,valid.input.tender.id);
+  assert.equal(receipt.handoff.company_id,valid.input.company.id);
  });
 });

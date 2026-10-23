@@ -1,0 +1,21 @@
+{
+  "kind": "suhail_local_review_patch_receipt",
+  "base_zip": "Aqsaalfurat-main (6).zip",
+  "base_zip_sha256": "8d2adb164029194a64263ea8f547e64cc54c9381835ac124e9008e5b1baecb23",
+  "scope": "local tender review studio resilience and proof; no production deployment",
+  "modified": {
+    "README.md": "9a1bbf6bac8599c7c0f400cc49bc430533d914c3b3fa8f3bf003b1d5dfe2884b",
+    "bot/local-studio/server.mjs": "bdb6ef6cfcb5f472a1689026427abce5d39bcf8087f99ecc3d02b6714f8f75b9",
+    "bot/local-studio/studio.js": "bc098c3a1aa7365f301b426a3cddc5c59c49ef67760b1000e13bb389d1b6ad23",
+    "bot/local-studio/style.css": "7ca88d7b767cb373740b6371429d3bf0fabf56810d2c9ecb8cb17427453c4d11",
+    "docs/SUHAIL_LOCAL_STUDIO_AR.md": "8249f771b6e42f05d32774a6c12ac22725f8b24c984efd1e3ac54828237cb5ab",
+    "package.json": "b2020c8fe2aff711a4f0d3ab32b57b2eabc3afc79bceaa97333204cb2b53f75e",
+    "tests/suhail-local-studio.studio.mjs": "0392507edf152e86f348a4d10202b91fb9b2bf5f9db7d74263d7e66d8571c35f"
+  },
+  "added": {
+    "docs/SUHAIL_BEYOND_IDEA_FINAL_BUILD_2026-10-23.log": "ee2094655f4a64e24dceb2b44751484d941bbaab13ed24c459d06cc22c686cde",
+    "docs/SUHAIL_BEYOND_IDEA_FINAL_CHECK_2026-10-23.log": "6f3940de05f7a0e0ded68e712f99908a7bc47b1ec5d31d42025a430c3cf35589",
+    "docs/SUHAIL_BEYOND_IDEA_R2_2026-10-23_AR.md": "92142e81caf6ba8b418226699469cda80325cbc655d76f705573750bdb724fa8"
+  },
+  "note": "SHA-256 tracks local file bytes only, not the provenance or trust of project or tender sources."
+}

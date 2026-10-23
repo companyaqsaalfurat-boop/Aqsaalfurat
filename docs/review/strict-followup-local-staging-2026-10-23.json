@@ -1,0 +1,273 @@
+{
+ "ok": true,
+ "runtime": "wrangler dev --local (workerd) + local D1/KV + Durable Object; agent.ps1 AQSA LIVE region in PowerShell; real factory (drafts only)",
+ "passed": 53,
+ "failed": 0,
+ "checks": [
+  {
+   "group": "setup",
+   "name": "4 review-only migrations apply on local D1",
+   "ok": true
+  },
+  {
+   "group": "setup",
+   "name": "workerd serves the generated worker; laptop proxy up",
+   "ok": true
+  },
+  {
+   "group": "security",
+   "name": "unauthenticated tender read refused",
+   "ok": true
+  },
+  {
+   "group": "security",
+   "name": "legacy KV queue stays OFF (/office/poll)",
+   "ok": true
+  },
+  {
+   "group": "security",
+   "name": "owner session with HttpOnly cookie + CSRF",
+   "ok": true
+  },
+  {
+   "group": "security",
+   "name": "spoken/typed «yes» is never an approval",
+   "ok": true
+  },
+  {
+   "group": "device",
+   "name": "wrong device key refused (401)",
+   "ok": true
+  },
+  {
+   "group": "device",
+   "name": "no device row before a valid signed request",
+   "ok": true
+  },
+  {
+   "group": "device",
+   "name": "signed heartbeat from the real adapter (200)",
+   "ok": true
+  },
+  {
+   "group": "device",
+   "name": "device appears in D1 aqex_devices",
+   "ok": true
+  },
+  {
+   "group": "device",
+   "name": "read-only status job: claim → ack → result",
+   "ok": true
+  },
+  {
+   "group": "device",
+   "name": "only whitelisted laptop fields leave the device",
+   "ok": true
+  },
+  {
+   "group": "cycle",
+   "name": "search finds exactly the tender; manager «ندخل» bound in D1 + gate",
+   "ok": true
+  },
+  {
+   "group": "cycle",
+   "name": "draft job queued only after the bound decision",
+   "ok": true
+  },
+  {
+   "group": "cycle",
+   "name": "adapter tick completes",
+   "ok": true
+  },
+  {
+   "group": "cycle",
+   "name": "each step hit the Worker once: claim, ACK, start, result",
+   "ok": true
+  },
+  {
+   "group": "cycle",
+   "name": "job completed with an unnumbered, unprinted draft",
+   "ok": true
+  },
+  {
+   "group": "cycle",
+   "name": "exactly one draft written; outgoing number untouched",
+   "ok": true
+  },
+  {
+   "group": "cycle",
+   "name": "device receipt archived as reported",
+   "ok": true
+  },
+  {
+   "group": "cycle",
+   "name": "next tick is idle (no re-offer)",
+   "ok": true
+  },
+  {
+   "group": "cycle",
+   "name": "D1 audit holds the decision binding and job transitions",
+   "ok": true
+  },
+  {
+   "group": "revoke",
+   "name": "skip before claim → job refused at claim, nothing runs",
+   "ok": true
+  },
+  {
+   "group": "revoke",
+   "name": "skip between claim and ACK → ACK refused, nothing runs",
+   "ok": true
+  },
+  {
+   "group": "revoke",
+   "name": "leftover «acking» receipt settles without running",
+   "ok": true
+  },
+  {
+   "group": "revoke",
+   "name": "skip between ACK and START → gate refuses start, no side effect",
+   "ok": true
+  },
+  {
+   "group": "revoke",
+   "name": "that job is reported uncertain for human reconciliation, never re-run",
+   "ok": true
+  },
+  {
+   "group": "revoke",
+   "name": "skip after START → the real result is recorded (no fake cancel)",
+   "ok": true
+  },
+  {
+   "group": "revoke",
+   "name": "after the skip a new package for that tender is blocked",
+   "ok": true
+  },
+  {
+   "group": "dup",
+   "name": "same request_id returns the same job (no second job)",
+   "ok": true
+  },
+  {
+   "group": "dup",
+   "name": "that one job runs once",
+   "ok": true
+  },
+  {
+   "group": "dup",
+   "name": "second ACK and second START on a finished job refused (409)",
+   "ok": true
+  },
+  {
+   "group": "dup",
+   "name": "re-posting the same result is idempotent (200); a different result is refused (409)",
+   "ok": true
+  },
+  {
+   "group": "dup",
+   "name": "replayed nonce refused (DEVICE_REPLAY, D1 unique)",
+   "ok": true
+  },
+  {
+   "group": "dup",
+   "name": "stale timestamp and tampered body refused (401)",
+   "ok": true
+  },
+  {
+   "group": "net",
+   "name": "result lost on the way → receipt keeps it (result_pending)",
+   "ok": true
+  },
+  {
+   "group": "net",
+   "name": "next tick delivers it; job completed; draft written once",
+   "ok": true
+  },
+  {
+   "group": "net",
+   "name": "result stored but reply lost → resend is idempotent, completed once",
+   "ok": true
+  },
+  {
+   "group": "net",
+   "name": "START reply lost → no side effect, reported uncertain, never replayed",
+   "ok": true
+  },
+  {
+   "group": "net",
+   "name": "ACK reply lost → laptop never starts; settles as not started",
+   "ok": true
+  },
+  {
+   "group": "net",
+   "name": "no receipt left in a pending state",
+   "ok": true
+  },
+  {
+   "group": "memory",
+   "name": "owner saves and reads a preference",
+   "ok": true
+  },
+  {
+   "group": "memory",
+   "name": "director cannot see the owner preference (per-user isolation)",
+   "ok": true
+  },
+  {
+   "group": "memory",
+   "name": "write without CSRF refused",
+   "ok": true
+  },
+  {
+   "group": "memory",
+   "name": "value outside the allow-list refused",
+   "ok": true
+  },
+  {
+   "group": "memory",
+   "name": "unknown field refused",
+   "ok": true
+  },
+  {
+   "group": "memory",
+   "name": "delete clears it",
+   "ok": true
+  },
+  {
+   "group": "notify",
+   "name": "no session → refused",
+   "ok": true
+  },
+  {
+   "group": "notify",
+   "name": "owner inbox holds job events derived from D1",
+   "ok": true
+  },
+  {
+   "group": "notify",
+   "name": "unread count matches",
+   "ok": true
+  },
+  {
+   "group": "notify",
+   "name": "mark-read needs CSRF and lowers the count",
+   "ok": true
+  },
+  {
+   "group": "notify",
+   "name": "director does not receive the owner job events",
+   "ok": true
+  },
+  {
+   "group": "d1",
+   "name": "no PIN, session or device secret stored in D1",
+   "ok": true
+  },
+  {
+   "group": "d1",
+   "name": "job states summary: completed=6 failed=3 failed(uncertain)=2",
+   "ok": true
+  }
+ ]
+}
