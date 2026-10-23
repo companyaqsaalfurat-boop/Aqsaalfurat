@@ -48,7 +48,10 @@
       <button type="submit" class="ctl send" aria-label="دز">➤</button>
     </form>
     <button type="button" id="homeBtn" class="ctl" title="اطلع من الحالة الحالية وارجع لسُهيل">↩ رجوع</button>
+    <button type="button" id="menuBtn" class="ctl" aria-haspopup="dialog" aria-controls="menu" title="كل الأوامر وباقي الأقسام">☰ كلشي</button>
   </div>
+  <!-- أزرار سريعة: نفس اللي تگوله لسُهيل بالحچي -->
+  <nav id="quick" class="quick" aria-label="أوامر سريعة" hidden></nav>
   <p id="deviceMicStatus" class="visually-hidden" aria-live="polite">المايك مطفي</p>
   <div id="authWall" class="auth-wall" hidden>
     <a href="/suhail-app/login.html" class="btn primary">تسجيل الدخول</a>
@@ -87,10 +90,25 @@
     <p id="dIssuer" class="d-issuer"></p>
     <p id="dDue" class="d-due"></p>
     <dl id="dFields" class="d-fields"></dl>
+    <div id="dActions" class="d-actions" aria-label="أوامر هاي المناقصة"></div>
     <div id="dLinks" class="d-links"></div>
-    <p class="d-note">بيانات قائمة المناقصات من الخادم، مو دراسة ولا موافقة رسمية. گول «حللها» أو «احسب الكلفة».</p>
+    <p class="d-note">بيانات قائمة المناقصات من الخادم، مو دراسة ولا موافقة رسمية. گول «حللها» أو «احسب الكلفة»، أو دوس الأزرار.</p>
   </aside>
 </section>
+
+<!-- «كلشي»: كل أوامر سُهيل كأزرار، وروابط باقي أقسام التطبيق. -->
+<div id="menu" class="menu" role="dialog" aria-modal="true" aria-labelledby="menuTitle" hidden>
+  <div class="menu-card">
+    <header class="menu-head"><h2 id="menuTitle">كلشي بمكان واحد</h2><button type="button" id="menuClose" class="b-close" aria-label="سد">✕</button></header>
+    <p class="menu-note">كل زر يسوي نفس الشي اللي يسويه سُهيل لمّا تحچيه.</p>
+    <div id="menuGroups"></div>
+    <section class="cmd-group" id="menuPages">
+      <h3>باقي الأقسام</h3>
+      <p class="cmd-hint">تنفتح بالتطبيق الكامل، وتدخل بنفس الرمز.</p>
+      <div id="menuLinks" class="cmd-list"></div>
+    </section>
+  </div>
+</div>
 
 <button type="button" id="logout" class="corner" aria-label="تسجيل الخروج" title="تسجيل الخروج" hidden>⏻</button>
 </body></html>

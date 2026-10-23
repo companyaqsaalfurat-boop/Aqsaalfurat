@@ -165,9 +165,15 @@ export default {
     }
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
     if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS);
-    // بطلب حارث (2026-10-23): الرابط الرئيسي = التطبيق الكامل (المناقصات، القرارات، الإشعارات…)، وسُهيل صفحة جوّاه.
-    // الصفحة نفسها عامة؛ كل البيانات تحتاج رمز المكتب أو جلسة.
-    if (request.method === 'GET' && url.pathname === '/') return hqPage();
+    // بطلب حارث (2026-10-23): الرابط الرئيسي يفتح سُهيل وهو يحچي، ومن زر «☰ كلشي» يطلع لباقي التطبيق (/hq).
+    // الصفحة نفسها عامة؛ كل البيانات تحتاج جلسة.
+    if (request.method === 'GET' && url.pathname === '/') {
+      const shell = await liveWorkerFetch(new Request(new URL('/suhail-app/', request.url), request), env, LIVE_ASSETS);
+      const headers = new Headers(shell.headers);
+      headers.set('X-Frame-Options','DENY');
+      if(headers.has('Content-Security-Policy'))headers.set('Content-Security-Policy',headers.get('Content-Security-Policy').replace("frame-ancestors 'self'","frame-ancestors 'none'"));
+      return new Response(shell.body,{status:shell.status,headers});
+    }
     // Deliberately accessed owner-only route. Legacy /hq is retained for compatibility, not navigation.
     if (request.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
       const session = await liveWorkerFetch(new Request(new URL('/api/aqsa/v1/session', request.url), request), env, LIVE_ASSETS);

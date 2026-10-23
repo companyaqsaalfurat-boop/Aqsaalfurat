@@ -8,6 +8,7 @@ import {classifyOfficeCommand,isWakeWord,shouldHandleTranscript} from './office-
 import {greeting} from './dashboard.mjs';
 import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
 import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES} from './board.mjs';
+import {QUICK,commandGroups,tenderCommands,appPages} from './commands.mjs';
 
 const $=id=>document.getElementById(id);
 // داخل التطبيق (إطار من نفس الأصل): الدخول والخروج من التطبيق نفسه، فنشيل زر الخروج ونخلي رابط الدخول يفتح التطبيق.
@@ -77,7 +78,8 @@ async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  role=s.role;$('authWall').hidden=true;$('logout').hidden=embedded;$('controls').hidden=false;
+  if(role!==s.role){role=s.role;paintQuick();}
+  $('authWall').hidden=true;$('logout').hidden=embedded;$('controls').hidden=false;$('quick').hidden=false;
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
   lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
@@ -87,7 +89,7 @@ async function showSession(){
 function lock(){
  role='';stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
  feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
- $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;face('idle');restingCaption();
+ $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;$('quick').hidden=true;closeMenu();face('idle');restingCaption();
 }
 
 // ---------- السمع ----------
@@ -169,10 +171,44 @@ function toggleListening(){
 
 // «↩ رجوع»: يطلع من أي حالة (السمع، الحچي، الشاشة، المناقصة المحددة بالخادم) ويبدي محادثة جديدة.
 function goHome(){
- stopListening();stopSpeech();closeBoard();
+ stopListening();stopSpeech();closeMenu();closeBoard();
  conversationId=crypto.randomUUID();syncedId='';selected=null;results=null;
  $('typeInput').value='';restingCaption();
 }
+
+// ---------- الأزرار: نفس أوامر الحچي ----------
+function commandButton(c){
+ const b=el('button','chip',c.label);b.type='button';
+ b.addEventListener('click',()=>runButton(c));
+ return b;
+}
+function runButton(c){
+ closeMenu();
+ if(c.action==='listen'){toggleListening();return;}
+ if(c.fill){showTyping('كمّل الكتابة ودوس ➤');const i=$('typeInput');i.value=c.fill;setTimeout(()=>i.setSelectionRange(i.value.length,i.value.length),40);return;}
+ void handle(c.say);
+}
+function paintQuick(){
+ const q=$('quick');q.replaceChildren();
+ for(const c of QUICK)q.append(commandButton(c));
+}
+function openMenu(){
+ if(!role)return;
+ const box=$('menuGroups');box.replaceChildren();
+ for(const g of commandGroups(role)){
+  const sec=el('section','cmd-group');sec.append(el('h3','',g.title));
+  const off=g.needsTender&&!selected;
+  if(off)sec.append(el('p','cmd-hint','افتح مناقصة من شاشة المناقصات أول، وهاي الأزرار تشتغل عليها.'));
+  else if(g.needsTender)sec.append(el('p','cmd-hint','على: '+selected.tender.title));
+  const list=el('div','cmd-list');
+  for(const c of g.items){const b=commandButton(c);b.disabled=off;list.append(b);}
+  sec.append(list);box.append(sec);
+ }
+ const links=$('menuLinks');links.replaceChildren();
+ for(const p of appPages(role)){const a=el('a','chip',p.label);a.href=p.href;if(embedded)a.target='_top';links.append(a);}
+ $('menu').hidden=false;$('menuClose').focus({preventScroll:true});
+}
+function closeMenu(){if(!$('menu').hidden){$('menu').hidden=true;$('menuBtn').focus({preventScroll:true});}}
 
 // ---------- الأوامر ----------
 async function handle(text){
@@ -369,6 +405,8 @@ function showDetail(row){
  const fields=[['المحافظة',item.governorate],['الرقم',item.id],['القطاع',item.sector],['المصدر',item.source_name||'غير مذكور'],['التحقق من المصدر',sourceLabel(item)]];
  const dl=$('dFields');dl.replaceChildren();
  for(const [k,v] of fields)dl.append(el('dt','',k),el('dd','',v||'غير متوفر'));
+ const actions=$('dActions');actions.replaceChildren();
+ for(const c of tenderCommands(role))actions.append(commandButton(c));
  const links=$('dLinks');links.replaceChildren();
  for(const [label,href] of documentLinks(item)){const a=el('a','',label);a.href=href;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}
  $('bDetail').hidden=false;
@@ -412,6 +450,9 @@ function toggleFullscreen(){
 $('suhail').addEventListener('click',toggleListening);
 $('typeBox').addEventListener('submit',e=>{e.preventDefault();const t=$('typeInput').value;$('typeInput').value='';void handle(t);});
 $('homeBtn').addEventListener('click',goHome);
+$('menuBtn').addEventListener('click',openMenu);
+$('menuClose').addEventListener('click',closeMenu);
+$('menu').addEventListener('click',e=>{if(e.target===$('menu'))closeMenu();});
 if(embedded){const a=$('authWall').querySelector('a');a.href='/';a.target='_top';}
 $('logout').addEventListener('click',async()=>{try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
 $('bClose').addEventListener('click',closeBoard);
@@ -423,6 +464,7 @@ document.addEventListener('keydown',e=>{
  const typing=/^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||'');
  if(e.key==='/'&&!typing&&role){e.preventDefault();showTyping();return;}
  if(e.key==='Escape'){
+  if(!$('menu').hidden){closeMenu();return;}
   if(!$('bDetail').hidden){closeDetail();setAuto(true);return;}
   if(boardShown()){closeBoard();return;}
   if(isSpeaking)stopSpeech();
