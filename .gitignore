@@ -30,3 +30,6 @@ work/
 
 # Local staging deployment configuration (template is committed, real staging config is not)
 wrangler.staging.jsonc
+
+# Legacy archive is distributed separately; never reintroduce it into the code package.
+أرشيف_قديم/
