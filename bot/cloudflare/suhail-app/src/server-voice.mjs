@@ -85,6 +85,15 @@ export function createServerVoice({fetchImpl=(...a)=>fetch(...a),AudioImpl=globa
    if(!r.ok)throw new Error((await r.json().catch(()=>({})))?.error||'VOICE_FAILED');
    return String((await r.json())?.text||'').trim();
   },
-  finish(){recording?.finish();}
+  finish(){recording?.finish();},
+  // حچي عادي لمّا ماكو أمر مفهوم: الخادم يرد كنص بس (ما ينفذ شي)
+  async chat(text,history=[]){
+   const token=await csrf();
+   const r=await fetchImpl(BASE+'/chat',{method:'POST',credentials:'same-origin',
+    headers:{'content-type':'application/json','x-aqsa-csrf':token},
+    body:JSON.stringify({text:String(text).slice(0,800),history:history.slice(-6)})});
+   if(!r.ok)throw new Error((await r.json().catch(()=>({})))?.error||'VOICE_FAILED');
+   return String((await r.json())?.reply||'').trim();
+  }
  };
 }

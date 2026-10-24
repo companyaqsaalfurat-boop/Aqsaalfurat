@@ -132,8 +132,9 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
        if(!doc)return clarification(body,'ما أگدر أحدد الملف المراد طباعته بأمان.');
        return makeJob(body,identity,'request_print','print_document',doc,'طلب طباعة وثيقة معتمدة','طباعة الوثيقة المحددة بعد مطابقة بصمتها');
      }
-     case 'clarification':return clarification(body,'وضحلي قصدك أكثر، حتى ما أنفذ على ملف غير مقصود.');
-     default:return clarification(body,'ما فهمت الطلب بصورة كافية. وضحلي شتريد بالضبط.');
+     // unknown_intent: ماكو أمر مفهوم؛ الواجهة تكدر تحوّله لحچي عادي (بدون أي تنفيذ)
+     case 'clarification':return clarification(body,'وضحلي قصدك أكثر، حتى ما أنفذ على ملف غير مقصود.',{kind:'unknown_intent'});
+     default:return clarification(body,'ما فهمت الطلب بصورة كافية. وضحلي شتريد بالضبط.',{kind:'unknown_intent'});
    }
  }
  async function turn(bodyInput,identity) {

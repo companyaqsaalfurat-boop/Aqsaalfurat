@@ -79,7 +79,8 @@ JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,go
 - حارث ضاف `OPENAI_API_KEY` (Secret) بوسيط aqsa-bot. الصوت يشتغل لحاله إذا المفتاح موجود؛ `SUHAIL_VOICE=off` يطفيه.
 - الخادم `bot/cloudflare/suhail-voice/voice-api.mjs` (بمسارات سُهيل `/api/aqsa/v1/suhail/voice/status|speak|listen`): جلسة حارث أو المدير + CSRF. الحچي gpt-4o-mini-tts (صوت onyx، تعليمات لهجة عراقية)، السمع gpt-4o-mini-transcribe (عربي + كلمات الشغل). سقف يومي بـ KV: `SUHAIL_VOICE_DAILY_CHARS` (افتراضي 20000 حرف) و`SUHAIL_VOICE_DAILY_CLIPS` (200 مقطع). ماكو تخزين للصوت.
 - الواجهة `suhail-app/src/server-voice.mjs`: دوسة = يسجّل لحد ما تسكت ثانية ونص (أو دوسة ثانية)، والنص يمر بنفس `handle()`. أول دوسة ترحيب. إذا الخادم مطفي يرجع لصوت المتصفح القديم. CSP صار بيه `media-src 'self' blob:`.
-- مفحوص بمتصفح حقيقي (OpenAI وهمي ومايك Chrome الوهمي): ترحيب ← تسجيل ← «اعرض المناقصات» ← الشاشة تنفتح ويرد بالصوت، وبلا أخطاء. `tests/suhail-voice.test.mjs` (7).
+- مفحوص بمتصفح حقيقي (OpenAI وهمي ومايك Chrome الوهمي): ترحيب ← تسجيل ← «اعرض المناقصات» ← الشاشة تنفتح ويرد بالصوت، وبلا أخطاء. `tests/suhail-voice.test.mjs` (8).
+- **الحچي العادي (بعد شكوى حارث «اگله شلونك يگول وضح قصدك»):** المنفّذ صار يعلّم «ما فهمت» بـ `data.kind='unknown_intent'`، والواجهة تدزه لـ `/voice/chat` (gpt-4o-mini، `SUHAIL_CHAT_MODEL` يغيّره، سقف `SUHAIL_CHAT_DAILY` افتراضي 300). شخصية سُهيل باللهجة العراقية، قصير، **ما ينفذ شي ولا يخترع أرقام**، ويدل على الأوامر. آخر 12 رسالة بالصفحة بس (user/assistant)، ورسائل «system» من المتصفح تنشال.
 
 ## كود دعوات كهرباء الوسط بدون ذكاء (2026-10-24، فكرة حارث)
 - `bot/laptop/factory/lmd_tender.py`: يقرا «وثائق العطاء القياسية» (pypdf) ← `study` (دراسة وحكم بالقواعد) و`build` (الكتب الثمانية + القسم الرابع + PDF). مجرّب على LMD-13 و16 و17 (نفس النموذج بالضبط).

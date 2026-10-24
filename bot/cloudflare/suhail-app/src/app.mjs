@@ -15,6 +15,7 @@ const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
 // صوت الخادم (OpenAI) إذا مفعّل؛ غيره صوت المتصفح مثل قبل
 const cloud=createServerVoice();
+const chatHistory=[]; // آخر الحچي العادي بهالصفحة بس (ما ينحفظ)
 function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=String(text);return x;}
 const ARM_MS=18000; // بعد ما يخلص سُهيل حچيه، تكدر تكمّل بدون ما تنادي «سهيل» من جديد
 const FEED_PAGES=10, FEED_TTL=15*60000, SCROLL_PX_PER_S=22;
@@ -216,7 +217,7 @@ function toggleListening(){
 
 // «↩ رجوع»: يطلع من أي حالة (السمع، الحچي، الشاشة، المناقصة المحددة بالخادم) ويبدي محادثة جديدة.
 function goHome(){
- stopListening();stopSpeech();closeBoard();
+ stopListening();stopSpeech();closeBoard();chatHistory.length=0;
  conversationId=crypto.randomUUID();syncedId='';selected=null;results=null;
  $('typeInput').value='';restingCaption();
 }
@@ -267,6 +268,14 @@ async function submit(text){
   if(result.kind==='tender_list'){syncedId='';await showResults(result.items,result.total);}
   else if(result.kind==='idle')closeBoard();
   // ماكو بطاقات: تفاصيل النتيجة (التحليل، الكلفة، الحالة) تنقرا بعد جواب الخادم
+  // ماكو أمر مفهوم: إذا صوت الخادم مفعّل، سُهيل يحچي عادي بدل «وضحلي قصدك»
+  if(r?.data?.kind==='unknown_intent'&&cloud.enabled){
+   try{
+    const reply=await cloud.chat(text,chatHistory);
+    if(reply){chatHistory.push({role:'user',content:text},{role:'assistant',content:reply});
+     if(chatHistory.length>12)chatHistory.splice(0,chatHistory.length-12);say(reply);return;}
+   }catch{}
+  }
   const details=result.kind==='tender_list'||result.kind==='idle'?'':spokenSummary(insightModel(r.data));
   say(String(r.speech_text||'ما وصلني رد من الخادم.')+(details?' '+details:''));
   if(r.job?.job_id)watchJob(r.job.job_id);
