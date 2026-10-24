@@ -86,7 +86,8 @@ JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,go
 - `bot/laptop/factory/lmd_tender.py`: يقرا «وثائق العطاء القياسية» (pypdf) ← `study` (دراسة وحكم بالقواعد) و`build` (الكتب الثمانية + القسم الرابع + PDF). مجرّب على LMD-13 و16 و17 (نفس النموذج بالضبط).
   - `python lmd_tender.py study وثائق.pdf --json f.json`
   - `python lmd_tender.py build وثائق.pdf --config cfg.json --templates <كتب حزمة سابقة> --out <مجلد> --pdf-out`
-  - cfg: `estimate` ("stated" المكتوبة / "liquidity" من نسبة السيولة / رقم)، `markup_pct`، `origin`، `delivery_days`، `origin_certificate`، `tests`، `similar_work` (مفتاح من `data/aqsa_facts.json`)، `outgoing_start`، `date`، `unit_prices` (اختياري).
+  - cfg: `estimate` ("stated" المكتوبة / "liquidity" من نسبة السيولة / رقم)، `markup_pct`، `origin`، `delivery_days`، `origin_certificate`، `tests`، `similar_work` (مفتاح من `data/aqsa_facts.json`، أو `"mop"` = كتاب معايير وزارة التخطيط لما ماكو عمل منجز والتخمينية دون 5 مليار؛ `mop_items`/`mop_reason` اختياري)، `outgoing_start`، `date`، `unit_prices` (اختياري).
+- معايير الوزارة بـ `data/mop_criteria.json` (الشرائح الثلاث)، والعقود غير المنجزة (`completed: false`) ما تنحسب عمل مماثل. الدراسة تقترح "mop" لحالها.
 - يوكف ويگول بدل ما يخمّن: وثيقة مو بالنموذج (`NotLmd` ← الذكاء أو Claude)، تناقض التخميني ويه السيولة (لازم `estimate`)، بند ماله سعر مرجعي (`data/lmd_reference_prices.json` أو `unit_prices`).
 - الأسعار المفردة تتوزع بنسب الأسعار المرجعية ومجموعها = التخميني × النسبة بالضبط (يتقرّب لأقرب مبلغ تكدر توصله الكميات، يرجّع `total_before_rounding`).
 - القوالب (كتب LMD-16 لأقصى الفرات) مو بالريبو لأنها بيها الحساب المصرفي: `git show b941166:"مناقصات/LMD-16_.../كتب_وورد/..."` أو من الأرشيف. اللابتوب ما بيه أمر يشغّله بعد (الخطوة الجاية: أمر ثابت بالمكتبة).

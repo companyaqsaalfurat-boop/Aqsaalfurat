@@ -22,6 +22,7 @@ from tafqit import tafqit  # noqa: E402
 
 FACTS = HERE / 'data' / 'aqsa_facts.json'
 REF_PRICES = HERE / 'data' / 'lmd_reference_prices.json'
+MOP = HERE / 'data' / 'mop_criteria.json'
 BIDI = dict.fromkeys(map(ord, '‎‏‪‫‬‭‮⁦⁧⁨⁩'))
 
 
@@ -141,6 +142,15 @@ def load_facts():
     return json.loads(FACTS.read_text(encoding='utf-8'))
 
 
+def mop_tier(est):
+    """شريحة معايير وزارة التخطيط لعقود التجهيز حسب الكلفة التخمينية."""
+    if not est or not MOP.exists():
+        return None
+    m = json.loads(MOP.read_text(encoding='utf-8'))
+    tier = next(t for t in m['supply_tiers'] if t['max'] is None or est < t['max'])
+    return {**tier, 'letter': m['letter'], 'liquidity': est * tier['liquidity_pct'] // 100}
+
+
 def checks(f, estimate=None):
     """يرجّع (التناقضات، ملاحظات الأهلية)."""
     contradictions, notes = [], []
@@ -155,7 +165,15 @@ def checks(f, estimate=None):
     if est:
         need = est * f['similar_pct'] // 100
         facts = load_facts()
-        best = max(facts.get('similar_works', []), key=lambda w: w['value'], default=None)
+        done = [w for w in facts.get('similar_works', []) if w.get('completed', True)]
+        best = max(done, key=lambda w: w['value'], default=None)
+        tier = mop_tier(est)
+        if not best and tier and tier['similar_pct'] is None:
+            notes.append(f'ماكو عمل مماثل منجز، بس التخمينية {tier["label"]}: حسب كتاب وزارة التخطيط '
+                         f'({tier["letter"]["number"]}) ما يتطلب عمل مماثل، والسيولة {tier["liquidity_pct"]}% '
+                         f'= {tier["liquidity"]:,}. نرفق كتاب المعايير (similar_work: "mop").')
+        elif not best:
+            notes.append(f'العمل المماثل المطلوب ≥ {need:,} ({f["similar_pct"]}%). ماكو عمل مماثل منجز ← ما يغطي.')
         if best:
             ok = best['value'] >= need
             notes.append(f'العمل المماثل المطلوب ≥ {need:,} ({f["similar_pct"]}%). أكبر عقد عندنا: '
@@ -364,7 +382,8 @@ def build(f, cfg, templates, out):
              'الفنية. والضمان التشغيلي (365) يوماً بعد تسليم آخر وجبة.',
              ('ونقدم شهادات الفحوصات الروتينية لكامل الكمية مصادقاً عليها من طرف ثالث، والفحوصات النوعية '
               'من مختبر معتمد. ' if cfg.get('tests') else '') +
-             'وجدول مطابقة المواصفات' + (' وكتاب العمل المماثل مرفقان' if cfg.get('similar_work') else
+             'وجدول مطابقة المواصفات' + (' وكتاب معايير الأعمال المماثلة مرفقان' if cfg.get('similar_work') == 'mop' else
+                                          ' وكتاب العمل المماثل مرفقان' if cfg.get('similar_work') else
                                           ' مرفق') + ' بهذا العرض.']
     for p, t in zip(body, texts):
         _set_text(p, t)
@@ -452,7 +471,33 @@ def build(f, cfg, templates, out):
 
     # 8) العمل المماثل (من ثوابت الشركة)
     sw = cfg.get('similar_work')
-    if sw:
+    if sw == 'mop':
+        tier = mop_tier(est)
+        if not tier or tier['similar_pct'] is not None:
+            raise ValueError(f'كتاب معايير الوزارة ينفع بس للتخمينية دون 5 مليار، وهاي {est:,}.')
+        L = tier['letter']
+        names = '، '.join(it['name'] for it in items)
+        d = docx.Document(templates / '3_تعهد.docx')
+        _replace_all(d, common)
+        _set_text(_para(d, 'م/'), 'م/ معايير الأعمال المماثلة والسيولة المالية')
+        _set_text(_para(d, 'بمناسبة اشتراكنا'),
+                  f'إشارة إلى الدعوة المباشرة المرقمة {no} ({title})، وبما أن الكلفة التخمينية للدعوة البالغة '
+                  f'({est:,}) دينار عراقي هي {tier["label"]}، واستناداً إلى كتاب وزارة التخطيط / دائرة العقود '
+                  f'الحكومية العامة المرقم ({L["number"]}) في {L["date"]} م/ {L["subject"]}، والجدول رقم (2) '
+                  'المرفق به الخاص بالمعايير القانونية والمالية المعتمدة في الوثيقة القياسية لعقود التجهيز، فإن المعايير '
+                  f'الواجب اعتمادها للعقود التي كلفتها التخمينية {tier["label"]} هي:')
+        pts = [p for p in d.paragraphs if p.text.strip()[:2] in ('1-', '2-', '3-', '4-')]
+        lines = [f'1- الخبرة التخصصية (الأعمال المماثلة): {tier["similar_rule"]}، والمواد المطلوبة في هذه الدعوة '
+                 f'({cfg.get("mop_items", names)}) ' + cfg.get('mop_reason', 'مواد اعتيادية وليست ذات طبيعة خاصة.'),
+                 f'2- السيولة النقدية: مبلغ الكلفة التخمينية × ({tier["liquidity_pct"]}%)، أي ({tier["liquidity"]:,}) دينار عراقي.',
+                 '3- الحسابات الختامية: غير مطلوبة.',
+                 '4- معدل الإيراد السنوي: غير مطلوب.']
+        for p, line in zip(pts, lines):
+            _set_text(p, line)
+        _set_text(_para(d, 'وهذا تعهد'), 'عليه نرجو التفضل باعتماد المعايير أعلاه عند تقييم عطائنا. '
+                  'مرفق طياً نسخة من كتاب وزارة التخطيط والجدول رقم (2).')
+        d.save(out / '8_العمل_المماثل.docx')
+    elif sw:
         w = next(x for x in facts['similar_works'] if x['key'] == sw)
         d = docx.Document(templates / '3_تعهد.docx')
         _replace_all(d, common)
@@ -566,8 +611,8 @@ def main(argv=None):
     ap.add_argument('--data', help='مجلد aqsa_facts.json وlmd_reference_prices.json (الافتراضي data جنب الكود)')
     a = ap.parse_args(argv)
     if a.data:
-        global FACTS, REF_PRICES
-        FACTS, REF_PRICES = Path(a.data) / FACTS.name, Path(a.data) / REF_PRICES.name
+        global FACTS, REF_PRICES, MOP
+        FACTS, REF_PRICES, MOP = (Path(a.data) / x.name for x in (FACTS, REF_PRICES, MOP))
     try:
         f = extract(read_text(a.pdf))
     except NotLmd as e:

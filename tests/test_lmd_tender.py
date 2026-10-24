@@ -72,6 +72,16 @@ class Extract(unittest.TestCase):
         with self.assertRaises(ValueError):    # البناء يوكف إذا ما انحدد التخميني
             lmd.build(self.f, {'date': '25/10/2026'}, '/nonexistent', '/tmp/lmd-test-out')
 
+    def test_mop_criteria_when_no_completed_similar_work(self):
+        # عقد المشراق قيد التنفيذ، فماكو عمل منجز؛ تحت 5 مليار ← كتاب معايير الوزارة والسيولة 20%
+        _, notes = lmd.checks(self.f, 4419912500)
+        mop = [n for n in notes if 'وزارة التخطيط' in n]
+        self.assertEqual(len(mop), 1)
+        self.assertIn('883,982,500', mop[0])
+        self.assertNotIn('ما يغطي', ' '.join(notes))
+        self.assertEqual(lmd.mop_tier(6_000_000_000)['similar_pct'], 60)
+        self.assertEqual(lmd.mop_tier(12_000_000_000)['liquidity'], 12_000_000_000)
+
     def test_not_lmd_document(self):
         with self.assertRaises(lmd.NotLmd):
             lmd.extract('دعوة لمديرية بلدية كركوك بدون وثائق قياسية')
