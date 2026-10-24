@@ -5,7 +5,7 @@ export const AQSA_REFERENCE = Object.freeze({
   {
    "authorized_representatives": [],
    "documents": [],
-   "email": "companyaqsaalfurat@gmail.com",
+   "email": "info@aqsaalfurat.com",
    "factory_key": "أقصى الفرات",
    "id": "aqsa-alfurat",
    "legal_name": "أقصى الفرات للمقاولات والتجارة العامة وتجهيز وتنصيب الطاقة المتجددة وخدمات التنظيف الموقعي والنقل العام محدودة المسؤولية",
@@ -407,7 +407,7 @@ export const AQSA_REFERENCE = Object.freeze({
  "quotes": [],
  "schema_version": 1,
  "sources": {
-  "bot/laptop/factory/seed.py": "fa7fba48300be9c785be9d5b130bff52f5398512492d6b6e01b77e279e7050c4",
+  "bot/laptop/factory/seed.py": "6725056a5cab5d8e25b603c20f6c3dc142a5af8ca22cfedc5e074f316165d886",
   "أسعار/أسعار مرجعية.md": "8096f959e58b53c4c11917c0f3e38944da553f2c11e29db1fcddfb9839b14429"
  },
  "suppliers": [
