@@ -91,13 +91,15 @@ const FEED_MAX = 40;
 const NEW_MAX = 200;    // آخر المناقصات الجديدة (للجرس وشارة «جديد» بالتطبيق)
 const UPLOAD_MAX = 15 * 1024 * 1024; // رفع base64 بطلب واحد (نفس حد البوت)
 const BIG_MAX = 150 * 1024 * 1024;    // الملف المقطّع من الموقع
-const PART_MAX = 20 * 1024 * 1024;    // KV حده 25 ميغا للقيمة
-const PART_COUNT = Math.ceil(BIG_MAX / PART_MAX);
+const PART_MAX = 20 * 1024 * 1024;    // حد الخادم للقطعة: أقل من سقف KV
+const BROWSER_PART = 16 * 1024 * 1024; // الموقع يرفع بهذا القياس (أقل من PART_MAX)
+const PART_COUNT = Math.ceil(BIG_MAX / BROWSER_PART); // 150MB = 10 أجزاء، مو 8
 const BAD_PIN_LIMIT = 10;
 
 const OFFICE_CMDS = {
   print: '🖨️ اطبع صفحة تجربة',
   printfile: '🖨️ اطبع ملف',
+  inboxfile: '📥 استلام ملف للمراجعة بدون طباعة',
   tender: '📦 مناقصة جديدة',
   shutdown: '⏻ طفّي اللابتوب',
   restart: '🔄 إعادة تشغيل اللابتوب',
@@ -114,8 +116,8 @@ const OFFICE_CMDS = {
 };
 
 // أوامر يكدر البوت يدزها للابتوب
-const PUSH_CMDS = ['print', 'shutdown', 'restart', 'sleep', 'lock', 'text', 'printfile', 'tender', 'docs', 'status', 'voice', 'volup', 'voldown', 'volmute'];
-const FILE_CMDS = ['printfile', 'tender', 'voice'];
+const PUSH_CMDS = ['print', 'shutdown', 'restart', 'sleep', 'lock', 'text', 'printfile', 'inboxfile', 'tender', 'docs', 'status', 'voice', 'volup', 'voldown', 'volmute'];
+const FILE_CMDS = ['printfile', 'inboxfile', 'tender', 'voice'];
 const PC_OPS = ['roots', 'ls', 'find', 'get', 'put', 'mkdir', 'copy', 'pdf', 'print', 'tender', 'check', 'docs',
   'status', 'printers', 'zip', 'log', 'office'];
 // الأوامر الحساسة: وصفها يطلع لصاحب البوت قبل الموافقة
@@ -383,6 +385,15 @@ async function liveLaptop(env, op, args, source, who) {
   return { ok: true, id: r.jobId, now: Date.now(), seen };
 }
 
+// A staging upload is NOT a print job or a tender automation request.
+const REVIEW_UPLOAD_EXT = /\.(?:pdf|doc|docx|xls|xlsx|txt|jpg|jpeg|png|zip)$/i;
+const PRINT_UPLOAD_EXT = /\.(?:pdf|doc|docx|xls|xlsx|txt|jpg|jpeg|png)$/i;
+function validOfficeFileName(name,cmd){
+ return typeof name==='string' && name.length>0 && name.length<=160 &&
+  !/[\/\\\u0000-\u001f\u007f]/.test(name) &&
+  (cmd==='inboxfile'?REVIEW_UPLOAD_EXT:cmd==='printfile'?PRINT_UPLOAD_EXT:
+   cmd==='tender'?/\.(?:xlsx|json)$/i:null)?.test(name)===true;
+}
 /** ملف base64 (من البوت أو الجلسة) ينحفظ بـ KV برقم ملف، حتى المهمة تحمل الرقم بس. */
 async function saveB64File(env, b64) {
   let bytes;
@@ -729,6 +740,8 @@ async function officeUpload(request, env) {
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
   if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
+  if(data.cmd!=='voice'&&!validOfficeFileName(data.name,data.cmd))
+    return json({ok:false,error:'UNSUPPORTED_OR_UNSAFE_FILE_NAME'},400);
   const name = String(data.name || 'ملف').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
   if (data.cmd === 'tender' && !/\.(xlsx|json)$/i.test(name)) return json({ ok: false, error: 'xlsx only' }, 400);
   if (typeof data.b64 !== 'string' || !data.b64) return json({ ok: false, error: 'no file' }, 400);
@@ -742,14 +755,18 @@ async function officeUpload(request, env) {
   const cmd = { cmd: data.cmd, text: '', chat: '', name };
   cmd.file = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   await env.OFFICE_KV.put(cmd.file, bytes, { expirationTtl: FILE_TTL });
+  let sent=null;
   if (!legacyKvQueueEnabled(env)) {
-    const sent = await liveLaptop(env, data.cmd, { file: cmd.file, name: name.replace(/[\u0000-\u001f]/g, '_'), size: bytes.length }, 'site', 'الموقع');
+    sent = await liveLaptop(env, data.cmd, { file: cmd.file, name: name.replace(/[\u0000-\u001f]/g, '_'), size: bytes.length }, 'site', 'الموقع');
     if (!sent.ok) return json(sent, 503);
   } else await enqueue(env, cmd);
   await addFeed(env, 'cmd', '🌐 ' + OFFICE_CMDS[data.cmd] + ': ' + name);
   if (data.cmd !== 'voice') await tellOwner(env, '🖥️ الموقع\n' + OFFICE_CMDS[data.cmd] + ': ' + name);
   const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
-  return json({ ok: true, seen, now: Date.now() });
+  return json({ ok: true, seen, now: Date.now(),
+    id: sent?.id??null,
+    awaiting_approval:!!sent?.awaiting_approval,
+    queued:true,printed:false });
 }
 
 /** قطعة من ملف كبير. المعرّف يسويه الموقع (f + حروف صغيرة وأرقام). */
@@ -784,7 +801,10 @@ async function officeCommit(request, env) {
   if (!data || FILE_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
   const id = String(data.id || ''), parts = Number(data.parts), size = Number(data.size);
   if (!/^f[a-z0-9]{8,24}$/.test(id) || !Number.isInteger(parts) || parts < 1 || parts > PART_COUNT) return json({ ok: false, error: 'bad id' }, 400);
-  if (!(size > 0) || size > BIG_MAX) return json({ ok: false, error: 'too big' }, 413);
+  if (!Number.isSafeInteger(size) || size<=0 || size>BIG_MAX) return json({ok:false,error:'too big'},413);
+  if(size>parts*PART_MAX || size<parts)return json({ok:false,error:'INCONSISTENT_SIZE'},400);
+  if(data.cmd!=='voice'&&!validOfficeFileName(data.name,data.cmd))
+    return json({ok:false,error:'UNSUPPORTED_OR_UNSAFE_FILE_NAME'},400);
   const name = String(data.name || 'ملف').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
   if (data.cmd === 'tender' && !/\.(xlsx|json)$/i.test(name)) return json({ ok: false, error: 'xlsx only' }, 400);
   // نتأكد كل القطع موجودة (list ما يقرأ المحتوى)
@@ -793,15 +813,19 @@ async function officeCommit(request, env) {
   for (let i = 0; i < parts; i++) if (!have.has(id + '.' + i)) return json({ ok: false, error: 'missing part ' + i }, 409);
   await env.OFFICE_KV.put('m:' + id, JSON.stringify({ parts, size }), { expirationTtl: FILE_TTL });
   const cmd = { cmd: data.cmd, text: '', chat: '', name, file: id };
+  let sent=null;
   if (!legacyKvQueueEnabled(env)) {
-    const sent = await liveLaptop(env, data.cmd, { file: id, name: name.replace(/[\u0000-\u001f]/g, '_'), size }, 'site', 'الموقع');
+    sent = await liveLaptop(env, data.cmd, { file: id, name: name.replace(/[\u0000-\u001f]/g, '_'), size }, 'site', 'الموقع');
     if (!sent.ok) return json(sent, 503);
   } else await enqueue(env, cmd);
   const mb = (size / 1048576).toFixed(1);
   await addFeed(env, 'cmd', '🌐 ' + OFFICE_CMDS[data.cmd] + ': ' + name + ' (' + mb + ' ميغا)');
   await tellOwner(env, '🖥️ الموقع\n' + OFFICE_CMDS[data.cmd] + ': ' + name + ' (' + mb + ' ميغا)');
   const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
-  return json({ ok: true, seen, now: Date.now() });
+  return json({ ok: true, seen, now: Date.now(),
+    id: sent?.id??null,
+    awaiting_approval:!!sent?.awaiting_approval,
+    queued:true,printed:false });
 }
 
 // ---------------------------------------------------------------- منصة المناقصات (itp.iq)
