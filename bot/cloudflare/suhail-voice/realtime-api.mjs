@@ -23,7 +23,7 @@ export function createRealtimeApi({env,kv,verifySession,fetchImpl=fetch,now=()=>
    if(!['owner','director'].includes(who?.role))throw new ApiError('FORBIDDEN',403);
    if(path===BASE+'/status'){
     if(req.method!=='GET')throw new ApiError('METHOD_NOT_ALLOWED',405);
-    return json({enabled:enabled(),model:REALTIME_MODEL,max_seconds:600,idle_seconds:60});
+    return json({enabled:enabled(),model:REALTIME_MODEL,idle_seconds:60});
    }
    if(req.method!=='POST')throw new ApiError('METHOD_NOT_ALLOWED',405);
    if(!enabled())throw new ApiError('REALTIME_NOT_CONFIGURED',503);
@@ -40,11 +40,6 @@ export function createRealtimeApi({env,kv,verifySession,fetchImpl=fetch,now=()=>
    }
    if(req.headers.get('content-type')?.split(';')[0]!=='application/sdp')throw new ApiError('SDP_REQUIRED',415);
    const sdp=await boundedText(req,MAX_SDP);if(!sdp.startsWith('v=0\r\n')&&!sdp.startsWith('v=0\n'))throw new ApiError('INVALID_SDP',400);
-   const key=`voice:rtc-starts:${new Date(now()).toISOString().slice(0,10)}:${who.userId}`;
-   const used=Number(await kv.get(key))||0;
-   if(used>=3)throw new ApiError('VOICE_DAILY_LIMIT',429);
-   // KV is a best-effort guard; not an atomic quota or financial spending limit.
-   await kv.put(key,String(used+1),{expirationTtl:3*86400});
    const config={type:'realtime',model:REALTIME_MODEL,output_modalities:['audio'],max_output_tokens:2048,
     instructions:'أنت صوت سُهيل في شركة أقصى الفرات. احچِ باللهجة العراقية بهدوء وباختصار. اقرأ النص الذي يرسله التطبيق كما هو، ولا تضف معلومات أو تدّعي تنفيذ أي إجراء. أوامر المكتب يقررها خادم الشركة حصراً.',
     tools:[],audio:{input:{transcription:{model:'gpt-4o-mini-transcribe',language:'ar'},turn_detection:{type:'server_vad',create_response:false,interrupt_response:true,silence_duration_ms:650}},output:{voice:'marin'}}};

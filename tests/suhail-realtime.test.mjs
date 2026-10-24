@@ -21,9 +21,11 @@ test('auth, CSRF, role, feature flag, storage and SDP limits fail before provide
  const {api,calls}=setup(opts);assert.equal((await api.fetch(req)).status,status,JSON.stringify(opts));assert.equal(calls.length,0);
  }
 });
-test('daily starts are reserved before paid calls and stop at three',async()=>{
- const {api,calls}=setup();for(let i=0;i<3;i++)assert.equal((await api.fetch(post('/call'))).status,200);
- assert.equal((await api.fetch(post('/call'))).status,429);assert.equal(calls.length,3);
+test('voice has no daily session cap, including a previously exhausted counter',async()=>{
+ const {api,calls,data}=setup();data.set('voice:rtc-starts:2026-10-24:u1','999');
+ for(let i=0;i<5;i++)assert.equal((await api.fetch(post('/call'))).status,200);
+ assert.equal(calls.length,5);assert.equal(data.get('voice:rtc-starts:2026-10-24:u1'),'999');
+ const r=await api.fetch(new Request(BASE+'/status'));assert.equal('max_seconds' in await r.json(),false);
 });
 test('hangup is bound to the originating login session; no arbitrary provider calls',async()=>{
  const {api,calls}=setup();const r=await api.fetch(post('/call'));const id=r.headers.get('x-aqsa-call-id');

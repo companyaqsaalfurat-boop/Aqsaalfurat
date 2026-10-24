@@ -13,7 +13,7 @@ export function createRealtimeVoice({fetchImpl=fetch,media=globalThis.navigator?
  async function hangup(s){if(!s.callId||s.ending)return;s.ending=true;try{const r=await fetchImpl(BASE+'/end',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'content-type':'application/json','x-aqsa-csrf':s.csrf},body:JSON.stringify({call_id:s.callId})});if(!r.ok)onError('REALTIME_END_UNCONFIRMED');}catch{onError('REALTIME_END_UNCONFIRMED');}}
  function stop(){
   generation++;const s=current;current=null;if(!s)return;
-  s.closed=true;clearTimer(s.idle);clearTimer(s.max);clearTimer(s.setup);
+  s.closed=true;clearTimer(s.idle);clearTimer(s.setup);
   for(const t of s.stream?.getTracks()||[])t.stop();
   try{s.dc?.close();s.pc?.close();s.audio?.pause();if(s.audio)s.audio.srcObject=null;}catch{}
   void hangup(s);onState('idle');
@@ -75,7 +75,7 @@ export function createRealtimeVoice({fetchImpl=fetch,media=globalThis.navigator?
     s.pc.onconnectionstatechange=()=>{if(live(s)&&['failed','disconnected','closed'].includes(s.pc.connectionState)){stop();onError('REALTIME_DISCONNECTED');}};
     for(const t of s.stream.getAudioTracks())s.pc.addTrack(t,s.stream);
     s.dc=s.pc.createDataChannel('oai-events');s.dc.onmessage=e=>{void event(s,e.data);};
-    s.dc.onopen=()=>{if(!live(s))return;s.connected=true;clearTimer(s.setup);idle(s);s.max=setTimer(stop,600000);onState('listening');speak('هلا بيك، آني سهيل، سامعك. شتريد نسوي؟');};
+    s.dc.onopen=()=>{if(!live(s))return;s.connected=true;clearTimer(s.setup);idle(s);onState('listening');speak('هلا بيك، آني سهيل، سامعك. شتريد نسوي؟');};
     const offer=await s.pc.createOffer();if(!live(s))return;await s.pc.setLocalDescription(offer);
     s.csrf=await csrf();if(!live(s))return;
     const r=await fetchImpl(BASE+'/call',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/sdp','x-aqsa-csrf':s.csrf},body:offer.sdp});
