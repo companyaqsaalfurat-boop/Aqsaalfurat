@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10253a">
+<meta name="robots" content="noindex,nofollow">
+<title>سُهيل | مركز الملفات والطباعة</title>
+<link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/suhail-app/files.css">
+<script type="module" src="/suhail-app/src/files.mjs"></script>
+</head>
+<body>
+<header class="topbar">
+ <div class="brand"><div class="brand-bubble">س</div><div><strong>سُهيل</strong><span>أقصى الفرات / إدارة المكتب</span></div></div>
+ <a href="/suhail-app/" class="back">↩ رجوع للمساعد</a>
+</header>
+<main>
+ <div class="intro">
+  <div class="eyebrow">SUHAIL / OFFICE OPERATIONS</div>
+  <h1>مركز الملفات <em>والطباعة</em></h1>
+  <p>مساحتين منفصلتين حتى نعرف بالضبط شنو راح يصير بكل ملف. الرفع وحده ما يطبع ولا يعتمد ولا يقدّم مناقصة.</p>
+ </div>
+ <div id="sessionNotice" class="notice" role="status">جاري التحقق من جلسة سُهيل…</div>
+ <section class="connector" aria-label="توصيل جهاز الطابعة">
+  <div><strong>اتصال مكتب الشركة</strong><p>أدخل رمز المكتب المصرّح بيه لهذا التشغيل فقط. ما ينحفظ بالمتصفح ولا ينرسل إلا إلى خدمة الموقع.</p></div>
+  <div class="connect-controls"><label for="officePin">رمز المكتب</label><input id="officePin" type="password" autocomplete="off" spellcheck="false" placeholder="رمز الصلاحية" maxlength="128"><button id="forgetPin" type="button">مسح الرمز</button></div>
+ </section>
+ <div class="cards">
+  <section class="panel" aria-labelledby="inboxTitle">
+   <div class="panel-top"><span class="num">01</span><span class="chip">للمراجعة فقط</span></div>
+   <div class="glyph" aria-hidden="true">⇧</div>
+   <h2 id="inboxTitle">ارفع ملفات الدعوة والمناقصة</h2>
+   <p>اختار ملفاتك أو اسحبها. تنتقل إلى <strong>وارد المراجعة</strong> على جهاز التنفيذ، وما يشتغل عليها المصنع ولا الطابعة تلقائياً.</p>
+   <label class="drop" id="inboxDrop" for="inboxFiles"><span class="drop-icon">＋</span><strong>اختار ملفات أو اسحبهن هنا</strong><small>Word · PDF · Excel · صور · ZIP</small></label>
+   <input id="inboxFiles" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.jpg,.jpeg,.png,.zip" multiple hidden>
+   <ul id="inboxQueue" class="queue" aria-live="polite"></ul>
+   <button type="button" id="inboxSend" class="primary" disabled>رفع الملفات للمراجعة</button>
+  </section>
+  <section class="panel print" aria-labelledby="printTitle">
+   <div class="panel-top"><span class="num">02</span><span class="chip caution">يصدر أمر طباعة</span></div>
+   <div class="glyph" aria-hidden="true">▤</div>
+   <h2 id="printTitle">الطباعة المباشرة</h2>
+   <p>اختار المستند، راجع اسمه وعدد ملفاته، وبعدها أكّد إرسال أمر طباعة إلى لابتوب الطابعة المحدد بالخدمة.</p>
+   <label class="drop" id="printDrop" for="printFiles"><span class="drop-icon">＋</span><strong>اختار مستندات للطباعة</strong><small>PDF · Word · Excel · صور · TXT</small></label>
+   <input id="printFiles" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.jpg,.jpeg,.png" multiple hidden>
+   <ul id="printQueue" class="queue" aria-live="polite"></ul>
+   <label class="approval"><input id="printApproval" type="checkbox"> <span>راجعت الملفات وأوافق على إرسالها للطابعة الافتراضية المسجلة على جهاز التنفيذ.</span></label>
+   <button type="button" id="printSend" class="primary gold" disabled>تأكيد إرسال أمر الطباعة</button>
+  </section>
+ </div>
+ <section class="recent-panel" aria-labelledby="recentTitle">
+   <div class="recent-top"><h2 id="recentTitle">متابعة الإرسال</h2><button id="refreshJobs" type="button">↻ فحص حالة المهام</button></div>
+   <p>المهام المعروضة تخص هذه الصفحة فقط. تأكيد استلام مهمة ما يعني خروج الورق من الطابعة.</p>
+   <ul id="jobReceipts" class="queue" aria-live="polite"></ul>
+ </section>
+ <div id="feedback" class="notice soft"  role="status" aria-live="polite">الحد الأعلى 150 ميغابايت لكل ملف، والملفات الكبيرة تنرفع على أجزاء. لا توجد طباعة تلقائية من قسم المراجعة.</div>
+ <section class="limits">
+  <div><strong>150 MB</strong><span>للملف الواحد، مو 15MB</span></div>
+  <div><strong>16 MB</strong><span>كل جزء بالرفع</span></div>
+  <div><strong>صلاحيات</strong><span>رمز المكتب مطلوب</span></div>
+ </section>
+ <p class="disclaimer">إرسال أمر الطباعة لا يعني أن الورقة طلعت فعلياً. حالة المهمة والطابعة تنفحص على لابتوب Windows. هذه الواجهة تتطلب إعداد خدمة Cloudflare ووكيل الجهاز، ولا تعمل كخدمة طباعة على المتصفح وحده.</p>
+</main>
+</body>
+</html>

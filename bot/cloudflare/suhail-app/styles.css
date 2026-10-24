@@ -369,3 +369,7 @@ h1,h2,h3,p{margin:0}
 .d-handoff{margin-top:18px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--paper)}
 .d-handoff .b-tool-btn{max-width:100%;white-space:normal;min-height:43px;height:auto;line-height:1.6;padding:8px 12px}
 .d-handoff p{font-size:12px;line-height:1.8;color:var(--muted);margin:8px 0 0;overflow-wrap:anywhere}
+
+/* R8: matching navigation links use the same surface as section buttons. */
+.main-nav a.nav-item{text-decoration:none;display:flex;align-items:center;gap:10px;color:inherit}
+.quick-actions a.quick-action{text-decoration:none;color:inherit}

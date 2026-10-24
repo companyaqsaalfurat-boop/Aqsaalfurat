@@ -27,6 +27,9 @@ $headers = @{ 'X-Office-Pin' = $cfg.pin }
 $printDir = $cfg.printFolder
 $doneDir = Join-Path $printDir 'انطبع'
 $failDir = Join-Path $printDir 'ما انطبع'
+# وارد المراجعة منفصل تماماً عن مجلد الطباعة ومجلد المصنع المراقب.
+$inboxDir = Join-Path $dir 'وارد_المراجعة'
+New-Item -ItemType Directory -Force -Path $inboxDir | Out-Null
 New-Item -ItemType Directory -Force -Path $printDir, $doneDir, $failDir | Out-Null
 $logFile = Join-Path $dir 'agent.log'
 $factory = Join-Path $dir 'factory\factory.py'
@@ -161,18 +164,47 @@ function Fetch-File($c) {
 }
 
 # ملف دزّه البوت للطباعة: ينطبع، وبعدين ينحفظ بمجلد «انطبع» أو «ما انطبع»
+# تنزيل وحفظ للمراجعة فقط؛ لا طباعة ولا تشغيل آلي لأي ملف.
+function Save-ReviewInboxFile($c) {
+  $name = Safe-Name $c.name 'مرفق'
+  $ext = [IO.Path]::GetExtension($name).ToLowerInvariant()
+  if (@('.pdf','.doc','.docx','.xls','.xlsx','.txt','.jpg','.jpeg','.png','.zip') -notcontains $ext) {
+    throw 'نوع مرفق المراجعة غير مسموح'
+  }
+  $tmp = Fetch-File $c
+  $unique = [guid]::NewGuid().ToString('N')
+  $target = Join-Path $inboxDir ($unique + '-' + $name)
+  try {
+    if (-not (Test-Path -LiteralPath $tmp -PathType Leaf)) { throw 'الملف النازل ناقص' }
+    if ($null -ne $c.size -and (Get-Item -LiteralPath $tmp).Length -ne [long]$c.size) {
+      throw 'حجم الملف لا يطابق الطلب'
+    }
+    # لا overwrite لمسودات الشركة أو مرفقات المراجعات القديمة.
+    Move-Item -LiteralPath $tmp -Destination $target -ErrorAction Stop
+    $stored = Get-Item -LiteralPath $target -ErrorAction Stop
+    $digest = (Get-FileHash -LiteralPath $target -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+    Report ('📥 وصل ملف للمراجعة بدون طباعة: ' + $name) $c.chat
+    return @{ saved = $true; bytes = [long]$stored.Length; sha256 = $digest; printed = $false }
+  } catch {
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue }
+    throw
+  }
+}
+
 function Print-BotFile($c) {
   $name = Safe-Name $c.name 'ملف'
-  $stamp = Get-Date -Format 'yyyyMMdd-HHmm-'
+  $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-'
+  $unique = [guid]::NewGuid().ToString('N')
   $tmp = Fetch-File $c
   try {
     Print-File $tmp
-    Move-Item -LiteralPath $tmp -Destination (Join-Path $doneDir ($stamp + $name)) -Force
-    Report ("🖨️ انطبع: $name" + (Printer-Note)) $c.chat
+    Move-Item -LiteralPath $tmp -Destination (Join-Path $doneDir ($stamp + $unique + '-' + $name)) -ErrorAction Stop
+    Report ("🖨️ أُرسل أمر طباعة للبرنامج: $name (تحقق من طابور Windows وخروج الورق)" + (Printer-Note)) $c.chat
   } catch {
     Log "print failed $name : $_"
-    Move-Item -LiteralPath $tmp -Destination (Join-Path $failDir ($stamp + $name)) -Force -ErrorAction SilentlyContinue
-    Report "⚠️ ما انطبع: $name (انحط بمجلد «ما انطبع» باللابتوب)" $c.chat
+    Move-Item -LiteralPath $tmp -Destination (Join-Path $failDir ($stamp + $unique + '-' + $name)) -ErrorAction SilentlyContinue
+    Report "⚠️ تعذر تأكيد أمر الطباعة أو أرشفته: $name. تحقق من طابور Windows قبل إعادة الإرسال." $c.chat
   }
 }
 
@@ -677,6 +709,7 @@ function Run-Command($c) {
   switch ($c.cmd) {
     'pc'        { Run-Pc $c }
     'printfile' { Print-BotFile $c }
+    'inboxfile' { Save-ReviewInboxFile $c }
     'printpath' {
       $p = Allowed-Path $c.path
       Print-File $p
@@ -897,9 +930,9 @@ $LiveNeedsStart = @('draft_tender_request')   # مسودة الحزمة تتأك
 $LivePcOps = @('roots', 'ls', 'find', 'get', 'put', 'mkdir', 'copy', 'pdf', 'print', 'tender', 'check', 'docs', 'status', 'printers', 'log', 'zip', 'office',
   'install', 'default_printer', 'clear_queue', 'close_word', 'screenshot', 'wake_time', 'open_url', 'update')
 $LiveButtons = @{ print_test = 'print'; shutdown = 'shutdown'; restart = 'restart'; sleep = 'sleep'; lock = 'lock'; text = 'text'
-  printfile = 'printfile'; printpath = 'printpath'; voice = 'voice'; volup = 'volup'; voldown = 'voldown'; volmute = 'volmute'
+  printfile = 'printfile'; inboxfile = 'inboxfile'; printpath = 'printpath'; voice = 'voice'; volup = 'volup'; voldown = 'voldown'; volmute = 'volmute'
   report_status = 'status'; report_docs = 'docs' }
-$LiveFileOps = @('put', 'tender', 'printfile', 'voice')
+$LiveFileOps = @('put', 'tender', 'printfile', 'inboxfile', 'voice')
 $LiveResultMax = 60000
 $LiveDraftKeys = @('tender_id', 'company_id', 'company_key', 'decision_id', 'binding_hash', 'title', 'number', 'entity', 'closing')
 
@@ -1149,7 +1182,11 @@ function Live-Laptop($p, $ctx) {
       $a | Add-Member -NotePropertyName local -NotePropertyValue $tmp -Force
     }
     if ($LiveButtons.ContainsKey($op)) {
-      Run-Command @{ cmd = $LiveButtons[$op]; text = "$($a.text)"; chat = "$($a.chat)"; name = "$($a.name)"; path = "$($a.path)"; local = $tmp }
+      $execution = Run-Command @{ cmd = $LiveButtons[$op]; text = "$($a.text)"; chat = "$($a.chat)"; name = "$($a.name)"; path = "$($a.path)"; local = $tmp; size = $a.size }
+      if ($op -eq 'inboxfile') {
+        if (-not $execution -or -not $execution.saved) { throw 'لم يتم إثبات حفظ مرفق المراجعة' }
+        return @{ op = $op; data = $execution }
+      }
       if ($op -eq 'printfile' -or $op -eq 'voice') { $tmp = $null }   # Run-Command نقله لمجلد «انطبع» أو «انشغل»
       return @{ op = $op; data = @{ done = $true } }
     }
