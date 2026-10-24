@@ -1,3 +1,4 @@
+import {createVoiceApi} from '../suhail-voice/voice-api.mjs';
 import {D1Store} from '../aqsa-executor/d1-store.mjs';
 import {createOptInOpenAIClassifier} from '../aqsa-executor/openai-classifier.mjs';
 import {sha256} from '../aqsa-executor/crypto.mjs';
@@ -212,7 +213,7 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
  if(path==='/aqsa-live'||path==='/suhail-app')return Response.redirect(new URL(path+'/',request.url),302);
  if(path.startsWith('/aqsa-live/')||path.startsWith('/suhail-app/')){
   const asset=assets[path];if(!asset||request.method!=='GET')return json({error:'NOT_FOUND'},404);
-  return new Response(asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(self), geolocation=()','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'"}});
+  return new Response(asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(self), geolocation=()','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'"}});
  }
  const companies=companyList(env);
  if(!env.AQSA_LIVE_DB||!env.OFFICE_KV||!env.AQSA_SESSION_SECRET||!env.AQSA_COMPANY_ID||!env.AQSA_LIVE_ORIGIN||!companies.length)return json({error:'LIVE_NOT_CONFIGURED'},503);
@@ -323,6 +324,7 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
    knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db):null,
    bridgeToExistingUi:env.SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED==='1',
+   voiceApi:createVoiceApi({env,kv,verifySession:auth.verify}),
    enabledNotifications:env.SUHAIL_NOTIFICATIONS_V2_ENABLED==='1',
    notificationEngine
    // Apply optional D1 migrations in isolated staging before enabling.

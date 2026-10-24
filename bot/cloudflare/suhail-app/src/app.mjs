@@ -9,9 +9,12 @@ import {greeting} from './dashboard.mjs';
 import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
 import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES} from './board.mjs';
 import {buildTenderHandoff} from './review-handoff.mjs';
+import {createServerVoice} from './server-voice.mjs';
 
 const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
+// صوت الخادم (OpenAI) إذا مفعّل؛ غيره صوت المتصفح مثل قبل
+const cloud=createServerVoice();
 function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=String(text);return x;}
 const ARM_MS=18000; // بعد ما يخلص سُهيل حچيه، تكدر تكمّل بدون ما تنادي «سهيل» من جديد
 const FEED_PAGES=10, FEED_TTL=15*60000, SCROLL_PX_PER_S=22;
@@ -58,11 +61,24 @@ function say(text){
  const output=String(text||'').trim().slice(0,1200);
  if(!output)return;
  stopSpeech();caption(output,{says:true});
+ if(cloud.enabled){
+  speakingText=output;isSpeaking=true;face('speaking');
+  const mine=()=>speakingText===output;
+  cloud.speak(output,{onEnd:()=>{
+   if(!mine())return;
+   isSpeaking=false;speakingText='';voiceArmedUntil=Date.now()+ARM_MS;face(micRequested?'listening':'idle');restLater();
+  }}).catch(()=>{if(!mine())return;isSpeaking=false;speakingText='';browserSay(output);});
+  return;
+ }
+ browserSay(output);
+}
+function browserSay(output){
  if(!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance){restLater(12000);return;}
  speech.prime();speakingText=output;
  if(!speech.speak(output)){speakingText='';restLater(12000);}
 }
 function stopSpeech(){
+ cloud.stop();
  speech.stop();
  if(globalThis.speechSynthesis){try{speechSynthesis.cancel();}catch{}}
  isSpeaking=false;speakingText='';face(micRequested?'listening':'idle');
@@ -85,7 +101,7 @@ async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  role=s.role;$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
+  role=s.role;void cloud.check();$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
   lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
@@ -93,7 +109,7 @@ async function showSession(){
  }catch{lock();return false;}
 }
 function lock(){
- role='';stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
+ role='';cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
  feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
  $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;updateSessionUi(false);face('idle');restingCaption();
 }
@@ -162,8 +178,31 @@ function welcome(){
  say(role==='director'?'هلا بيك أستاذ حسين، نورت المكتب. آني سهيل، حاضر وياك. شتريد نسوي اليوم؟':
   'هلا حارث، نورت المكتب. آني سهيل، حاضر وياك. شتريد نسوي اليوم؟');
 }
+// دوسة = يسمعك لحد ما تسكت، والنص يروح لنفس طريق الأوامر. ماكو كلمة «سهيل» لازمة.
+async function cloudListen(){
+ stopSpeech();face('listening');caption('سامعك… احچي، ولمّا تسكت أفهمك');micStatus('سُهيل يسمعك');
+ let words='';
+ try{words=await cloud.listen();}
+ catch(e){
+  face('idle');micStatus('المايك مطفي');
+  if(e?.name==='NotAllowedError'||e?.name==='SecurityError'){showTyping('ما گدرت أفتح المايك. اسمح للمايك من إعدادات الموقع، أو اكتبلي.');return;}
+  caption(e?.message==='VOICE_DAILY_LIMIT'?'خلص حد الصوت لليوم. اكتبلي، وباچر يرجع.':'ما وصلني الصوت. دوس عليّ وعيد، أو اكتبلي.');
+  return;
+ }
+ micStatus('المايك مطفي');
+ if(!role)return;
+ if(!words){face('idle');caption('ما سمعت شي. دوس عليّ واحچي.');return;}
+ face('thinking');caption('«'+words+'»');
+ await handle(words);
+}
 function toggleListening(){
  if(!role){location.assign('/suhail-app/login.html');return;}
+ if(cloud.canRecord()){
+  cloud.prime();
+  if(cloud.recording){cloud.finish();return;}
+  if(!welcomed&&!isSpeaking){welcomed=true;welcome();return;}
+  void cloudListen();return;
+ }
  if(isSpeaking){stopSpeech();return;}
  if(micRequested){stopListening();restingCaption();return;}
  if(!canListen()){
