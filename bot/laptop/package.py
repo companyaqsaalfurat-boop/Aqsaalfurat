@@ -24,7 +24,11 @@ def version():
 
 
 def factory_files():
-    return sorted((HERE / "factory").glob("*.py"))
+    return sorted((HERE / "factory").glob("*.py")) + sorted((HERE / "factory" / "data").glob("*.json"))
+
+
+def _arc(f):
+    return str(f.relative_to(HERE)).replace("\\", "/")
 
 
 def install_zip(out=None):
@@ -33,7 +37,7 @@ def install_zip(out=None):
         for name in INSTALL_FILES:
             z.write(HERE / name, "AqsaOffice/" + name)
         for f in factory_files():
-            z.write(f, "AqsaOffice/factory/" + f.name)
+            z.write(f, "AqsaOffice/" + _arc(f))
     return out
 
 
@@ -43,7 +47,7 @@ def update_zip(out=None):
         for name in UPDATE_FILES:
             z.write(HERE / name, name)
         for f in factory_files():
-            z.write(f, "factory/" + f.name)
+            z.write(f, _arc(f))
     return out
 
 

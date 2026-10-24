@@ -558,7 +558,7 @@ function Pc-Op($c) {
 
 # ------------------------------------------------------------ التحديث عن بعد
 
-# الملفات اللي يبدّلها التحديث بس: agent.ps1 وVERSION وfactory\*.py (launcher.ps1 والإعدادات ما تتغير)
+# الملفات اللي يبدّلها التحديث بس: agent.ps1 وVERSION وfactory\*.py وfactory\data\*.json (launcher.ps1 والإعدادات ما تتغير)
 function Copy-Program($from, $to) {
   New-Item -ItemType Directory -Force -Path $to | Out-Null
   foreach ($f in @('agent.ps1', 'VERSION')) {
@@ -570,6 +570,13 @@ function Copy-Program($from, $to) {
     $fdst = Join-Path $to 'factory'
     New-Item -ItemType Directory -Force -Path $fdst | Out-Null
     Get-ChildItem -LiteralPath $fsrc -Filter '*.py' -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $fdst $_.Name) -Force }
+    # بيانات كود المناقصات (ثوابت الشركة والأسعار المرجعية)
+    $dsrc = Join-Path $fsrc 'data'
+    if (Test-Path -LiteralPath $dsrc) {
+      $ddst = Join-Path $fdst 'data'
+      New-Item -ItemType Directory -Force -Path $ddst | Out-Null
+      Get-ChildItem -LiteralPath $dsrc -Filter '*.json' -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $ddst $_.Name) -Force }
+    }
   }
 }
 
