@@ -487,6 +487,16 @@ def build(f, cfg, templates, out):
             'outgoing': nums, 'delivery_days': days, 'over_max_days': over}
 
 
+def _footer_email(x):
+    """مربع الإيميل بتذييل الترويسة: الإيميل الجديد أقصر، فنضيّق المربع شوية (حتى ما يغطي «الالكتروني»
+    ويبقى غاطي الإيميل القديم المطبوع بصورة الترويسة) ونخلي الإيميل يمين يم العنوان."""
+    def fix(m):
+        a = m.group(0).replace('cx="1690370"', 'cx="1560000"')
+        return re.sub(r'(<w:txbxContent><w:p [^>]*><w:pPr>)', r'\1<w:jc w:val="right"/>', a, count=1)
+    return re.sub(r'<wp:anchor (?:(?!</wp:anchor>).)*?cx="1690370"(?:(?!</wp:anchor>).)*?@aqsaalfurat\.com'
+                  r'(?:(?!</wp:anchor>).)*?</wp:anchor>', fix, x, flags=re.S)
+
+
 def _xml_numbers(path, pairs, number):
     tmp = path.with_suffix('.tmp')
     with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zout:
@@ -498,6 +508,8 @@ def _xml_numbers(path, pairs, number):
                     x = x.replace(a, b)
                 if number:
                     x = re.sub(r'العدد: ?\d{3}', f'العدد: {number}', x)
+                if item.filename.startswith('word/footer'):
+                    x = _footer_email(x)
                 data = x.encode('utf-8')
             zout.writestr(item, data)
     tmp.replace(path)
