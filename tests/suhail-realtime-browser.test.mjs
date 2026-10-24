@@ -54,8 +54,11 @@ test('interruption discards stale answers and cancels current audio',async()=>{
  await s.event({type:'response.created',response:{id:'late',metadata:{aqsa_revision:'0'}}});assert.ok(s.peer.sent.some(x=>x.type==='response.cancel'&&x.response_id==='late'));
  s.rtc.stop();
 });
-test('idle and duration timers stop audio rather than reconnecting silently',async()=>{
- for(const ms of [60000,600000]){const s=setup();await s.rtc.check();await s.rtc.start();const timer=[...s.timers.values()].find(x=>x.ms===ms);assert.ok(timer);timer.fn();await tick();assert.ok(s.tracks[0].stopped);assert.equal(s.rtc.active,false);}
+test('idle stops the microphone but there is no ten-minute call cutoff',async()=>{
+ const s=setup();await s.rtc.check();await s.rtc.start();
+ assert.ok(![...s.timers.values()].some(x=>x.ms===600000));
+ const idle=[...s.timers.values()].find(x=>x.ms===60000);assert.ok(idle);idle.fn();await tick();
+ assert.ok(s.tracks[0].stopped);assert.equal(s.rtc.active,false);
 });
 test('out-of-order delayed transcripts never execute an obsolete office command or drop the latest',async()=>{
  const commands=[];const s=setup({onCommand:async text=>{commands.push(text);return 'جواب '+text;}});

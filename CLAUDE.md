@@ -77,7 +77,7 @@ JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,go
 
 ## صوت سُهيل من OpenAI (2026-10-24)
 - حارث ضاف `OPENAI_API_KEY` (Secret) بوسيط aqsa-bot. الصوت يشتغل لحاله إذا المفتاح موجود؛ `SUHAIL_VOICE=off` يطفيه.
-- الخادم `bot/cloudflare/suhail-voice/voice-api.mjs` (بمسارات سُهيل `/api/aqsa/v1/suhail/voice/status|speak|listen`): جلسة حارث أو المدير + CSRF. الحچي gpt-4o-mini-tts (صوت onyx، تعليمات لهجة عراقية)، السمع gpt-4o-mini-transcribe (عربي + كلمات الشغل). سقف يومي بـ KV: `SUHAIL_VOICE_DAILY_CHARS` (افتراضي 20000 حرف) و`SUHAIL_VOICE_DAILY_CLIPS` (200 مقطع). ماكو تخزين للصوت.
+- الخادم `bot/cloudflare/suhail-voice/voice-api.mjs` (بمسارات سُهيل `/api/aqsa/v1/suhail/voice/status|speak|listen`): جلسة حارث أو المدير + CSRF. الحچي gpt-4o-mini-tts (صوت onyx، تعليمات لهجة عراقية)، السمع gpt-4o-mini-transcribe (عربي + كلمات الشغل). حدود الحروف والمقاطع اليومية ألغيت بطلب حارث في 2026-10-24. ماكو تخزين للصوت.
 - الواجهة `suhail-app/src/server-voice.mjs`: دوسة = يسجّل لحد ما تسكت ثانية ونص (أو دوسة ثانية)، والنص يمر بنفس `handle()`. أول دوسة ترحيب. إذا الخادم مطفي يرجع لصوت المتصفح القديم. CSP صار بيه `media-src 'self' blob:`.
 - مفحوص بمتصفح حقيقي (OpenAI وهمي ومايك Chrome الوهمي): ترحيب ← تسجيل ← «اعرض المناقصات» ← الشاشة تنفتح ويرد بالصوت، وبلا أخطاء. `tests/suhail-voice.test.mjs` (7).
 
@@ -245,5 +245,5 @@ JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,go
 
 ## المحادثة الصوتية المباشرة (2026-10-24، موافقة حارث)
 - `suhail-voice/realtime-api.mjs` + `suhail-app/src/realtime-voice.mjs`: SDP عبر الخادم، والمفتاح ما يطلع للمتصفح، وRealtime Mini يقرأ نتيجة مسار المكتب المعتمد؛ السمع العربي عبر mini-transcribe.
-- دوسة تبدأ/توقف؛ إخفاء الصفحة/الخروج/60 ثانية خمول/10 دقائق يوقف المايك. 3 بدايات يومياً لكل مستخدم عبر KV (حاجز تقريبي، مو حد مالي صارم). `SUHAIL_REALTIME=off` يرجع لمسار المقاطع القديم.
+- دوسة تبدأ/توقف؛ إخفاء الصفحة/الخروج/60 ثانية خمول يوقف المايك. بطلب حارث أُلغي سقف الجلسات اليومي وحد العشر دقائق؛ عدادات الاستخدام القديمة لا تؤثر. `SUHAIL_REALTIME=off` يرجع لمسار المقاطع القديم.
 - التفاصيل وحدود الفحص: `docs/SUHAIL_REALTIME_VOICE_AR.md`. يلزم تجربة المستخدم للمايك الحقيقي واللهجة والاتصال بالمزود.

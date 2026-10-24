@@ -26,7 +26,7 @@ const realtime=createRealtimeVoice({
   try{await handle(text);return realtimeReply.join(' ').slice(0,1200)||'تم تحديث الشاشة.';}
   finally{realtimeReply=null;}
  },
- onError:code=>caption(code==='VOICE_DAILY_LIMIT'?'وصلت حد جلسات الصوت لليوم. تگدر تكتبلي.':code==='REALTIME_END_UNCONFIRMED'?'توقف المايك، لكن ما تأكد إنهاء الجلسة عند المزود.':'تعذّر ربط الصوت المباشر. جرّب مرة ثانية أو اكتبلي.')
+ onError:code=>caption(code==='REALTIME_END_UNCONFIRMED'?'توقف المايك، لكن ما تأكد إنهاء الجلسة عند المزود.':'تعذّر ربط الصوت المباشر. جرّب مرة ثانية أو اكتبلي.')
 });
 function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=String(text);return x;}
 const ARM_MS=18000; // بعد ما يخلص سُهيل حچيه، تكدر تكمّل بدون ما تنادي «سهيل» من جديد
@@ -203,7 +203,7 @@ async function cloudListen(){
  catch(e){
   face('idle');micStatus('المايك مطفي');
   if(e?.name==='NotAllowedError'||e?.name==='SecurityError'){showTyping('ما گدرت أفتح المايك. اسمح للمايك من إعدادات الموقع، أو اكتبلي.');return;}
-  caption(e?.message==='VOICE_DAILY_LIMIT'?'خلص حد الصوت لليوم. اكتبلي، وباچر يرجع.':'ما وصلني الصوت. دوس عليّ وعيد، أو اكتبلي.');
+  caption('ما وصلني الصوت. دوس عليّ وعيد، أو اكتبلي.');
   return;
  }
  micStatus('المايك مطفي');
@@ -218,7 +218,7 @@ async function toggleListening(){
  if(realtime.enabled){
   if(realtime.active){realtime.stop();restingCaption();return;}
   stopSpeech();cloud.finish();pauseRecognition();micRequested=false;welcomed=true;
-  void realtime.start().catch(e=>{face('idle');micStatus('المايك مطفي');caption(e.message==='VOICE_DAILY_LIMIT'?'وصلت حد جلسات الصوت لليوم. اكتبلي أو ارجع باچر.':'ما گدرت أشغّل المحادثة المباشرة. تأكد من إذن المايك ورصيد API، أو اكتبلي.');});return;
+  void realtime.start().catch(e=>{face('idle');micStatus('المايك مطفي');caption('ما گدرت أشغّل المحادثة المباشرة. تأكد من إذن المايك ورصيد API، أو اكتبلي.');});return;
  }
  if(cloud.canRecord()){
   cloud.prime();

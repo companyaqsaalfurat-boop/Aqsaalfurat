@@ -1,6 +1,6 @@
 /**
  * صوت سُهيل عبر OpenAI: السمع (صوت ← نص) والحچي (نص ← صوت).
- * لحارث والمدير بس، بجلسة موثّقة وCSRF، ويه سقف يومي حتى ما يصرف أكثر من المتفق عليه.
+ * لحارث والمدير بس، بجلسة موثّقة وCSRF، بدون سقف استخدام يومي بطلب حارث.
  * يشتغل إذا OPENAI_API_KEY موجود؛ SUHAIL_VOICE=off يطفيه. ماكو تخزين للصوت ولا للنص.
  */
 import {createRealtimeApi} from './realtime-api.mjs';
@@ -28,18 +28,6 @@ export function voiceEnabled(env){
 export function createVoiceApi({env,kv=null,verifySession,fetchImpl=fetch,now=()=>Date.now()}){
  if(typeof verifySession!=='function')throw new Error('CANONICAL_AUTH_REQUIRED');
  const realtime=createRealtimeApi({env,kv,verifySession,fetchImpl,now});
- const limits={
-  chars:Number(env?.SUHAIL_VOICE_DAILY_CHARS)||20000,   // الحچي: ~20 دقيقة باليوم
-  clips:Number(env?.SUHAIL_VOICE_DAILY_CLIPS)||200      // السمع: مقاطع باليوم (كل مقطع لحد دقيقة)
- };
- const day=()=>new Date(now()).toISOString().slice(0,10);
- async function spend(kind,amount){
-  if(!kv)return;              // بدون KV نعتمد على حد OpenAI الشهري
-  const key=`voice:${day()}:${kind}`;
-  const used=Number(await kv.get(key))||0;
-  if(used+amount>limits[kind])throw new ApiError('VOICE_DAILY_LIMIT',429);
-  await kv.put(key,String(used+amount),{expirationTtl:3*86400});
- }
  const auth=req=>verifySession(req,{mutation:req.method!=='GET'}).then(who=>{
   if(!['owner','director'].includes(who?.role))throw new ApiError('FORBIDDEN',403);return who;});
 
@@ -50,7 +38,6 @@ export function createVoiceApi({env,kv=null,verifySession,fetchImpl=fetch,now=()
   let text;try{text=String(JSON.parse(raw)?.text||'').trim();}catch{throw new ApiError('BAD_JSON',400);}
   if(!text)throw new ApiError('TEXT_REQUIRED',400);
   text=text.slice(0,MAX_TEXT);
-  await spend('chars',text.length);
   const res=await fetchImpl('https://api.openai.com/v1/audio/speech',{method:'POST',
    headers:{authorization:'Bearer '+env.OPENAI_API_KEY.trim(),'content-type':'application/json'},
    body:JSON.stringify({model:env.SUHAIL_TTS_MODEL||TTS_MODEL,voice:env.SUHAIL_TTS_VOICE||'onyx',
@@ -67,7 +54,6 @@ export function createVoiceApi({env,kv=null,verifySession,fetchImpl=fetch,now=()
   const audio=await req.arrayBuffer();
   if(!audio.byteLength)throw new ApiError('AUDIO_REQUIRED',400);
   if(audio.byteLength>MAX_AUDIO)throw new ApiError('PAYLOAD_TOO_LARGE',413);
-  await spend('clips',1);
   const form=new FormData();
   form.append('file',new Blob([audio],{type}),'speech.'+EXT[type]);
   form.append('model',env.SUHAIL_STT_MODEL||STT_MODEL);

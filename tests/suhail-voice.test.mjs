@@ -68,17 +68,14 @@ test('no session, no CSRF, or a wrong file type never reach OpenAI',async()=>{
  assert.equal(s.calls.length,0);
 });
 
-test('daily caps stop spending before calling OpenAI',async()=>{
- const {api,calls}=setup({env:{SUHAIL_VOICE_DAILY_CHARS:'10',SUHAIL_VOICE_DAILY_CLIPS:'1'}});
+test('clip voice has no daily cap, including former configured limits',async()=>{
+ const {api,calls,kv}=setup({env:{SUHAIL_VOICE_DAILY_CHARS:'10',SUHAIL_VOICE_DAILY_CLIPS:'1'}});
  const speak=t=>api.fetch(post('/speak',JSON.stringify({text:t}),{'content-type':'application/json'}));
  assert.equal((await speak('12345')).status,200);
- const over=await speak('1234567890');
- assert.equal(over.status,429);
- assert.deepEqual(await over.json(),{error:'VOICE_DAILY_LIMIT'});
+ assert.equal((await speak('1234567890')).status,200);
  const clip=()=>api.fetch(post('/listen',new Uint8Array(3000),{'content-type':'audio/mp4'}));
- assert.equal((await clip()).status,200);
- assert.equal((await clip()).status,429);
- assert.equal(calls.length,2);
+ assert.equal((await clip()).status,200);assert.equal((await clip()).status,200);
+ assert.equal(calls.length,4);assert.equal(kv.m.size,0);
 });
 
 test('status needs a session and reports whether voice is configured',async()=>{
