@@ -3,6 +3,7 @@
  * لحارث والمدير بس، بجلسة موثّقة وCSRF، ويه سقف يومي حتى ما يصرف أكثر من المتفق عليه.
  * يشتغل إذا OPENAI_API_KEY موجود؛ SUHAIL_VOICE=off يطفيه. ماكو تخزين للصوت ولا للنص.
  */
+import {createRealtimeApi} from './realtime-api.mjs';
 import {ApiError,safeError} from '../aqsa-executor/validation.mjs';
 
 const BASE='/api/aqsa/v1/suhail/voice';
@@ -26,6 +27,7 @@ export function voiceEnabled(env){
 
 export function createVoiceApi({env,kv=null,verifySession,fetchImpl=fetch,now=()=>Date.now()}){
  if(typeof verifySession!=='function')throw new Error('CANONICAL_AUTH_REQUIRED');
+ const realtime=createRealtimeApi({env,kv,verifySession,fetchImpl,now});
  const limits={
   chars:Number(env?.SUHAIL_VOICE_DAILY_CHARS)||20000,   // الحچي: ~20 دقيقة باليوم
   clips:Number(env?.SUHAIL_VOICE_DAILY_CLIPS)||200      // السمع: مقاطع باليوم (كل مقطع لحد دقيقة)
@@ -81,6 +83,7 @@ export function createVoiceApi({env,kv=null,verifySession,fetchImpl=fetch,now=()
  }
 
  return {async fetch(request){
+  const rtc=await realtime.fetch(request);if(rtc)return rtc;
   const path=new URL(request.url).pathname;
   if(path!==BASE+'/status'&&path!==BASE+'/speak'&&path!==BASE+'/listen')return null;
   try{

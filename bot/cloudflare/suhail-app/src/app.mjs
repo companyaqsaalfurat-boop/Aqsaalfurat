@@ -9,12 +9,25 @@ import {greeting} from './dashboard.mjs';
 import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
 import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES} from './board.mjs';
 import {buildTenderHandoff} from './review-handoff.mjs';
+import {createRealtimeVoice} from './realtime-voice.mjs';
 import {createServerVoice} from './server-voice.mjs';
 
 const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
 // صوت الخادم (OpenAI) إذا مفعّل؛ غيره صوت المتصفح مثل قبل
 const cloud=createServerVoice();
+let realtimeReply=null,voiceReady=Promise.resolve();
+const realtime=createRealtimeVoice({
+ onState:state=>{isSpeaking=state==='speaking';face(state==='connecting'?'thinking':state);micStatus(state==='idle'?'المايك مطفي':state==='connecting'?'جاري ربط المحادثة المباشرة…':'محادثة مباشرة · دوس على سهيل حتى تطفي المايك');},
+ onText:(text,says)=>caption(text,{says}),
+ onCommand:async text=>{
+  if(busy)return 'طلبك السابق بعده دا ينعالج. انتظر لحظة.';
+  realtimeReply=[];
+  try{await handle(text);return realtimeReply.join(' ').slice(0,1200)||'تم تحديث الشاشة.';}
+  finally{realtimeReply=null;}
+ },
+ onError:code=>caption(code==='VOICE_DAILY_LIMIT'?'وصلت حد جلسات الصوت لليوم. تگدر تكتبلي.':code==='REALTIME_END_UNCONFIRMED'?'توقف المايك، لكن ما تأكد إنهاء الجلسة عند المزود.':'تعذّر ربط الصوت المباشر. جرّب مرة ثانية أو اكتبلي.')
+});
 function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=String(text);return x;}
 const ARM_MS=18000; // بعد ما يخلص سُهيل حچيه، تكدر تكمّل بدون ما تنادي «سهيل» من جديد
 const FEED_PAGES=10, FEED_TTL=15*60000, SCROLL_PX_PER_S=22;
@@ -60,6 +73,8 @@ const speech=createSpeechController({synthesis:globalThis.speechSynthesis,Uttera
 function say(text){
  const output=String(text||'').trim().slice(0,1200);
  if(!output)return;
+ if(realtimeReply){realtimeReply.push(output);caption(output,{says:true});return;}
+ if(realtime.active){caption(output,{says:true});realtime.speak(output);return;}
  stopSpeech();caption(output,{says:true});
  if(cloud.enabled){
   speakingText=output;isSpeaking=true;face('speaking');
@@ -78,6 +93,7 @@ function browserSay(output){
  if(!speech.speak(output)){speakingText='';restLater(12000);}
 }
 function stopSpeech(){
+ realtime.interrupt();
  cloud.stop();
  speech.stop();
  if(globalThis.speechSynthesis){try{speechSynthesis.cancel();}catch{}}
@@ -101,7 +117,7 @@ async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  role=s.role;void cloud.check();$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
+  role=s.role;voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
   lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
@@ -129,6 +145,7 @@ function pauseRecognition(){
  const old=mic;mic=null;if(old){try{old.abort();}catch{}}
 }
 function stopListening(){
+ realtime.stop();
  micRequested=false;voiceArmedUntil=0;pauseRecognition();micStatus('المايك مطفي');
  if(!isSpeaking)face('idle');
 }
@@ -195,8 +212,14 @@ async function cloudListen(){
  face('thinking');caption('«'+words+'»');
  await handle(words);
 }
-function toggleListening(){
+async function toggleListening(){
+ await voiceReady;
  if(!role){location.assign('/suhail-app/login.html');return;}
+ if(realtime.enabled){
+  if(realtime.active){realtime.stop();restingCaption();return;}
+  stopSpeech();cloud.finish();pauseRecognition();micRequested=false;welcomed=true;
+  void realtime.start().catch(e=>{face('idle');micStatus('المايك مطفي');caption(e.message==='VOICE_DAILY_LIMIT'?'وصلت حد جلسات الصوت لليوم. اكتبلي أو ارجع باچر.':'ما گدرت أشغّل المحادثة المباشرة. تأكد من إذن المايك ورصيد API، أو اكتبلي.');});return;
+ }
  if(cloud.canRecord()){
   cloud.prime();
   if(cloud.recording){cloud.finish();return;}
@@ -522,7 +545,7 @@ $('bRefresh').addEventListener('click',async()=>{
 $('suhail').addEventListener('click',toggleListening);
 $('typeBox').addEventListener('submit',e=>{e.preventDefault();const t=$('typeInput').value;$('typeInput').value='';void handle(t);});
 $('homeBtn').addEventListener('click',goHome);
-$('logout').addEventListener('click',async()=>{try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
+$('logout').addEventListener('click',async()=>{realtime.stop();try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
 $('bClose').addEventListener('click',closeBoard);
 $('dClose').addEventListener('click',()=>{closeDetail();setAuto(true);});
 $('dHandoff').addEventListener('click',()=>{if(role)void exportSelectedHandoff();});
@@ -539,9 +562,10 @@ document.addEventListener('keydown',e=>{
  }
 });
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){stopAuto();if(micRequested)pauseRecognition();}
+ if(document.hidden){realtime.stop();stopAuto();if(micRequested)pauseRecognition();}
  else{if(autoPlaying)startAuto();if(micRequested)planRestart(400);if(role)void loadFeed().then(()=>{if(boardShown())paintBoard();});}
 });
+globalThis.addEventListener('pagehide',()=>realtime.stop());
 paintClock();setInterval(paintClock,15000);
 setInterval(()=>{if(role&&boardShown())void loadFeed({force:true}).then(paintBoard);},FEED_TTL);
 setInterval(()=>void checkNotifications(),60000);
