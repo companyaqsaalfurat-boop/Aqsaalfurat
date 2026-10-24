@@ -41,7 +41,7 @@ def _group(n, forms):
     h, r = divmod(n, 100)
     head = HUNDREDS[h]
     if r == 0:
-        return head + ' ' + one                     # مائة ألف
+        return ('مائتا' if h == 2 else head) + ' ' + one   # مائة ألف / مائتا ألف (إضافة)
     if r == 1:
         return (head + ' و' if h else '') + one     # ألف / مائة وألف
     if r == 2:
@@ -74,7 +74,11 @@ def tafqit(amount, currency='دينار عراقي'):
     d = Decimal(str(amount)).quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
     whole = int(d)
     fils = int((d - whole) * 1000)
-    text = number_words(whole) + ' ' + currency
+    words = number_words(whole)
+    for acc, one in (('ملياراً', 'مليار'), ('مليوناً', 'مليون'), ('ألفاً', 'ألف')):
+        if words.endswith(acc):            # مضاف للعملة: «عشرون ألفَ دينار» مو «ألفاً دينار»
+            words = words[:-len(acc)] + one
+    text = words + ' ' + currency
     if fils:
         text += ' و' + number_words(fils) + ' فلساً'
     return text + ' لا غير'

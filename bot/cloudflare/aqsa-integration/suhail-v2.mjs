@@ -17,7 +17,7 @@ const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,provider=null,reasoner=null}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,provider=null,reasoner=null,voiceApi=null}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -37,6 +37,10 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
   createSuhailNotificationApi({engine:notificationEngine,verifySession}):null;
  return {bridgeToExistingUi:enabledBrain&&bridgeToExistingUi,async fetch(request){
   const path=new URL(request.url).pathname;
+  if(path.startsWith('/api/aqsa/v1/suhail/voice/')){
+   if(!voiceApi)return json({error:'SUHAIL_VOICE_NOT_CONFIGURED'},503);
+   return await voiceApi.fetch(request)??json({error:'NOT_FOUND'},404);
+  }
   if(path.startsWith('/api/aqsa/v1/suhail/memory/')){
    if(!memoryApi)return json({error:'SUHAIL_MEMORY_NOT_ENABLED'},503);
    return await memoryApi.fetch(request)??json({error:'NOT_FOUND'},404);
