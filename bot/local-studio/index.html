@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="/style.css"></head>
 <body><div class="shell"><aside class="sidebar">
  <div class="mark"><span class="orb">✦</span><div><strong>سُهيل</strong><small>أقصى الفرات · مساحة مراجعة آمنة</small></div></div>
- <div class="side-title">بيئة العمل</div><nav><a href="#review" aria-current="page">◈ إعداد مسودة مناقصة</a><a href="#runs">▤ نتائج المراجعة</a></nav>
+ <div class="side-title">بيئة العمل</div><nav><a href="#review" aria-current="page">◈ إعداد مسودة مناقصة</a><a href="#runs">▤ نتائج المراجعة</a><a href="#formatter">▣ تنسيق Word / PDF</a></nav>
  <div class="aside-note"><span>● محلي على جهازك فقط</span><p>ماكو إرسال، نشر، طباعة، اعتماد أسعار أو استدعاء ذكاء اصطناعي مدفوع.</p></div>
  </aside><main><header><div><span class="eyebrow">TENDER WORKSPACE / LOCAL</span><h1>من المصدر إلى المسودة، مع دليل لكل خطوة.</h1>
  <p>ارفع ملف الإدخال ومرفقات المناقصة والقالب. سُهيل يدقق المصادر ويولّد مسودة Word <strong>غير معتمدة</strong> أو يشرح النواقص بدون اختلاق.</p></div>
@@ -34,5 +34,29 @@
  <div class="voiceStatus"><button type="button" class="quiet" id="voiceStatus">اسأل عن حالة المراجعة بالصوت</button><span id="voiceStatusText" role="status" aria-live="polite">اختياري؛ قد يرسل المتصفح الكلام لخدمة التعرف الصوتي التابعة له. لا توجد أوامر تنفيذية بالصوت هنا.</span></div>
  <div id="empty" class="empty">بعد معالجة المناقصة، راح تظهر هنا نتيجة التدقيق والملفات الحقيقية للتحميل.</div>
  <div id="results" class="results"></div></section>
+ <section class="workcard" id="formatter"><div class="sectionhead"><div><span class="eyebrow">03 / DOCUMENT STYLE · NO AI</span><h2>رتّب الكتاب بضغطة</h2></div><span class="hint">على لابتوبك فقط · بدون API</span></div>
+ <p>إذا الخط بالكتاب صغير، اختار الحجم ونوع الخط واضغط «رتّب المستند». إذا تختار Word نكبر خطه ونرتب الأسطر ونطلع Word وPDF. وإذا تختار PDF نكبر محتوى الصفحة بدون تغيير نصّه أو صوره. الأصل ما يتغيّر.</p>
+ <form id="formatForm">
+  <div class="fields">
+   <label>الكتاب الأصلي (Word أو PDF نصّي)
+    <span>ملف DOCX أو PDF بحد 8MB. تكبير PDF يحافظ على شكل الصفحة حتى لو كانت مصورة، لكنه لا يحول الصورة إلى نص.</span>
+    <input id="formatSource" type="file" accept=".docx,.pdf" required></label>
+   <label>نوع الخط
+    <select id="formatFont"><option>Arial</option><option selected>Tahoma</option><option>Traditional Arabic</option><option>Amiri</option><option>Noto Naskh Arabic</option><option>DejaVu Sans</option></select></label>
+   <label>حجم الخط
+    <select id="formatSize"><option value="16">16 — أوضح</option><option value="18" selected>18 — واضح جداً</option><option value="20">20 — كبير</option><option value="22">22 — كبير جداً</option></select></label>
+   <label>المسافات بين السطور
+    <select id="formatSpacing"><option value="1.2">متقاربة</option><option value="1.35" selected>متوازنة</option><option value="1.6">مريحة</option></select></label>
+  </div>
+  <div class="format-preset-actions"><button type="button" class="quiet" id="saveFormatPreset">حفظ هذا التنسيق للمرة الجاية</button>
+    <span id="formatPresetNote" class="hint">يمكن حفظ نوع الخط والحجم والمسافات محلياً على هذا الجهاز. لا يُحفظ محتوى المستند.</span></div>
+  <label class="checkfield"><input id="formatBreak" type="checkbox" checked> نزّل النص لسطر جديد بعد <code>:-</code> إذا كان ضمن نفس فقرة الكتاب.</label>
+  <div class="submitrow"><button type="submit" id="formatButton">✦ رتّب المستند الآن</button><span>التنسيق فقط؛ ما نغيّر الأرقام أو تعهدات الشركة أو نعيد صياغة النص.</span></div>
+ </form>
+ <div id="formatError" class="error hidden" role="alert"></div>
+ <div id="formatStatus" class="progress hidden" role="status" aria-live="polite">جارٍ تجهيز النسخة محلياً…</div>
+ <div id="formatResults" class="downloads" aria-live="polite"></div>
+ <p class="hint">تكبير PDF يحافظ على الرسم والصور ولا يغيّر نوع الخط أو مواضع علامات الترقيم؛ خيارات الخط والفواصل مخصصة لـWord. راجع معاينة PDF قبل الاعتماد. ماكو OCR ولا استدعاء ذكاء اصطناعي ضمن هاي الأداة.</p>
+ </section>
  <footer>نسخة مراجعة محلية • الملفات تبقى في مجلد تشغيل محلي إلى أن تحذفها • لا تعدّ هذه المسودات وثائق تقديم رسمية.</footer>
  </main></div><script type="module" src="/studio.js"></script></body></html>

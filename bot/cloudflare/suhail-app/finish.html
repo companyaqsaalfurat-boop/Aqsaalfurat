@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10253a">
+<meta name="robots" content="noindex,nofollow">
+<title>سُهيل | خلّصلي الملف</title>
+<link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/suhail-app/files.css">
+<script type="module" src="/suhail-app/src/finish-file.mjs"></script>
+</head>
+<body>
+<header class="topbar"><div class="brand"><strong>سُهيل</strong></div><a href="/suhail-app/files.html" class="back">↩ مركز الملفات</a></header>
+<main>
+ <section class="finish-panel" id="finishPanel" aria-labelledby="finishTitle">
+  <div class="finish-head">
+   <div><span class="eyebrow">ONE-CLICK OFFICE / PRIVATE LOCAL ENGINE</span>
+    <h2 id="finishTitle">✨ خلّصلي الملف</h2>
+    <p>ارفع Word أو PDF من هذا اللابتوب، اختار تنسيق المدير، وحمّل نسخة جديدة. الأصل ما يتغيّر. التنسيق ما يستهلك API.</p></div>
+   <span class="chip">تنسيق مجاني محلياً</span>
+  </div>
+  <details class="finish-connect">
+   <summary>ربط محرك التنسيق على نفس اللابتوب — مرة لكل جلسة</summary>
+   <p>شغّل <code>npm run studio:local</code> على هذا اللابتوب، وحدد <code>SUHAIL_SITE_ORIGIN</code> بعنوان الموقع التجريبي الدقيق قبل التشغيل. انسخ رمز الاقتران من نافذة التشغيل، ولا تشاركه أو تحفظه داخل الموقع.</p>
+   <div class="finish-grid">
+    <label>منفذ المحرك <input id="finishPort" type="number" min="1024" max="65535" value="8765"></label>
+    <label>رمز الاقتران المحلي <input id="finishToken" type="password" autocomplete="off" spellcheck="false" placeholder="رمز الاستوديو — لا ترسله لأحد"></label>
+   </div>
+   <button id="finishConnect" type="button">فحص الاتصال المحلي</button>
+   <button id="finishDisconnect" type="button">قطع الاتصال</button>
+  </details>
+  <div id="finishStatus" class="notice soft" role="status" aria-live="polite">محرك التنسيق غير متصل. لا تتم معالجة أي مستند حتى تقترن به.</div>
+  <form id="finishForm" class="finish-form">
+   <label>اختر المستند <input id="finishSource" type="file" accept=".docx,.pdf" required></label>
+   <div class="finish-grid">
+    <label>نوع الخط <select id="finishFont"><option>Arial</option><option>Tahoma</option><option>Traditional Arabic</option><option>Amiri</option><option>Noto Naskh Arabic</option><option>DejaVu Sans</option></select></label>
+    <label>حجم الخط <select id="finishSize"><option>16</option><option selected>18</option><option>20</option><option>22</option></select></label>
+    <label>تباعد السطور <select id="finishSpacing"><option value="1.2">عادي</option><option value="1.35" selected>مريح</option><option value="1.6">واسع</option></select></label>
+    <label>العناوين <select id="finishHeadings"><option value="structured" selected>تمييز العناوين والفقرات</option><option value="preserve">الحفاظ على ترتيب الأصل</option></select></label>
+   </div>
+   <label class="finish-choice"><input type="checkbox" id="finishBreak" checked> نزّل النص بعد علامة <code>:-</code> في Word إذا كان آمناً</label>
+   <div class="finish-actions">
+    <button class="primary" id="finishRun" type="submit" disabled>رتّب الملف وطلع Word / PDF</button>
+    <button id="finishSavePreset" type="button">حفظ التنسيق للمرة الجاية</button>
+   </div>
+  </form>
+  <div id="finishResults" class="finish-results" aria-live="polite"></div>
+  <details class="finish-ai">
+   <summary>تحسين الصياغة بالذكاء — اختياري ومدفوع بعد موافقتك</summary>
+   <p>إذا تريد تحسين فقرة من Word، انسخ نصها الأصلي هنا بالضبط. الخادم المحلي يرسل <strong>هذه الفقرة فقط</strong> إلى Claude، وليس المستند كله. لا توجد تكلفة حتى توافق وتضغط طلب الاقتراح. النص المقترح يحتاج مراجعتك قبل إدخاله في نسخة Word جديدة.</p>
+   <label>الفقرة الأصلية (20–1800 حرف) <textarea id="finishAiSource" rows="4" maxlength="1800" placeholder="الصق الفقرة من Word هنا"></textarea></label>
+   <label class="finish-choice"><input id="finishAiConsent" type="checkbox"> أوافق على إرسال هذه الفقرة لمزود الذكاء المدفوع للحصول على اقتراح فقط</label>
+   <button id="finishAiSuggest" type="button" disabled>اطلب اقتراح صياغة</button>
+   <label>اقتراح Claude — راجعه وعدّله قبل الاعتماد <textarea id="finishAiResult" rows="4" maxlength="3000" readonly></textarea></label>
+   <div class="finish-actions">
+    <button id="finishAiApprove" type="button" disabled>اعتماد الصياغة للنسخة الجديدة من Word</button>
+    <button id="finishAiClear" type="button">إلغاء التعديل المقترح</button>
+   </div>
+   <p class="finish-warning">أي اسم أو رقم أو التزام تعاقدي يحتاج تدقيقك. استبدال الفقرة يتم فقط إذا وجدها المحرك مرة واحدة داخل Word وبصيغة آمنة؛ وإلا يرفض بدل إفساد الملف. لا يتم إرسال أو طباعة أي شيء تلقائياً.</p>
+  </details>
+  <p class="finish-note">الربط آمن على العنوان المحدد ورمز جلسة محلي، لكنه يعمل فقط على نفس الكمبيوتر المشغّل للاستوديو. الموبايل أو لابتوب ثاني يحتاجان جسر تنفيذ منفصلاً؛ هذا الإصدار ما يدعي دعمهما. PDF المصوّر يُكبَّر تخطيطه بدون OCR ولا تغيير كلمات. PDF من Word يحتاج LibreOffice محلياً.</p>
+ </section>
+</main>
+</body>
+</html>

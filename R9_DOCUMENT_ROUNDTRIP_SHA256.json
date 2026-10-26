@@ -1,0 +1,15 @@
+{
+  "release": "Suhail R9 review only",
+  "date": "2026-10-26",
+  "files": {
+    "bot/cloudflare/suhail-app/files.html": "79c39aa2a01fce980a29fccec93946f35aeb5078beed77aade19d306f80e7013",
+    "bot/cloudflare/suhail-app/files.css": "85c0e50ae0e37acf74bfa3a3fd0e0c8cc8997eba25e8984fa46f9d5936bdf136",
+    "bot/cloudflare/suhail-app/src/files.mjs": "2bbad64becd398d3a39176408bd8687791555cecc97abb789279c865b1919a90",
+    "bot/cloudflare/suhail-app/src/document-roundtrip.mjs": "b44670593ff49000b1c896f996eb5acac13a03cd6b5da18682d9a96bcff896a1",
+    "bot/cloudflare/aqsa-integration/dev-assets.json": "ef263c9776347a5d36dae4075bd5a79f73edb6ade4b11a5850696fdc63ef3985",
+    "bot/single/worker.js": "75f434337cd823d753d980c2cbc0c6a3338f623ae4465cc8ffa0ea4238ffb96d",
+    "tests/suhail-roundtrip.test.mjs": "8fb4ab487800fececc8aea886995a35910bb6c8883d37411d74e9bc774a932aa",
+    "docs/SUHAIL_DOCUMENT_ROUNDTRIP_R9_AR.md": "4c36144aab2f7e562e70d73b886ab83117ae658d99ab40e6259c773d097cad7a",
+    "docs/SUHAIL_R9_DELIVERY_REPORT_AR.md": "3043b655a81094e7e6d80c5834156b85d2ed165e39dc5166768c13be84ee7f68"
+  }
+}

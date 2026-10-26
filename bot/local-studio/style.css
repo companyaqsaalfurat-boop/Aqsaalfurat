@@ -5,3 +5,13 @@
 .voiceStatus {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 16px}
 .voiceStatus span {font-size:0.86rem;color:var(--muted,#64748b);flex:1;min-width:200px}
 .voiceStatus button:disabled {opacity:0.55;cursor:not-allowed}
+
+/* R11: document style panel */
+.checkfield{display:flex;align-items:center;gap:9px;padding:14px 0;font-weight:650}
+.checkfield input{width:19px;height:19px;accent-color:#2366a0}
+#formatResults button{margin:8px 8px 8px 0;background:#16466e;color:white;border:0;border-radius:10px;padding:10px 16px}
+.format-warning{color:#875717;background:#fff4d8;padding:12px;border-radius:8px}
+#formatter p{line-height:1.8}
+ 
+.format-preset-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:14px}
+.format-preset-actions .hint{flex:1;min-width:180px}
