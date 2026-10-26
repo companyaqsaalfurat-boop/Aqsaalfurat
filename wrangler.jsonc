@@ -1,5 +1,5 @@
 {
-  // نشر الوسيط تلقائي من GitHub (Cloudflare Workers Builds): كل push على فرع الإنتاج ينشر bot/single/worker.js
+  // نشر الوسيط تلقائي من GitHub (Cloudflare Workers Builds): كل push على فرع الإنتاج ينشر bot/single/worker.js (إعادة نشر لـ PR #22، 2026-10-26)
   "name": "aqsa-bot",
   "main": "bot/single/worker.js",
   "compatibility_date": "2025-01-01",
