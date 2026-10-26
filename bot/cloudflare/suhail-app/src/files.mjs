@@ -1,4 +1,7 @@
+import './finish-file.mjs';
+import {mountDriveBrowser} from './drive-browser.mjs';
 import {fileProblem,sendOfficeFile,MAX_FILE_BYTES} from './file-workflow.mjs';
+import {documentProblem,documentFingerprint,makeRoundtripRecord,roundtripComparison,roundtripReceipt} from './document-roundtrip.mjs';
 const $=id=>document.getElementById(id);
 const pin=$('officePin'),state=$('sessionNotice'),feedback=$('feedback');
 let authenticated=false,busy=false;
@@ -19,7 +22,7 @@ async function sessionCheck(){
   const a=document.createElement('a');a.href='/suhail-app/login.html';a.textContent='تسجيل الدخول';
   state.append(message,a);
  }
- render('inboxfile');render('printfile');
+ render('inboxfile');render('printfile');roundtripRender();
 }
 function render(mode){
  const id=mode==='inboxfile'?'inbox':'print',ul=$(id+'Queue');
@@ -131,3 +134,140 @@ $('refreshJobs').addEventListener('click',()=>void refreshJobs());
 $('forgetPin').addEventListener('click',()=>{pin.value='';status('تم مسح الرمز من الصفحة.');});
 window.addEventListener('pagehide',()=>{pin.value='';});
 void sessionCheck();
+
+/* External Word/PDF round trip: no secret or office file saved in browser storage. */
+const documentState={versions:[],actions:[],epoch:0,calculating:false};
+function roundtripStatus(message,error=false){
+ const item=$('roundtripStatus');item.textContent=message;item.classList.toggle('bad',error);
+}
+function currentDocument(){return documentState.versions.at(-1)||null;}
+function downloadFile(file){
+ const url=URL.createObjectURL(file),a=document.createElement('a');
+ a.href=url;a.download=file.name;a.hidden=true;document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function previewPdf(file){
+ if(!file||!file.name.toLowerCase().endsWith('.pdf'))return;
+ const url=URL.createObjectURL(file),link=document.createElement('a');
+ link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.hidden=true;
+ document.body.append(link);link.click();link.remove();
+ roundtripStatus('انفتح طلب معاينة PDF. إذا جهازك ما يدعمها نزّله وافتحه بتطبيق PDF.');
+ setTimeout(()=>URL.revokeObjectURL(url),120000);
+}
+function roundtripRender(){
+ const orig=documentState.versions[0],edited=documentState.versions.at(-1);
+ const hasEdited=documentState.versions.length>1,locked=busy||documentState.calculating;
+ $('roundtripOriginalName').textContent=orig?`${orig.file.name} — ${(orig.file.size/1048576).toFixed(2)} MB`:'ما اخترت ملف بعد.';
+ $('roundtripEditedName').textContent=hasEdited?`${edited.file.name} — نسخة ${edited.record.version}`:'عدّل الملف خارج الموقع، واحفظه، ثم ارفعه هنا.';
+ $('roundtripDownloadOriginal').disabled=!orig||locked;
+ $('roundtripSaveOriginal').disabled=!orig||locked||!authenticated;
+ $('roundtripEdited').disabled=!orig||locked;
+ $('roundtripOriginal').disabled=locked;
+ $('roundtripDownloadEdited').disabled=!hasEdited||locked;
+ $('roundtripPreview').disabled=!hasEdited||locked||edited.record.format!=='pdf';
+ $('roundtripSaveEdited').disabled=!hasEdited||locked||!authenticated;
+ $('roundtripPrint').disabled=!hasEdited||locked||!authenticated||!$('roundtripApproval').checked;
+ $('roundtripReceipt').disabled=!orig||locked;
+ const comparison=hasEdited?roundtripComparison(orig.record,edited.record):null;
+ $('roundtripCompare').textContent=!comparison?'ماكو نسخة معدّلة للمقارنة.':
+  `الأصل: ${orig.record.sha256.slice(0,16)}… | المعدّل: ${edited.record.sha256.slice(0,16)}…\n`+
+  (comparison.identical?'النسختان متطابقتان بايتياً.':'الملف المعدّل مختلف عن الأصل من ناحية المحتوى الثنائي.')+
+  ` فرق الحجم: ${comparison.sizeDelta>=0?'+':''}${comparison.sizeDelta} بايت.`+
+  (comparison.formatChanged?' تنبيه: صيغة الملف تغيرت.':'');
+ const ul=$('roundtripVersions');ul.replaceChildren();
+ for(const version of documentState.versions){
+  const li=document.createElement('li'),span=document.createElement('span'),btn=document.createElement('button');
+  span.textContent=`${version.record.version===0?'الأصل':`تعديل ${version.record.version}`} · ${version.record.name} · ${version.record.sha256.slice(0,12)}…`;
+  btn.textContent='تنزيل';btn.disabled=locked;btn.addEventListener('click',()=>downloadFile(version.file));
+  li.append(span,btn);ul.append(li);
+ }
+}
+async function roundtripAdd(file,isOriginal){
+ const problem=documentProblem(file);
+ if(problem){
+  const labels={UNSUPPORTED_DOCUMENT_TYPE:'الاستوديو يقبل Word وPDF فقط.',FILE_EXCEEDS_150MB:'الملف تجاوز 150 ميغابايت.',EMPTY_FILE:'الملف فارغ.',UNSAFE_FILENAME:'اسم الملف غير آمن.'};
+  roundtripStatus(labels[problem]||`رفض الملف: ${problem}`,true);return;
+ }
+ if(busy||documentState.calculating)return;
+ if(!isOriginal&&!documentState.versions.length){roundtripStatus('اختار الأصل أولاً.',true);return;}
+ if(isOriginal&&documentState.versions.length&&!confirm('راح تبدأ مستند جديد، والنسخ داخل الصفحة الحالية تختفي. تأكد أنك نزّلت النسخ المهمة أو أرسلتها لوارد الشركة.'))return;
+ const epoch=++documentState.epoch;
+ documentState.calculating=true;roundtripRender();
+ roundtripStatus(`جارٍ حساب بصمة سلامة ${file.name}…`);
+ try{
+  const digest=await documentFingerprint(file);
+  if(epoch!==documentState.epoch)return;
+  if(isOriginal){documentState.versions=[];documentState.actions=[];}
+  const version=documentState.versions.length;
+  documentState.versions.push({file,record:makeRoundtripRecord(file,digest,version)});
+  $('roundtripApproval').checked=false;
+  roundtripStatus(version===0?'الأصل جاهز للتنزيل والتعديل.':'رجعت النسخة المعدّلة. افتحها وراجعها قبل أمر الطباعة.');
+ }catch(e){roundtripStatus(`تعذّر فحص الملف: ${e.message}`,true);}
+ finally{documentState.calculating=false;roundtripRender();}
+}
+async function roundtripTransfer(operation){
+ const isOriginal=operation==='original',isPrint=operation==='print';
+ const version=isOriginal?documentState.versions[0]:currentDocument();
+ if(!version||busy||documentState.calculating||!authenticated)return;
+ if(!pin.value.trim()){roundtripStatus('أدخل رمز المكتب أولاً.',true);pin.focus();return;}
+ if(isPrint){
+  if(documentState.versions.length<2||!$('roundtripApproval').checked)return;
+  if(!confirm(`راح ينرسل ملف «${version.file.name}» إلى طابعة Windows بعد موافقتك.\nتأكدت أنه الملف المعدّل الصحيح؟`))return;
+ }else if(!confirm(`إرسال ${isOriginal?'الأصل':'المعدّل'} «${version.file.name}» إلى وارد المراجعة على لابتوب Windows، بدون طباعة؟`))return;
+ busy=true;render('inboxfile');render('printfile');roundtripRender();
+ const mode=isPrint?'printfile':'inboxfile';
+ try{
+  const result=await sendOfficeFile(version.file,mode,officeApi,{
+   onProgress:p=>roundtripStatus(`جارٍ إرسال ${version.file.name}: ${p}%`)
+  });
+  documentState.actions.push({version:version.record.version,operation:mode,
+   jobId:result.jobId,at:new Date().toISOString()});
+  recent.push({id:result.jobId,mode,name:version.file.name,
+   status:result.awaitingApproval?'ينتظر الموافقة':'تم تسجيل الطلب؛ تحقق من تنفيذه على Windows'});
+  paintReceipts();
+  roundtripStatus(`تم تسجيل ${isPrint?'طلب الطباعة':'طلب الاستلام'} برقم ${result.jobId||'غير متوفر'}. استلام المهمة ليس إثبات طباعة أو حفظ على القرص.`);
+  if(isPrint)$('roundtripApproval').checked=false;
+ }catch(e){roundtripStatus(`فشل الإرسال: ${e.message}. افحص المهام على Windows قبل إعادة إرسال الطباعة.`,true);}
+ finally{busy=false;render('inboxfile');render('printfile');roundtripRender();}
+}
+$('roundtripOriginal').addEventListener('change',e=>{
+ const file=e.target.files?.[0];e.target.value='';if(file)void roundtripAdd(file,true);
+});
+$('roundtripEdited').addEventListener('change',e=>{
+ const file=e.target.files?.[0];e.target.value='';if(file)void roundtripAdd(file,false);
+});
+$('roundtripDownloadOriginal').addEventListener('click',()=>{const v=documentState.versions[0];if(v)downloadFile(v.file);});
+$('roundtripDownloadEdited').addEventListener('click',()=>{const v=currentDocument();if(documentState.versions.length>1)downloadFile(v.file);});
+$('roundtripPreview').addEventListener('click',()=>{if(documentState.versions.length>1)previewPdf(currentDocument().file);});
+$('roundtripSaveOriginal').addEventListener('click',()=>void roundtripTransfer('original'));
+$('roundtripSaveEdited').addEventListener('click',()=>void roundtripTransfer('edited'));
+$('roundtripPrint').addEventListener('click',()=>void roundtripTransfer('print'));
+$('roundtripApproval').addEventListener('change',roundtripRender);
+$('roundtripReset').addEventListener('click',()=>{
+ if(busy||documentState.calculating)return;
+ if(documentState.versions.length&&!confirm('بدء مستند جديد؟ احفظ الملفات المهمة أولاً؛ لا يوجد أرشيف سحابي للنسخ في هذه الصفحة.'))return;
+ documentState.epoch++;documentState.versions=[];documentState.actions=[];
+ $('roundtripApproval').checked=false;roundtripStatus('ابدأ باختيار ملف جديد.');roundtripRender();
+});
+$('roundtripReceipt').addEventListener('click',()=>{
+ if(!documentState.versions.length)return;
+ const json=JSON.stringify(roundtripReceipt(documentState.versions,documentState.actions),null,2)+'\n';
+ const blob=new Blob([json],{type:'application/json'});
+ downloadFile(new File([blob],'SUHAIL_DOCUMENT_REVISIONS.json',{type:'application/json'}));
+});
+roundtripRender();
+
+// Google Drive files join existing R9 workflows in memory; nothing auto-uploads/prints.
+mountDriveBrowser({onImport:async(file,mode)=>{
+ if(mode==='original'){
+  const previousCount=documentState.versions.length;
+  await roundtripAdd(file,true);
+  if(!documentState.versions.length||documentState.versions[0]?.file!==file){
+   throw new Error('IMPORT_REJECTED_BY_FILE_POLICY');
+  }
+ }else{
+  const oldCount=queued.inboxfile.length;
+  appendFiles('inboxfile',[file]);
+  if(queued.inboxfile.length===oldCount)throw new Error('IMPORT_REJECTED_BY_FILE_POLICY');
+ }
+}});

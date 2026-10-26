@@ -8,7 +8,7 @@ document.querySelectorAll('.sidebar a[href^="#"]').forEach(link=>{
   link.addEventListener('click',event=>{
     event.preventDefault();
     const section=link.getAttribute('href').slice(1);
-    if(section==='review'||section==='runs')document.getElementById(section)?.scrollIntoView();
+    if(['review','runs','formatter'].includes(section))document.getElementById(section)?.scrollIntoView();
   });
 });
 const message={
@@ -267,3 +267,119 @@ if(!Recognition){
   catch{activeRecognizer=null;voiceButton.textContent='اسأل عن حالة المراجعة بالصوت';safeText(voiceMessage,'تعذر تشغيل الميكروفون. استخدم الواجهة النصية.');}
  });
 }
+
+
+// R11 — local one-click document typography. No AI provider requests.
+const formatHints={
+ INVALID_FORMAT_REQUEST:'إعدادات التنسيق غير صالحة.',
+ INVALID_DOCUMENT_SIGNATURE:'الملف مو PDF أو Word حقيقي.',
+ PDF_SCANNED_OR_NO_TEXT:'هذا PDF مصوّر أو ما يحتوي نصاً كافياً. احتفظ بالأصل واستخدم Word الأصلي، أو اطلب معالجة OCR منفصلة.',
+ PDF_WITH_IMAGES_NEEDS_ORIGINAL_DOCX:'هذا PDF يحتوي صوراً؛ التحويل المبسط ممكن يفقدهن. استخدم Word الأصلي حتى نحافظ على الصور.',
+ PDF_LAYOUT_UNSUPPORTED:'تخطيط PDF معقد. ما راح نعيد بناءه بشكل ممكن يضيّع التفاصيل. استخدم Word الأصلي.',
+ PDF_ENCRYPTED_OR_TOO_MANY_PAGES:'الـPDF مشفّر أو أكثر من 40 صفحة، أو غير صالح.',
+ PDF_INTERACTIVE_ANNOTATED_UNSUPPORTED:'هذا PDF يحتوي توقيعاً أو تعليقات أو روابط تفاعلية، والتكبير قد يلغيها؛ استخدم الأصل.',
+ PDF_WITH_ATTACHMENTS_UNSUPPORTED:'هذا PDF يحتوي مرفقات داخلية. ما راح نغيّره حتى لا تضيع المرفقات.',
+ DOCX_ARCHIVE_TOO_LARGE:'ملف Word مضغوط بصورة غير طبيعية؛ تم رفضه حمايةً لجهازك.',
+ INVALID_DOCX:'تعذّر فتح ملف Word. تأكد أنه DOCX صالح.',
+ FILE_TOO_LARGE:'الملف أكبر من 8MB.',
+ LIBREOFFICE_NOT_INSTALLED_PDF_UNAVAILABLE:'الـPDF مو متوفر لأن LibreOffice مو مثبت. تگدر تنزل Word وتفتحه ببرنامجك وتحفظه PDF.',
+ DOCUMENT_FORMAT_BUSY:'عملية تنسيق ثانية شغّالة. جرّب بعد اكتمالها.',
+ DOCUMENT_FORMAT_FAILED:'فشل التنسيق المحلي. ما تغير ملفك الأصلي.'
+};
+const formatForm=$('formatForm');
+let formatResults=[];
+const formatMessage=(text,isError=false)=>{
+ const area=$('formatError');
+ area.textContent=isError?text:'';
+ area.classList.toggle('hidden',!isError);
+ $('formatStatus').textContent=isError?'':text;
+ $('formatStatus').classList.toggle('hidden',isError||!text);
+};
+function downloadFormatted(file){
+ const bytes=Uint8Array.from(atob(file.base64),c=>c.charCodeAt(0));
+ const type=file.name.endsWith('.pdf')?'application/pdf':
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+ const url=URL.createObjectURL(new Blob([bytes],{type}));
+ const a=document.createElement('a');a.href=url;a.download=file.name;
+ document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+formatForm.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const file=$('formatSource').files[0],button=$('formatButton');
+ if(!file)return;
+ $('formatResults').replaceChildren();
+ formatResults=[];
+ if(file.size>8*1024*1024 || !/\.(pdf|docx)$/i.test(file.name)){
+  formatMessage('اختر Word أو PDF صحيح بحجم أقل من 8MB.',true);return;
+ }
+ button.disabled=true;formatMessage('جارٍ تنسيق المستند على جهازك…');
+ try{
+  const settings={font:$('formatFont').value,size:Number($('formatSize').value),
+   spacing:Number($('formatSpacing').value),break_colon:$('formatBreak').checked};
+  const result=await api('/api/documents/format',{method:'POST',
+   headers:{'content-type':'application/json'},
+   body:JSON.stringify({name:file.name,base64:await asBase64(file),settings})});
+  formatResults=result.files||[];
+  formatMessage('');
+  const heading=document.createElement('p');
+  heading.textContent=file.name.toLowerCase().endsWith('.pdf')
+   ?`تم تكبير محتوى ${result.counts?.pages_enlarged||0} صفحة مع الحفاظ على تخطيطها، بدون AI.`
+   :`تم تنسيق ${result.counts?.paragraphs_formatted||0} فقرة وإضافة ${result.counts?.line_breaks_added||0} فاصل سطر، بدون AI.`;
+  $('formatResults').append(heading);
+  for(const item of formatResults){
+   const download=document.createElement('button');download.type='button';
+   download.textContent=item.name.endsWith('.pdf')?'تنزيل PDF للمعاينة':'تنزيل Word للتعديل';
+   download.addEventListener('click',()=>downloadFormatted(item));
+   $('formatResults').append(download);
+  }
+  if(result.warnings?.length){
+   const warning=document.createElement('p');warning.className='format-warning';
+   warning.textContent=result.warnings.map(x=>({
+    PDF_VISUAL_ENLARGEMENT_ONLY_FONTS_UNCHANGED:'في PDF تم تكبير الصفحة بصرياً فقط؛ لم يتغير نوع الخط أو فواصل النص.', 
+    PDF_ALREADY_FILLS_PAGE:'الصفحة الأصلية مملوءة بالمحتوى؛ قد تكون الزيادة بسيطة.', 
+    COMPLEX_RUN_COLON_SKIPPED:'تم تجنب تعديل نص داخل عنصر Word معقّد حفاظاً على الصور والحقول.',
+    PDF_REFLOWED_LAYOUT_MAY_DIFFER:'تحذير: PDF أعيد بناؤه وقد تختلف صفحاته، افحص الناتج قبل الاستخدام.', 
+    PDF_SOURCE_LAYOUT_NOT_PRESERVED:'صور أو تخطيط PDF الأصلي ما يُضمن الحفاظ عليه.',
+    LIBREOFFICE_NOT_INSTALLED_PDF_UNAVAILABLE:'تحتاج LibreOffice حتى يطلع PDF؛ Word متاح للتنزيل.',
+    PDF_CONVERSION_FAILED:'تحويل PDF تعذر؛ استخدم ملف Word الناتج.',
+    SPLIT_STYLE_RUN_COLON_SKIPPED:'بعض علامات :- موزعة عبر تنسيقات مختلفة، وتم تجاوزها دون تغيير النص.'
+   })[x]||x).join(' ');
+   $('formatResults').append(warning);
+  }
+ }catch(error){
+  const code=String(error.message||'DOCUMENT_FORMAT_FAILED');
+  formatMessage(formatHints[code]||code,true);
+ }finally{button.disabled=false;}
+});
+
+$('formatSource').addEventListener('change',()=>{
+ const pdf=/\.pdf$/i.test($('formatSource').files[0]?.name||'');
+ for(const id of ['formatFont','formatSize','formatSpacing','formatBreak']){
+  $(id).disabled=pdf;
+ }
+});
+
+// Only style preferences are stored, never document contents, filenames or API keys.
+const styleStorageKey='suhail_document_typography_prefs_v1';
+try {
+ const settings=JSON.parse(localStorage.getItem(styleStorageKey)||'null');
+ if(settings&&['Arial','Tahoma','Traditional Arabic','Amiri','Noto Naskh Arabic','DejaVu Sans'].includes(settings.font) &&
+    [16,18,20,22].includes(settings.size) && [1.2,1.35,1.6].includes(settings.spacing)){
+  $('formatFont').value=settings.font;
+  $('formatSize').value=String(settings.size);
+  $('formatSpacing').value=String(settings.spacing);
+  $('formatBreak').checked=settings.break_colon===true;
+  $('formatPresetNote').textContent='تم استرجاع التنسيق المفضل المحفوظ على هذا الجهاز.';
+ }
+}catch{}
+$('saveFormatPreset').addEventListener('click',()=>{
+ const prefs={font:$('formatFont').value,size:Number($('formatSize').value),
+  spacing:Number($('formatSpacing').value),break_colon:$('formatBreak').checked};
+ try{
+  localStorage.setItem(styleStorageKey,JSON.stringify(prefs));
+  $('formatPresetNote').textContent='✓ تم حفظ التنسيق. راح يرجع تلقائياً بالمرة الجاية — بدون AI.';
+ }catch{
+  $('formatPresetNote').textContent='تعذر حفظ الإعدادات في هذا المتصفح؛ تظل العملية الحالية شغالة.';
+ }
+});

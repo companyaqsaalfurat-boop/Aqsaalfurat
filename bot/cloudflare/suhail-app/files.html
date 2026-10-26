@@ -8,6 +8,7 @@
 <title>سُهيل | مركز الملفات والطباعة</title>
 <link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/suhail-app/files.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script type="module" src="/suhail-app/src/files.mjs"></script>
 </head>
 <body>
@@ -26,6 +27,64 @@
   <div><strong>اتصال مكتب الشركة</strong><p>أدخل رمز المكتب المصرّح بيه لهذا التشغيل فقط. ما ينحفظ بالمتصفح ولا ينرسل إلا إلى خدمة الموقع.</p></div>
   <div class="connect-controls"><label for="officePin">رمز المكتب</label><input id="officePin" type="password" autocomplete="off" spellcheck="false" placeholder="رمز الصلاحية" maxlength="128"><button id="forgetPin" type="button">مسح الرمز</button></div>
  </section>
+<section class="drive-panel" id="drivePanel" aria-labelledby="driveTitle">
+ <div class="drive-heading">
+  <div><span class="eyebrow">GOOGLE DRIVE / DIRECT FILE DISCOVERY</span><h2 id="driveTitle">ملفاتك من Google Drive — بدون توكنات AI</h2>
+   <p>ابحث بالاسم والنوع مباشرة في حساب Google المصرّح به. افتح الملف، أو أضفه لوارد المراجعة، أو اختاره كأصل للتعديل. البحث يقرأ أسماء الملفات وبياناتها فقط، مو محتوى المستندات.</p></div>
+  <div class="drive-connect"><button id="driveConnect" disabled type="button">ربط حساب Google</button><button id="driveDisconnect" type="button" hidden>فصل Google</button></div>
+ </div>
+ <div id="driveStatus" class="notice soft" role="status" aria-live="polite">جارٍ تحميل إعداد Google Drive…</div>
+ <div class="drive-toolbar">
+  <label>اسم الملف أو جزء منه <input id="driveQuery" type="search" maxlength="100" placeholder="مثلاً: كتاب طلب تأييد" disabled></label>
+  <label>نوع الملف <select id="driveFilter" disabled><option value="all">الكل</option><option value="word">Word وGoogle Docs</option><option value="pdf">PDF</option><option value="excel">Excel وSheets</option><option value="folder">مجلدات</option></select></label>
+  <button id="driveSearch" type="button" disabled>بحث مباشر</button>
+ </div>
+ <ul id="driveResults" class="drive-results" aria-label="نتائج ملفات Google Drive"></ul>
+ <button id="driveMore" class="drive-more" type="button" disabled>عرض 25 ملف إضافي</button>
+ <p class="drive-note">اتصال Google اختياري، ويحتاج تفعيل OAuth بالمشروع. صلاحية القراءة فقط؛ لا حذف ولا تعديل ولا طباعة تلقائية. رمز Google مؤقت بذاكرة الصفحة ولا يُرسل لخادم سُهيل أو لأي نموذج AI. استيراد ملف حتى 25MB مباشرة؛ الملفات الأكبر افتحها في Drive ونزّلها ثم ارفعها لسُهيل (يدعم حتى 150MB). قد تتطلب صلاحيات Google مراجعة تطبيق OAuth قبل إتاحته لكل المستخدمين.</p>
+</section>
+<section class="roundtrip"><h2>خلّصلي الملف</h2><p>نسّق Word وPDF بمحرك خاص على نفس اللابتوب.</p><a class="back" href="/suhail-app/finish.html">فتح تنسيق المستندات</a></section>
+<section class="roundtrip" aria-labelledby="roundtripTitle">
+ <div class="roundtrip-heading"><div><span class="eyebrow">DOCUMENT ROUND-TRIP / WORD & PDF</span><h2 id="roundtripTitle">عدّل الكتاب ببرنامجك، ورجّعه لسُهيل</h2>
+  <p>ما تحتاج محرر جديد: نزّل المستند، افتحه ببرنامج Word أو PDF على الكمبيوتر أو الموبايل، عدّله، وارفع النسخة الجديدة هنا. لا توجد طباعة تلقائية.</p></div><span class="chip">مراجعة ثم طباعة</span></div>
+ <div class="roundtrip-steps">
+  <div class="roundtrip-step">
+   <span class="step-number">١</span><strong>اختار النسخة الأصلية</strong>
+   <label for="roundtripOriginal" class="drop small-drop">اختار Word أو PDF الأصلي</label>
+   <input id="roundtripOriginal" type="file" accept=".doc,.docx,.pdf" hidden>
+   <div id="roundtripOriginalName" class="file-info" aria-live="polite">ما اخترت ملف بعد.</div>
+   <div class="roundtrip-buttons">
+    <button id="roundtripDownloadOriginal" type="button" disabled>تنزيل للتعديل</button>
+    <button id="roundtripSaveOriginal" type="button" disabled>إرسال الأصل لوارد الشركة</button>
+   </div>
+  </div>
+  <div class="roundtrip-step">
+   <span class="step-number">٢</span><strong>عدّل ببرنامجك وارجع الملف</strong>
+   <label for="roundtripEdited" class="drop small-drop">ارفع النسخة المعدّلة بعد الحفظ</label>
+   <input id="roundtripEdited" type="file" accept=".doc,.docx,.pdf" hidden>
+   <div id="roundtripEditedName" class="file-info" aria-live="polite">عدّل الملف خارج الموقع ثم ارجع ارفعه هنا.</div>
+   <div class="roundtrip-buttons">
+    <button id="roundtripDownloadEdited" type="button" disabled>تنزيل المعدّل</button>
+    <button id="roundtripPreview" type="button" disabled>معاينة PDF</button>
+   </div>
+  </div>
+  <div class="roundtrip-step">
+   <span class="step-number">٣</span><strong>راجع النسخة وقرر</strong>
+   <p class="roundtrip-hint">قارن الحجم والبصمة، وراجع النص والتنسيق ببرنامجك. اختلاف البصمة وحده مو دليل صحة التعديل.</p>
+   <div id="roundtripCompare" class="compare-panel" role="status">ماكو نسخة معدّلة للمقارنة.</div>
+   <label class="approval"><input id="roundtripApproval" type="checkbox"> <span>فتحت النسخة المعدّلة وراجعت محتواها والتنسيق، وأوافق على إرسالها للطباعة.</span></label>
+   <div class="roundtrip-buttons">
+    <button id="roundtripSaveEdited" type="button" disabled>إرسال المعدّل للمراجعة</button>
+    <button id="roundtripPrint" class="danger-action" type="button" disabled>طباعة النسخة المعدّلة</button>
+   </div>
+  </div>
+ </div>
+ <div class="roundtrip-history"><div class="roundtrip-history-head"><strong>نسخ المستند في هذه الجلسة</strong><div><button id="roundtripReceipt" type="button" disabled>تنزيل سجل النسخ JSON</button><button id="roundtripReset" type="button">بدء مستند جديد</button></div></div>
+  <ul id="roundtripVersions" class="queue" aria-live="polite"></ul></div>
+ <p class="roundtrip-disclaimer">النسخ المعروضة محفوظة بذاكرة الصفحة فقط، وتختفي عند إغلاقها أو تحديثها؛ لا تُزامَن بين الأجهزة. نزّل الأصل والمعدّل واحتفظ بهما، أو أرسلهما لوارد الشركة وانتظر تأكيد الاستلام على Windows. سجل JSON معلومات تحقق فقط، مو نسخة احتياطية للملفات. مستندات Word تُعايَن وتُعدّل بتطبيق Word الخارجي؛ عرض PDF يعتمد على المتصفح.</p>
+ <div id="roundtripStatus" class="notice soft" role="status" aria-live="polite">ابدأ باختيار ملف Word أو PDF.</div>
+</section>
+
  <div class="cards">
   <section class="panel" aria-labelledby="inboxTitle">
    <div class="panel-top"><span class="num">01</span><span class="chip">للمراجعة فقط</span></div>

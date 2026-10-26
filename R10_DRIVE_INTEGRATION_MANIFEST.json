@@ -1,0 +1,30 @@
+{
+  "project": "AQSA Suhail R10 Google Drive direct search",
+  "source_archive": "AQSA_Suhail_R9_Word_PDF_Roundtrip_2026-10-26.zip",
+  "mode": "review_and_staging_only",
+  "live_oauth_tested": false,
+  "deployed": false,
+  "checks": {
+    "new_drive_tests": "9/9 passed",
+    "targeted_related_tests": "28/28 passed (includes earlier 8 Drive tests)",
+    "retargeted_after_final_changes": "25/25 passed",
+    "old_concurrency_test_isolated": "4/4 passed",
+    "full_npm_check": "465 passed, 25 skipped, 1 failed by TIMEOUT under parallel load; not counted as passed",
+    "npm_run_build": "exit 0",
+    "context_validator": "exit 0",
+    "browser_google_oauth": "not run"
+  },
+  "modified_and_added_files_sha256": {
+    "bot/cloudflare/aqsa-integration/suhail-v2.mjs": "0202fc5713ddada716f883b3ed75b97d6ed72d8742bbb416d5ccfd64e3fb6106",
+    "bot/cloudflare/aqsa-integration/worker.mjs": "5963e6451f47dc21e7a4a77ada643aeb6ddb2bfd739066d05c19139bd11b1721",
+    "bot/cloudflare/suhail-app/files.html": "ede03a3d51bac17ebae9e14c3e73ac48dacf2c359b94ccd077735e3266a4b086",
+    "bot/cloudflare/suhail-app/files.css": "8f9b52893b7913907e842433dbfcc6da2493a312bc56a262c7f331f571d0b8f8",
+    "bot/cloudflare/suhail-app/src/files.mjs": "1ee46133442252c2f867c9e4a9c2365b853330a73dbd3f69ee034d61d9eb2f8d",
+    "bot/cloudflare/suhail-app/src/drive-core.mjs": "e370eec96c5881c494725a82b5893300d88c0debf5a0d7c5d5990592ae777560",
+    "bot/cloudflare/suhail-app/src/drive-browser.mjs": "19b0edb0e5046ff5b43a0f5b80756abf35c2e81ab727d4833fa1a5b925948062",
+    "bot/single/worker.js": "03402e63a0ec69ec9b0571c85b6f25420f6eb2ec958eb05f8fd7bbc230a4dcc6",
+    "docs/ai-context/FILE_INDEX.md": "1b3134db011d1f9068394b3d5c296e7c1eb7dbb6d1cf2c4e9795da2597d144d9",
+    "docs/drive-integration/SUHAIL_R10_GOOGLE_DRIVE_AR.md": "2401febf9877d552f6f6cab77e74fb045d21fcfdd4dd478289c10f045752d13d",
+    "tests/suhail-drive-r10.test.mjs": "1413f87c3ac940649741bae484fb8bc01cdad03e0da9c34bd128648dc734e082"
+  }
+}

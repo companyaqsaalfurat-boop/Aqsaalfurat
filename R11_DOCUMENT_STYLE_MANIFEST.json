@@ -1,0 +1,33 @@
+{
+  "schema": "suhail_r11_delivery_v1",
+  "base_archive": "AQSA_Suhail_R10_Google_Drive_Integration_2026-10-26.zip",
+  "base_archive_sha256": "b9681332524cefa26b605794b996713d68b90eabfb93b0038670efc8950ba2ed",
+  "updated": [
+    "bot/local-studio/index.html",
+    "bot/local-studio/server.mjs",
+    "bot/local-studio/studio.js",
+    "bot/local-studio/style.css"
+  ],
+  "added": [
+    "docs/SUHAIL_R11_ONE_CLICK_DOCUMENT_STYLE_AR.md",
+    "scripts/suhail_document_style.py",
+    "tests/suhail-document-style.test.mjs"
+  ],
+  "modified_or_added_sha256": {
+    "bot/local-studio/index.html": "e34854e4fd308817b2aaa37e3570323cfceb6da67bc7f09968ebe6d2ce2bab25",
+    "bot/local-studio/server.mjs": "5e3dd124c478ffa84d354e8e93bc2ea24434ab87eb7f436d1519822c78dc910d",
+    "bot/local-studio/studio.js": "09571540b4c41988d27d6b6abc594825e009323d106007e7d9a0b903862acd04",
+    "bot/local-studio/style.css": "1a62bc06d2f2abecc37fcdbbd54b7d9d89902535d6d86b64d7763ab7d3d37b7b",
+    "docs/SUHAIL_R11_ONE_CLICK_DOCUMENT_STYLE_AR.md": "235be21a0e06c3f46c06e32bea8b6d6c8510601c30922945ccdcae98038e171a",
+    "scripts/suhail_document_style.py": "500e22390a5dc6160f3f53d9d2f215c665e0d3519592ca2fef2902854d880ca2",
+    "tests/suhail-document-style.test.mjs": "b6e5224407d0fade377a9921e22ca302fcfb920c1d32722736b48f899a78e0b4"
+  },
+  "production_deployed": false,
+  "external_ai_calls_in_formatter": 0,
+  "test_evidence": {
+    "targeted_suite": "12 passed, 0 failed",
+    "npm_build": "exit 0",
+    "npm_check": "interrupted at legacy slow race after 3+ minutes; incomplete",
+    "ui_browser": "blocked by local admin policy"
+  }
+}

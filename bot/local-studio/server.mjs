@@ -10,7 +10,7 @@ import {readFile, writeFile, mkdir, mkdtemp, readdir, rm, lstat} from 'node:fs/p
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes,randomUUID,createHash,timingSafeEqual} from 'node:crypto';
-import {fork} from 'node:child_process';
+import {fork,execFile} from 'node:child_process';
 import {validateTenderHandoff} from '../cloudflare/suhail-app/src/review-handoff.mjs';
 
 const REPO=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
@@ -27,7 +27,7 @@ const MAX_POST=38*1024*1024,MAX_SOURCE=25*1024*1024,MAX_ALL=27*1024*1024;
 const json=(res,status,obj)=>send(res,status,Buffer.from(JSON.stringify(obj)), 'application/json; charset=utf-8');
 function send(res,status,body,type='text/plain; charset=utf-8',headers={}){
  res.writeHead(status,{'content-type':type,'cache-control':'no-store','x-content-type-options':'nosniff',
- 'referrer-policy':'no-referrer','x-frame-options':'DENY','cross-origin-resource-policy':'same-origin',
+ 'referrer-policy':'no-referrer','x-frame-options':'DENY','cross-origin-resource-policy':res.getHeader('cross-origin-resource-policy')||'same-origin',
  'content-security-policy':"default-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none';",...headers});res.end(body);
 }
 function invalid(message='INVALID_REQUEST',status=400){return Object.assign(new Error(message),{status});}
@@ -218,8 +218,23 @@ async function checkedArtifact(job,filename){
   throw invalid('ARTIFACT_INTEGRITY_FAILED',409);
  return bytes;
 }
-export function createStudioServer({port=0,workspace=null,python=process.env.SUHAIL_PYTHON||'python'}={}){
+export function createStudioServer({
+ port=0,workspace=null,python=process.env.SUHAIL_PYTHON||'python',
+ siteOrigin=process.env.SUHAIL_SITE_ORIGIN||null,
+ aiKey=process.env.ANTHROPIC_API_KEY||'',
+ aiModel=process.env.SUHAIL_WORDING_MODEL||'claude-haiku-4-5-20251001',
+ aiMaxCalls=Number(process.env.SUHAIL_WORDING_MAX_CALLS||0),
+ aiFetch=globalThis.fetch
+}={}){
+ // A remote site is allowed only via an explicit exact HTTPS origin. Not a wildcard.
+ if(siteOrigin && (!/^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(siteOrigin) ||
+    new URL(siteOrigin).username || new URL(siteOrigin).password))
+   throw invalid('UNSAFE_SITE_ORIGIN',400);
+ if(!Number.isSafeInteger(aiMaxCalls)||aiMaxCalls<0||aiMaxCalls>20)
+   throw invalid('INVALID_AI_CALL_LIMIT',400);
+ const remotePaths=new Set(['/api/documents/capabilities','/api/documents/format','/api/documents/ai/suggest']);
  const token=randomBytes(32).toString('hex'),jobs=new Map(),requests=new Map();
+ let formatBusy=false,aiBusy=false,aiUses=0;
   let base,createdBase=false,server,lockToken=null;
   const persist=()=>atomicIndexWrite(base,[...jobs.values()].map(persistedJob));
   const lockPath=()=>path.join(base,'.suhail-studio-single-instance.lock');
@@ -404,9 +419,40 @@ mark(job,cancelled?'cancelled':'refused',cancelled?'stopped_by_user':'review_fai
    const address=server.address(),expectedHost=`127.0.0.1:${address.port}`;
    if(req.headers.host!==expectedHost)return json(res,403,{error:'HOST_REFUSED'});
    const url=new URL(req.url,'http://'+expectedHost);
+   const origin=req.headers.origin;
+   const siteRequest=Boolean(siteOrigin && origin===siteOrigin && remotePaths.has(url.pathname));
+   if(siteRequest){
+    res.setHeader('access-control-allow-origin',siteOrigin);
+    res.setHeader('vary','Origin');
+    res.setHeader('cross-origin-resource-policy','cross-origin');
+    res.setHeader('access-control-allow-private-network','true');
+   }
+   if(req.method==='OPTIONS'){
+    if(!siteRequest)return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
+    res.writeHead(204,{
+     'access-control-allow-methods':'GET, POST, OPTIONS',
+     'access-control-allow-headers':'Content-Type, X-Suhail-Local-Token',
+     'access-control-max-age':'600','cache-control':'no-store'
+    });res.end();return;
+   }
+   // Do not allow a remote origin to invoke unrelated local review, printer or delete APIs.
+   if(siteOrigin && origin===siteOrigin && !siteRequest)
+    return json(res,403,{error:'SITE_SCOPE_REFUSED'});
    if(url.pathname==='/'&&req.method==='GET'){
     const html=await readFile(path.join(ASSETS,'index.html'));
     return send(res,200,html,'text/html; charset=utf-8',{'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"});
+   }
+   if(url.pathname==='/finish-core.mjs'&&req.method==='GET')
+    return send(res,200,await readFile(path.join(ASSETS,'finish-core.mjs')),'application/javascript; charset=utf-8');
+   if(url.pathname==='/studio-bridge.mjs'&&req.method==='GET')
+    return send(res,200,await readFile(path.join(ASSETS,'studio-bridge.mjs')),'application/javascript; charset=utf-8');
+   if(url.pathname==='/studio-config.mjs'&&req.method==='GET'){
+    const origin=String(process.env.SUHAIL_STUDIO_SITE_ORIGIN||'');
+    const valid=/^https:\/\/[a-z0-9.-]+(?::[0-9]{2,5})?$/.test(origin) ||
+       /^http:\/\/127\.0\.0\.1(?::[0-9]{2,5})?$/.test(origin);
+    // Use an explicit origin. Default is OFF, no wide-open CORS permission.
+    return send(res,200,`export const trustedSiteOrigin=${JSON.stringify(valid?origin:'')};`,
+       'application/javascript; charset=utf-8');
    }
    if(url.pathname==='/studio.js'&&req.method==='GET')
     return send(res,200,await readFile(path.join(ASSETS,'studio.js')),'application/javascript; charset=utf-8');
@@ -418,9 +464,104 @@ mark(job,cancelled?'cancelled':'refused',cancelled?'stopped_by_user':'review_fai
    const auth=String(req.headers['x-suhail-local-token']??'');
    if(auth.length!==token.length||!timingSafeEqual(Buffer.from(auth),Buffer.from(token)))
     return json(res,401,{error:'LOCAL_TOKEN_REQUIRED'});
-   const origin=req.headers.origin;
-   if(req.method!=='GET'&&origin!=='http://'+expectedHost)
+   if(req.method!=='GET'&&origin!=='http://'+expectedHost&&!siteRequest)
     return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
+   if(url.pathname==='/api/documents/capabilities'&&req.method==='GET'){
+    if(siteRequest||!origin||origin==='http://'+expectedHost)
+     return json(res,200,{format:true,word:true,pdf:true,
+       ai_configured:!!aiKey&&aiMaxCalls>0,local_only:true,ai_suggest_only:true,version:'finish-file-r12'});
+    return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
+   }
+   if(url.pathname==='/api/documents/ai/suggest'&&req.method==='POST'){
+    if(aiBusy)return json(res,429,{error:'AI_REQUEST_BUSY'});
+    const body=await readJson(req);
+    if(!body||Object.keys(body).sort().join(',')!=='consent,purpose,text'||
+       body.consent!=='I_APPROVE_PAID_AI_REQUEST'||body.purpose!=='wording_only'||
+       typeof body.text!=='string'||body.text.length<20||body.text.length>1800)
+      return json(res,422,{error:'AI_CONSENT_OR_TEXT_REQUIRED'});
+    if(!aiKey||aiMaxCalls===0)return json(res,503,{error:'AI_NOT_CONFIGURED'});
+    if(aiUses>=aiMaxCalls)return json(res,429,{error:'AI_RUN_SAFETY_LIMIT'});
+    aiBusy=true;aiUses++;
+    try{
+     let response;
+     try{
+      response=await aiFetch('https://api.anthropic.com/v1/messages',{
+       method:'POST',signal:AbortSignal.timeout(25000),
+       headers:{'content-type':'application/json','x-api-key':aiKey,'anthropic-version':'2023-06-01'},
+       body:JSON.stringify({model:aiModel,max_tokens:750,temperature:0,
+        system:'You are an Arabic business-letter language editor. Improve wording only. Do not invent or change names, dates, numbers, prices, promises, legal status, or factual claims. Return only suggested text. The user must review before accepting.',
+        messages:[{role:'user',content:body.text}]})
+      });
+     }catch{throw invalid('AI_PROVIDER_UNAVAILABLE',502);}
+     if(!response.ok)throw invalid('AI_PROVIDER_REJECTED',502);
+     let data;try{data=await response.json();}catch{throw invalid('AI_BAD_RESPONSE',502);}
+     const suggestion=(data.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n').trim();
+     if(!suggestion||suggestion.length>3000)throw invalid('AI_BAD_RESPONSE',502);
+     return json(res,200,{suggestion,requires_human_approval:true,
+       usage:{input_tokens:data.usage?.input_tokens??null,output_tokens:data.usage?.output_tokens??null},
+       warning:'VERIFY_FACTS_AND_LEGAL_MEANING'});
+    }finally{aiBusy=false;}
+   }
+   if(url.pathname==='/api/documents/format'&&req.method==='POST'){
+    if(formatBusy)return json(res,429,{error:'DOCUMENT_FORMAT_BUSY'});
+    formatBusy=true;
+    let work;
+    try{
+     const body=await readJson(req);
+     if(!body||typeof body!=='object'||Array.isArray(body)||
+        !safeFilename(body.name)||!/\.(docx|pdf)$/i.test(body.name)||
+        !body.settings||typeof body.settings!=='object'||
+        !['Arial','Tahoma','Traditional Arabic','Amiri','Noto Naskh Arabic','DejaVu Sans'].includes(body.settings.font)||
+        !Number.isFinite(body.settings.size)||body.settings.size<12||body.settings.size>24||
+        !Number.isFinite(body.settings.spacing)||body.settings.spacing<1.1||body.settings.spacing>2||
+        typeof body.settings.break_colon!=='boolean'||
+        !['preserve','structured',undefined].includes(body.settings.headings))
+       throw invalid('INVALID_FORMAT_REQUEST');
+     const rewrite=body.rewrite??null;
+     if(rewrite!==null && (typeof rewrite!=='object'||Array.isArray(rewrite)||
+        typeof rewrite.source!=='string'||typeof rewrite.replacement!=='string'||
+        rewrite.source.length<6||rewrite.source.length>2500||
+        rewrite.replacement.length<1||rewrite.replacement.length>3000||
+        body.approve_rewrite!==true))
+       throw invalid('REWRITE_NEEDS_EXPLICIT_APPROVAL',422);
+     const source=decode64(body.base64,8*1024*1024);
+     const ext=path.extname(body.name).toLowerCase();
+     if(rewrite!==null&&ext!=='.docx')throw invalid('REWRITE_DOCX_ONLY',422);
+     if((ext==='.pdf'&&!source.subarray(0,5).equals(Buffer.from('%PDF-')))||
+        (ext==='.docx'&&!source.subarray(0,2).equals(Buffer.from('PK'))))
+       throw invalid('INVALID_DOCUMENT_SIGNATURE');
+     work=await mkdtemp(path.join(os.tmpdir(),'suhail-document-style-'));
+     const input=path.join(work,'source'+ext);
+     await writeFile(input,source,{mode:0o600});
+     const python=process.env.SUHAIL_PYTHON||'python';
+     const output=await new Promise((resolve,reject)=>{
+      execFile(python,[path.join(REPO,'scripts/suhail_document_style.py'),
+       '--input',input,'--output-dir',work,'--settings',JSON.stringify(body.settings),
+       ...(rewrite?['--rewrite',JSON.stringify(rewrite)]:[])],
+       {cwd:REPO,timeout:90000,maxBuffer:65536,windowsHide:true},
+       (error,stdout)=>{
+        let result;
+        try{result=JSON.parse(stdout.trim());}catch{reject(invalid('DOCUMENT_FORMAT_FAILED',422));return;}
+        if(error||!result.success){reject(invalid(result.error||'DOCUMENT_FORMAT_FAILED',422));return;}
+        resolve(result);
+       });
+     });
+     const files=[];
+     for(const name of [output.docx,output.pdf].filter(Boolean)){
+      if(!['SUHAIL_FORMATTED_EDITABLE.docx','SUHAIL_FORMATTED_EDITABLE.pdf','SUHAIL_ENLARGED_LAYOUT.pdf'].includes(name))
+       throw invalid('INVALID_FORMAT_OUTPUT',422);
+      const filePath=path.join(work,name),stat=await lstat(filePath);
+      if(!stat.isFile()||stat.size>12*1024*1024)throw invalid('FORMAT_OUTPUT_TOO_LARGE',422);
+      const bytes=await readFile(filePath);
+      files.push({name,base64:bytes.toString('base64'),sha256:sha256(bytes),bytes:bytes.length});
+     }
+     return json(res,200,{success:true,files,warnings:output.warnings,
+      counts:output.counts,ai_calls:0});
+    }finally{
+     if(work)await rm(work,{recursive:true,force:true});
+     formatBusy=false;
+    }
+   }
    if(url.pathname==='/api/reviews'&&req.method==='POST'){
     const keyHeader=req.headers['x-suhail-request-id'];
     if(keyHeader!==undefined&&(typeof keyHeader!=='string'||!REQUEST_ID.test(keyHeader)))
@@ -570,6 +711,8 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
   console.log('\nسُهيل — مرسم مراجعة المناقصات المحلي');
   console.log(`افتح: http://127.0.0.1:${running.port}/#token=${running.token}`);
   console.log('المعالجة محلية فقط. لا إرسال ولا طباعة ولا موافقة رسمية.');
+  if(process.env.SUHAIL_SITE_ORIGIN)
+   console.log('يمكن الاقتران بالموقع المحدد فقط: '+process.env.SUHAIL_SITE_ORIGIN);
   console.log('المجلد المحلي: '+running.workspace);
   console.log('لإنهاء الخدمة Ctrl+C. احذف الملفات من واجهة المراجعات عندما تنتهي.');
  }catch(e){console.error('تعذر تشغيل خادم المراجعة المحلي:',e.code||e.message);process.exitCode=1;}

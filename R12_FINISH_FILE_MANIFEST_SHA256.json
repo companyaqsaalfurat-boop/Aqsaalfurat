@@ -1,0 +1,151 @@
+{
+  "schema": "suhail_r12_staging_manifest_v2",
+  "base": "0e4c979ed73f1f2156e93d4373e216771a922ac4",
+  "validation_date": "2026-10-26",
+  "files": {
+    "R10_DRIVE_INTEGRATION_MANIFEST.json": {
+      "action": "added",
+      "sha256": "3b5384695bb569d119608d17fb4008ba437d474d95c1c1b7a0a143d66e48ac4d"
+    },
+    "R11_DOCUMENT_STYLE_MANIFEST.json": {
+      "action": "added",
+      "sha256": "c43044042983975ced19a0ba148ef67abdcb1a038ce3d0f02d066922d0640af8"
+    },
+    "R9_DOCUMENT_ROUNDTRIP_SHA256.json": {
+      "action": "added",
+      "sha256": "21af4b90b69620f9b71ccbfa2f74d1a8363a11098450725cd6f184ff6278b8aa"
+    },
+    "wrangler.staging.jsonc": {
+      "action": "added",
+      "sha256": "bf18b4713dcb6e154ab82f9eb46a30ea42c20386d63afd505eb4d5bae3767a9a"
+    },
+    "docs/SUHAIL_DOCUMENT_ROUNDTRIP_R9_AR.md": {
+      "action": "added",
+      "sha256": "4c36144aab2f7e562e70d73b886ab83117ae658d99ab40e6259c773d097cad7a"
+    },
+    "docs/SUHAIL_R11_ONE_CLICK_DOCUMENT_STYLE_AR.md": {
+      "action": "added",
+      "sha256": "235be21a0e06c3f46c06e32bea8b6d6c8510601c30922945ccdcae98038e171a"
+    },
+    "docs/SUHAIL_R9_DELIVERY_REPORT_AR.md": {
+      "action": "added",
+      "sha256": "3043b655a81094e7e6d80c5834156b85d2ed165e39dc5166768c13be84ee7f68"
+    },
+    "scripts/suhail_document_style.py": {
+      "action": "added",
+      "sha256": "6980ee4e58bcbb740ae40566bdf0a825162fe5f47401c02afb59a623b3a155d1"
+    },
+    "tests/suhail-document-style.test.mjs": {
+      "action": "added",
+      "sha256": "223fc5021c81ac5a80a0d3a8ae7c7097fa2856033256b57023f46b54117afa47"
+    },
+    "tests/suhail-drive-r10.test.mjs": {
+      "action": "added",
+      "sha256": "1413f87c3ac940649741bae484fb8bc01cdad03e0da9c34bd128648dc734e082"
+    },
+    "tests/suhail-finish-file-bridge.test.mjs": {
+      "action": "added",
+      "sha256": "513daa1f20ffea5de696244fbed8dd560c8d6f3e0b203a2b5ac9303a9d40d112"
+    },
+    "tests/suhail-finish-page.test.mjs": {
+      "action": "added",
+      "sha256": "1d8584bcacddd0e8c29b4ad4d6e8c54c356acf92fc562da59489aeb1cf922d76"
+    },
+    "tests/suhail-local-studio.studio.mjs": {
+      "action": "modified",
+      "sha256": "cbfae79cd08c755db8c9fa27b53a21ecada69a6081344c51044b31d929d4d619"
+    },
+    "tests/suhail-roundtrip.test.mjs": {
+      "action": "added",
+      "sha256": "8fb4ab487800fececc8aea886995a35910bb6c8883d37411d74e9bc774a932aa"
+    },
+    "tests/test_suhail_finish_file.py": {
+      "action": "added",
+      "sha256": "03419e6ae77bfccfc49f588959b0eaee98df8eb2acf1a0429ea6deb5889b1f9e"
+    },
+    "bot/local-studio/index.html": {
+      "action": "modified",
+      "sha256": "e34854e4fd308817b2aaa37e3570323cfceb6da67bc7f09968ebe6d2ce2bab25"
+    },
+    "bot/local-studio/server.mjs": {
+      "action": "modified",
+      "sha256": "7a3d3ba6851f17c106c43280801370d3ede28e631e7f5ab68ec50a6d84ad3a57"
+    },
+    "bot/local-studio/studio.js": {
+      "action": "modified",
+      "sha256": "09571540b4c41988d27d6b6abc594825e009323d106007e7d9a0b903862acd04"
+    },
+    "bot/local-studio/style.css": {
+      "action": "modified",
+      "sha256": "1a62bc06d2f2abecc37fcdbbd54b7d9d89902535d6d86b64d7763ab7d3d37b7b"
+    },
+    "bot/single/Code.gs": {
+      "action": "modified",
+      "sha256": "76189dcccdb7b0a48dd6d76ff7ccbec5a8fb7bfe562a653211e780bddbb5ac8d"
+    },
+    "bot/single/worker.js": {
+      "action": "modified",
+      "sha256": "dfa52bbad3adedb6b38f0f6acc185046fb79e6ceed3c002a1eee8ff891b9ef91"
+    },
+    "docs/drive-integration/SUHAIL_R10_GOOGLE_DRIVE_AR.md": {
+      "action": "added",
+      "sha256": "2401febf9877d552f6f6cab77e74fb045d21fcfdd4dd478289c10f045752d13d"
+    },
+    "docs/finish-file/R12_REPORT_AR.md": {
+      "action": "added",
+      "sha256": "f1cc6ee90d901493edead587310a00b9f9dc2b5596e2976e8237fcebdfb9a32d"
+    },
+    "docs/finish-file/STAGING_2026-10-26.md": {
+      "action": "added",
+      "sha256": "f1688f204dc0371265959eb7df1535a25250c8d55c69d30e1daf3ee54ade37da"
+    },
+    "bot/aqsa-core/reference/aqsa-reference.mjs": {
+      "action": "modified",
+      "sha256": "5d43853e7ac99f0e157aa3ba1c78ae870688b7aa36d22af50cf87212be2f8746"
+    },
+    "bot/cloudflare/aqsa-integration/dev-assets.json": {
+      "action": "modified",
+      "sha256": "9d0cf6324dc3119410d9b395ef2b25a7a91ffb62401508ab8b7b5c54f35c5b8a"
+    },
+    "bot/cloudflare/aqsa-integration/suhail-v2.mjs": {
+      "action": "modified",
+      "sha256": "0202fc5713ddada716f883b3ed75b97d6ed72d8742bbb416d5ccfd64e3fb6106"
+    },
+    "bot/cloudflare/aqsa-integration/worker.mjs": {
+      "action": "modified",
+      "sha256": "f956a60618c98b5df20534be6ea42ac026b9be0e6cb08e57111d65e0fd72c085"
+    },
+    "bot/cloudflare/suhail-app/files.css": {
+      "action": "modified",
+      "sha256": "839a7ef6095642387fe3769e195059cb6be7ca1a0da5ea993b556fd415371241"
+    },
+    "bot/cloudflare/suhail-app/files.html": {
+      "action": "modified",
+      "sha256": "1be54b24a3508cf0ded75c1f403b26b4f762cf1386354cc67e3c668c701b25d8"
+    },
+    "bot/cloudflare/suhail-app/finish.html": {
+      "action": "added",
+      "sha256": "9330d129adafa7246b644ac052a4a382a042998ef5bf1273b5f09ed357404896"
+    },
+    "bot/cloudflare/suhail-app/src/document-roundtrip.mjs": {
+      "action": "added",
+      "sha256": "b44670593ff49000b1c896f996eb5acac13a03cd6b5da18682d9a96bcff896a1"
+    },
+    "bot/cloudflare/suhail-app/src/drive-browser.mjs": {
+      "action": "added",
+      "sha256": "19b0edb0e5046ff5b43a0f5b80756abf35c2e81ab727d4833fa1a5b925948062"
+    },
+    "bot/cloudflare/suhail-app/src/drive-core.mjs": {
+      "action": "added",
+      "sha256": "e370eec96c5881c494725a82b5893300d88c0debf5a0d7c5d5990592ae777560"
+    },
+    "bot/cloudflare/suhail-app/src/files.mjs": {
+      "action": "modified",
+      "sha256": "26dc202382787ec506680889edeed6440d5472275f6c6461fc3168156fe5d989"
+    },
+    "bot/cloudflare/suhail-app/src/finish-file.mjs": {
+      "action": "added",
+      "sha256": "125876636a706b2037c83d02d2a8be47bee5fbbc802d55c910f71544bc35cebd"
+    }
+  }
+}

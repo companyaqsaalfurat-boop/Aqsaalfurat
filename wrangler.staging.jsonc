@@ -1,0 +1,20 @@
+{
+  "name": "suhail-r12-staging-20261026",
+  "main": "bot/single/worker.js",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": true,
+  "kv_namespaces": [{"binding":"OFFICE_KV","id":"bc14e491e22740d380a98e40f6c2e150"}],
+  "d1_databases": [{"binding":"AQSA_LIVE_DB","database_name":"suhail-r12-staging-20261026","database_id":"58573d03-d318-4b14-a363-54996767624c"}],
+  "vars": {
+    "AQSA_LIVE_ENABLED": "1",
+    "AQSA_COMPANY_ID": "aqsa-alfurat",
+    "AQSA_LIVE_ORIGIN": "https://suhail-r12-staging-20261026.companyaqsaalfurat.workers.dev",
+    "SUHAIL_REALTIME": "0",
+    "SUHAIL_MEMORY_V2_ENABLED": "1",
+    "SUHAIL_NOTIFICATIONS_V2_ENABLED": "1",
+    "AQSA_LEGACY_QUEUE_ENABLED": "0"
+  },
+  "durable_objects": {"bindings":[{"name":"AQSA_DECISION_GATE","class_name":"SuhailDecisionGate"}]},
+  "migrations": [{"tag":"suhail_staging_decision_gate_v1","new_sqlite_classes":["SuhailDecisionGate"]}],
+  "triggers": {"crons":[]}
+}
