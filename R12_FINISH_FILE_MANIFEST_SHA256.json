@@ -61,7 +61,7 @@
     },
     "tests/test_suhail_finish_file.py": {
       "action": "added",
-      "sha256": "6460ef1dd202fb2337589f87108df0db0bddb425509f8c52842bc45b72f04d96"
+      "sha256": "03419e6ae77bfccfc49f588959b0eaee98df8eb2acf1a0429ea6deb5889b1f9e"
     },
     "bot/local-studio/index.html": {
       "action": "modified",

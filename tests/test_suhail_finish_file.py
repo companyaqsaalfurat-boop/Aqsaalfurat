@@ -31,7 +31,8 @@ class FinishFileQualityTest(unittest.TestCase):
             pdf.close()
             output, _, _ = style.pdf_enlarge_layout(source, folder)
             with fitz.open(output) as result:
-                pix = result[0].get_pixmap(colorspace=fitz.csGRAY, alpha=False)
+                # At 72 DPI a scaled 1-point stroke may be entirely antialiased.
+                pix = result[0].get_pixmap(matrix=fitz.Matrix(2, 2), colorspace=fitz.csGRAY, alpha=False)
                 samples = pix.samples
                 longest = 0
                 for y in range(pix.height):
