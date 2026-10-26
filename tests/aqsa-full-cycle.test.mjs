@@ -4,6 +4,7 @@
 // tests/aqsa-adapter-ps.check.mjs drives the real PowerShell adapter).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import worker from '../bot/single/worker.js';
 import {sqliteD1,MemoryKV} from './helpers/d1.mjs';
 import {memoryDecisionGate} from './helpers/gate.mjs';
@@ -82,6 +83,49 @@ test('login → voice text → select → analyze → manager decision → unnum
  const audit=k.db.prepare('SELECT event_type,code FROM aqex_audit').all();
  assert.ok(audit.some(a=>a.event_type==='decision_bound'));assert.ok(!JSON.stringify(audit).includes('pin-test'),'no secrets in audit');
 });
+test('V2 knowledge commands retain precedence over supplier and document keywords',async t=>{
+ const k=setup();t.after(()=>k.done());
+ k.env.SUHAIL_BRAIN_V2_ENABLED='1';k.env.SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED='1';
+ k.env.SUHAIL_KNOWLEDGE_V2_ENABLED='1';
+ k.db.exec(readFileSync(new URL('../bot/cloudflare/suhail-memory/migrations/0002_knowledge_REVIEW_ONLY.sql',import.meta.url),'utf8'));
+ k.db.prepare(`INSERT INTO suhail_v2_knowledge VALUES(?,?,?,?,?,?,?,'owner_declared_unverified','company',?,?)`)
+  .run('aqsa-alfurat','DEMO_KNOWLEDGE','الموردين وكتاب تخويل','DEMO ONLY synthetic reference',
+   'DEMO ONLY fixture','a'.repeat(64),'b'.repeat(64),'harith',1793000000);
+ const owner=await k.login('owner-pin-test');
+ for(const query of ['الموردين','كتاب تخويل']){
+  const result=(await k.turn(owner,'ابحث بمعلومات الشركة عن '+query)).body;
+  assert.match(result.speech_text,/لقيت 1 مرجع/);
+ }
+ assert.equal(k.db.prepare('SELECT COUNT(*) AS n FROM aqex_jobs').get().n,0);
+});
+
+test('V2 bridge preserves supplier reads and manager-gated draft execution',async t=>{
+ const k=setup();t.after(()=>k.done());
+ k.env.SUHAIL_BRAIN_V2_ENABLED='1';k.env.SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED='1';
+ const harith=await k.login('owner-pin-test');
+ await k.turn(harith,'دور مناقصات كركوك');await k.turn(harith,'الأولى');
+ const suppliers=(await k.turn(harith,'شنو الموردين')).body;
+ assert.equal(suppliers.data.kind,'search_suppliers');
+ assert.deepEqual(suppliers.data.result.results,[]);
+ const blocked=(await k.turn(harith,'جهز ملفها')).body;
+ assert.equal(blocked.data.authorization.authorized,false);
+ assert.equal(k.db.prepare('SELECT COUNT(*) AS n FROM aqex_jobs').get().n,0);
+ assert.equal((await k.decide('enter')).status,200);
+ const hussein=await k.login('manager-pin-test');
+ await k.turn(hussein,'دور مناقصات كركوك','manager-v2');await k.turn(hussein,'الأولى','manager-v2');
+ assert.match((await k.turn(hussein,'جهز ملفها','manager-v2')).body.speech_text,/لحارث بس/);
+ assert.equal(k.db.prepare('SELECT COUNT(*) AS n FROM aqex_jobs').get().n,0);
+ const queued=await k.turn(harith,'جهز ملفها');
+ assert.equal(queued.body.job.state,'queued');
+ const replay=await k.turn(harith,'جهز ملفها','c1',queued.request_id);
+ assert.equal(replay.body.job.job_id,queued.body.job.job_id);
+ const claim=(await k.device('claim')).body.job;
+ assert.equal(claim.type,'draft_tender_request');
+ assert.equal((await k.device('ack',{job_id:claim.job_id,lease_token:claim.lease_token})).status,200);
+ assert.equal((await k.decide('skip')).status,200);
+ assert.equal((await k.device('start',{job_id:claim.job_id,lease_token:claim.lease_token})).status,409);
+});
+
 test('R4: manager skip after ACK but before start blocks sensitive Windows draft',async t=>{
  const k=setup();t.after(()=>k.done());
  const harith=await k.login('owner-pin-test');
