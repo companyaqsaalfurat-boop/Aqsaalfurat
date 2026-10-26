@@ -3,6 +3,12 @@ import {createRoutes} from '../aqsa-executor/routes.mjs';
 import {runBusinessTool} from '../../aqsa-core/src/index.mjs';
 import {createSessionAuth,json} from './session.mjs';
 import {safeError} from '../aqsa-executor/validation.mjs';
+import {interpretDeterministic} from '../suhail-brain/interpret.mjs';
+// Existing operations retain their canonical authorization and result contracts.
+// Only the deterministic parser can select this path; model output cannot do so.
+const CANONICAL_TURNS=new Set(['prepare_tender_package','search_suppliers','search_documents',
+ 'create_authorization_letter_draft','create_extension_request_draft','voice_approval',
+ 'enter_tender','request_print','get_laptop_status','check_laptop_connection','device_report']);
 export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null}){
  const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
@@ -20,7 +26,9 @@ export function createLiveService({store,businessPorts,secret,origin,resolvePin,
    // Existing action requests continue through the canonical validated executor.
    if(path==='/api/aqsa/v1/assistant/turn'&&req.method==='POST'&&addons?.bridgeToExistingUi){
     let submitted;try{submitted=await req.clone().json();}catch{submitted=null;}
-    if(submitted&&typeof submitted==='object'&&!Object.hasOwn(submitted,'action')){
+    const plan=typeof submitted?.text==='string'?interpretDeterministic(submitted.text):null;
+    const canonical=plan?.length===1&&CANONICAL_TURNS.has(plan[0].intent);
+    if(submitted&&typeof submitted==='object'&&!Object.hasOwn(submitted,'action')&&!canonical){
      const target=new URL(req.url);target.pathname='/api/aqsa/v1/suhail/turn';
      target.search='?format=live';
      return await addons.fetch(new Request(target,req));

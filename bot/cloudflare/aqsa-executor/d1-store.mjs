@@ -216,8 +216,10 @@ export class D1Store {
    if(old)return {invoke:false,record:old};
    if(!await first(this.db,'SELECT month FROM aqex_budget WHERE month=?',month))throw new ApiError('BUDGET_NOT_CONFIGURED',503);
    try{
-     const r=await run(this.db,`INSERT OR IGNORE INTO aqex_usage(request_id,month,estimate_micros,provider,model,created_at) VALUES(?,?,?,?,?,?)`,requestId,month,estimateMicros,provider,model,now);
-     if(r.meta?.changes!==1)return {invoke:false,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
+     // D1 meta.changes includes the budget trigger's UPDATE. RETURNING identifies
+     // the winning insert without mistaking that second write for a replay.
+     const inserted=await first(this.db,`INSERT OR IGNORE INTO aqex_usage(request_id,month,estimate_micros,provider,model,created_at) VALUES(?,?,?,?,?,?) RETURNING *`,requestId,month,estimateMicros,provider,model,now);
+     if(!inserted)return {invoke:false,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
    }catch(e){throw new ApiError('BUDGET_EXCEEDED',429);}
    return {invoke:true,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
  }

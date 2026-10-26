@@ -593,8 +593,10 @@ class D1Store {
    if(old)return {invoke:false,record:old};
    if(!await first(this.db,'SELECT month FROM aqex_budget WHERE month=?',month))throw new ApiError('BUDGET_NOT_CONFIGURED',503);
    try{
-     const r=await run(this.db,`INSERT OR IGNORE INTO aqex_usage(request_id,month,estimate_micros,provider,model,created_at) VALUES(?,?,?,?,?,?)`,requestId,month,estimateMicros,provider,model,now);
-     if(r.meta?.changes!==1)return {invoke:false,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
+     // D1 meta.changes includes the budget trigger's UPDATE. RETURNING identifies
+     // the winning insert without mistaking that second write for a replay.
+     const inserted=await first(this.db,`INSERT OR IGNORE INTO aqex_usage(request_id,month,estimate_micros,provider,model,created_at) VALUES(?,?,?,?,?,?) RETURNING *`,requestId,month,estimateMicros,provider,model,now);
+     if(!inserted)return {invoke:false,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
    }catch(e){throw new ApiError('BUDGET_EXCEEDED',429);}
    return {invoke:true,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
  }
@@ -2187,6 +2189,7 @@ function parseIntent(raw,session={}) {
  if(/^(?:الثانية|الثاني|رقم اثنين|رقم 2|2)$/u.test(ordinal))return {intent:'select_tender',args:{index:1}};
  if(/^(?:الاول|الاولي|رقم واحد|رقم 1|1)$/u.test(ordinal))return {intent:'select_tender',args:{index:0}};
  if(/^(?:حللها|حلللي اياها)$/u.test(s))return {intent:'analyze_tender',args:{}};
+ if(/^(?:جهز|حضر|رتب)\s+(?:ملفها|حقيبتها|حزمتها)$/u.test(s))return {intent:'prepare_tender_package',args:{}};
  if(/^(?:شكد تكلف|احسب تكلفتها|احسب كلفتها)$/u.test(s))return {intent:'estimate_cost',args:{}};
  if(negative.test(s))return {intent:'clarification',reason:'negated_action'};
  if(/(?<![\p{L}\p{N}])(?:افحص|جرب|اختبر)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اتصال|ربط)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اللابتوب|الجهاز|الحاسبة)(?![\p{L}\p{N}])/u.test(s))return {intent:'check_laptop_connection',args:{}};
@@ -2817,16 +2820,77 @@ function createSessionAuth({secret,origin,resolvePin,currentFp=async()=>null,sto
 return {json,IDLE_SECONDS,ABSOLUTE_SECONDS,createSessionAuth};
 })();
 const __aqsa_module_27 = (()=>{
+const {parseIntent:parseIntent} = __aqsa_module_22;
+
+const govs=new Set(['Kirkuk','Baghdad','Basra','Nineveh','Salah al-Din','الأنبار']);
+const READONLY_AI_INTENTS=new Set(['search_tenders','get_tender_details','analyze_tender','estimate_cost','get_job_status','clarification','return_to_idle']);
+const normalizeIraqi=text=>text.normalize('NFKC').replace(/[\u064b-\u065f\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
+function interpretDeterministic(text,session={}){
+ const s=normalizeIraqi(text).replace(/^(?:يا )?سهيل\s+/u,'');
+ // Only this bounded, read-only sequence is accepted without asking for clarification.
+ const split=/^(.*?)\s+(?:وبعدين|ثم|و)\s+(افتح\s+(?:المناقصة\s+)?(?:الثانية|الثاني|الأولى|الاولى|الاول|رقم\s+(?:واحد|اثنين|1|2)|[12]))$/u.exec(s);
+ if(split){
+  const first=parseIntent(split[1],session),second=parseIntent(split[2],session);
+  if(first.intent==='search_tenders'&&second.intent==='select_tender')return [first,second];
+ }
+ // Page changes are deterministic read-only commands; no LLM or unbounded context.
+ if(/^(?:الصفحة\s+)?(?:التالية|التالي|الجايه|الجاية|اللي\s+بعدها)$/u.test(s))
+  return [{intent:'navigate_results',args:{direction:'next'}}];
+ if(/^(?:الصفحة\s+)?(?:السابقة|السابق|اللي\s+قبلها)$/u.test(s))
+  return [{intent:'navigate_results',args:{direction:'previous'}}];
+ const page=/^(?:روح\s+)?(?:ل)?(?:ل)?صفحة\s+(?:رقم\s+)?([1-9][0-9]{0,3})$/u.exec(s)
+  ||/^(?:الصفحة|صفحة)\s+(?:رقم\s+)?([1-9][0-9]{0,3})$/u.exec(s);
+ if(page)return [{intent:'navigate_results',args:{page:Number(page[1])}}];
+ const knowledge=/^(?:ابحث|دور|فتش)\s+(?:بمعلومات|بمراجع|بمعرفة)\s+الشركة\s+عن\s+(.{2,160})$/u.exec(s);
+ if(knowledge)return [{intent:'search_company_knowledge',args:{query:knowledge[1]}}];
+ if(/^(?:بس|فقط)\s+(?:ال)?(?:كهربائية|كهرباء)$/u.test(s))
+  return [{intent:'filter_results',args:{sector:'electricity'}}];
+ if(/^(?:رجع|ارجع)\s+الشاشة\s+(?:للمناقصات|للمناقصة)$/u.test(s))
+  return [{intent:'return_to_idle',args:{}}];
+ if(/^(?:جهز|حضّر|حضر|رتب)\s+(?:ملفها|حقيبتها|حزمتها)$/u.test(s))return [{intent:'prepare_tender_package',args:{}}];
+ if(/^(?:حللها|حلللي اياها)\s+(?:بالتفصيل|تفصيلي|بتفصيل)$/u.test(s))return [{intent:'analyze_tender',args:{extended:true}}];
+ if(/^(?:فرجيني|وريني)\s+(?:تحليلها|دراستها)$/u.test(s))return [{intent:'analyze_tender',args:{}}];
+ const result=parseIntent(text,session);
+ return result.intent==='unknown'?null:[result];
+}
+/** LLM can resolve read-only intent & whitelisted filters, never choose business tools or IDs. */
+function validateAIInterpretation(obj){
+ if(!obj||Object.getPrototypeOf(obj)!==Object.prototype||
+   !Object.keys(obj).every(k=>['intent','args','confidence'].includes(k))||
+   !READONLY_AI_INTENTS.has(obj.intent)||!obj.args||Object.getPrototypeOf(obj.args)!==Object.prototype||
+   typeof obj.confidence!=='number'||obj.confidence<0||obj.confidence>1)return null;
+ if(obj.confidence<0.8)return null;
+ const args=obj.args;
+ if(Object.keys(args).some(k=>!['governorate','sector','query'].includes(k)))return null;
+ if(obj.intent!=='search_tenders'&&Object.keys(args).length)return null;
+ for(const [k,v] of Object.entries(args)){
+  if(typeof v!=='string'||!v.trim()||v.length>(k==='query'?200:80)||/[\u0000-\u001f]/u.test(v))return null;
+  if(k==='governorate'&&!govs.has(v))return null;
+  if(k==='sector'&&!['electricity','construction','health','water','other'].includes(v))return null;
+ }
+ return {intent:obj.intent,args:Object.fromEntries(Object.entries(args).map(([k,v])=>[k,v.trim()])),confidence:obj.confidence};
+}
+
+return {READONLY_AI_INTENTS,normalizeIraqi,interpretDeterministic,validateAIInterpretation};
+})();
+const __aqsa_module_28 = (()=>{
 const {createExecutor:createExecutor} = __aqsa_module_24;
 const {createRoutes:createRoutes} = __aqsa_module_25;
 const {runBusinessTool:runBusinessTool} = __aqsa_module_20;
 const {createSessionAuth:createSessionAuth,json:json} = __aqsa_module_26;
 const {safeError:safeError} = __aqsa_module_0;
+const {interpretDeterministic:interpretDeterministic} = __aqsa_module_27;
 
 
 
 
 
+
+// Existing operations retain their canonical authorization and result contracts.
+// Only the deterministic parser can select this path; model output cannot do so.
+const CANONICAL_TURNS=new Set(['prepare_tender_package','search_suppliers','search_documents',
+ 'create_authorization_letter_draft','create_extension_request_draft','voice_approval',
+ 'enter_tender','request_print','get_laptop_status','check_laptop_connection','device_report']);
 function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null}){
  const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
@@ -2844,7 +2908,9 @@ function createLiveService({store,businessPorts,secret,origin,resolvePin,current
    // Existing action requests continue through the canonical validated executor.
    if(path==='/api/aqsa/v1/assistant/turn'&&req.method==='POST'&&addons?.bridgeToExistingUi){
     let submitted;try{submitted=await req.clone().json();}catch{submitted=null;}
-    if(submitted&&typeof submitted==='object'&&!Object.hasOwn(submitted,'action')){
+    const plan=typeof submitted?.text==='string'?interpretDeterministic(submitted.text):null;
+    const canonical=plan?.length===1&&CANONICAL_TURNS.has(plan[0].intent);
+    if(submitted&&typeof submitted==='object'&&!Object.hasOwn(submitted,'action')&&!canonical){
      const target=new URL(req.url);target.pathname='/api/aqsa/v1/suhail/turn';
      target.search='?format=live';
      return await addons.fetch(new Request(target,req));
@@ -2882,7 +2948,7 @@ function createLiveService({store,businessPorts,secret,origin,resolvePin,current
 
 return {createLiveService};
 })();
-const __aqsa_module_28 = (()=>{
+const __aqsa_module_29 = (()=>{
 const {fingerprint:fingerprint,sha256:sha256,randomId:randomId} = __aqsa_module_3;
 
 // Binds the EXISTING management decision (/office/decide, MANAGER_PIN) to the exact tender record,
@@ -3022,8 +3088,8 @@ async function decisionStatus(db,kv,ids,now){
 
 return {PACKAGE_PURPOSE,tenderVersion,latestAnalysis,decisionGuardKey,managementGuard,cachedTender,closingSeconds,bindingHash,recordBoundDecision,verifyPackageAuthorization,decisionStatus};
 })();
-const __aqsa_module_29 = (()=>{
-const {recordBoundDecision:recordBoundDecision,verifyPackageAuthorization:verifyPackageAuthorization,latestAnalysis:latestAnalysis} = __aqsa_module_28;
+const __aqsa_module_30 = (()=>{
+const {recordBoundDecision:recordBoundDecision,verifyPackageAuthorization:verifyPackageAuthorization,latestAnalysis:latestAnalysis} = __aqsa_module_29;
 const {D1Store:D1Store} = __aqsa_module_4;
 // REVIEW / STAGING ONLY: authoritative, per-tender serialized decision gate.
 // Durable Object storage is strongly consistent for one (company, tender) actor.
@@ -3177,60 +3243,6 @@ class SuhailDecisionGate {
 
 return {gateStub,readGateState,SuhailDecisionGate};
 })();
-const __aqsa_module_30 = (()=>{
-const {parseIntent:parseIntent} = __aqsa_module_22;
-
-const govs=new Set(['Kirkuk','Baghdad','Basra','Nineveh','Salah al-Din','الأنبار']);
-const READONLY_AI_INTENTS=new Set(['search_tenders','get_tender_details','analyze_tender','estimate_cost','get_job_status','clarification','return_to_idle']);
-const normalizeIraqi=text=>text.normalize('NFKC').replace(/[\u064b-\u065f\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
-function interpretDeterministic(text,session={}){
- const s=normalizeIraqi(text).replace(/^(?:يا )?سهيل\s+/u,'');
- // Only this bounded, read-only sequence is accepted without asking for clarification.
- const split=/^(.*?)\s+(?:وبعدين|ثم|و)\s+(افتح\s+(?:المناقصة\s+)?(?:الثانية|الثاني|الأولى|الاولى|الاول|رقم\s+(?:واحد|اثنين|1|2)|[12]))$/u.exec(s);
- if(split){
-  const first=parseIntent(split[1],session),second=parseIntent(split[2],session);
-  if(first.intent==='search_tenders'&&second.intent==='select_tender')return [first,second];
- }
- // Page changes are deterministic read-only commands; no LLM or unbounded context.
- if(/^(?:الصفحة\s+)?(?:التالية|التالي|الجايه|الجاية|اللي\s+بعدها)$/u.test(s))
-  return [{intent:'navigate_results',args:{direction:'next'}}];
- if(/^(?:الصفحة\s+)?(?:السابقة|السابق|اللي\s+قبلها)$/u.test(s))
-  return [{intent:'navigate_results',args:{direction:'previous'}}];
- const page=/^(?:روح\s+)?(?:ل)?(?:ل)?صفحة\s+(?:رقم\s+)?([1-9][0-9]{0,3})$/u.exec(s)
-  ||/^(?:الصفحة|صفحة)\s+(?:رقم\s+)?([1-9][0-9]{0,3})$/u.exec(s);
- if(page)return [{intent:'navigate_results',args:{page:Number(page[1])}}];
- const knowledge=/^(?:ابحث|دور|فتش)\s+(?:بمعلومات|بمراجع|بمعرفة)\s+الشركة\s+عن\s+(.{2,160})$/u.exec(s);
- if(knowledge)return [{intent:'search_company_knowledge',args:{query:knowledge[1]}}];
- if(/^(?:بس|فقط)\s+(?:ال)?(?:كهربائية|كهرباء)$/u.test(s))
-  return [{intent:'filter_results',args:{sector:'electricity'}}];
- if(/^(?:رجع|ارجع)\s+الشاشة\s+(?:للمناقصات|للمناقصة)$/u.test(s))
-  return [{intent:'return_to_idle',args:{}}];
- if(/^(?:جهز|حضّر|حضر|رتب)\s+(?:ملفها|حقيبتها|حزمتها)$/u.test(s))return [{intent:'prepare_tender_package',args:{}}];
- if(/^(?:حللها|حلللي اياها)\s+(?:بالتفصيل|تفصيلي|بتفصيل)$/u.test(s))return [{intent:'analyze_tender',args:{extended:true}}];
- if(/^(?:فرجيني|وريني)\s+(?:تحليلها|دراستها)$/u.test(s))return [{intent:'analyze_tender',args:{}}];
- const result=parseIntent(text,session);
- return result.intent==='unknown'?null:[result];
-}
-/** LLM can resolve read-only intent & whitelisted filters, never choose business tools or IDs. */
-function validateAIInterpretation(obj){
- if(!obj||Object.getPrototypeOf(obj)!==Object.prototype||
-   !Object.keys(obj).every(k=>['intent','args','confidence'].includes(k))||
-   !READONLY_AI_INTENTS.has(obj.intent)||!obj.args||Object.getPrototypeOf(obj.args)!==Object.prototype||
-   typeof obj.confidence!=='number'||obj.confidence<0||obj.confidence>1)return null;
- if(obj.confidence<0.8)return null;
- const args=obj.args;
- if(Object.keys(args).some(k=>!['governorate','sector','query'].includes(k)))return null;
- if(obj.intent!=='search_tenders'&&Object.keys(args).length)return null;
- for(const [k,v] of Object.entries(args)){
-  if(typeof v!=='string'||!v.trim()||v.length>(k==='query'?200:80)||/[\u0000-\u001f]/u.test(v))return null;
-  if(k==='governorate'&&!govs.has(v))return null;
-  if(k==='sector'&&!['electricity','construction','health','water','other'].includes(v))return null;
- }
- return {intent:obj.intent,args:Object.fromEntries(Object.entries(args).map(([k,v])=>[k,v.trim()])),confidence:obj.confidence};
-}
-
-return {READONLY_AI_INTENTS,normalizeIraqi,interpretDeterministic,validateAIInterpretation};
-})();
 const __aqsa_module_31 = (()=>{
 const {ApiError:ApiError,isRecord:isRecord} = __aqsa_module_0;
 
@@ -3297,7 +3309,7 @@ function freshResponse(){
 return {ACTION_TYPES,validateBrainResponse,freshResponse};
 })();
 const __aqsa_module_32 = (()=>{
-const {validateAIInterpretation:validateAIInterpretation} = __aqsa_module_30;
+const {validateAIInterpretation:validateAIInterpretation} = __aqsa_module_27;
 const {createBudgetedClassifier:createBudgetedClassifier} = __aqsa_module_5;
 
 
@@ -3506,7 +3518,7 @@ const __aqsa_module_35 = (()=>{
 const {requestBody:requestBody,ApiError:ApiError} = __aqsa_module_0;
 const {requireUser:requireUser} = __aqsa_module_23;
 const {fingerprint:fingerprint} = __aqsa_module_3;
-const {interpretDeterministic:interpretDeterministic,validateAIInterpretation:validateAIInterpretation} = __aqsa_module_30;
+const {interpretDeterministic:interpretDeterministic,validateAIInterpretation:validateAIInterpretation} = __aqsa_module_27;
 const {freshResponse:freshResponse,validateBrainResponse:validateBrainResponse} = __aqsa_module_31;
 const {safeToClassifyRemotely:safeToClassifyRemotely} = __aqsa_module_34;
 
@@ -5057,11 +5069,11 @@ const {sha256:sha256} = __aqsa_module_3;
 const {DEVICE_OPERATIONS:DEVICE_OPERATIONS,ApiError:ApiError,LAPTOP_SENSITIVE:LAPTOP_SENSITIVE} = __aqsa_module_0;
 const {createReferencePorts:createReferencePorts} = __aqsa_module_20;
 const {AQSA_REFERENCE:AQSA_REFERENCE} = __aqsa_module_21;
-const {createLiveService:createLiveService} = __aqsa_module_27;
+const {createLiveService:createLiveService} = __aqsa_module_28;
 const {json:json} = __aqsa_module_26;
-const {verifyPackageAuthorization:verifyPackageAuthorization,cachedTender:cachedTender} = __aqsa_module_28;
-const {SuhailDecisionGate:SuhailDecisionGate} = __aqsa_module_29;
-const {gateStub:gateStub,readGateState:readGateState} = __aqsa_module_29;
+const {verifyPackageAuthorization:verifyPackageAuthorization,cachedTender:cachedTender} = __aqsa_module_29;
+const {SuhailDecisionGate:SuhailDecisionGate} = __aqsa_module_30;
+const {gateStub:gateStub,readGateState:readGateState} = __aqsa_module_30;
 const {createSuhailV2Routes:createSuhailV2Routes} = __aqsa_module_44;
 const {createApprovedSuhailAI:createApprovedSuhailAI} = __aqsa_module_34;
 const {createMemoryStore:createMemoryStore} = __aqsa_module_45;

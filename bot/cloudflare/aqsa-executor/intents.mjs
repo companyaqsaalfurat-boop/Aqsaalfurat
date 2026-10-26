@@ -13,6 +13,7 @@ export function parseIntent(raw,session={}) {
  if(/^(?:الثانية|الثاني|رقم اثنين|رقم 2|2)$/u.test(ordinal))return {intent:'select_tender',args:{index:1}};
  if(/^(?:الاول|الاولي|رقم واحد|رقم 1|1)$/u.test(ordinal))return {intent:'select_tender',args:{index:0}};
  if(/^(?:حللها|حلللي اياها)$/u.test(s))return {intent:'analyze_tender',args:{}};
+ if(/^(?:جهز|حضر|رتب)\s+(?:ملفها|حقيبتها|حزمتها)$/u.test(s))return {intent:'prepare_tender_package',args:{}};
  if(/^(?:شكد تكلف|احسب تكلفتها|احسب كلفتها)$/u.test(s))return {intent:'estimate_cost',args:{}};
  if(negative.test(s))return {intent:'clarification',reason:'negated_action'};
  if(/(?<![\p{L}\p{N}])(?:افحص|جرب|اختبر)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اتصال|ربط)(?![\p{L}\p{N}])/u.test(s)&&/(?<![\p{L}\p{N}])(?:اللابتوب|الجهاز|الحاسبة)(?![\p{L}\p{N}])/u.test(s))return {intent:'check_laptop_connection',args:{}};

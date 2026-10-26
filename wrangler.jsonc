@@ -15,6 +15,17 @@
   "vars": {
     "AQSA_LIVE_ENABLED": "1",
     "SUHAIL_REALTIME": "1",
+    "SUHAIL_BRAIN_V2_ENABLED": "1",
+    "SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED": "1",
+    "SUHAIL_MEMORY_V2_ENABLED": "1",
+    "SUHAIL_KNOWLEDGE_V2_ENABLED": "1",
+    "SUHAIL_NOTIFICATIONS_V2_ENABLED": "1",
+    "SUHAIL_PAID_ROUTINE_ENABLED": "1",
+    "SUHAIL_PAID_EXPERT_ENABLED": "1",
+    "SUHAIL_ROUTINE_MODEL": "gpt-4.1-mini",
+    "SUHAIL_REASONING_MODEL": "gpt-4.1-mini",
+    "SUHAIL_AI_BUDGET_CONFIG": "{\"provider\":\"openai\",\"model\":\"gpt-4.1-mini\",\"prices\":{\"inputMicrosPerMillionTokens\":400000,\"outputMicrosPerMillionTokens\":1600000},\"maxInputTokens\":1024,\"maxOutputTokens\":220}",
+    "SUHAIL_REASONING_BUDGET_CONFIG": "{\"provider\":\"openai\",\"model\":\"gpt-4.1-mini\",\"prices\":{\"inputMicrosPerMillionTokens\":400000,\"outputMicrosPerMillionTokens\":1600000},\"maxInputTokens\":4096,\"maxOutputTokens\":750}",
     "AQSA_COMPANY_ID": "aqsa-alfurat",
     "AQSA_LIVE_ORIGIN": "https://aqsaalfurat.com,https://www.aqsaalfurat.com,https://aqsa-bot.companyaqsaalfurat.workers.dev"
   },
