@@ -106,3 +106,44 @@ h2{font-size:22px;margin:0}.panel p{font-size:14px;color:#52697b;margin:0 0 12px
 .finish-warning{background:#fff4e5;border-radius:9px;padding:9px 12px}
 .finish-note{margin:15px 0 0}
 @media(max-width:650px){.finish-panel{padding:17px}.finish-grid{grid-template-columns:1fr}.finish-head{flex-direction:column}}
+
+/* Suhail universe — visual layer only; no operational controls are changed. */
+@keyframes suhail-drift{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes suhail-glow{0%,100%{opacity:.48}50%{opacity:.9}}
+:focus-visible{outline:3px solid #e0ad55!important;outline-offset:3px}
+body{background-color:#071625;background-image:radial-gradient(ellipse at 12% 4%,#1c51604d,transparent 36%),radial-gradient(ellipse at 90% 10%,#d4ab5430,transparent 32%),linear-gradient(145deg,#081624,#102b3a 55%,#071522);background-attachment:fixed}
+.sidebar{background:linear-gradient(170deg,#081624,#0d2938 60%,#10202b);border-inline-end:1px solid #d6b57730;box-shadow:0 0 55px #0004}
+.sidebar-brand,.brand-bubble,.brand-symbol{filter:drop-shadow(0 0 14px #d5b46740)}
+.nav-item{transition:transform .2s ease,background .2s ease,border-color .2s ease}
+.nav-item:hover:not(:disabled){transform:translateX(-4px);background:#ffffff14;border-color:#d3b87555}
+.nav-item.active{background:linear-gradient(100deg,#cba86a30,#ffffff0b);border-color:#d4b87955}
+.site-header{background:#0c2332e8;border-color:#d0b4762f;color:#dce9e6;backdrop-filter:blur(16px)}
+.breadcrumb,.header-clock,.breadcrumb strong{color:#e3eeeb}.service-status{background:#17384a;border-color:#d5b77545;color:#e6eee9}
+.stage{position:relative}.welcome-head{color:#f3f4e9}.welcome-head p,.date-stack,.date-stack strong{color:#bdced2}.welcome-head h1 em{color:#e9c889;text-shadow:0 0 32px #d2a85744}
+.assistant-surface,.workflow-card,.guide-card,.source-card{border:1px solid #cba97055;box-shadow:0 24px 70px #0004,0 0 0 1px #ffffff17 inset}
+.assistant-surface{background:#f9faf4}.assistant-heading{background:linear-gradient(110deg,#fefcf3,#e9f3ee)}
+.avatar-area{overflow:hidden;background:radial-gradient(circle at 50% 42%,#4b7f7c 0,#204c58 30%,#102e40 62%,#0a202f 100%);min-height:380px}
+.avatar-area:before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,#f9e1a4 1px,transparent 1.6px),radial-gradient(circle,#b3dfd5 1px,transparent 1.5px);background-size:91px 81px,137px 119px;background-position:15px 9px,39px 22px;opacity:.35;animation:suhail-glow 5s ease-in-out infinite}
+.avatar-label,.caption,.mic-status{position:relative;color:#edf5ee}.avatar-frame{animation:suhail-drift 6s ease-in-out infinite;filter:drop-shadow(0 18px 28px #0008)}
+.suhail{transition:transform .25s ease,filter .25s ease}.suhail:hover{transform:scale(1.04);filter:drop-shadow(0 0 18px #d8b5748c)}
+.workflow-card,.guide-card,.source-card{background:linear-gradient(155deg,#fffefa,#edf6f2)}
+.quick-action{transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}.quick-action:hover:not(:disabled){transform:translateY(-3px);box-shadow:0 12px 24px #12394420;border-color:#bb9865}
+.site-footer{color:#bfced0;border-color:#ffffff24}.site-footer span{color:inherit}
+.topbar{background:#0c2432e8;border-bottom:1px solid #d7b67670;box-shadow:0 8px 30px #0003;backdrop-filter:blur(16px)}
+body:not(.stage-home):has(.topbar)>main{color:#eaf2ec}.intro p{color:#c3d4d3}.intro h1 em{color:#e3c181}
+.connector,.drive-panel,.roundtrip,.panel,.recent-panel,.finish-panel{color:#173343;background:linear-gradient(145deg,#fffefa,#eef6f2);border-color:#d3b47a85;box-shadow:0 22px 55px #0004,0 0 0 1px #ffffffaa inset}
+.roundtrip-step{background:#f7fbf8;border-color:#d2e3dc}.drop{background:#f2faf7;border-color:#8bafa5;transition:background .2s,border-color .2s,transform .2s}.drop:hover{background:#e6f5ef;border-color:#307e76;transform:translateY(-2px)}
+.topbar .back,.finish-actions button,.roundtrip button,.drive-panel button,.connect-controls button{transition:transform .18s,box-shadow .18s}.topbar .back:hover,.finish-actions button:hover:not(:disabled),.roundtrip button:hover:not(:disabled),.drive-panel button:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 20px #153b4029}
+input,select,textarea{max-width:100%}.finish-panel details{border-color:#c4d9d1}.finish-panel h2{color:#153545}
+.providers-page{padding:1.5rem}.providers-page main{max-width:880px}.providers-page main>p:first-child a{color:#e7d2a3}.providers-page article{color:#173343;background:linear-gradient(145deg,#fffefa,#edf7f2);border:1px solid #d6b679;border-radius:24px;box-shadow:0 24px 70px #0005;padding:clamp(22px,4vw,40px)}
+.providers-page h1{font-size:clamp(27px,4vw,40px);color:#123345}.providers-page button{background:linear-gradient(135deg,#123c4b,#205f61);border-radius:12px;transition:transform .2s,box-shadow .2s}.providers-page button:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 10px 25px #0d555b40}
+.providers-page input,.providers-page textarea,.providers-page select{background:#fff;border:1px solid #a9c5bd}.providers-page pre{border:1px solid #d7e8df;background:#f0f8f4}
+.login-screen{background:radial-gradient(circle at 50% 20%,#326d72,#112c3d 48%,#081725)}.login-card{border:1px solid #d7b67588;box-shadow:0 30px 80px #0007,0 0 40px #d5ac6430}
+@media(max-width:700px){.avatar-area{min-height:300px}.providers-page{padding:12px}.providers-page article{padding:22px 18px}.site-header{backdrop-filter:none}body{background-attachment:scroll}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.mission-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 24px}
+.mission-nav a{display:grid;grid-template-columns:40px 1fr;column-gap:10px;align-items:center;min-height:86px;padding:14px;text-decoration:none;color:#f4f6ed;background:linear-gradient(140deg,#194251,#102b3b);border:1px solid #d8bd7c55;border-radius:16px;box-shadow:0 15px 35px #0003;transition:transform .2s,box-shadow .2s,border-color .2s}
+.mission-nav a:hover{transform:translateY(-4px);border-color:#e5c785;box-shadow:0 18px 40px #0006}
+.mission-nav a>span{grid-row:span 2;display:grid;place-items:center;width:40px;height:40px;color:#efd398;background:#e7bf7021;border:1px solid #e7bf704d;border-radius:12px;font-size:23px}.mission-nav strong{font-size:14px}.mission-nav small{color:#c1d4d0;font-size:11px}
+@media(max-width:700px){.mission-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mission-nav a{padding:10px;min-height:75px}.mission-nav small{line-height:1.4}}
+@media(max-width:340px){.mission-nav{grid-template-columns:1fr}}
