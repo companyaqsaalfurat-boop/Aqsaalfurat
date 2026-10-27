@@ -387,6 +387,7 @@ async function openBoard(){
  await loadFeed();if(!boardShown())return;paintBoard();setAuto(initialAutoScroll(!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
 }
 function closeBoard(){
+ if(document.fullscreenElement===$('board'))void document.exitFullscreen?.().catch(()=>{});
  closeDetail();$('board').hidden=true;document.body.classList.remove('board-open');stopAuto();
  results=null;selected=null;if(role)restingCaption();
 }
@@ -553,6 +554,18 @@ $('typeBox').addEventListener('submit',e=>{e.preventDefault();const t=$('typeInp
 $('homeBtn').addEventListener('click',goHome);
 $('logout').addEventListener('click',async()=>{realtime.stop();try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
 $('bClose').addEventListener('click',closeBoard);
+$('bFullscreen').addEventListener('click',async()=>{
+ try{
+  if(document.fullscreenElement===$('board'))await document.exitFullscreen();
+  else if(!document.fullscreenElement)await $('board').requestFullscreen();
+ }catch{$('feedConnection').textContent='المتصفح ما سمح بملء الشاشة؛ المرصد يبقى ظاهر بحجم النافذة.';}
+});
+document.addEventListener('fullscreenchange',()=>{
+ const active=document.fullscreenElement===$('board'),button=$('bFullscreen');
+ button.setAttribute('aria-pressed',String(active));
+ button.setAttribute('aria-label',active?'إنهاء ملء الشاشة':'عرض المناقصات بملء الشاشة');
+ button.querySelector('span').textContent=active?'إنهاء ملء الشاشة':'ملء الشاشة';
+});
 $('dClose').addEventListener('click',closeDetail);
 $('dHandoff').addEventListener('click',()=>{if(role)void exportSelectedHandoff();});
 let searchTimer=null;
