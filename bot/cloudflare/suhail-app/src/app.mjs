@@ -11,6 +11,7 @@ import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,se
 import {buildTenderHandoff} from './review-handoff.mjs';
 import {createRealtimeVoice} from './realtime-voice.mjs';
 import {createServerVoice} from './server-voice.mjs';
+import {loadAiPreference} from './ai-preference.mjs';
 
 const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
@@ -276,7 +277,11 @@ async function runLocal(c){
   case 'notifications':await readNotifications();return;
  }
 }
-const turn=(text,action=null)=>api.turn({request_id:crypto.randomUUID(),conversation_id:conversationId,text,client:'aqsa-live',...(action?{action}:{})});
+const turn=(text,action=null)=>{
+ const chosen=action?null:loadAiPreference(['claude','openai','gemini']);
+ return api.turn({request_id:crypto.randomUUID(),conversation_id:conversationId,text,client:'aqsa-live',
+  ...(action?{action}:{}),...(chosen?{ai_provider:chosen,ai_mode:'single'}:{})});
+};
 // طلبات تحتاج مناقصة محددة عند الخادم (حللها، احسب الكلفة، جهّز…)
 const NEEDS_SELECTION=/(?:حلل|تحليل|تفاصيل|اشرح|تكلف|كلف|سعر|احسب|جهز|حضر|رتب|ندخل|تخويل|تمديد|موردين|مستندات|وثائق)/u;
 async function submit(text){

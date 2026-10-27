@@ -324,6 +324,8 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    return createSuhailV2Routes({
    verifySession:auth.verify,store,businessPorts,
    enabledBrain:env.SUHAIL_BRAIN_V2_ENABLED==='1',provider:paid.provider,reasoner:paid.reasoner,
+   wording:paid.wording,
+   aiCapabilities:{available:paid.provider?.available??[],default:paid.provider?.name??null,compareEnabled:paid.provider?.compareEnabled===true},
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
    knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db):null,
    bridgeToExistingUi:env.SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED==='1',

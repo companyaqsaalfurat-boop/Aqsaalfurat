@@ -17,7 +17,7 @@ const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,provider=null,reasoner=null,voiceApi=null,driveClientId=null}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,provider=null,reasoner=null,voiceApi=null,driveClientId=null,aiCapabilities=null,wording=null}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -37,6 +37,38 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
   createSuhailNotificationApi({engine:notificationEngine,verifySession}):null;
  return {bridgeToExistingUi:enabledBrain&&bridgeToExistingUi,async fetch(request){
   const path=new URL(request.url).pathname;
+  if(path==='/api/aqsa/v1/suhail/ai/providers'){
+   if(request.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
+   try{
+    const who=await verifySession(request,{mutation:false});
+    if(!['owner','director'].includes(who?.role))return json({error:'FORBIDDEN'},403);
+    const list=Array.isArray(aiCapabilities?.available)?aiCapabilities.available:[];
+    return json({enabled:enabledBrain&&list.length>0,available:list,
+     default:aiCapabilities?.default??null,
+     compare_enabled:who.role==='owner'&&aiCapabilities?.compareEnabled===true,
+     wording_enabled:enabledBrain&&wording?.enabled===true,
+     wording_available:wording?.available??[],wording_default:wording?.name??null,
+     note:'Model choice only controls approved paid read-only interpretation. Deterministic tasks use no model.'});
+   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
+  }
+  if(path==='/api/aqsa/v1/suhail/wording/suggest'){
+   if(request.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);
+   try{
+    const who=await verifySession(request,{mutation:true});
+    if(!['owner','director'].includes(who?.role))throw new ApiError('FORBIDDEN',403);
+    if(!enabledBrain||!wording?.enabled)throw new ApiError('WORDING_NOT_CONFIGURED',503);
+    if(request.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json')throw new ApiError('JSON_REQUIRED',415);
+    const raw=await request.text();if(new TextEncoder().encode(raw).length>8192)throw new ApiError('PAYLOAD_TOO_LARGE',413);
+    let body;try{body=JSON.parse(raw);}catch{throw new ApiError('BAD_JSON',400);}
+    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['request_id','text','consent','purpose','provider'].includes(k))||
+     typeof body.request_id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(body.request_id)||
+     body.consent!=='I_APPROVE_PAID_AI_REQUEST'||body.purpose!=='wording_only'||typeof body.text!=='string'||body.text.trim().length<20||body.text.length>1800)
+      throw new ApiError('AI_CONSENT_OR_TEXT_REQUIRED',422);
+    let lane;try{lane=wording.select(body.provider);}catch{throw new ApiError('AI_PROVIDER_NOT_APPROVED',403);}
+    const suggestion=await lane.suggest({text:body.text,requestId:'word-'+who.userId+'-'+body.request_id,userId:who.userId});
+    return json({suggestion,provider:lane.name,requires_human_approval:true,warning:'VERIFY_FACTS_AND_LEGAL_MEANING'});
+   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
+  }
   if(path==='/api/aqsa/v1/suhail/drive/config'){
    if(request.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
    try{

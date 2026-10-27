@@ -32,9 +32,9 @@ function setup(){
  const call=(path,opts={})=>worker.fetch(new Request(ORIGIN+path,opts),env,ctx);
  const login=async pin=>{const r=await call('/api/aqsa/v1/session/login',{method:'POST',headers:{origin:ORIGIN,'content-type':'application/json'},body:JSON.stringify({pin})});
   assert.equal(r.status,200);return {cookie:r.headers.get('set-cookie').split(';')[0],csrf:(await r.json()).csrf_token};};
- const turn=async(s,text,conversation='c1',request_id=crypto.randomUUID())=>{
+ const turn=async(s,text,conversation='c1',request_id=crypto.randomUUID(),extras={})=>{
   const r=await call('/api/aqsa/v1/assistant/turn',{method:'POST',headers:{origin:ORIGIN,cookie:s.cookie,'x-aqsa-csrf':s.csrf,'content-type':'application/json'},
-   body:JSON.stringify({request_id,conversation_id:conversation,text,client:'aqsa-live'})});
+   body:JSON.stringify({request_id,conversation_id:conversation,text,client:'aqsa-live',...extras})});
   return {status:r.status,body:await r.json(),request_id};};
  const device=async(action,data={},{nonce=crypto.randomUUID(),secret=DEVICE_SECRET}={})=>{
   const path='/api/aqsa/v1/agent/'+action,raw=JSON.stringify(data),ts=String(Math.floor(Date.now()/1000));
@@ -104,7 +104,8 @@ test('V2 bridge preserves supplier reads and manager-gated draft execution',asyn
  k.env.SUHAIL_BRAIN_V2_ENABLED='1';k.env.SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED='1';
  const harith=await k.login('owner-pin-test');
  await k.turn(harith,'دور مناقصات كركوك');await k.turn(harith,'الأولى');
- const suppliers=(await k.turn(harith,'شنو الموردين')).body;
+ const supplierReply=await k.turn(harith,'شنو الموردين','c1',crypto.randomUUID(),{ai_provider:'openai',ai_mode:'single'});
+ assert.equal(supplierReply.status,200,JSON.stringify(supplierReply.body));const suppliers=supplierReply.body;
  assert.equal(suppliers.data.kind,'search_suppliers');
  assert.deepEqual(suppliers.data.result.results,[]);
  const blocked=(await k.turn(harith,'جهز ملفها')).body;

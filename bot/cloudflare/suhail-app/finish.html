@@ -33,6 +33,7 @@
   <div id="finishStatus" class="notice soft" role="status" aria-live="polite">محرك التنسيق غير متصل. لا تتم معالجة أي مستند حتى تقترن به.</div>
   <form id="finishForm" class="finish-form">
    <label>اختر المستند <input id="finishSource" type="file" accept=".docx,.pdf" required></label>
+   <label>وصفة التنسيق <select id="finishRecipe"><option value="custom">تنسيق مخصص</option><option value="aqsa-letter-clear-v1" selected>كتاب رسمي واضح — 18</option><option value="aqsa-letter-large-v1">كتاب رسمي كبير — 22</option><option value="aqsa-letter-preserve-v1">تنسيق بسيط — 16</option></select></label>
    <div class="finish-grid">
     <label>نوع الخط <select id="finishFont"><option>Arial</option><option>Tahoma</option><option>Traditional Arabic</option><option>Amiri</option><option>Noto Naskh Arabic</option><option>DejaVu Sans</option></select></label>
     <label>حجم الخط <select id="finishSize"><option>16</option><option selected>18</option><option>20</option><option>22</option></select></label>
@@ -46,13 +47,14 @@
    </div>
   </form>
   <div id="finishResults" class="finish-results" aria-live="polite"></div>
+  <p><a href="/suhail-app/ai-providers.html">اختيار خدمة الذكاء للمساعد والصياغة</a></p>
   <details class="finish-ai">
    <summary>تحسين الصياغة بالذكاء — اختياري ومدفوع بعد موافقتك</summary>
-   <p>إذا تريد تحسين فقرة من Word، انسخ نصها الأصلي هنا بالضبط. الخادم المحلي يرسل <strong>هذه الفقرة فقط</strong> إلى Claude، وليس المستند كله. لا توجد تكلفة حتى توافق وتضغط طلب الاقتراح. النص المقترح يحتاج مراجعتك قبل إدخاله في نسخة Word جديدة.</p>
+   <p>إذا تريد تحسين فقرة من Word، انسخ نصها الأصلي هنا بالضبط. سُهيل يرسل <strong>هذه الفقرة فقط</strong> إلى خدمة الذكاء المختارة، وليس المستند كله. لا توجد تكلفة حتى توافق وتضغط طلب الاقتراح. النص المقترح يحتاج مراجعتك قبل إدخاله في نسخة Word جديدة.</p>
    <label>الفقرة الأصلية (20–1800 حرف) <textarea id="finishAiSource" rows="4" maxlength="1800" placeholder="الصق الفقرة من Word هنا"></textarea></label>
    <label class="finish-choice"><input id="finishAiConsent" type="checkbox"> أوافق على إرسال هذه الفقرة لمزود الذكاء المدفوع للحصول على اقتراح فقط</label>
    <button id="finishAiSuggest" type="button" disabled>اطلب اقتراح صياغة</button>
-   <label>اقتراح Claude — راجعه وعدّله قبل الاعتماد <textarea id="finishAiResult" rows="4" maxlength="3000" readonly></textarea></label>
+   <label>اقتراح الصياغة — راجعه وعدّله قبل الاعتماد <textarea id="finishAiResult" rows="4" maxlength="3000" readonly></textarea></label>
    <div class="finish-actions">
     <button id="finishAiApprove" type="button" disabled>اعتماد الصياغة للنسخة الجديدة من Word</button>
     <button id="finishAiClear" type="button">إلغاء التعديل المقترح</button>

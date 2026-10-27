@@ -4,6 +4,8 @@ import {normalizeTurn,normalizeTenderList,normalizeJob,limited,MAX_TENDERS} from
 export class AuthRequired extends Error { constructor(){super('يلزم تسجيل دخول موثّق لعرض معلومات المكتب.');this.name='AuthRequired';} }
 export class ApiFailure extends Error { constructor(message){super(message);this.name='ApiFailure';} }
 const ERROR_TEXT=Object.freeze({
+  AI_PROVIDER_NOT_APPROVED:'الخدمة المختارة مو مفعّلة حالياً. افتح إعدادات الذكاء واختار خدمة متاحة.',
+  AI_PROVIDER_UNAVAILABLE:'خدمة الذكاء غير متاحة حالياً. طلبك ما تحوّل لخدمة ثانية.',
   CONVERSATION_BUSY:'طلبك السابق بعده دا ينعالج. انتظر ثواني وعيد.',REQUEST_PROCESSING:'نفس الطلب بعده دا ينعالج.',
   LOGIN_LOCKED:'الدخول مقفول ربع ساعة بسبب محاولات غلط.',COMPANY_NOT_ALLOWED:'هالشركة مو مضبوطة لهالجلسة.',
   CSRF_VERIFICATION_REQUIRED:'انتهت صلاحية الصفحة. حدّثها.',ORIGIN_REQUIRED:'الطلب مو من صفحة المكتب.'
