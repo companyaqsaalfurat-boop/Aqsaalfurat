@@ -7,11 +7,16 @@ import {safeToClassifyRemotely} from './approved-ai.mjs';
 
 function inputBody(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||
-    Object.keys(input).some(k=>!['request_id','conversation_id','client','text','input_mode'].includes(k))||
-    (input.input_mode!==undefined&&!['typed_text','browser_speech'].includes(input.input_mode)))
+    Object.keys(input).some(k=>!['request_id','conversation_id','client','text','input_mode','ai_provider','ai_mode'].includes(k))||
+    (input.input_mode!==undefined&&!['typed_text','browser_speech'].includes(input.input_mode))||
+    (input.ai_provider!==undefined&&!['claude','openai','gemini','all'].includes(input.ai_provider))||
+    (input.ai_mode!==undefined&&!['single','compare'].includes(input.ai_mode))||
+    ((input.ai_provider==='all')!==(input.ai_mode==='compare'))&&(input.ai_provider==='all'||input.ai_mode==='compare'))
    throw new ApiError('INVALID_BRAIN_INPUT');
- return requestBody({request_id:input.request_id,conversation_id:input.conversation_id,
-  client:input.client,text:input.text});
+ return {...requestBody({request_id:input.request_id,conversation_id:input.conversation_id,
+  client:input.client,text:input.text}),
+  ...(input.ai_provider?{ai_provider:input.ai_provider}:{}),
+  ...(input.ai_mode?{ai_mode:input.ai_mode}:{})};
 }
 const rowsOf=data=>Array.isArray(data?.items)?data.items:Array.isArray(data?.records)?data.records:[];
 const safeId=id=>typeof id==='string'&&/^[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*$/.test(id)&&id.length<=128;
@@ -39,6 +44,14 @@ export function createSuhailBrain({store,registry,provider=null,reasoner=null,
   requireUser(identity);
   if(!safeId(identity.companyId))throw new ApiError('VERIFIED_COMPANY_REQUIRED',403);
   const body=inputBody(input),t=now();
+  // Validate explicit paid-lane choice BEFORE creating an idempotency record or acquiring
+  // the conversation lock. This never invokes a paid model.
+  let preferred=null;
+  if(body.ai_provider!==undefined){
+   if(typeof provider?.select!=='function')throw new ApiError('AI_PROVIDER_UNAVAILABLE',503);
+   try{preferred=provider.select(body.ai_provider,body.ai_mode??'single',identity.role);}
+   catch{throw new ApiError('AI_PROVIDER_NOT_APPROVED',403);}
+  }
   const hash=await fingerprint({body,companyId:identity.companyId});
   if(!await store.lockConversation(identity.userId,body.conversation_id,body.request_id,t))
    throw new ApiError('CONVERSATION_BUSY',409);
@@ -60,14 +73,17 @@ export function createSuhailBrain({store,registry,provider=null,reasoner=null,
    let plan=interpretDeterministic(body.text,session);
    if(!plan){
     if(safeToClassifyRemotely(body.text)&&provider?.enabled===true&&typeof provider.classify==='function'&&provider.classify.aqsaBudgeted===true){
+     // Client may choose only an explicitly approved provider. Compare is owner-only and
+     // requires an operator flag; provider errors MUST NOT trigger costly hidden retries.
+     const selected=preferred??provider;
      try{
-      const classified=await provider.classify({text:body.text,requestId:body.request_id,userId:identity.userId,
+      const classified=await selected.classify({text:body.text,requestId:body.request_id,userId:identity.userId,
        context:{hasSelectedTender:!!session.selectedTenderId,hasTenderResults:session.tenderIds.length>0}});
       // createBudgetedClassifier returns validated "result", never direct execution.
       const interpreted=validateAIInterpretation(classified);
       plan=interpreted?[interpreted]:[{intent:'clarification',args:{}}];
       response.usage.mode='ai';
-      response.usage.provider=provider.name??null;response.usage.model=provider.model??null;
+      response.usage.provider=selected.name??null;response.usage.model=selected.model??null;
      }catch{
       plan=[{intent:'clarification',args:{}}];
       response.usage.mode='fallback';response.usage.fallback=true;
@@ -172,7 +188,9 @@ export function createSuhailBrain({store,registry,provider=null,reasoner=null,
       const facts={sources,flags:(result.data.flags??[]).slice(0,15).map(x=>({code:x.code,severity:x.severity,field:x.field})),
        missing:(result.data.missing_information??[]).slice(0,20),assessment:result.data.assessment};
       try{
-       const advisory=await reasoner.reason({text:JSON.stringify(facts).slice(0,4400),
+       const selectedReasoner=typeof reasoner.select==='function'?
+         reasoner.select(body.ai_provider==='all'?undefined:body.ai_provider):reasoner;
+       const advisory=await selectedReasoner.reason({text:JSON.stringify(facts).slice(0,4400),
          requestId:body.request_id+'-reason',userId:identity.userId});
        if(Array.isArray(advisory?.findings)&&advisory.findings.every(f=>sources.includes(f.source_id))){
         response.toolResults.at(-1).data={...result.data,ai_advisory:advisory};

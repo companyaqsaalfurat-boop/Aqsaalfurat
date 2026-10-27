@@ -4,6 +4,7 @@
  * Loopback only, ephemeral bearer token, no outbound network, NO official actions.
  */
 import http from 'node:http';
+import {getApprovedFormattingRecipe} from './format-recipes.mjs';
 import os from 'node:os';
 import fs from 'node:fs';
 import {readFile, writeFile, mkdir, mkdtemp, readdir, rm, lstat} from 'node:fs/promises';
@@ -508,14 +509,20 @@ mark(job,cancelled?'cancelled':'refused',cancelled?'stopped_by_user':'review_fai
     let work;
     try{
      const body=await readJson(req);
-     if(!body||typeof body!=='object'||Array.isArray(body)||
-        !safeFilename(body.name)||!/\.(docx|pdf)$/i.test(body.name)||
-        !body.settings||typeof body.settings!=='object'||
-        !['Arial','Tahoma','Traditional Arabic','Amiri','Noto Naskh Arabic','DejaVu Sans'].includes(body.settings.font)||
-        !Number.isFinite(body.settings.size)||body.settings.size<12||body.settings.size>24||
-        !Number.isFinite(body.settings.spacing)||body.settings.spacing<1.1||body.settings.spacing>2||
-        typeof body.settings.break_colon!=='boolean'||
-        !['preserve','structured',undefined].includes(body.settings.headings))
+     if(!body||typeof body!=='object'||Array.isArray(body))throw invalid('INVALID_FORMAT_REQUEST');
+     let effectiveSettings=body.settings;
+     if(body.recipe_id!==undefined){
+      if(body.settings!==undefined)throw invalid('RECIPE_SETTINGS_CONFLICT',422);
+      try{effectiveSettings=getApprovedFormattingRecipe(body.recipe_id);}
+      catch{throw invalid('UNAPPROVED_RECIPE',422);}
+     }
+     if(!safeFilename(body.name)||!/\.(docx|pdf)$/i.test(body.name)||
+        !effectiveSettings||typeof effectiveSettings!=='object'||
+        !['Arial','Tahoma','Traditional Arabic','Amiri','Noto Naskh Arabic','DejaVu Sans'].includes(effectiveSettings.font)||
+        !Number.isFinite(effectiveSettings.size)||effectiveSettings.size<12||effectiveSettings.size>24||
+        !Number.isFinite(effectiveSettings.spacing)||effectiveSettings.spacing<1.1||effectiveSettings.spacing>2||
+        typeof effectiveSettings.break_colon!=='boolean'||
+        !['preserve','structured',undefined].includes(effectiveSettings.headings))
        throw invalid('INVALID_FORMAT_REQUEST');
      const rewrite=body.rewrite??null;
      if(rewrite!==null && (typeof rewrite!=='object'||Array.isArray(rewrite)||
@@ -536,7 +543,7 @@ mark(job,cancelled?'cancelled':'refused',cancelled?'stopped_by_user':'review_fai
      const python=process.env.SUHAIL_PYTHON||'python';
      const output=await new Promise((resolve,reject)=>{
       execFile(python,[path.join(REPO,'scripts/suhail_document_style.py'),
-       '--input',input,'--output-dir',work,'--settings',JSON.stringify(body.settings),
+       '--input',input,'--output-dir',work,'--settings',JSON.stringify(effectiveSettings),
        ...(rewrite?['--rewrite',JSON.stringify(rewrite)]:[])],
        {cwd:REPO,timeout:90000,maxBuffer:65536,windowsHide:true},
        (error,stdout)=>{
@@ -556,7 +563,7 @@ mark(job,cancelled?'cancelled':'refused',cancelled?'stopped_by_user':'review_fai
       files.push({name,base64:bytes.toString('base64'),sha256:sha256(bytes),bytes:bytes.length});
      }
      return json(res,200,{success:true,files,warnings:output.warnings,
-      counts:output.counts,ai_calls:0});
+      counts:output.counts,ai_calls:0,recipe_id:body.recipe_id??null});
     }finally{
      if(work)await rm(work,{recursive:true,force:true});
      formatBusy=false;

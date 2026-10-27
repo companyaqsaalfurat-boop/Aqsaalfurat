@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>خدمات الذكاء والصياغة | سُهيل</title>
+<style>
+:root{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#f3f6fa;color:#142c41}
+body{margin:0;padding:1.5rem}main{max-width:850px;margin:auto}article{background:white;border:1px solid #dce4ec;border-radius:16px;padding:1.5rem;margin:1rem 0;box-shadow:0 4px 16px #142c4110}
+h1{font-size:1.65rem;margin:0}.muted{color:#53677a}.field{display:grid;gap:.45rem;margin:1rem 0}
+input,textarea,select,button{font:inherit;padding:.8rem;border-radius:9px;border:1px solid #aebecb}
+textarea{min-height:100px;resize:vertical}button{background:#123e61;color:white;border:0;cursor:pointer;font-weight:700}button:disabled{opacity:.5;cursor:not-allowed}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#f3f7fa;padding:1rem;border-radius:8px}
+a{color:#00558f}label{font-weight:600}small{font-size:.85rem}
+</style>
+<script type="module" src="/suhail-app/src/ai-providers.mjs"></script>
+</head>
+<body><main>
+<p><a href="/suhail-app/">الرجوع إلى سُهيل</a></p>
+<article>
+<h1>خدمات الذكاء والصياغة</h1>
+<p class="muted">اختار الخدمة للمساعد وتحسين الفقرات. سهيل ينفذ الأوامر المعروفة والتنسيق محلياً بدون تكلفة ذكاء، ويستخدم الخدمة المختارة عند الحاجة فقط.</p>
+<div class="field"><p><strong>Claude:</strong> <span id="claudeState">جارٍ التحقق</span></p><p><strong>OpenAI:</strong> <span id="openaiState">جارٍ التحقق</span></p><p><strong>Google Gemini:</strong> <span id="geminiState">جارٍ التحقق</span></p></div>
+<p id="serviceStatus" role="status">أتحقق من المزوّدين المفعّلين…</p>
+<div class="field"><label for="provider">المزوّد</label>
+<select id="provider" disabled><option>جارٍ التحقق</option></select></div>
+<button type="button" id="saveProvider" disabled>اعتماد اختياري للمساعد والصياغة</button>
+<p id="savedState" role="status"></p>
+<p class="muted">يحفظ اسم الخدمة بهذا المتصفح فقط. الصوت يبقى بإعداداته الحالية، والملفات الكاملة تبقى على جهازك.</p>
+<p><a href="/suhail-app/finish.html">افتح تنسيق الملفات والصياغة</a> · <a href="/suhail-app/login.html">تسجيل الدخول</a></p>
+<div class="field"><label for="prompt">جرّب فهم طلب قصير</label>
+<textarea id="prompt" maxlength="240" placeholder="مثلاً: شنو آخر مناقصات الكهرباء بكركوك؟"></textarea>
+<small class="muted">لأمان الشركة: لا تلصق أسراراً أو مستندات كاملة هنا. النماذج تستخدم لفهم الأوامر المقروءة فقط، وليس إصدار موافقات أو طباعة.</small></div>
+<p id="costNote" class="muted">هذا الاختبار يخص فهم الأوامر، مو محادثة عامة طويلة. الاستدعاءات المدفوعة تدخل ضمن ميزانية النص، والمقارنة قد تستخدم ثلاثة استدعاءات مستقلة بعد موافقتك.</p>
+<button type="button" id="send" disabled>أرسل للاستفسار</button>
+<p id="requestState" aria-live="polite"></p>
+<pre id="result" aria-label="جواب سُهيل">لا توجد نتيجة بعد.</pre>
+</article>
+</main></body></html>

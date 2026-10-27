@@ -1,13 +1,14 @@
 /**
  * Suhail private document studio bridge.
- * Does not send documents or keys to Cloudflare/AI. API calls go exclusively
- * to a loopback service on THIS laptop, paired with a per-process token.
+ * Documents stay on this laptop. Only an explicitly consented paragraph can
+ * use authenticated cloud wording; formatting uses the paired loopback service.
  * Human confirmation is required for every paid wording request.
  */
+import {loadAiPreference} from './ai-preference.mjs';
 function initFinishFile(){
 const $=id=>document.getElementById(id);
 const FONTS=new Set(['Arial','Tahoma','Traditional Arabic','Amiri','Noto Naskh Arabic','DejaVu Sans']);
-let connected=false,capabilities=null,active=false,approvedRewrite=null,lastSuggestedSource='',outputs=[];
+let connected=false,capabilities=null,cloudCapabilities=null,active=false,approvedRewrite=null,lastSuggestedSource='',outputs=[];
 const sourceInput=$('finishSource');
 const box=$('finishStatus');
 function show(text,bad=false){box.textContent=text;box.classList.toggle('bad',bad);}
@@ -51,6 +52,11 @@ function errorText(err){
   INVALID_FORMAT_REQUEST:'خيارات التنسيق غير صالحة.',
   AI_PROVIDER_UNAVAILABLE:'تعذر الاتصال بخدمة الذكاء. لم يُطبّق أي تعديل.',
   AI_PROVIDER_REJECTED:'مزود الذكاء رفض الطلب؛ تأكد من المفتاح والنموذج والرصيد.',
+  CLOUD_WORDING_UNAVAILABLE:'تعذر الوصول لخدمة الصياغة بالموقع. لم يُطبّق أي تعديل.',
+  AI_PROVIDER_NOT_APPROVED:'الخدمة المختارة غير مفعلة. اختار خدمة متاحة من إعدادات الذكاء.',
+  BUDGET_EXCEEDED:'وصلت ميزانية النص إلى حدها. التنسيق المحلي يبقى متاحاً.',
+  WORDING_OUTPUT_INCOMPLETE:'الاقتراح انقطع لطول النص. جرّب فقرة أقصر وراجعها قبل الاعتماد.',
+  WORDING_NUMERIC_FACTS_CHANGED:'الاقتراح غيّر أرقاماً، لذلك رُفض. النص الأصلي محفوظ.',
   DOCUMENT_FORMAT_FAILED:'تعذر تنسيق المستند، الأصل محفوظ.',
   INVALID_REWRITE:'النص المعدّل غير صالح.',
   REWRITE_DOCX_ONLY:'تعديل الصياغة متاح على Word فقط.'
@@ -133,8 +139,10 @@ $('finishConnect').addEventListener('click',async()=>{
   if(!(await sessionAllowed()))throw Error('سجّل دخولك بصلاحية المدير أولاً.');
   capabilities=await api('/api/documents/capabilities');
   if(!capabilities?.format)throw Error('LOCAL_FORMAT_UNAVAILABLE');
+  cloudCapabilities=await fetch('/api/aqsa/v1/suhail/ai/providers',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  capabilities={...capabilities,ai_configured:capabilities.ai_configured||cloudCapabilities?.wording_enabled===true};
   connected=true;
-  show('✓ اتصال آمن بمحرك المستندات على نفس اللابتوب. '+(capabilities.ai_configured?'الذكاء متاح بعد الموافقة.':'التنسيق متاح؛ Claude غير مفعّل محلياً.'));
+  show('✓ اتصال آمن بمحرك المستندات على نفس اللابتوب. '+(capabilities.ai_configured?'الصياغة متاحة بعد موافقتك؛ إرسال الفقرة فقط.':'التنسيق متاح؛ الصياغة المدفوعة غير مفعّلة.'));
  }catch(e){connected=false;capabilities=null;show(errorText(e),true);}finally{refresh();}
 });
 $('finishDisconnect').addEventListener('click',()=>{
@@ -161,13 +169,21 @@ $('finishAiClear').addEventListener('click',()=>{clearProposal();show('ألغي 
 $('finishAiSuggest').addEventListener('click',async()=>{
  const text=$('finishAiSource').value.trim();
  if(!connected||!$('finishAiConsent').checked||text.length<20||text.length>1800)return;
- if(!window.confirm('راح تنرسل الفقرة المكتوبة فقط إلى Claude عبر الاستوديو، وقد تُحسب تكلفة API. توافق؟'))return;
+ const chosen=loadAiPreference(['claude','openai','gemini'],undefined,'wording');
+ if(cloudCapabilities?.wording_enabled&&chosen&&!cloudCapabilities.wording_available?.includes(chosen)){show(errorText(Error('AI_PROVIDER_NOT_APPROVED')),true);return;}
+ if(!window.confirm('راح تنرسل الفقرة المكتوبة فقط لخدمة الذكاء المختارة، وتُحسب من ميزانية النص. توافق؟'))return;
  approvedRewrite=null;$('finishAiApprove').disabled=true;
- active=true;refresh();show('جاري طلب اقتراح واحد من Claude…');
+ active=true;refresh();show('جاري طلب اقتراح صياغة واحد…');
  try{
-  const result=await api('/api/documents/ai/suggest',{method:'POST',data:{
-   purpose:'wording_only',consent:'I_APPROVE_PAID_AI_REQUEST',text
-  }});
+  let result;
+  if(cloudCapabilities?.wording_enabled){
+   const session=await fetch('/api/aqsa/v1/session',{credentials:'same-origin',cache:'no-store'}).then(r=>r.json());
+   let response;try{response=await fetch('/api/aqsa/v1/suhail/wording/suggest',{method:'POST',credentials:'same-origin',cache:'no-store',
+    headers:{'content-type':'application/json','x-aqsa-csrf':session.csrf_token},
+    body:JSON.stringify({request_id:crypto.randomUUID(),purpose:'wording_only',text,consent:'I_APPROVE_PAID_AI_REQUEST',...(chosen?{provider:chosen}:{})})});}
+   catch{throw Error('CLOUD_WORDING_UNAVAILABLE');}
+   result=await response.json();if(!response.ok)throw Error(result.error||'CLOUD_WORDING_UNAVAILABLE');
+  }else result=await api('/api/documents/ai/suggest',{method:'POST',data:{purpose:'wording_only',consent:'I_APPROVE_PAID_AI_REQUEST',text}});
   lastSuggestedSource=text;
   $('finishAiResult').value=result.suggestion;
   $('finishAiResult').readOnly=false;
@@ -193,7 +209,7 @@ $('finishForm').addEventListener('submit',async event=>{
   if(!(await sessionAllowed()))throw Error('انتهت جلسة المدير. سجّل دخولك مرة أخرى.');
   const file=sourceInput.files[0],base64=await encodeFile(file);
   const result=await api('/api/documents/format',{method:'POST',data:{
-   name:file.name,base64,settings:settings(),
+   name:file.name,base64,...($('finishRecipe').value==='custom'?{settings:settings()}:{recipe_id:$('finishRecipe').value}),
    ...(approvedRewrite?{rewrite:approvedRewrite,approve_rewrite:true}:{})
   }});
   renderOutputs(result);

@@ -2,7 +2,7 @@ import {createExecutor} from '../aqsa-executor/executor.mjs';
 import {createRoutes} from '../aqsa-executor/routes.mjs';
 import {runBusinessTool} from '../../aqsa-core/src/index.mjs';
 import {createSessionAuth,json} from './session.mjs';
-import {safeError} from '../aqsa-executor/validation.mjs';
+import {safeError,ApiError} from '../aqsa-executor/validation.mjs';
 import {interpretDeterministic} from '../suhail-brain/interpret.mjs';
 // Existing operations retain their canonical authorization and result contracts.
 // Only the deterministic parser can select this path; model output cannot do so.
@@ -28,6 +28,13 @@ export function createLiveService({store,businessPorts,secret,origin,resolvePin,
     let submitted;try{submitted=await req.clone().json();}catch{submitted=null;}
     const plan=typeof submitted?.text==='string'?interpretDeterministic(submitted.text):null;
     const canonical=plan?.length===1&&CANONICAL_TURNS.has(plan[0].intent);
+    if(canonical&&(Object.hasOwn(submitted,'ai_provider')||Object.hasOwn(submitted,'ai_mode'))){
+     if((submitted.ai_provider!==undefined&&!['claude','openai','gemini'].includes(submitted.ai_provider))||
+       (submitted.ai_mode!==undefined&&submitted.ai_mode!=='single'))throw new ApiError('INVALID_BRAIN_INPUT',400);
+     const clean={...submitted};delete clean.ai_provider;delete clean.ai_mode;
+     const headers=new Headers(req.headers);headers.delete('content-length');
+     req=new Request(req,{headers,body:JSON.stringify(clean)});
+    }
     if(submitted&&typeof submitted==='object'&&!Object.hasOwn(submitted,'action')&&!canonical){
      const target=new URL(req.url);target.pathname='/api/aqsa/v1/suhail/turn';
      target.search='?format=live';

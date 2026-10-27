@@ -121,6 +121,23 @@ test('site assets and restrictive CSP include local formatter connection but no 
  assert.ok(!js.includes('ANTHROPIC_API_KEY'));
 });
 
+test('formatting recipes produce a new document without model calls and reject conflicting settings',async()=>{
+ const {spawnSync}=await import('node:child_process');
+ const python=process.env.SUHAIL_PYTHON||'python';
+ const fixture=spawnSync(python,['-c',"import io,base64; from docx import Document; d=Document(); d.add_paragraph('DEMO ONLY reference 42'); b=io.BytesIO(); d.save(b); print(base64.b64encode(b.getvalue()).decode())"],{encoding:'utf8',timeout:20000});
+ assert.equal(fixture.status,0,fixture.stderr);
+ await withStudio({},async request=>{
+  const payload={name:'recipe.docx',base64:fixture.stdout.trim(),recipe_id:'aqsa-letter-large-v1'};
+  assert.equal((await request('/api/documents/format',{method:'POST',body:{...payload,settings:{font:'Arial'}}})).status,422);
+  assert.equal((await request('/api/documents/format',{method:'POST',body:{...payload,recipe_id:'../arbitrary-code'}})).status,422);
+  const result=await request('/api/documents/format',{method:'POST',body:payload});
+  assert.equal(result.status,200,JSON.stringify(result.json));assert.equal(result.json.recipe_id,'aqsa-letter-large-v1');assert.equal(result.json.ai_calls,0);
+  const docx=result.json.files.find(x=>x.name.endsWith('.docx'));assert.ok(docx);
+  const verify=spawnSync(python,['-c',"import sys,io,base64; from docx import Document; d=Document(io.BytesIO(base64.b64decode(sys.stdin.read()))); assert d.paragraphs[0].text=='DEMO ONLY reference 42'; assert d.paragraphs[0].runs[0].font.size.pt==22"],{encoding:'utf8',input:docx.base64,timeout:20000});
+  assert.equal(verify.status,0,verify.stderr);
+ });
+});
+
 test('approved exact Word rewrite produces a new DOCX; unapproved replacement refused',async()=>{
  const {spawnSync}=await import('node:child_process');
  const py=spawnSync('python',['-c',`
