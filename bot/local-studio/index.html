@@ -4,11 +4,42 @@
 <link rel="stylesheet" href="/style.css"></head>
 <body><div class="shell"><aside class="sidebar">
  <div class="mark"><span class="orb">✦</span><div><strong>سُهيل</strong><small>أقصى الفرات · مساحة مراجعة آمنة</small></div></div>
- <div class="side-title">بيئة العمل</div><nav><a href="#review" aria-current="page">◈ إعداد مسودة مناقصة</a><a href="#runs">▤ نتائج المراجعة</a><a href="#formatter">▣ تنسيق Word / PDF</a></nav>
+ <div class="side-title">بيئة العمل</div><nav><a href="#commands">✦ عقل التنفيذ R16</a><a href="#review" aria-current="page">◈ إعداد مسودة مناقصة</a><a href="#runs">▤ نتائج المراجعة</a><a href="#formatter">▣ تنسيق Word / PDF</a><a href="#vault">▤ نسخ الملفات R17</a></nav>
  <div class="aside-note"><span>● محلي على جهازك فقط</span><p>ماكو إرسال، نشر، طباعة، اعتماد أسعار أو استدعاء ذكاء اصطناعي مدفوع.</p></div>
  </aside><main><header><div><span class="eyebrow">TENDER WORKSPACE / LOCAL</span><h1>من المصدر إلى المسودة، مع دليل لكل خطوة.</h1>
  <p>ارفع ملف الإدخال ومرفقات المناقصة والقالب. سُهيل يدقق المصادر ويولّد مسودة Word <strong>غير معتمدة</strong> أو يشرح النواقص بدون اختلاق.</p></div>
  <div id="connection" class="pill">يتم فحص الاتصال المحلي…</div></header>
+ <section class="workcard" id="commands" aria-labelledby="commandHeading">
+  <div class="sectionhead"><div><span class="eyebrow">R16 / LOCAL COMMAND ENGINE</span>
+   <h2 id="commandHeading">احچي لسُهيل شتريد ينجز</h2></div><span class="hint">مسودة Word حقيقية · تأكيد بشري · بدون API</span></div>
+  <p>مثال: «سهيل، جهزلي كتاب إلى دائرة الكهرباء بخصوص طلب كشف». راح يحدد سُهيل شنو ناقص، وتضيف نصّك، وتراجع قبل إنشاء أي ملف. المناقصات تنتقل لمسار الدراسة والفحص الموجود.</p>
+  <form id="commandPlanForm" class="command-form">
+   <label for="commandPrompt">اكتب أمر العمل</label>
+   <textarea id="commandPrompt" rows="3" maxlength="1500" required placeholder="جهزلي كتاب إلى دائرة ... بخصوص ..."></textarea>
+   <button type="submit" id="commandPlanButton">حلل طلبي وحدد الناقص</button>
+  </form>
+  <div id="commandMessage" role="status" aria-live="polite" class="hint"></div>
+  <div id="commandFields" class="command-fields hidden">
+   <p id="commandPlanDescription"></p>
+   <form id="commandExecuteForm">
+    <div class="fields">
+     <label>الجهة المستلمة<input id="commandRecipient" maxlength="160" required></label>
+     <label>الموضوع<input id="commandSubject" maxlength="180" required></label>
+    </div>
+    <label for="commandBody">نص الكتاب (إنت تزوّد الوقائع؛ سُهيل ما يخترعها)</label>
+    <textarea id="commandBody" rows="6" maxlength="3000" required></textarea>
+    <label class="checkfield"><input type="checkbox" id="commandConsent" required> أوافق على إنشاء <strong>مسودة محلية غير معتمدة فقط</strong>. لا إرسال، لا طباعة، لا تعهدات أو أسعار مفترضة.</label>
+    <button type="submit" id="commandExecuteButton">أنشئ Word للمراجعة</button>
+   </form>
+  </div>
+  <div id="commandJobs" class="results" aria-live="polite"></div>
+ </section>
+ <section class="workcard" aria-label="فحص جاهزية اللابتوب">
+  <div class="sectionhead"><div><span class="eyebrow">OFFICE PILOT / PREFLIGHT</span><h2>فحص جاهزية شغل الشركة</h2></div>
+   <button type="button" class="quiet" id="checkOffice">افحص أدوات الجهاز</button></div>
+  <p id="officeReadiness" class="preflight-warning" role="status" aria-live="polite">الفحص بعده ما انعمل. اضغط الزر قبل تشغيل أول مناقصة.</p>
+  <p class="hint">هذا الفحص للمكتبات المحلية فقط؛ اتصال Cloudflare والطابعة وقوالب الشركة يحتاج اختبار مستقل.</p>
+ </section>
  <section class="hero" id="review"><div><strong>مراجعة قبل أي إجراء</strong><span>لا تتجاوز المسودة مرحلة التحقق البشري والصلاحيات الرسمية</span></div>
  <div class="steps"><span>١ — مصادر</span><span>٢ — تدقيق</span><span>٣ — مسودة</span></div></section>
  <section class="workcard"><div class="sectionhead"><div><span class="eyebrow">01 / INPUTS</span><h2>بيانات المناقصة</h2></div><span class="hint">ملفات محلية، بلا رفع للسحابة</span></div>
@@ -36,6 +67,15 @@
  <div id="results" class="results"></div></section>
  <section class="workcard" id="formatter"><div class="sectionhead"><div><span class="eyebrow">03 / DOCUMENT STYLE · NO AI</span><h2>رتّب الكتاب بضغطة</h2></div><span class="hint">على لابتوبك فقط · بدون API</span></div>
  <p>إذا الخط بالكتاب صغير، اختار الحجم ونوع الخط واضغط «رتّب المستند». إذا تختار Word نكبر خطه ونرتب الأسطر ونطلع Word وPDF. وإذا تختار PDF نكبر محتوى الصفحة بدون تغيير نصّه أو صوره. الأصل ما يتغيّر.</p>
+ <div class="format-recipe-bar">
+  <label for="draftRecipe">تنسيق مسودات المناقصات (القسم الرابع)</label>
+  <select id="draftRecipe">
+   <option value="aqsa-letter-preserve-v1" selected>محافظ — يحاول الحفاظ على شكل الجداول</option>
+   <option value="aqsa-letter-clear-v1">واضح — خط أكبر وعناوين منظمة</option>
+   <option value="aqsa-letter-large-v1">كبير — للكتب البسيطة (قد يغيّر توزيع الصفحات)</option>
+  </select>
+  <p class="hint">يُطبّق على نسخة جديدة فقط. لازم تفحص الجداول والأرقام والتوقيع بصرياً قبل الطباعة.</p>
+ </div>
  <form id="formatForm">
   <div class="fields">
    <label>الكتاب الأصلي (Word أو PDF نصّي)
@@ -57,6 +97,29 @@
  <div id="formatStatus" class="progress hidden" role="status" aria-live="polite">جارٍ تجهيز النسخة محلياً…</div>
  <div id="formatResults" class="downloads" aria-live="polite"></div>
  <p class="hint">تكبير PDF يحافظ على الرسم والصور ولا يغيّر نوع الخط أو مواضع علامات الترقيم؛ خيارات الخط والفواصل مخصصة لـWord. راجع معاينة PDF قبل الاعتماد. ماكو OCR ولا استدعاء ذكاء اصطناعي ضمن هاي الأداة.</p>
+ </section>
+ <section class="workcard" id="vault" aria-labelledby="vaultHeading">
+  <div class="sectionhead"><div><span class="eyebrow">R17 / DOCUMENT REVISION VAULT · LOCAL</span>
+   <h2 id="vaultHeading">ملف المراجعة: الأصل وكل التعديلات</h2></div><span class="hint">Word محفوظ + PDF للمعاينة · بدون طباعة</span></div>
+  <p>احفظ نسخة Word الأصلية، عدّلها ببرنامج Word، وبعدها ارفع الملف المعدّل لنفس السجل. كل نسخة تحفظ ببصمتها ووقتها؛ الأصل ما ينمسح ولا ينكتب فوقه. المعاينة PDF تحتاج LibreOffice وPyMuPDF محلياً.</p>
+  <form id="vaultCreateForm" class="vault-controls">
+   <label for="vaultNewFile">ملف Word الأصلي أو مسودة جاهزة للمراجعة</label>
+   <input id="vaultNewFile" type="file" accept=".docx" required>
+   <button type="submit" id="vaultCreateButton">أنشئ سجل مراجعة لهذا Word</button>
+  </form>
+  <div class="vault-controls">
+   <label for="vaultSelect">سجلات الملفات المحفوظة</label>
+   <select id="vaultSelect" aria-label="اختيار ملف من سجل المراجعة"></select>
+   <button type="button" class="quiet" id="vaultRefresh">تحديث السجلات</button>
+  </div>
+  <div id="vaultHistory" class="downloads" aria-live="polite"></div>
+  <form id="vaultRevisionForm" class="vault-controls">
+   <label for="vaultEditedFile">ارفع نسخة Word بعد تعديلها بنفسك</label>
+   <input id="vaultEditedFile" type="file" accept=".docx" required>
+   <button type="submit" id="vaultRevisionButton">حفظ نسخة معدّلة جديدة — دون تغيير الأصل</button>
+  </form>
+  <div id="vaultStatus" class="hint" role="status" aria-live="polite"></div>
+  <p class="hint">هذه ملفات مراجعة غير معتمدة. تنزيل PDF مو موافقة رسمية؛ والطباعة والإرسال غير متصلين بهذه الأداة.</p>
  </section>
  <footer>نسخة مراجعة محلية • الملفات تبقى في مجلد تشغيل محلي إلى أن تحذفها • لا تعدّ هذه المسودات وثائق تقديم رسمية.</footer>
  </main></div><script type="module" src="/studio.js"></script></body></html>

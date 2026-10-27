@@ -1,3 +1,4 @@
+import {initVaultUi} from './vault-ui.mjs';
 import {voiceReadIntent,localStatusSentence} from './voice-readonly.mjs';
 // Browser is a client of the isolated local service. No cloud endpoints.
 const $=id=>document.getElementById(id);
@@ -8,7 +9,7 @@ document.querySelectorAll('.sidebar a[href^="#"]').forEach(link=>{
   link.addEventListener('click',event=>{
     event.preventDefault();
     const section=link.getAttribute('href').slice(1);
-    if(['review','runs','formatter'].includes(section))document.getElementById(section)?.scrollIntoView();
+    if(['commands','review','runs','formatter','vault'].includes(section))document.getElementById(section)?.scrollIntoView();
   });
 });
 const message={
@@ -82,7 +83,9 @@ const labels={
  'PROPOSED_PRICING_TEMPLATE_UNAPPROVED.json':'قالب إدخال أسعار مقترحة',
  'FACTORY_HANDOFF_REVIEW_ONLY.json':'تسليم للمراجعة فقط',
  'API_ROUTER_BOUNDARY_DISABLED.json':'حالة الربط الخارجي المعطّل',
- 'EVIDENCE_RECEIPT_REVIEW_ONLY.json':'إيصال محلي لبصمات المصدر والمخرجات'
+ 'EVIDENCE_RECEIPT_REVIEW_ONLY.json':'إيصال محلي لبصمات المصدر والمخرجات',
+ 'TENDER_REQUIREMENTS_REVIEW_ONLY.json':'R18 — الشروط المحتملة مع صفحة أو فقرة المصدر',
+ 'TENDER_INDEPENDENT_AUDIT_REVIEW_ONLY.json':'R18 — تقرير المدقق المستقل ونواقص المراجعة'
 };
 function render(jobs){
  const root=$('results');root.replaceChildren();$('empty').classList.toggle('hidden',jobs.length>0);
@@ -121,6 +124,14 @@ function render(jobs){
     const span=document.createElement('span');safeText(span,`${title}: ${value}`);metrics.append(span);
    }
    panel.append(metrics);
+   if(job.summary.requirements_review){
+    const r=job.summary.requirements_review;
+    const tenderGate=document.createElement('div');
+    tenderGate.className='preflight-warning';
+    tenderGate.setAttribute('role','status');
+    safeText(tenderGate,`R18 — فحص الشروط: ${r.possible_clauses} مقطعاً محتملاً · ${r.topics_not_observed} محوراً لم يظهر بنص مقروء · ${r.source_warnings} تحذيراً من المصدر · ${r.blocking_links} خللاً يحتاج مراجعة بربط المستندات. النتيجة: للمراجعة البشرية فقط، ولا تثبت أهلية الشركة. نزّل تقرير الشروط وتقرير المدقق أدناه.`);
+    panel.append(tenderGate);
+   }
    const msg=document.createElement('p');
    safeText(msg,job.summary.result==='word_draft_created_requires_human_review'?
      'أُنتجت مسودة Word قابلة للتنزيل. الأسعار غير معتمدة ولا توجد إجراءات طباعة أو إرسال.':
@@ -144,6 +155,24 @@ function render(jobs){
   }
   if(job.state==='cancelling'){
    const stopping=document.createElement('span');safeText(stopping,'جارٍ إيقاف العمليات…');actions.append(stopping);
+  }
+  if(job.state==='completed'&&job.files?.includes('PART4_PRICE_PROPOSAL_DRAFT.docx')){
+   const direct=document.createElement('button');direct.type='button';direct.className='primary';
+   safeText(direct,'✦ نسّق مسودة المناقصة الآن — بدون إعادة رفع');
+   direct.addEventListener('click',async()=>{
+    direct.disabled=true;showError('');
+    document.getElementById('formatter')?.scrollIntoView({behavior:'smooth'});
+    formatMessage('جارٍ فحص سلامة المسودة وتنسيقها محلياً…');
+    try{
+     const result=await api('/api/reviews/'+job.id+'/format',{
+      method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({recipe_id:$('draftRecipe').value})});
+     showFormatResult(result,'docx');
+    }catch(error){
+     formatMessage(formatHints[String(error.message)]||error.message,true);
+    }finally{direct.disabled=false;}
+   });
+   actions.append(direct);
   }
   if(job.state==='completed'){
    const verify=document.createElement('button');verify.type='button';
@@ -194,6 +223,22 @@ function render(jobs){
   panel.append(actions);root.append(panel);
  }
 }
+async function checkOfficeReadiness(){
+ const area=$('officeReadiness');
+ area.textContent='دا أفحص أدوات Word والمناقصات المحلية…';
+ try{
+  const p=await api('/api/office/preflight');
+  const flags=[p.review_ready?'✓ محرك المناقصات: مكتباته متوفرة':'✕ محرك المناقصات: ناقصة مكتبات',
+   p.formatter_ready?'✓ تنسيق Word: متوفر':'✕ تنسيق Word: غير جاهز',
+   p.pdf_preview_available?'✓ تحويل Word إلى PDF: متوفر':'! تحويل PDF غير متوفر؛ استعمل Word'];
+  area.textContent=flags.join(' | ')+ ' — الطابعة والمصادر الحقيقية تحتاج فحصاً منفصلاً.';
+  area.className=p.review_ready&&p.formatter_ready?'preflight-good':'preflight-warning';
+ }catch(e){
+  area.textContent='تعذر فحص أدوات اللابتوب: '+e.message;
+  area.className='preflight-warning';
+ }
+}
+$('checkOffice').addEventListener('click',checkOfficeReadiness);
 async function refresh(){
  if(!token){$('connection').textContent='الرابط يحتاج رمز جلسة محلية';$('connection').className='pill bad';return;}
  try{
@@ -304,6 +349,52 @@ function downloadFormatted(file){
  document.body.append(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
+function showFormatResult(result,sourceType){
+ $('formatResults').replaceChildren();
+ formatResults=result.files||[];
+ formatMessage('');
+  const heading=document.createElement('p');
+  heading.textContent=sourceType==='pdf'
+   ?`تم تكبير محتوى ${result.counts?.pages_enlarged||0} صفحة مع الحفاظ على تخطيطها، بدون AI.`
+   :`تم تنسيق ${result.counts?.paragraphs_formatted||0} فقرة وإضافة ${result.counts?.line_breaks_added||0} فاصل سطر، بدون AI.`;
+  $('formatResults').append(heading);
+  for(const item of formatResults){
+   const download=document.createElement('button');download.type='button';
+   download.textContent=item.name.endsWith('.pdf')?'تنزيل PDF للمعاينة':'تنزيل Word للتعديل';
+   download.addEventListener('click',()=>downloadFormatted(item));
+   $('formatResults').append(download);
+   if(item.name.endsWith('.docx')){
+    const save=document.createElement('button');save.type='button';
+    save.textContent='احفظ Word في سجل المراجعة';
+    save.addEventListener('click',async()=>{
+     save.disabled=true;vaultUI.status('جارٍ حفظ Word المنسّق…');
+     try{
+      const saved=await api('/api/office/vault',{method:'POST',
+       headers:{'content-type':'application/json'},
+       body:JSON.stringify({name:item.name,base64:item.base64,source:'formatted'})});
+      await vaultUI.refresh(saved.id);
+      $('vault').scrollIntoView({behavior:'smooth'});
+      vaultUI.status('✓ انحفظ Word. نزّله، عدّله، وارفع النسخة الجديدة بنفس السجل.');
+     }catch(e){vaultUI.status(e.message,true);}finally{save.disabled=false;}
+    });
+    $('formatResults').append(save);
+   }
+  }
+  if(result.warnings?.length){
+   const warning=document.createElement('p');warning.className='format-warning';
+   warning.textContent=result.warnings.map(x=>({
+    PDF_VISUAL_ENLARGEMENT_ONLY_FONTS_UNCHANGED:'في PDF تم تكبير الصفحة بصرياً فقط؛ لم يتغير نوع الخط أو فواصل النص.', 
+    PDF_ALREADY_FILLS_PAGE:'الصفحة الأصلية مملوءة بالمحتوى؛ قد تكون الزيادة بسيطة.', 
+    COMPLEX_RUN_COLON_SKIPPED:'تم تجنب تعديل نص داخل عنصر Word معقّد حفاظاً على الصور والحقول.',
+    PDF_REFLOWED_LAYOUT_MAY_DIFFER:'تحذير: PDF أعيد بناؤه وقد تختلف صفحاته، افحص الناتج قبل الاستخدام.', 
+    PDF_SOURCE_LAYOUT_NOT_PRESERVED:'صور أو تخطيط PDF الأصلي ما يُضمن الحفاظ عليه.',
+    LIBREOFFICE_NOT_INSTALLED_PDF_UNAVAILABLE:'تحتاج LibreOffice حتى يطلع PDF؛ Word متاح للتنزيل.',
+    PDF_CONVERSION_FAILED:'تحويل PDF تعذر؛ استخدم ملف Word الناتج.',
+    SPLIT_STYLE_RUN_COLON_SKIPPED:'بعض علامات :- موزعة عبر تنسيقات مختلفة، وتم تجاوزها دون تغيير النص.'
+   })[x]||x).join(' ');
+   $('formatResults').append(warning);
+  }
+}
 formatForm.addEventListener('submit',async event=>{
  event.preventDefault();
  const file=$('formatSource').files[0],button=$('formatButton');
@@ -320,33 +411,7 @@ formatForm.addEventListener('submit',async event=>{
   const result=await api('/api/documents/format',{method:'POST',
    headers:{'content-type':'application/json'},
    body:JSON.stringify({name:file.name,base64:await asBase64(file),settings})});
-  formatResults=result.files||[];
-  formatMessage('');
-  const heading=document.createElement('p');
-  heading.textContent=file.name.toLowerCase().endsWith('.pdf')
-   ?`تم تكبير محتوى ${result.counts?.pages_enlarged||0} صفحة مع الحفاظ على تخطيطها، بدون AI.`
-   :`تم تنسيق ${result.counts?.paragraphs_formatted||0} فقرة وإضافة ${result.counts?.line_breaks_added||0} فاصل سطر، بدون AI.`;
-  $('formatResults').append(heading);
-  for(const item of formatResults){
-   const download=document.createElement('button');download.type='button';
-   download.textContent=item.name.endsWith('.pdf')?'تنزيل PDF للمعاينة':'تنزيل Word للتعديل';
-   download.addEventListener('click',()=>downloadFormatted(item));
-   $('formatResults').append(download);
-  }
-  if(result.warnings?.length){
-   const warning=document.createElement('p');warning.className='format-warning';
-   warning.textContent=result.warnings.map(x=>({
-    PDF_VISUAL_ENLARGEMENT_ONLY_FONTS_UNCHANGED:'في PDF تم تكبير الصفحة بصرياً فقط؛ لم يتغير نوع الخط أو فواصل النص.', 
-    PDF_ALREADY_FILLS_PAGE:'الصفحة الأصلية مملوءة بالمحتوى؛ قد تكون الزيادة بسيطة.', 
-    COMPLEX_RUN_COLON_SKIPPED:'تم تجنب تعديل نص داخل عنصر Word معقّد حفاظاً على الصور والحقول.',
-    PDF_REFLOWED_LAYOUT_MAY_DIFFER:'تحذير: PDF أعيد بناؤه وقد تختلف صفحاته، افحص الناتج قبل الاستخدام.', 
-    PDF_SOURCE_LAYOUT_NOT_PRESERVED:'صور أو تخطيط PDF الأصلي ما يُضمن الحفاظ عليه.',
-    LIBREOFFICE_NOT_INSTALLED_PDF_UNAVAILABLE:'تحتاج LibreOffice حتى يطلع PDF؛ Word متاح للتنزيل.',
-    PDF_CONVERSION_FAILED:'تحويل PDF تعذر؛ استخدم ملف Word الناتج.',
-    SPLIT_STYLE_RUN_COLON_SKIPPED:'بعض علامات :- موزعة عبر تنسيقات مختلفة، وتم تجاوزها دون تغيير النص.'
-   })[x]||x).join(' ');
-   $('formatResults').append(warning);
-  }
+  showFormatResult(result,/\.pdf$/i.test(file.name)?'pdf':'docx');
  }catch(error){
   const code=String(error.message||'DOCUMENT_FORMAT_FAILED');
   formatMessage(formatHints[code]||code,true);
@@ -383,3 +448,138 @@ $('saveFormatPreset').addEventListener('click',()=>{
   $('formatPresetNote').textContent='تعذر حفظ الإعدادات في هذا المتصفح؛ تظل العملية الحالية شغالة.';
  }
 });
+
+// R16 command planner: words are not authority. Only confirmed structured fields
+// are passed to the local, deterministic document factory.
+let activeCommandPlan=null,activeCommandRequestId=null;
+const commandErrorCode={
+ COMMAND_TEXT_INVALID:'اكتب طلباً واضحاً بين 5 و1500 حرف.',
+ COMMAND_PLAN_EXPIRED:'انتهت صلاحية خطة التنفيذ. حلل الطلب من جديد.',
+ COMMAND_FIELDS_REQUIRED:'راجِع جميع حقول الكتاب قبل الإنشاء.',
+ LETTER_FIELDS_REQUIRED:'يلزم اسم جهة وموضوع ونص كتاب واضح.',
+ COMMAND_ALREADY_RUNNING:'مهمة أخرى قيد التنفيذ، انتظر حتى تكتمل.',
+ COMMAND_REQUEST_CONFLICT:'تغيرت حقول المهمة بعد إرسالها. حلل الطلب من جديد.',
+ COMMAND_WORD_GENERATION_FAILED:'تعذر إنشاء Word محلياً. افحص Python ومكتبة python-docx.',
+ COMMAND_ARTIFACT_CHANGED:'ملف المسودة تغير على القرص؛ التنزيل محجوب.',
+ COMMAND_CONFIRMATION_REQUIRED:'تحتاج تأكيد صريح لإنشاء مسودة المراجعة.',
+ COMMAND_NOT_EXECUTABLE:'الطلب الحالي يحتاج مصادر/توضيح؛ لا يمكن تنفيذه ككتاب.'
+};
+const commandMessage=(text,isError=false)=>{
+ $('commandMessage').textContent=text;
+ $('commandMessage').className=isError?'error':'hint';
+};
+const commandFailure=e=>commandMessage(commandErrorCode[e.message]||e.message,true);
+async function refreshCommands(){
+ try{
+  const data=await api('/api/commands/jobs');
+  const container=$('commandJobs');
+  container.replaceChildren();
+  for(const job of data.items.slice().reverse()){
+   const box=document.createElement('article');box.className='result';
+   const label=document.createElement('strong');
+   label.textContent='مسودة كتاب '+job.id.slice(0,8)+' — '+({
+     queued:'بالانتظار',running:'جاري إنشاء Word',completed:'جاهزة للمراجعة',
+     refused:'تعذر الإنشاء'})[job.state];
+   box.append(label);
+   if(job.state==='refused'){
+    const p=document.createElement('p');
+    p.textContent=commandErrorCode[job.error]||job.error||'خطأ غير معروف';box.append(p);
+   }
+   if(job.state==='completed'){
+    const buttons=document.createElement('div');buttons.className='downloads';
+    const download=document.createElement('button');download.type='button';download.textContent='تنزيل Word للتعديل';
+    download.addEventListener('click',async()=>{
+     download.disabled=true;
+     try{
+      const resp=await api('/api/commands/jobs/'+job.id+'/word');
+      const url=URL.createObjectURL(await resp.blob());
+      const a=document.createElement('a');a.href=url;a.download='LETTER_DRAFT_REVIEW_ONLY.docx';
+      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+     }catch(e){commandFailure(e);}finally{download.disabled=false;}
+    });
+    const format=document.createElement('button');format.type='button';format.textContent='نسّق Word وPDF إذا متوفر';
+    format.addEventListener('click',async()=>{
+     format.disabled=true;commandMessage('جارٍ تجهيز ملف Word وPDF محلياً…');
+     try{
+      const result=await api('/api/commands/jobs/'+job.id+'/format',{
+       method:'POST',headers:{'content-type':'application/json'},
+       body:JSON.stringify({recipe_id:'aqsa-letter-preserve-v1'})});
+      showFormatResult(result,'docx');
+      $('formatter').scrollIntoView({behavior:'smooth'});
+      commandMessage('اكتمل التنسيق. نزل النسخة من قسم Word / PDF وراجعها قبل الاستخدام.');
+     }catch(e){commandFailure(e);}finally{format.disabled=false;}
+    });
+    const save=document.createElement('button');save.type='button';
+    save.textContent='احفظ الأصل في سجل النسخ';
+    save.addEventListener('click',async()=>{
+     save.disabled=true;commandMessage('جارٍ حفظ المسودة الأصلية…');
+     try{
+      const saved=await api('/api/office/vault',{method:'POST',
+       headers:{'content-type':'application/json'},body:JSON.stringify({command_id:job.id})});
+      await vaultUI.refresh(saved.id);
+      $('vault').scrollIntoView({behavior:'smooth'});
+      commandMessage('انحفظ الأصل. تعديل Word القادم ينحفظ كنسخة جديدة، مو فوق الأصل.');
+     }catch(e){commandFailure(e);}finally{save.disabled=false;}
+    });
+    buttons.append(download,format,save);box.append(buttons);
+   }
+   container.append(box);
+  }
+ }catch(e){commandFailure(e);}
+}
+$('commandPlanForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const button=$('commandPlanButton');button.disabled=true;
+ activeCommandPlan=null;activeCommandRequestId=null;
+ $('commandFields').classList.add('hidden');
+ commandMessage('جارٍ تحليل الطلب محلياً…');
+ try{
+  const result=await api('/api/commands/plan',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({prompt:$('commandPrompt').value})});
+  activeCommandPlan=result;
+  if(result.intent==='official_letter_draft'){
+   $('commandFields').classList.remove('hidden');
+   $('commandRecipient').value=result.fields.recipient||'';
+   $('commandSubject').value=result.fields.subject||'';
+   $('commandBody').value=result.fields.body||'';
+   $('commandConsent').checked=false;
+   $('commandPlanDescription').textContent=result.missing.length?
+    'البيانات الناقصة: '+result.missing.join('، '):
+    'عرفت نوع المهمة. راجع الحقول قبل تأكيد إنشاء المسودة.';
+   commandMessage('خطة: كتاب رسمي للمراجعة. لن يبدأ الإنشاء إلا بموافقتك.');
+  }else if(result.intent==='tender_review'){
+   commandMessage('هذه مهمة دراسة مناقصة، مو إنشاء كتاب. ارفع INPUT.json والمصادر والقالب في قسم المناقصات تحت. لا توجد موافقة تلقائية على الدخول.');
+   document.getElementById('review').scrollIntoView({behavior:'smooth'});
+  }else commandMessage('الطلب يحتاج توضيح: '+result.missing.join('، '),true);
+ }catch(e){commandFailure(e);}finally{button.disabled=false;}
+});
+$('commandExecuteForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(activeCommandPlan?.intent!=='official_letter_draft')return;
+ const button=$('commandExecuteButton');button.disabled=true;
+ const fields={recipient:$('commandRecipient').value,subject:$('commandSubject').value,body:$('commandBody').value};
+ if(!activeCommandRequestId)activeCommandRequestId=crypto.randomUUID();
+ try{
+  const job=await api('/api/commands/execute',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({plan_id:activeCommandPlan.plan_id,
+    request_id:activeCommandRequestId,confirmation:'CREATE_REVIEW_DRAFT_ONLY',fields})});
+  commandMessage('بدأ إنشاء المسودة محلياً. ماكو طباعة أو إرسال.');
+  for(let i=0;i<100;i++){
+   const current=await api('/api/commands/jobs/'+job.id);
+   if(['completed','refused'].includes(current.state)){
+    await refreshCommands();
+    commandMessage(current.state==='completed'?
+      '✓ اننشأت مسودة Word محلية. نزّلها وراجع النص ثم نسّقها للـPDF.':
+      commandErrorCode[current.error]||current.error,current.state==='refused');
+    break;
+   }
+   await new Promise(done=>setTimeout(done,200));
+  }
+ }catch(e){commandFailure(e);}
+ finally{button.disabled=false;}
+});
+void refreshCommands();
+
+const vaultUI=initVaultUi({api,$,asBase64});

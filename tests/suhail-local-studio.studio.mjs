@@ -242,3 +242,74 @@ test('cloud tender handoff must match local tender and company before acceptance
   assert.equal(receipt.handoff.company_id,valid.input.company.id);
  });
 });
+
+test('office pilot readiness is local, authenticated, and does not claim live print readiness',async()=>{
+ await session(async({call,url,studio})=>{
+  assert.equal((await call('/api/office/preflight','GET',null,{token:'incorrect'})).status,401);
+  const cross=await fetch(url+'/api/office/preflight',{headers:{
+   origin:'https://evil.invalid','x-suhail-local-token':studio.token
+  }});
+  assert.equal(cross.status,403);
+  const result=await call('/api/office/preflight');
+  assert.equal(result.status,200);
+  assert.equal(result.data.scope,'local_tools_only');
+  assert.equal(typeof result.data.review_ready,'boolean');
+  assert.equal(typeof result.data.formatter_ready,'boolean');
+  assert.equal(typeof result.data.pdf_preview_available,'boolean');
+  assert.doesNotMatch(JSON.stringify(result.data),/approved.*true|printed.*true/);
+ });
+});
+test('office pilot formats a verified tender draft in one step and refuses forged requests',{skip:missingDeps},async()=>{
+ await session(async({call,dir})=>{
+  const started=await call('/api/reviews','POST',body());
+  assert.equal(started.status,202);
+  const pending=await call(`/api/reviews/${started.data.id}/format`,'POST',{recipe_id:'aqsa-letter-clear-v1'});
+  assert.equal(pending.status,404); // completed results, never an in-progress output
+  const job=await poll(call,started.data.id);
+  assert.equal(job.state,'completed',job.error);
+  assert.equal((await call(`/api/reviews/${job.id}/format`,'POST',{recipe_id:'wrong'})).status,422);
+  assert.equal((await call(`/api/reviews/${job.id}/format`,'POST',{settings:{font:'Arial'}})).status,422);
+  assert.equal((await call(`/api/reviews/${job.id}/format`,'POST',{recipe_id:'aqsa-letter-clear-v1'},
+    {origin:'https://not-the-studio.invalid'})).status,403);
+  const original=await call(`/api/reviews/${job.id}/files/PART4_PRICE_PROPOSAL_DRAFT.docx`);
+  assert.equal(original.status,200);
+  const firstHash=original.response.headers.get('x-suhail-sha256');
+  const output=await call(`/api/reviews/${job.id}/format`,'POST',{recipe_id:'aqsa-letter-clear-v1'});
+  assert.equal(output.status,200,JSON.stringify(output.data));
+  assert.equal(output.data.success,true);
+  assert.equal(output.data.review_only,true);
+  assert.equal(output.data.approved,false);
+  assert.equal(output.data.printed,false);
+  assert.equal(output.data.submitted,false);
+  assert.equal(output.data.ai_calls,0);
+  assert.equal(output.data.source_sha256,firstHash);
+  const formatted=output.data.files.find(f=>f.name.endsWith('.docx'));
+  assert.ok(formatted);
+  assert.equal(Buffer.from(formatted.base64,'base64').subarray(0,2).toString(),'PK');
+  assert.equal((await call(`/api/reviews/${job.id}/files/PART4_PRICE_PROPOSAL_DRAFT.docx`)).response.headers.get('x-suhail-sha256'),firstHash);
+  const idx=JSON.parse(await readFile(path.join(dir,'.suhail-studio-review-index-v1.json'),'utf8'));
+  const runDir=idx.entries.find(x=>x.id===job.id).dir;
+  const draft=path.join(dir,runDir,'review','PART4_PRICE_PROPOSAL_DRAFT.docx');
+  await writeFile(draft,Buffer.from('modified after receipt'));
+  const refused=await call(`/api/reviews/${job.id}/format`,'POST',{recipe_id:'aqsa-letter-clear-v1'});
+  assert.equal(refused.status,409);
+  assert.equal(refused.data.error,'ARTIFACT_INTEGRITY_FAILED');
+ });
+});
+
+test('office pilot fails closed on missing local Python without claiming readiness',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'suhail-office-preflight-'));
+ const studio=createStudioServer({workspace:dir,python:'__suhail_missing_python__'});
+ try{
+  const {port}=await studio.start();
+  const res=await fetch(`http://127.0.0.1:${port}/api/office/preflight`,{
+   headers:{'x-suhail-local-token':studio.token}
+  });
+  assert.equal(res.status,200);
+  const data=await res.json();
+  assert.equal(data.available,false);
+  assert.equal(data.review_ready,false);
+  assert.equal(data.formatter_ready,false);
+  assert.equal(data.pdf_preview_available,false);
+ }finally{await studio.close();await rm(dir,{recursive:true,force:true});}
+});

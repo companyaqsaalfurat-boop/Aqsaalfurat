@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {readFileSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -67,7 +68,7 @@ test('CLI hashes local files, rejects mismatch, does not overwrite output',()=>{
     writeFileSync(path.join(folder,'input.json'),JSON.stringify(payload));
     const call=()=>spawnSync(process.execPath,['scripts/suhail_tender_compile.mjs',
       '--input',path.join(folder,'input.json'),'--output',path.join(folder,'review.json')],
-      {cwd:path.resolve(new URL('..',import.meta.url).pathname),encoding:'utf8'});
+      {cwd:fileURLToPath(new URL('..',import.meta.url)),encoding:'utf8'});
     const ok=call();
     assert.equal(ok.status,0,ok.stderr);
     const output=JSON.parse(readFileSync(path.join(folder,'review.json')));
@@ -91,7 +92,7 @@ test('malicious source path outside input folder rejected',()=>{
     writeFileSync(path.join(folder,'input.json'),JSON.stringify(payload));
     const r=spawnSync(process.execPath,['scripts/suhail_tender_compile.mjs','--input',
       path.join(folder,'input.json'),'--output',path.join(folder,'review.json')],
-      {cwd:path.resolve(new URL('..',import.meta.url).pathname),encoding:'utf8'});
+      {cwd:fileURLToPath(new URL('..',import.meta.url)),encoding:'utf8'});
     assert.equal(r.status,1);assert.match(r.stderr,/invalid_source_ref_or_path/);
   } finally {rmSync(folder,{force:true,recursive:true});}
 });

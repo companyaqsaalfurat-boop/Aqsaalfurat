@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import unittest
@@ -121,7 +122,7 @@ class AuditSecurity(unittest.TestCase):
         with patch.dict(os.environ,{"SUHAIL_ALLOW_PAID_REVIEW":"YES"}):
             with self.assertRaisesRegex(router.Refused,"budget_suspended"):
                 router.route(config,triage,ledger,True,client=mock)
-            with sqlite3.connect(ledger) as con:
+            with closing(sqlite3.connect(ledger)) as con:
                 state=con.execute("select state from request_costs").fetchone()[0]
             self.assertEqual(state,"budget_overrun_suspended")
             triage["issue_code"]="second_review"

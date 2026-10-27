@@ -11,13 +11,14 @@ import {ApiError,safeError} from '../aqsa-executor/validation.mjs';
 import {runBusinessTool} from '../../aqsa-core/src/index.mjs';
 import {createMemoryApi} from '../suhail-memory/api.mjs';
 import {createKnowledgeApi} from '../suhail-memory/knowledge-api.mjs';
+import {createR20Api} from '../suhail-r20/api.mjs';
 
 const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'private, no-store',
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,provider=null,reasoner=null,voiceApi=null,driveClientId=null,aiCapabilities=null,wording=null}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,driveClientId=null,aiCapabilities=null,wording=null}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -33,6 +34,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
   }):null;
   const memoryApi=memoryStore?createMemoryApi({store:memoryStore,verifySession}):null;
  const knowledgeApi=knowledgeStore?createKnowledgeApi({knowledge:knowledgeStore,verifySession}):null;
+ const procedureApi=procedureStore?createR20Api({procedures:procedureStore,verifySession}):null;
  const inbox=enabledNotifications&&notificationEngine?
   createSuhailNotificationApi({engine:notificationEngine,verifySession}):null;
  return {bridgeToExistingUi:enabledBrain&&bridgeToExistingUi,async fetch(request){
@@ -93,6 +95,10 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
   if(path==='/api/aqsa/v1/suhail/knowledge'||path.startsWith('/api/aqsa/v1/suhail/knowledge/')){
    if(!knowledgeApi)return json({error:'SUHAIL_KNOWLEDGE_NOT_ENABLED'},503);
    return await knowledgeApi.fetch(request)??json({error:'NOT_FOUND'},404);
+  }
+  if(path==='/api/aqsa/v1/r20/procedures'||path.startsWith('/api/aqsa/v1/r20/procedures/')){
+   if(!procedureApi)return json({error:'SUHAIL_R20_DISABLED'},503);
+   return await procedureApi.fetch(request)??json({error:'NOT_FOUND'},404);
   }
   if(path==='/api/aqsa/v1/suhail/ai/budget'){
    if(request.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
