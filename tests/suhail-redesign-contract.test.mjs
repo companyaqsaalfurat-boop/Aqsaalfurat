@@ -45,3 +45,8 @@ test('source, sort, manual scroll and accessibility behaviors have real wiring',
  assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/\.board-open \.controls/);
 });
+test('tender display has its own full screen control and hides the assistant overlay',()=>{
+ assert.match(html,/id="bFullscreen"/);
+ assert.match(js,/\$\('bFullscreen'\)\.addEventListener\('click'/);
+ assert.match(css,/\.board-open \.workspace-shell\{display:none!important\}/);
+});
