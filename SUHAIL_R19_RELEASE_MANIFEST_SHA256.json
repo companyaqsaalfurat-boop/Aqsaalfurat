@@ -1,0 +1,39 @@
+{
+  "release": "R19_PILOT_REVIEW_ONLY",
+  "baseline_zip_sha256": "eb316890373001c800963c80a875bc680620bfa3d423cb77303fec4934fcfd6e",
+  "source_changes": [
+    "bot/cloudflare/aqsa-integration/service.mjs",
+    "bot/cloudflare/aqsa-integration/worker.mjs",
+    "bot/single/worker.js"
+  ],
+  "new_files": [
+    "SUHAIL_R19_ENGINEERING_REPORT_AR.md",
+    "bot/cloudflare/suhail-r19/console.mjs",
+    "bot/cloudflare/suhail-r19/routes.mjs",
+    "bot/cloudflare/suhail-r19/store.mjs",
+    "bot/cloudflare/suhail-r19/suhail_r19_001_REVIEW_ONLY.sql",
+    "bot/laptop/r19_pilot_agent.py",
+    "docs/SUHAIL_R19_TWO_LAPTOP_PILOT_AR.md",
+    "tests/suhail-r19-d1.test.mjs",
+    "tests/suhail-r19-http-agent.test.mjs",
+    "tests/suhail-r19-two-laptop.test.mjs"
+  ],
+  "removed_files": [],
+  "sha256": {
+    "SUHAIL_R19_ENGINEERING_REPORT_AR.md": "b6e1902bf334cdea7004b5c62f58b5cbd34e67d954ad4f8377d9e8cb512bef38",
+    "bot/cloudflare/aqsa-integration/service.mjs": "80d2cff05bf0773e5af84a094d3acdc5162df9af8ead053463df26acb9bc7ebd",
+    "bot/cloudflare/aqsa-integration/worker.mjs": "7815b8521fe18359305eb7d121947f19dad3584bde529c313441ed6d506e222b",
+    "bot/cloudflare/suhail-r19/console.mjs": "a8b3505595c780c2d1c3a517ff0fb5d2075db3003079d5e05f6d8a2699bbd068",
+    "bot/cloudflare/suhail-r19/routes.mjs": "ffc67b03a43152938b242aac667f2437dac31eac8f15456a5dd8ccb9aa1c6b6e",
+    "bot/cloudflare/suhail-r19/store.mjs": "c766ba96bbbf48893f07060188af9c60d0862b8ce9efcc929123f4b5ce59440c",
+    "bot/cloudflare/suhail-r19/suhail_r19_001_REVIEW_ONLY.sql": "b3c21aac8de5ce1bef573c41d88a5a8cc3c2950b137c5289cf7b9ddb329d4e71",
+    "bot/laptop/r19_pilot_agent.py": "957b076e279c658063674215ba5d3101e07e637ecafffb5cfef1a312235498e3",
+    "bot/single/worker.js": "37edf04d562fed290bfc511fe9cbd942f3064b374b97b2528e73077c4519f226",
+    "docs/SUHAIL_R19_TWO_LAPTOP_PILOT_AR.md": "6419cf40b5f090dea3552bcaed5819823760c056dda1da81fc26b6d6d2e24f7a",
+    "tests/suhail-r19-d1.test.mjs": "f3cf9b87c55b09057a849dff0957f58d2fde0f50a375809c74ea3ca66d5c702d",
+    "tests/suhail-r19-http-agent.test.mjs": "49504204439009fdb34bd0ca840243e6391d489952706d9d2b0c88b70933ce4d",
+    "tests/suhail-r19-two-laptop.test.mjs": "9ffd97ce1da4e7ae8682c46e8c778e6e764bea791bd30cf5ba069e0821e284ac"
+  },
+  "go_live_authorized": false,
+  "auto_print_enabled": false
+}

@@ -2,18 +2,20 @@
 // Fetch-File from bot/laptop/agent.ps1) in PowerShell 7 against the generated Worker over local HTTP.
 // Not Windows PowerShell 5.1 and not the office laptop: printing, Word and the screen are stubs. Skipped if pwsh is missing.
 import test from 'node:test';
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {spawnSync,spawn} from 'node:child_process';
 import {mkdtempSync,readFileSync,writeFileSync,existsSync,rmSync,mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,sep} from 'node:path';
 import worker from '../bot/single/worker.js';
 import {sqliteD1} from './helpers/d1.mjs';
 const PWSH=process.env.AQSA_PWSH||'pwsh';
 const hasPwsh=spawnSync(PWSH,['-NoProfile','-c','1'],{encoding:'utf8'}).status===0;
-const ROOT=new URL('..',import.meta.url).pathname;
+const ROOT=fileURLToPath(new URL('..',import.meta.url));
 const SECRET='device-secret-for-tests-only-0123456789abcdef';
+const psLiteral=value=>"'"+String(value).replaceAll("'","''")+"'";
 const agent=readFileSync(join(ROOT,'bot/laptop/agent.ps1'),'utf8').replace(/^﻿/,'');
 const region=agent.slice(agent.indexOf('#region AQSA LIVE adapter'),agent.indexOf('#endregion AQSA LIVE adapter'));
 const fn=name=>agent.match(new RegExp('^function '+name+'\\b[\\s\\S]*?^}\\n','m'))[0];
@@ -63,16 +65,16 @@ async function start(){
   ps(body){
    const script=`$ErrorActionPreference='Stop'
 $utf8 = New-Object Text.UTF8Encoding $false
-$allow = @(${JSON.stringify(allowed+'/')}); $tmpDir = ${JSON.stringify(work)}; $dataDir = ${JSON.stringify(allowed)}; $printDir = ${JSON.stringify(allowed)}; $python = $null
-$logFile = ${JSON.stringify(join(work,'agent.log'))}; $reports = ${JSON.stringify(join(work,'reports.txt'))}
+$allow = @(${psLiteral(allowed+sep)}); $tmpDir = ${psLiteral(work)}; $dataDir = ${psLiteral(allowed)}; $printDir = ${psLiteral(allowed)}; $python = $null
+$logFile = ${psLiteral(join(work,'agent.log'))}; $reports = ${psLiteral(join(work,'reports.txt'))}
 function Add-DriveRoot { return $false }
 function Log($m) { }
 function Report($text, $chat = '', $print = '') { Add-Content -LiteralPath $reports -Value "$chat|$text" -Encoding UTF8 }
 function Print-File($path) { Report "printed $path" }
-function Run-Command($c) { $c.content = $(if ($c.local) { [IO.File]::ReadAllText($c.local) } else { '' }); [IO.File]::WriteAllText(${JSON.stringify(join(work,'button.json'))}, ($c | ConvertTo-Json -Compress)) }
+function Run-Command($c) { $c.content = $(if ($c.local) { [IO.File]::ReadAllText($c.local) } else { '' }); [IO.File]::WriteAllText(${psLiteral(join(work,'button.json'))}, ($c | ConvertTo-Json -Compress)) }
 ${real}
 ${region}
-$live = Live-New ${JSON.stringify(O)} 'office-laptop' ${JSON.stringify(SECRET)} ${JSON.stringify(join(work,'receipts'))} (Live-DefaultHandlers) -AllowLoopback
+$live = Live-New ${psLiteral(O)} 'office-laptop' ${psLiteral(SECRET)} ${psLiteral(join(work,'receipts'))} (Live-DefaultHandlers) -AllowLoopback
 ${body}`;
    const file=join(work,'run.ps1');writeFileSync(file,script);
    return new Promise(resolve=>{

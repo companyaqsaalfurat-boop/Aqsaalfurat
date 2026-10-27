@@ -5,6 +5,8 @@
  */
 import http from 'node:http';
 import {getApprovedFormattingRecipe} from './format-recipes.mjs';
+import {CommandEngine} from './command-engine.mjs';
+import {DocumentVault} from './document-vault.mjs';
 import os from 'node:os';
 import fs from 'node:fs';
 import {readFile, writeFile, mkdir, mkdtemp, readdir, rm, lstat} from 'node:fs/promises';
@@ -22,7 +24,9 @@ const RESULTS=new Set([
  'SUMMARY_REVIEW_ONLY.json','PROPOSED_PRICING_TEMPLATE_UNAPPROVED.json',
  'PART4_PRICE_PROPOSAL_DRAFT.docx','PART4_PRICE_PROPOSAL_AUDIT.json',
  'FACTORY_HANDOFF_REVIEW_ONLY.json','API_ROUTER_BOUNDARY_DISABLED.json',
- 'EVIDENCE_RECEIPT_REVIEW_ONLY.json'
+ 'EVIDENCE_RECEIPT_REVIEW_ONLY.json',
+ 'TENDER_REQUIREMENTS_REVIEW_ONLY.json',
+ 'TENDER_INDEPENDENT_AUDIT_REVIEW_ONLY.json'
 ]);
 const MAX_POST=38*1024*1024,MAX_SOURCE=25*1024*1024,MAX_ALL=27*1024*1024;
 const json=(res,status,obj)=>send(res,status,Buffer.from(JSON.stringify(obj)), 'application/json; charset=utf-8');
@@ -235,6 +239,8 @@ export function createStudioServer({
    throw invalid('INVALID_AI_CALL_LIMIT',400);
  const remotePaths=new Set(['/api/documents/capabilities','/api/documents/format','/api/documents/ai/suggest']);
  const token=randomBytes(32).toString('hex'),jobs=new Map(),requests=new Map();
+  const commands=new CommandEngine({python,repo:REPO});
+  const vault=new DocumentVault({python,repo:REPO});
  let formatBusy=false,aiBusy=false,aiUses=0;
   let base,createdBase=false,server,lockToken=null;
   const persist=()=>atomicIndexWrite(base,[...jobs.values()].map(persistedJob));
@@ -415,100 +421,9 @@ mark(job,'completed','review_ready');persist();
 mark(job,cancelled?'cancelled':'refused',cancelled?'stopped_by_user':'review_failed');persist();
 }finally{job.finished=Date.now();persist();}
  }
- async function handler(req,res){
-  try{
-   const address=server.address(),expectedHost=`127.0.0.1:${address.port}`;
-   if(req.headers.host!==expectedHost)return json(res,403,{error:'HOST_REFUSED'});
-   const url=new URL(req.url,'http://'+expectedHost);
-   const origin=req.headers.origin;
-   const siteRequest=Boolean(siteOrigin && origin===siteOrigin && remotePaths.has(url.pathname));
-   if(siteRequest){
-    res.setHeader('access-control-allow-origin',siteOrigin);
-    res.setHeader('vary','Origin');
-    res.setHeader('cross-origin-resource-policy','cross-origin');
-    res.setHeader('access-control-allow-private-network','true');
-   }
-   if(req.method==='OPTIONS'){
-    if(!siteRequest)return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
-    res.writeHead(204,{
-     'access-control-allow-methods':'GET, POST, OPTIONS',
-     'access-control-allow-headers':'Content-Type, X-Suhail-Local-Token',
-     'access-control-max-age':'600','cache-control':'no-store'
-    });res.end();return;
-   }
-   // Do not allow a remote origin to invoke unrelated local review, printer or delete APIs.
-   if(siteOrigin && origin===siteOrigin && !siteRequest)
-    return json(res,403,{error:'SITE_SCOPE_REFUSED'});
-   if(url.pathname==='/'&&req.method==='GET'){
-    const html=await readFile(path.join(ASSETS,'index.html'));
-    return send(res,200,html,'text/html; charset=utf-8',{'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"});
-   }
-   if(url.pathname==='/finish-core.mjs'&&req.method==='GET')
-    return send(res,200,await readFile(path.join(ASSETS,'finish-core.mjs')),'application/javascript; charset=utf-8');
-   if(url.pathname==='/studio-bridge.mjs'&&req.method==='GET')
-    return send(res,200,await readFile(path.join(ASSETS,'studio-bridge.mjs')),'application/javascript; charset=utf-8');
-   if(url.pathname==='/studio-config.mjs'&&req.method==='GET'){
-    const origin=String(process.env.SUHAIL_STUDIO_SITE_ORIGIN||'');
-    const valid=/^https:\/\/[a-z0-9.-]+(?::[0-9]{2,5})?$/.test(origin) ||
-       /^http:\/\/127\.0\.0\.1(?::[0-9]{2,5})?$/.test(origin);
-    // Use an explicit origin. Default is OFF, no wide-open CORS permission.
-    return send(res,200,`export const trustedSiteOrigin=${JSON.stringify(valid?origin:'')};`,
-       'application/javascript; charset=utf-8');
-   }
-   if(url.pathname==='/studio.js'&&req.method==='GET')
-    return send(res,200,await readFile(path.join(ASSETS,'studio.js')),'application/javascript; charset=utf-8');
-   if(url.pathname==='/voice-readonly.mjs'&&req.method==='GET')
-    return send(res,200,await readFile(path.join(ASSETS,'voice-readonly.mjs')),'application/javascript; charset=utf-8');
-   if(url.pathname==='/style.css'&&req.method==='GET')
-    return send(res,200,await readFile(path.join(ASSETS,'style.css')),'text/css; charset=utf-8');
-   if(url.pathname==='/favicon.ico')return send(res,404,'');
-   const auth=String(req.headers['x-suhail-local-token']??'');
-   if(auth.length!==token.length||!timingSafeEqual(Buffer.from(auth),Buffer.from(token)))
-    return json(res,401,{error:'LOCAL_TOKEN_REQUIRED'});
-   if(req.method!=='GET'&&origin!=='http://'+expectedHost&&!siteRequest)
-    return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
-   if(url.pathname==='/api/documents/capabilities'&&req.method==='GET'){
-    if(siteRequest||!origin||origin==='http://'+expectedHost)
-     return json(res,200,{format:true,word:true,pdf:true,
-       ai_configured:!!aiKey&&aiMaxCalls>0,local_only:true,ai_suggest_only:true,version:'finish-file-r12'});
-    return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
-   }
-   if(url.pathname==='/api/documents/ai/suggest'&&req.method==='POST'){
-    if(aiBusy)return json(res,429,{error:'AI_REQUEST_BUSY'});
-    const body=await readJson(req);
-    if(!body||Object.keys(body).sort().join(',')!=='consent,purpose,text'||
-       body.consent!=='I_APPROVE_PAID_AI_REQUEST'||body.purpose!=='wording_only'||
-       typeof body.text!=='string'||body.text.length<20||body.text.length>1800)
-      return json(res,422,{error:'AI_CONSENT_OR_TEXT_REQUIRED'});
-    if(!aiKey||aiMaxCalls===0)return json(res,503,{error:'AI_NOT_CONFIGURED'});
-    if(aiUses>=aiMaxCalls)return json(res,429,{error:'AI_RUN_SAFETY_LIMIT'});
-    aiBusy=true;aiUses++;
-    try{
-     let response;
-     try{
-      response=await aiFetch('https://api.anthropic.com/v1/messages',{
-       method:'POST',signal:AbortSignal.timeout(25000),
-       headers:{'content-type':'application/json','x-api-key':aiKey,'anthropic-version':'2023-06-01'},
-       body:JSON.stringify({model:aiModel,max_tokens:750,temperature:0,
-        system:'You are an Arabic business-letter language editor. Improve wording only. Do not invent or change names, dates, numbers, prices, promises, legal status, or factual claims. Return only suggested text. The user must review before accepting.',
-        messages:[{role:'user',content:body.text}]})
-      });
-     }catch{throw invalid('AI_PROVIDER_UNAVAILABLE',502);}
-     if(!response.ok)throw invalid('AI_PROVIDER_REJECTED',502);
-     let data;try{data=await response.json();}catch{throw invalid('AI_BAD_RESPONSE',502);}
-     const suggestion=(data.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n').trim();
-     if(!suggestion||suggestion.length>3000)throw invalid('AI_BAD_RESPONSE',502);
-     return json(res,200,{suggestion,requires_human_approval:true,
-       usage:{input_tokens:data.usage?.input_tokens??null,output_tokens:data.usage?.output_tokens??null},
-       warning:'VERIFY_FACTS_AND_LEGAL_MEANING'});
-    }finally{aiBusy=false;}
-   }
-   if(url.pathname==='/api/documents/format'&&req.method==='POST'){
-    if(formatBusy)return json(res,429,{error:'DOCUMENT_FORMAT_BUSY'});
-    formatBusy=true;
+   async function formatDocument(body){
     let work;
     try{
-     const body=await readJson(req);
      if(!body||typeof body!=='object'||Array.isArray(body))throw invalid('INVALID_FORMAT_REQUEST');
      let effectiveSettings=body.settings;
      if(body.recipe_id!==undefined){
@@ -562,14 +477,224 @@ mark(job,cancelled?'cancelled':'refused',cancelled?'stopped_by_user':'review_fai
       const bytes=await readFile(filePath);
       files.push({name,base64:bytes.toString('base64'),sha256:sha256(bytes),bytes:bytes.length});
      }
-     return json(res,200,{success:true,files,warnings:output.warnings,
-      counts:output.counts,ai_calls:0,recipe_id:body.recipe_id??null});
+     return {success:true,files,warnings:output.warnings,
+      counts:output.counts,ai_calls:0,recipe_id:body.recipe_id??null};
     }finally{
      if(work)await rm(work,{recursive:true,force:true});
-     formatBusy=false;
     }
    }
+   async function officePreflight(){
+    const code=[
+     'import json,shutil,importlib.util',
+     'names={n:bool(importlib.util.find_spec(n)) for n in ("docx","openpyxl","fitz")}',
+     'print(json.dumps({"modules":names,"pdf_converter":bool(shutil.which("soffice") or shutil.which("libreoffice"))}))'
+    ].join(';');
+    try{
+     const raw=await new Promise((resolve,reject)=>execFile(python,['-c',code],
+      {cwd:REPO,timeout:8500,maxBuffer:4096,windowsHide:true},
+      (err,stdout)=>err?reject(err):resolve(stdout)));
+     const result=JSON.parse(raw.trim());
+     return {available:true,review_ready:!!(result.modules?.docx&&result.modules?.openpyxl),
+      formatter_ready:!!result.modules?.docx,pdf_preview_available:!!result.pdf_converter,
+      revision_pdf_preview_available:!!(result.pdf_converter&&result.modules?.fitz),
+      details:result.modules,scope:'local_tools_only',
+      note:'Printer, Cloudflare and live tender sources are NOT checked.'};
+    }catch{
+     return {available:false,review_ready:false,formatter_ready:false,pdf_preview_available:false,
+      revision_pdf_preview_available:false,
+      scope:'local_tools_only',error:'PYTHON_DEPENDENCIES_UNAVAILABLE'};
+    }
+   }
+ async function handler(req,res){
+  try{
+   const address=server.address(),expectedHost=`127.0.0.1:${address.port}`;
+   if(req.headers.host!==expectedHost)return json(res,403,{error:'HOST_REFUSED'});
+   const url=new URL(req.url,'http://'+expectedHost);
+   const origin=req.headers.origin;
+   const siteRequest=Boolean(siteOrigin && origin===siteOrigin && remotePaths.has(url.pathname));
+   if(siteRequest){
+    res.setHeader('access-control-allow-origin',siteOrigin);
+    res.setHeader('vary','Origin');
+    res.setHeader('cross-origin-resource-policy','cross-origin');
+    res.setHeader('access-control-allow-private-network','true');
+   }
+   if(req.method==='OPTIONS'){
+    if(!siteRequest)return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
+    res.writeHead(204,{
+     'access-control-allow-methods':'GET, POST, OPTIONS',
+     'access-control-allow-headers':'Content-Type, X-Suhail-Local-Token',
+     'access-control-max-age':'600','cache-control':'no-store'
+    });res.end();return;
+   }
+   // Do not allow a remote origin to invoke unrelated local review, printer or delete APIs.
+   if(siteOrigin && origin===siteOrigin && !siteRequest)
+    return json(res,403,{error:'SITE_SCOPE_REFUSED'});
+   if(url.pathname==='/'&&req.method==='GET'){
+    const html=await readFile(path.join(ASSETS,'index.html'));
+    return send(res,200,html,'text/html; charset=utf-8',{'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"});
+   }
+   if(url.pathname==='/finish-core.mjs'&&req.method==='GET')
+    return send(res,200,await readFile(path.join(ASSETS,'finish-core.mjs')),'application/javascript; charset=utf-8');
+   if(url.pathname==='/studio-bridge.mjs'&&req.method==='GET')
+    return send(res,200,await readFile(path.join(ASSETS,'studio-bridge.mjs')),'application/javascript; charset=utf-8');
+   if(url.pathname==='/studio-config.mjs'&&req.method==='GET'){
+    const origin=String(process.env.SUHAIL_STUDIO_SITE_ORIGIN||'');
+    const valid=/^https:\/\/[a-z0-9.-]+(?::[0-9]{2,5})?$/.test(origin) ||
+       /^http:\/\/127\.0\.0\.1(?::[0-9]{2,5})?$/.test(origin);
+    // Use an explicit origin. Default is OFF, no wide-open CORS permission.
+    return send(res,200,`export const trustedSiteOrigin=${JSON.stringify(valid?origin:'')};`,
+       'application/javascript; charset=utf-8');
+   }
+   if(url.pathname==='/vault-ui.mjs'&&req.method==='GET')
+    return send(res,200,await readFile(path.join(ASSETS,'vault-ui.mjs')),'application/javascript; charset=utf-8');
+   if(url.pathname==='/studio.js'&&req.method==='GET')
+    return send(res,200,await readFile(path.join(ASSETS,'studio.js')),'application/javascript; charset=utf-8');
+   if(url.pathname==='/voice-readonly.mjs'&&req.method==='GET')
+    return send(res,200,await readFile(path.join(ASSETS,'voice-readonly.mjs')),'application/javascript; charset=utf-8');
+   if(url.pathname==='/style.css'&&req.method==='GET')
+    return send(res,200,await readFile(path.join(ASSETS,'style.css')),'text/css; charset=utf-8');
+   if(url.pathname==='/favicon.ico')return send(res,404,'');
+   const auth=String(req.headers['x-suhail-local-token']??'');
+   if(auth.length!==token.length||!timingSafeEqual(Buffer.from(auth),Buffer.from(token)))
+    return json(res,401,{error:'LOCAL_TOKEN_REQUIRED'});
+   if(req.method!=='GET'&&origin!=='http://'+expectedHost&&!siteRequest)
+    return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
+   if(url.pathname==='/api/documents/capabilities'&&req.method==='GET'){
+    if(siteRequest||!origin||origin==='http://'+expectedHost)
+     return json(res,200,{format:true,word:true,pdf:true,
+       ai_configured:!!aiKey&&aiMaxCalls>0,local_only:true,ai_suggest_only:true,version:'finish-file-r12'});
+    return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
+   }
+   if(url.pathname==='/api/documents/ai/suggest'&&req.method==='POST'){
+    if(aiBusy)return json(res,429,{error:'AI_REQUEST_BUSY'});
+    const body=await readJson(req);
+    if(!body||Object.keys(body).sort().join(',')!=='consent,purpose,text'||
+       body.consent!=='I_APPROVE_PAID_AI_REQUEST'||body.purpose!=='wording_only'||
+       typeof body.text!=='string'||body.text.length<20||body.text.length>1800)
+      return json(res,422,{error:'AI_CONSENT_OR_TEXT_REQUIRED'});
+    if(!aiKey||aiMaxCalls===0)return json(res,503,{error:'AI_NOT_CONFIGURED'});
+    if(aiUses>=aiMaxCalls)return json(res,429,{error:'AI_RUN_SAFETY_LIMIT'});
+    aiBusy=true;aiUses++;
+    try{
+     let response;
+     try{
+      response=await aiFetch('https://api.anthropic.com/v1/messages',{
+       method:'POST',signal:AbortSignal.timeout(25000),
+       headers:{'content-type':'application/json','x-api-key':aiKey,'anthropic-version':'2023-06-01'},
+       body:JSON.stringify({model:aiModel,max_tokens:750,temperature:0,
+        system:'You are an Arabic business-letter language editor. Improve wording only. Do not invent or change names, dates, numbers, prices, promises, legal status, or factual claims. Return only suggested text. The user must review before accepting.',
+        messages:[{role:'user',content:body.text}]})
+      });
+     }catch{throw invalid('AI_PROVIDER_UNAVAILABLE',502);}
+     if(!response.ok)throw invalid('AI_PROVIDER_REJECTED',502);
+     let data;try{data=await response.json();}catch{throw invalid('AI_BAD_RESPONSE',502);}
+     const suggestion=(data.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n').trim();
+     if(!suggestion||suggestion.length>3000)throw invalid('AI_BAD_RESPONSE',502);
+     return json(res,200,{suggestion,requires_human_approval:true,
+       usage:{input_tokens:data.usage?.input_tokens??null,output_tokens:data.usage?.output_tokens??null},
+       warning:'VERIFY_FACTS_AND_LEGAL_MEANING'});
+    }finally{aiBusy=false;}
+   }
+   // R16 commands are local-only. Staging origin cannot execute these endpoints.
+   if(url.pathname==='/api/commands/plan'&&req.method==='POST')
+    return json(res,200,commands.plan(await readJson(req)));
+   if(url.pathname==='/api/commands/execute'&&req.method==='POST'){
+    if([...jobs.values()].some(j=>ACTIVE_STATES.has(j.state)))
+     return json(res,429,{error:'REVIEW_ALREADY_RUNNING'});
+    return json(res,202,await commands.execute(await readJson(req)));
+   }
+   if(url.pathname==='/api/commands/jobs'&&req.method==='GET')
+    return json(res,200,commands.list());
+   const commandJob=/^\/api\/commands\/jobs\/([a-f0-9-]{36})$/.exec(url.pathname);
+   if(commandJob&&req.method==='GET')
+    return json(res,200,commands.get(commandJob[1]));
+   const commandWord=/^\/api\/commands\/jobs\/([a-f0-9-]{36})\/word$/.exec(url.pathname);
+   if(commandWord&&req.method==='GET'){
+    const bytes=await commands.word(commandWord[1]);
+    return send(res,200,bytes,'application/vnd.openxmlformats-officedocument.wordprocessingml.document',{
+     'content-disposition':'attachment; filename="LETTER_DRAFT_REVIEW_ONLY.docx"',
+     'x-suhail-sha256':sha256(bytes)});
+   }
+   const commandFormat=/^\/api\/commands\/jobs\/([a-f0-9-]{36})\/format$/.exec(url.pathname);
+   if(commandFormat&&req.method==='POST'){
+    const body=await readJson(req);
+    if(!body||Object.keys(body).sort().join(',')!=='recipe_id')
+     throw invalid('RECIPE_REQUIRED',422);
+    const source=await commands.word(commandFormat[1]);
+    if(formatBusy)return json(res,429,{error:'DOCUMENT_FORMAT_BUSY'});
+    formatBusy=true;
+    try{
+     const result=await formatDocument({name:'LETTER_DRAFT.docx',
+      base64:source.toString('base64'),recipe_id:body.recipe_id});
+     return json(res,200,{...result,source_command_id:commandFormat[1],
+      review_only:true,approved:false,printed:false,submitted:false});
+    }finally{formatBusy=false;}
+   }
+   // R17: local-only, token-protected immutable document history.
+   // These endpoints are NOT exposed to the remote site allowlist.
+   if(url.pathname==='/api/office/vault'&&req.method==='GET')
+    return json(res,200,await vault.all());
+   if(url.pathname==='/api/office/vault'&&req.method==='POST')
+    return json(res,201,await vault.create(await readJson(req),{commandWord:id=>commands.word(id)}));
+   const vaultDoc=/^\/api\/office\/vault\/([a-f0-9-]{36})$/.exec(url.pathname);
+   if(vaultDoc&&req.method==='GET')
+    return json(res,200,await vault.get(vaultDoc[1]));
+   const vaultRevision=/^\/api\/office\/vault\/([a-f0-9-]{36})\/revisions$/.exec(url.pathname);
+   if(vaultRevision&&req.method==='POST')
+    return json(res,201,await vault.revision(vaultRevision[1],await readJson(req)));
+   const vaultWord=/^\/api\/office\/vault\/([a-f0-9-]{36})\/versions\/([0-6])\/word$/.exec(url.pathname);
+   if(vaultWord&&req.method==='GET'){
+    const {bytes}=await vault.word(vaultWord[1],Number(vaultWord[2]));
+    return send(res,200,bytes,'application/vnd.openxmlformats-officedocument.wordprocessingml.document',{
+     'content-disposition':`attachment; filename="SUHAIL_REVIEW_VERSION_${vaultWord[2]}.docx"`,
+     'x-suhail-sha256':sha256(bytes)});
+   }
+   const vaultPreview=/^\/api\/office\/vault\/([a-f0-9-]{36})\/versions\/([0-6])\/preview$/.exec(url.pathname);
+   if(vaultPreview&&req.method==='GET'){
+    const {bytes}=await vault.preview(vaultPreview[1],Number(vaultPreview[2]));
+    return send(res,200,bytes,'application/pdf',{
+     'content-disposition':`inline; filename="SUHAIL_REVIEW_VERSION_${vaultPreview[2]}.pdf"`,
+     'x-suhail-sha256':sha256(bytes)});
+   }
+   if(url.pathname==='/api/office/preflight'&&req.method==='GET'){
+    if(origin&&origin!=='http://'+expectedHost)return json(res,403,{error:'LOCAL_ORIGIN_REQUIRED'});
+    return json(res,200,await officePreflight());
+   }
+   if(url.pathname==='/api/documents/format'&&req.method==='POST'){
+    if(formatBusy)return json(res,429,{error:'DOCUMENT_FORMAT_BUSY'});
+    formatBusy=true;
+    try{return json(res,200,await formatDocument(await readJson(req)));}
+    finally{formatBusy=false;}
+   }
+   // One-click handoff. Use ONLY the verified, completed review draft: never trust an
+   // arbitrary filename supplied by a caller. No approved/public/print action.
+   const directFormat=/^\/api\/reviews\/([a-f0-9-]{36})\/format$/.exec(url.pathname);
+   if(directFormat&&req.method==='POST'){
+    if(formatBusy)return json(res,429,{error:'DOCUMENT_FORMAT_BUSY'});
+    const job=jobs.get(directFormat[1]);
+    if(!job||job.state!=='completed'||!job.files.includes('PART4_PRICE_PROPOSAL_DRAFT.docx'))
+     return json(res,404,{error:'REVIEW_DRAFT_NOT_READY'});
+    const body=await readJson(req);
+    if(!body||typeof body!=='object'||Array.isArray(body)||
+       Object.keys(body).some(key=>!['recipe_id'].includes(key)))
+     throw invalid('RECIPE_REQUIRED',422);
+    if(!body.recipe_id)throw invalid('RECIPE_REQUIRED',422);
+    // Verify SHA-256 and length AFTER authorization, immediately before formatting.
+    const source=await checkedArtifact(job,'PART4_PRICE_PROPOSAL_DRAFT.docx');
+    if(source.length>8*1024*1024)throw invalid('FORMAT_SOURCE_TOO_LARGE',413);
+    // A concurrent formatter can acquire the slot during the integrity read.
+    if(formatBusy)return json(res,429,{error:'DOCUMENT_FORMAT_BUSY'});
+    formatBusy=true;
+    try{
+     const result=await formatDocument({name:'TENDER_DRAFT.docx',base64:source.toString('base64'),
+      recipe_id:body.recipe_id});
+     return json(res,200,{...result,source_review_id:job.id,
+      source_sha256:job.digests['PART4_PRICE_PROPOSAL_DRAFT.docx'],
+      review_only:true,approved:false,printed:false,submitted:false});
+    }finally{formatBusy=false;}
+   }
    if(url.pathname==='/api/reviews'&&req.method==='POST'){
+    if(commands.isBusy())return json(res,429,{error:'COMMAND_ALREADY_RUNNING'});
     const keyHeader=req.headers['x-suhail-request-id'];
     if(keyHeader!==undefined&&(typeof keyHeader!=='string'||!REQUEST_ID.test(keyHeader)))
       return json(res,400,{error:'INVALID_REQUEST_ID'});
@@ -597,6 +722,7 @@ mark(job,cancelled?'cancelled':'refused',cancelled?'stopped_by_user':'review_fai
      const job=jobs.get(entry.id);
      if(job)return json(res,200,{id:job.id,state:job.state,replayed:true});
     }
+    if(commands.isBusy())return json(res,429,{error:'COMMAND_ALREADY_RUNNING'});
     if([...jobs.values()].some(j=>ACTIVE_STATES.has(j.state)))
       return json(res,429,{error:'REVIEW_ALREADY_RUNNING'});
     if(jobs.size>=10)return json(res,429,{error:'REVIEW_SESSION_LIMIT'});
@@ -697,6 +823,8 @@ if(requests.get(job.requestId)?.id===job.id)requests.delete(job.requestId);
      if(fs.existsSync(path.join(base,PIPELINE_MARKER)))
       throw invalid('STUDIO_PIPELINE_NEEDS_RECONCILIATION',409);
      await recover();
+     await commands.recover(base);
+      await vault.init(base);
      await new Promise((resolve,reject)=>server.once('error',reject).listen(port,'127.0.0.1',resolve));
     }catch(e){unlock();throw e;}
     return {port:server.address().port,token,workspace:base};
@@ -704,6 +832,7 @@ if(requests.get(job.requestId)?.id===job.id)requests.delete(job.requestId);
    async close({deleteWorkspace=false}={}){
     for(const job of jobs.values())if(ACTIVE_STATES.has(job.state))job.abort.abort();
     await Promise.allSettled([...jobs.values()].map(job=>job.task).filter(Boolean));
+    await commands.close();
     try{await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
     finally{unlock();}
     if(deleteWorkspace&&createdBase)await rm(base,{recursive:true,force:true});

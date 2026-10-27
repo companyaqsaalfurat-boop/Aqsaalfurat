@@ -23,7 +23,7 @@ for idx,label in enumerate(headers): t.cell(0,idx).text=label
 t.cell(3,0).text='المجموع';b=io.BytesIO();d.save(b);print(base64.b64encode(b.getvalue()).decode())
 `],{encoding:'utf8',timeout:20000});
 const missingDeps=fixtures.status!==0;
-const [source,template]=(fixtures.stdout||'').trim().split('\n');
+const [source,template]=(fixtures.stdout||'').trim().split(/\r?\n/);
 async function session(fn){
  const dir=await mkdtemp(path.join(os.tmpdir(),'suhail-studio-tests-'));
  const studio=createStudioServer({workspace:dir});

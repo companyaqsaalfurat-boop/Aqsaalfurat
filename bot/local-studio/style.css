@@ -15,3 +15,36 @@
  
 .format-preset-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:14px}
 .format-preset-actions .hint{flex:1;min-width:180px}
+
+/* Office pilot: truthful readiness indication, not a production GO badge. */
+.preflight-good,.preflight-warning{padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.8}
+.preflight-good{background:#eaf6ef;color:#19593a}
+.preflight-warning{background:#fff1e4;color:#7d4b20}
+
+.format-recipe-bar{background:#f4f8fa;border:1px solid #dae6ec;border-radius:12px;padding:12px 16px;margin:16px 0}
+.format-recipe-bar label{font-weight:700;display:block;margin-bottom:7px}
+.format-recipe-bar select{width:100%;max-width:600px}
+
+/* R16 local command vertical slice */
+.command-form,.command-fields form{display:grid;gap:13px;margin-block:16px}
+.command-form label,.command-fields label{font-weight:700;font-size:14px}
+.command-form textarea,.command-fields textarea,.command-fields input:not([type=checkbox]){
+ display:block;width:100%;max-width:100%;padding:12px 14px;margin-top:6px;
+ border:1px solid #cbd9e4;border-radius:11px;background:#f9fbfd;color:#152d42;
+ font:inherit;line-height:1.65;resize:vertical}
+.command-form textarea:focus,.command-fields textarea:focus,.command-fields input:focus{
+ outline:3px solid #e0c189;outline-offset:1px}
+.command-fields{border-top:1px solid #e5ecf3;margin-top:16px;padding-top:12px}
+.command-fields .checkfield{display:flex;align-items:flex-start;gap:9px;font-size:13px;font-weight:450}
+.command-fields button,.command-form button{justify-self:start}
+@media(max-width:650px){.command-fields button,.command-form button{width:100%}}
+
+/* R17 immutable Word versions */
+.vault-controls{display:grid;gap:10px;margin:18px 0;padding:14px;border:1px solid #dce7f1;border-radius:12px;background:#fbfdff}
+.vault-controls label{font-weight:700}
+.vault-controls input,.vault-controls select{min-height:42px;padding:8px;max-width:100%;font:inherit}
+.vault-controls button{justify-self:start}
+.vault-version{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid #e3e8ed;border-radius:11px;padding:10px;margin:8px 0}
+.vault-version span{flex:1;min-width:220px;font-size:13px;overflow-wrap:anywhere}
+.vault-version button{padding:9px 13px;border-radius:9px}
+@media(max-width:650px){.vault-controls button,.vault-version button{width:100%}}

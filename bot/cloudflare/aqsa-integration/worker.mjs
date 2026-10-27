@@ -14,10 +14,14 @@ import {createSuhailV2Routes} from './suhail-v2.mjs';
 import {createApprovedSuhailAI} from '../suhail-brain/approved-ai.mjs';
 import {createMemoryStore} from '../suhail-memory/store.mjs';
 import {createCompanyKnowledge} from '../suhail-memory/knowledge.mjs';
+import {createApprovedProcedures} from '../suhail-r20/procedures.mjs';
 import {D1NotificationStore} from '../suhail-notifications/src/d1-store.mjs';
 import {createSuhailNotificationEngine} from '../suhail-notifications/src/engine.mjs';
 import {createExecutorJobResolver,notifyJobTransition} from '../suhail-notifications/src/executor-adapter.mjs';
 import {jobResultModel} from '../aqsa-live/src/insight.mjs';
+import {R19D1Store} from '../suhail-r19/store.mjs';
+import {createR19Routes} from '../suhail-r19/routes.mjs';
+import {ReviewStore,ReviewWorkflow} from '../suhail-r19/review-workflow.mjs';
 const GOV={كركوك:'Kirkuk',بغداد:'Baghdad',البصرة:'Basra',نينوى:'Nineveh','صلاح الدين':'Salah al-Din'};
 const ID=/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}$/;
 // Cached projection only. Never crawls, calls AI, invents qualifications or manufactures prices.
@@ -265,7 +269,20 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
  let classifyWithAI=null;
  try{classifyWithAI=createOptInOpenAIClassifier({env,store});}
  catch{classifyWithAI=null;}
- const service=createLiveService({store,businessPorts:{...cachedTenderPorts(kv,reference),
+ const r19Factory=env.SUHAIL_R19_PILOT==='1'&&env.SUHAIL_R19_BUCKET?({auth})=>{
+    const reviewId=env.SUHAIL_R19_REVIEW_DEVICE_ID,printerId=env.SUHAIL_R19_PRINTER_DEVICE_ID;
+    const reviewSecret=env.SUHAIL_R19_REVIEW_SECRET,printerSecret=env.SUHAIL_R19_PRINTER_SECRET;
+    if(!/^[A-Za-z0-9_-]{1,64}$/.test(reviewId||'')||!/^[A-Za-z0-9_-]{1,64}$/.test(printerId||'')||
+       reviewId===printerId||reviewSecret===printerSecret||
+       typeof reviewSecret!=='string'||reviewSecret.length<32||
+       typeof printerSecret!=='string'||printerSecret.length<32||
+       [reviewSecret,printerSecret].some(secret=>[env.OFFICE_PIN,env.MANAGER_PIN,env.AQSA_DEVICE_SECRET,env.AQSA_SESSION_SECRET].includes(secret)))
+      return null; // Keep all existing AQSA LIVE routes available; R19 remains disabled.
+    const devices={[reviewId]:{role:'review',secret:reviewSecret,companyId:env.AQSA_COMPANY_ID},[printerId]:{role:'printer',secret:printerSecret,companyId:env.AQSA_COMPANY_ID}};
+    return createR19Routes({store:new R19D1Store(db),auth:auth.verify,bucket:env.SUHAIL_R19_BUCKET,devices,
+      reviewWorkflow:env.SUHAIL_REMOTE_REVIEW_PILOT==='1'?new ReviewWorkflow({store:new ReviewStore(db),bucket:env.SUHAIL_R19_BUCKET,now,devices}):null,now});
+   }:null;
+ const service=createLiveService({r19Factory,store,businessPorts:{...cachedTenderPorts(kv,reference),
    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
   secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:deviceConfig(env),enabledOperations:deviceOps(env),onJobTransition,
   blobs:{read:fileId=>officeBlob(kv,fileId,ctx),saveResult:(jobId,bytes)=>kv.put('lr:'+jobId,bytes,{expirationTtl:LAPTOP_RESULT_TTL})},
@@ -328,6 +345,7 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    aiCapabilities:{available:paid.provider?.available??[],default:paid.provider?.name??null,compareEnabled:paid.provider?.compareEnabled===true},
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
    knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db):null,
+   procedureStore:env.SUHAIL_R20_PROCEDURES_PILOT==='1'?createApprovedProcedures(db):null,
    bridgeToExistingUi:env.SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED==='1',
    voiceApi:createVoiceApi({env,kv,verifySession:auth.verify}),
    driveClientId:env.GOOGLE_DRIVE_CLIENT_ID,

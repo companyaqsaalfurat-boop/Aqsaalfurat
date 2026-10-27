@@ -2,6 +2,7 @@
 // against the generated Worker over local HTTP, with the real Python factory writing into a temporary data folder.
 // Not Windows PowerShell 5.1 and not the office laptop: no DPAPI, no COM, no printer. Skipped if pwsh is missing.
 import test from 'node:test';
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {spawnSync,spawn} from 'node:child_process';
@@ -14,7 +15,7 @@ import {memoryDecisionGate} from './helpers/gate.mjs';
 const PWSH=process.env.AQSA_PWSH||'pwsh';
 const hasPwsh=spawnSync(PWSH,['-NoProfile','-c','1'],{encoding:'utf8'}).status===0;
 const hasPython=spawnSync('python3',['-c','import openpyxl'],{encoding:'utf8'}).status===0;
-const ROOT=new URL('..',import.meta.url).pathname;
+const ROOT=fileURLToPath(new URL('..',import.meta.url));
 const SECRET='device-secret-for-tests-only-0123456789abcdef';
 const agent=readFileSync(join(ROOT,'bot/laptop/agent.ps1'),'utf8');
 const region=agent.slice(agent.indexOf('#region AQSA LIVE adapter'),agent.indexOf('#endregion AQSA LIVE adapter'));

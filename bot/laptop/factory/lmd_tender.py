@@ -309,7 +309,6 @@ def _old_number(d):
 def build(f, cfg, templates, out):
     import docx
     templates, out = Path(templates), Path(out)
-    out.mkdir(parents=True, exist_ok=True)
     facts = load_facts()
     co = facts['company']
 
@@ -317,6 +316,7 @@ def build(f, cfg, templates, out):
     contradictions, _ = checks(f)
     if contradictions and 'estimate' not in cfg:
         raise ValueError('تناقض بالكلفة: حدد "estimate" بالإعدادات.\n' + '\n'.join(contradictions))
+    out.mkdir(parents=True, exist_ok=True)
     est = (cfg['estimate'] if isinstance(est_mode, int) else
            f['estimate_from_liquidity'] if est_mode == 'liquidity' else f['estimate_stated'])
     exact = round(est * (100 + cfg.get('markup_pct', 0)) / 100)

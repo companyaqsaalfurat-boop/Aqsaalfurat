@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bot/laptop/factory"))
 import tender_evidence_extract as extractor
 import tender_proposal_complete as proposal
+import tender_requirements_v2 as requirements_v2
 
 REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$")
 MAX_PAYLOAD = 3 * 1024 * 1024
@@ -64,7 +65,7 @@ def perform(input_path: Path, template: Path, form: str,
     sources = payload.get("source_files", [])
     if not isinstance(sources, list) or len(sources) > 20:
         raise Refused("source_file_limit_20")
-    docs, refs = [], set()
+    docs, refs, source_paths = [], set(), []
     for item in sources:
         ref, path = confine_source_dir(input_path, item)
         if ref in refs:
@@ -76,6 +77,7 @@ def perform(input_path: Path, template: Path, form: str,
                                      expected.lower()!=result["sha256"]):
             raise Refused("document_changed_vs_expected_digest")
         docs.append(result)
+        source_paths.append((ref,path,result["sha256"]))
     with tempfile.TemporaryDirectory(prefix=".suhail-tender-", dir=output_dir.parent) as temp:
         staging = Path(temp)
         stage1 = staging / "STAGE1_REVIEW.json"
@@ -91,6 +93,11 @@ def perform(input_path: Path, template: Path, form: str,
                  "--input", str(input_path), "--review", str(stage1),
                  "--evidence", str(evidence), "--output", str(stage2)])
         review = proposal.load_json(stage2)
+        # R18: conservative pre-draft clause review from SAME verified source bytes.
+        # It never grants permission to enter a tender or emit an official letter.
+        reqs=requirements_v2.build(
+            source_paths, review["tender_id"], review["company_id"])
+        dump(staging/"TENDER_REQUIREMENTS_REVIEW_ONLY.json", reqs)
         unmatched = review["source_reconciliation"]["differences"]
         missing = review.get("missing_inputs", [])
         caution = [w for doc in docs for w in doc.get("warnings", [])]
@@ -143,6 +150,26 @@ def perform(input_path: Path, template: Path, form: str,
             summary["result"]="word_draft_created_requires_human_review"
             summary["prices_unprovided"]=audit["missing_proposed_prices"]
             dump(staging / "SUMMARY_REVIEW_ONLY.json", summary)
+        # R18 independent cross-check; conclusions stay review-only even if
+        # zero blocking integrity issues. Run before exposing any artifacts.
+        word_file=staging/"PART4_PRICE_PROPOSAL_DRAFT.docx"
+        draft_audit=(proposal.load_json(staging/"PART4_PRICE_PROPOSAL_AUDIT.json")
+                     if word_file.exists() else None)
+        independent=requirements_v2.independent_audit(
+            payload, {"documents":docs}, review, reqs,
+            word_file if word_file.exists() else None,draft_audit)
+        dump(staging/"TENDER_INDEPENDENT_AUDIT_REVIEW_ONLY.json", independent)
+        summary["requirements_review"]={
+            "possible_clauses":reqs["coverage"]["possible_clauses_found"],
+            "topics_not_observed":len(reqs["coverage"]["topics_not_observed_in_readable_text"]),
+            "source_warnings":len(reqs["warnings"]),
+            "independent_status":independent["status"],
+            "blocking_links":sum(i["severity"]=="blocking_review" for i in independent["issues"]),
+            "human_entry_decision_required":True,
+            "ai_calls":0
+        }
+        # Re-write summary with review metadata included.
+        dump(staging/"SUMMARY_REVIEW_ONLY.json", summary)
         output_dir.mkdir(mode=0o700)
         try:
             for p in staging.iterdir():

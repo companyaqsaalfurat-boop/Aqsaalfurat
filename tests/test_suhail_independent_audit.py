@@ -2,6 +2,7 @@
 import importlib.util
 import os
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import unittest
@@ -74,7 +75,7 @@ class IndependentAudit(unittest.TestCase):
             finally:
                 if old is None: os.environ.pop("SUHAIL_ALLOW_PAID_REVIEW",None)
                 else: os.environ["SUHAIL_ALLOW_PAID_REVIEW"]=old
-            with sqlite3.connect(db) as con:
+            with closing(sqlite3.connect(db)) as con:
                 state, actual = con.execute(
                     "SELECT state, actual_micro FROM request_costs").fetchone()
             self.assertEqual(state,"budget_overrun_suspended")

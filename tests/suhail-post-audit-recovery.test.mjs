@@ -22,7 +22,7 @@ for i,header in enumerate(headers):t.cell(0,i).text=header
 t.cell(3,0).text='المجموع'
 b=io.BytesIO();d.save(b);print(base64.b64encode(b.getvalue()).decode())
 `],{encoding:'utf8',timeout:20000});
-const [xlsx,docx]=(result.stdout||'').trim().split('\n');
+const [xlsx,docx]=(result.stdout||'').trim().split(/\r?\n/);
 const ready=result.status===0&&!!xlsx&&!!docx;
 const KEY='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
