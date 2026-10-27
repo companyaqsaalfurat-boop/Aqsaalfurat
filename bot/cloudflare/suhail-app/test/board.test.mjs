@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES} from '../src/board.mjs';
+import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES,initialAutoScroll,scrollAdvance} from '../src/board.mjs';
 const at=new Date('2026-10-22T09:00:00Z');
+test('automatic scrolling starts by default but respects reduced motion',()=>{
+ assert.equal(initialAutoScroll(false),true);
+ assert.equal(initialAutoScroll(true),false);
+});
+test('slow scrolling accumulates subpixel increments across animation frames',()=>{
+ let carry=0,total=0;
+ for(let i=0;i<60;i++){const next=scrollAdvance(carry,1000/60,22);carry=next.carry;total+=next.pixels;}
+ assert.ok(total>=21 && total<=22);
+});
 const items=[
  {id:'A',title:'تجهيز كيبل نحاس',issuer:'كهرباء كركوك',governorate:'كركوك',closing_date:'2026-10-28'},
  {id:'B',title:'صيانة شبكات',issuer:'دائرة كهرباء',governorate:'كركوك',closing_date:'2026-10-23'},
