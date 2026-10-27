@@ -5,6 +5,12 @@ import {summarize} from './dashboard.mjs';
 import {normalizeSpeech} from './local-controls.mjs';
 
 export const KIRKUK='كركوك';
+export const initialAutoScroll = reducedMotion => !reducedMotion;
+export function scrollAdvance(carry,elapsedMs,pixelsPerSecond){
+ const accumulated=carry+elapsedMs*pixelsPerSecond/1000;
+ const pixels=Math.floor(accumulated);
+ return {pixels,carry:accumulated-pixels};
+}
 // مفاتيح ذاكرة سُهيل (الخادم) ← أسماء المحافظات اللي تجي ويّا المناقصات
 export const MEMORY_GOVERNORATES={Kirkuk:'كركوك',Baghdad:'بغداد',Basra:'البصرة',Nineveh:'نينوى','Salah al-Din':'صلاح الدين'};
 

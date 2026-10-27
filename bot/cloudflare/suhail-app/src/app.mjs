@@ -7,7 +7,7 @@ import {normalizeSpeech} from './local-controls.mjs';
 import {classifyOfficeCommand,isWakeWord,shouldHandleTranscript} from './office-intents.mjs';
 import {greeting} from './dashboard.mjs';
 import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
-import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES} from './board.mjs';
+import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES,initialAutoScroll,scrollAdvance} from './board.mjs';
 import {buildTenderHandoff} from './review-handoff.mjs';
 import {createRealtimeVoice} from './realtime-voice.mjs';
 import {createServerVoice} from './server-voice.mjs';
@@ -37,7 +37,7 @@ let role='',busy=false,conversationId=crypto.randomUUID(),lockTimer=null,syncedI
 let mic=null,micRequested=false,micRestartTimer=null,micLocale='ar-IQ',micFailures=0,welcomed=false;
 let voiceArmedUntil=0,isSpeaking=false,speakingText='',lastVoiceCommand='',lastVoiceAt=0,noVoiceWarned=false;
 let feed=[],feedTotal=0,feedAt=0,feedLoading=null,results=null,filter={governorate:'',query:''},rows=[],selected=null;
-let autoPlaying=false,autoFrame=0,autoFrameAt=0,autoEndAt=0,holdUntil=0;
+let autoPlaying=false,autoFrame=0,autoFrameAt=0,autoEndAt=0,holdUntil=0,autoCarry=0;
 let feedError='';
 let unreadSeen=null;
 
@@ -384,7 +384,7 @@ async function loadFeed({force=false}={}){
 }
 async function openBoard(){
  document.body.classList.add('board-open');$('board').hidden=false;caption('');
- await loadFeed();paintBoard();setAuto(false);
+ await loadFeed();if(!boardShown())return;paintBoard();setAuto(initialAutoScroll(!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
 }
 function closeBoard(){
  closeDetail();$('board').hidden=true;document.body.classList.remove('board-open');stopAuto();
@@ -434,7 +434,7 @@ function paintBoard(){
 function openRow(number,{speak}){
  const row=rows[number-1];
  if(!row){say(`ماكو مناقصة رقم ${number} بالقائمة الحالية.`);return;}
- selected=row;setAuto(false);
+ selected=row;
  for(const li of $('bRows').children)li.classList.toggle('selected',li.dataset.tenderId===row.tender.id);
  $('bRows').children[number-1]?.scrollIntoView({behavior:'smooth',block:'center'});
  showDetail(row);
@@ -484,13 +484,14 @@ function closeDetail(){$('bDetail').hidden=true;}
 
 // القائمة تمشي لحالها ببطء، وتوكف لمّا تلمسها أو تفتح مناقصة
 function setAuto(on){
- autoPlaying=on;stopAuto();
+ const reduced=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+ on=on&&!reduced;autoPlaying=on;stopAuto();
  const b=$('bAuto');b.setAttribute('aria-pressed',String(on));
- b.textContent=on?'إيقاف التمرير التلقائي':'تشغيل التمرير التلقائي';
- if(on)startAuto();
+ b.textContent=reduced?'التمرير متوقف حسب إعداد تقليل الحركة':autoPlaying?'إيقاف التمرير التلقائي':'تشغيل التمرير التلقائي';
+ if(autoPlaying)startAuto();
 }
 function holdAuto(ms=6000){holdUntil=Date.now()+ms;}
-function stopAuto(){if(autoFrame)cancelAnimationFrame(autoFrame);autoFrame=0;autoFrameAt=0;}
+function stopAuto(){if(autoFrame)cancelAnimationFrame(autoFrame);autoFrame=0;autoFrameAt=0;autoCarry=0;autoEndAt=0;}
 function startAuto(){
  if(autoFrame||!autoPlaying||!boardShown()||document.hidden||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
  autoFrameAt=0;autoFrame=requestAnimationFrame(step);
@@ -503,9 +504,9 @@ function step(ts){
  const dt=Math.min(65,ts-autoFrameAt);autoFrameAt=ts;
  if(Date.now()>holdUntil&&$('bDetail').hidden&&v.scrollHeight>v.clientHeight+1){
   const max=v.scrollHeight-v.clientHeight;
-  if(v.scrollTop<max-2){v.scrollTop=Math.min(max,v.scrollTop+SCROLL_PX_PER_S*dt/1000);autoEndAt=0;}
+  if(v.scrollTop<max-2){const advance=scrollAdvance(autoCarry,dt,SCROLL_PX_PER_S);autoCarry=advance.carry;v.scrollTop=Math.min(max,v.scrollTop+advance.pixels);autoEndAt=0;}
   else if(!autoEndAt)autoEndAt=ts;
-  else if(ts-autoEndAt>2500){autoEndAt=0;v.scrollTop=0;}
+  else if(ts-autoEndAt>2500){autoEndAt=0;autoCarry=0;v.scrollTop=0;}
  }
  autoFrame=requestAnimationFrame(step);
 }
@@ -552,16 +553,16 @@ $('typeBox').addEventListener('submit',e=>{e.preventDefault();const t=$('typeInp
 $('homeBtn').addEventListener('click',goHome);
 $('logout').addEventListener('click',async()=>{realtime.stop();try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
 $('bClose').addEventListener('click',closeBoard);
-$('dClose').addEventListener('click',()=>{closeDetail();setAuto(true);});
+$('dClose').addEventListener('click',closeDetail);
 $('dHandoff').addEventListener('click',()=>{if(role)void exportSelectedHandoff();});
 let searchTimer=null;
 $('bSearch').addEventListener('input',()=>{if(searchTimer)clearTimeout(searchTimer);searchTimer=setTimeout(()=>{filter={...filter,query:$('bSearch').value};paintBoard();},250);});
-for(const ev of ['wheel','touchstart','pointerdown'])$('bViewport').addEventListener(ev,()=>holdAuto(),{passive:true});
+for(const ev of ['wheel','touchstart','pointerdown','keydown'])$('bViewport').addEventListener(ev,()=>holdAuto(),{passive:true});
 document.addEventListener('keydown',e=>{
  const typing=/^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||'');
  if(e.key==='/'&&!typing&&role){e.preventDefault();showTyping();return;}
  if(e.key==='Escape'){
-  if(!$('bDetail').hidden){closeDetail();setAuto(true);return;}
+  if(!$('bDetail').hidden){closeDetail();return;}
   if(boardShown()){closeBoard();return;}
   if(isSpeaking)stopSpeech();
  }
