@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10253a">
+<meta name="robots" content="noindex,nofollow">
+<title>سُهيل | عدّل الكتاب</title>
+<link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/suhail-app/files.css">
+<link rel="stylesheet" href="/suhail-app/edit.css">
+<script type="module" src="/suhail-app/src/doc-edit.mjs"></script>
+</head>
+<body>
+<header class="topbar">
+ <div class="brand"><div class="brand-bubble">س</div><div><strong>سُهيل</strong><span>أقصى الفرات / تعديل الكتب</span></div></div>
+ <a href="/suhail-app/files.html" class="back">↩ مركز الملفات</a>
+</header>
+<main>
+ <div class="intro">
+  <div class="eyebrow">SUHAIL / DOCUMENT REVIEW &amp; EDIT</div>
+  <h1>عدّل الكتاب <em>بدون Word</em></h1>
+  <p>الكتاب يبقى على لابتوب المكتب. كل تعديل نسخة جديدة والأصل ما ينمس، والترويسة والتذييل ومربع الإيميل يبقون مثل ما هم. التعديل ما يطبع شي.</p>
+ </div>
+ <div id="sessionNotice" class="notice" role="status">جاري التحقق من جلسة سُهيل…</div>
+ <section class="connector" aria-label="توصيل لابتوب المكتب">
+  <div><strong>اتصال لابتوب المكتب</strong><p>رمز المكتب (حارث بس) لهذا التشغيل. ما ينحفظ بالمتصفح.</p></div>
+  <div class="connect-controls"><label for="officePin">رمز المكتب</label><input id="officePin" type="password" autocomplete="off" spellcheck="false" maxlength="128" placeholder="رمز الصلاحية"><button id="forgetPin" type="button">مسح الرمز</button></div>
+ </section>
+
+ <section class="edit-card" aria-labelledby="pickTitle">
+  <h2 id="pickTitle">1 · اختار الكتاب (Word)</h2>
+  <div class="path-row"><input id="pathBox" type="text" dir="ltr" spellcheck="false" maxlength="400" placeholder="G:\My Drive\أرشيف شركة أقصى الفرات\..."><button id="browseUp" type="button" disabled>⬆ المجلد الأعلى</button><button id="browseGo" type="button">📂 تصفح</button><button id="openDoc" type="button" class="strong">فتح الكتاب</button></div>
+  <ul id="browseList" class="queue browse" aria-label="محتويات المجلد"></ul>
+ </section>
+
+ <section class="edit-card" id="editor" hidden aria-labelledby="docTitle">
+  <div class="doc-head"><div><h2 id="docTitle">الكتاب</h2><div id="docMeta" class="meta"></div></div>
+   <div class="doc-actions"><button id="refreshDoc" type="button">↻ تحديث</button><button id="downloadDoc" type="button">⬇ تنزيل النسخة الحالية</button><button id="revertDoc" type="button" class="warn" disabled>↩ رجّع النسخة السابقة</button></div></div>
+  <div id="protectedNote" class="notice soft"></div>
+  <div id="boqNote" class="notice soft" hidden></div>
+
+  <div class="edit-grid">
+   <div class="col">
+    <h3>الفقرات <small>اضغط فقرة حتى تعدّلها</small></h3>
+    <ol id="paraList" class="paras"></ol>
+    <button id="moreParas" type="button" hidden>عرض المزيد</button>
+   </div>
+   <div class="col">
+    <h3>تعديل</h3>
+    <div class="box"><label for="paraEditor" id="paraLabel">اختار فقرة من القائمة.</label>
+     <textarea id="paraEditor" rows="5" disabled></textarea>
+     <div class="row"><button id="paraReplace" type="button" disabled>غيّر الفقرة</button><button id="paraDelete" type="button" class="warn" disabled>احذف الفقرة</button></div></div>
+    <div class="box"><label for="sentence">أو اكتب جملة (أو أملِها بلوحة المفاتيح)</label>
+     <input id="sentence" type="text" maxlength="600" autocomplete="off" placeholder="مثلاً: غيّر التاريخ لـ 30/10 · احذف كلمة المذكورة · غيّر سعر البند 2 الى 13000">
+     <div class="row"><button id="sentenceGo" type="button">حضّر التعديل</button></div>
+     <small class="hint">الجمل المعروفة تنفهم بالقواعد بدون ذكاء ولا كلفة. ما أكدر أفهمها؟ أسألك بدل ما أخمّن.</small></div>
+
+    <div class="box proposal" id="proposal" hidden aria-live="polite">
+     <h3>مراجعة قبل الحفظ</h3><div id="proposalSay" class="say"></div><ul id="proposalChanges" class="changes"></ul><div id="proposalBoq" class="meta"></div>
+     <div class="row"><button id="applyEdit" type="button" class="strong">✅ اعتمد وسوّي نسخة جديدة</button><button id="cancelEdit" type="button">إلغاء</button></div>
+    </div>
+   </div>
+  </div>
+
+  <div class="edit-grid">
+   <div class="col"><h3>المعاينة PDF</h3>
+    <div class="row"><button id="previewBtn" type="button">🔍 حوّل النسخة الحالية لـ PDF</button><a id="previewOpen" href="#" target="_blank" rel="noopener" hidden>فتح بتبويب</a></div>
+    <div id="previewInfo" class="meta"></div>
+    <iframe id="previewFrame" title="معاينة الكتاب" hidden></iframe></div>
+   <div class="col"><h3>النسخ</h3><ul id="versionList" class="queue"></ul></div>
+  </div>
+ </section>
+
+ <section class="edit-card" aria-labelledby="pdfTitle">
+  <h2 id="pdfTitle">PDF مستلم من بره</h2>
+  <p class="meta">تعديلات بسيطة، والناتج ملف جديد جنب الأصل.</p>
+  <div class="pdf-grid">
+   <label>ملف PDF <input id="pdfPath" type="text" dir="ltr" maxlength="400" spellcheck="false"></label>
+   <label>العملية <select id="pdfKind"><option value="delete">مسح صفحات</option><option value="rotate">تدوير</option><option value="crop">قص هوامش</option><option value="merge">دمج ويه ملفات ثانية</option></select></label>
+   <label data-for="delete rotate crop">الصفحات <input id="pdfPages" type="text" dir="ltr" maxlength="60" placeholder="2 أو 1-3 أو 2,4"></label>
+   <label data-for="rotate">الزاوية <select id="pdfAngle"><option>90</option><option>180</option><option>270</option></select></label>
+   <label data-for="crop">يسار <input id="pdfLeft" type="number" min="0" max="600" value="0"></label>
+   <label data-for="crop">يمين <input id="pdfRight" type="number" min="0" max="600" value="0"></label>
+   <label data-for="crop">فوق <input id="pdfTop" type="number" min="0" max="600" value="0"></label>
+   <label data-for="crop">تحت <input id="pdfBottom" type="number" min="0" max="600" value="0"></label>
+   <label data-for="merge" class="wide">ملفات ثانية للدمج (كل ملف بسطر) <textarea id="pdfMore" rows="3" dir="ltr"></textarea></label>
+   <label class="wide">اسم الناتج (اختياري) <input id="pdfOut" type="text" dir="ltr" maxlength="400" placeholder="يتسمّى «الاسم (معدّل).pdf» جنب الأصل"></label>
+  </div>
+  <div class="row"><button id="pdfGo" type="button" class="strong">نفّذ</button></div>
+  <div id="pdfResult" class="notice soft" hidden></div>
+ </section>
+
+ <div id="status" class="notice soft" role="status" aria-live="polite">اختار كتاب حتى نبدي.</div>
+ <p class="disclaimer">المعاينة تحتاج Word أو LibreOffice باللابتوب. الأصل ما يتغيّر، والنسخ بمجلد «اسم الكتاب.versions» جنبه. ما فيه طباعة هنا.</p>
+</main>
+</body>
+</html>

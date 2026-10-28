@@ -22,6 +22,12 @@ Word:
   docx_replace path repl {"قديم": "جديد"}             استبدال نص (يحافظ على التنسيق)
   docx_new     path paras ["..", ..]                  مستند جديد
   docx_append  path paras ["..", ..] | rows [[..]]    يضيف فقرات أو جدول بالآخر
+تعديل الكتب بالدوسة والجملة (doc_edit.py: النسخ ما تنكتب فوق الأصل، الترويسة تبقى):
+  doc_paras    path [start] [max]                     فقرات الكتاب بمعرّفات + بصمة النسخة الحالية
+  doc_edit     path ops [..] expect request [dry]     يطبّق أوامر (استبدال فقرة/كلمة، تاريخ، مبلغ، سعر مفرد)
+  doc_revert   path expect request [to]               «رجّع النسخة السابقة» (نسخة جديدة، ما ينمسح شي)
+  doc_versions path                                   سجل النسخ
+  doc_preview  path                                   PDF للنسخة الحالية (Word أو LibreOffice)
 PowerPoint:
   pptx_read    path                                   نص كل سلايد
   pptx_replace path repl {"قديم": "جديد"}             استبدال نص بكل السلايدات
@@ -33,6 +39,8 @@ PDF:
   pdf_merge    paths [".."] out                       يجمع ملفات بملف واحد
   pdf_split    path out_dir [pages "1-3"]             يفصل الصفحات ملفات
   pdf_rotate   path out angle [pages "1-3"]           يدوّر صفحات
+  pdf_delete_pages path out pages "2,4-5"             يمسح صفحات (لازم تبقى صفحة)
+  pdf_crop     path out left right top bottom [pages] يقص هوامش (نقاط، 72 = إنج) من الصفحات
 """
 import json
 import os
@@ -240,6 +248,37 @@ def docx_append(req):
     return {"added": added}
 
 
+# ------------------------------------------------------------------ تعديل الكتب (المرحلة 3)
+
+def _doc_edit_mod():
+    import doc_edit
+    return doc_edit
+
+
+def doc_paras(req):
+    return _doc_edit_mod().read_paras(req["path"], int(req.get("start", 0)), min(int(req.get("max", 400)), 400))
+
+
+def doc_edit(req):
+    m = _doc_edit_mod()
+    return m.edit(req["path"], req.get("ops"), req.get("expect"), req.get("request"),
+                  str(req.get("note", ""))[:120], bool(req.get("dry", False)))
+
+
+def doc_revert(req):
+    to = req.get("to")
+    return _doc_edit_mod().revert(req["path"], req.get("expect"), req.get("request"),
+                                  None if to is None else int(to))
+
+
+def doc_versions(req):
+    return _doc_edit_mod().list_versions(req["path"])
+
+
+def doc_preview(req):
+    return _doc_edit_mod().render_pdf(req["path"])
+
+
 # ------------------------------------------------------------------ PowerPoint
 
 def pptx_read(req):
@@ -384,6 +423,51 @@ def pdf_rotate(req):
     return {"out": req["out"], "rotated": len(want), "angle": angle}
 
 
+def pdf_delete_pages(req):
+    from pypdf import PdfReader, PdfWriter
+    r = PdfReader(req["path"])
+    drop = set(_pages(req.get("pages"), len(r.pages))) if req.get("pages") else set()
+    if not drop:
+        raise ValueError("حدّد الصفحات اللي تنمسح (pages)")
+    if len(drop) >= len(r.pages):
+        raise ValueError("ما أكدر أمسح كل الصفحات")
+    w = PdfWriter()
+    for i, page in enumerate(r.pages, 1):
+        if i not in drop:
+            w.add_page(page)
+    with open(req["out"], "wb") as fh:
+        w.write(fh)
+    return {"out": req["out"], "deleted": sorted(drop), "pages": len(w.pages)}
+
+
+def pdf_crop(req):
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import RectangleObject
+    m = {}
+    for k in ("left", "right", "top", "bottom"):
+        v = float(req.get(k, 0))
+        if v < 0 or v > 600:
+            raise ValueError("قيمة %s لازم بين 0 و600 نقطة" % k)
+        m[k] = v
+    r = PdfReader(req["path"])
+    want = set(_pages(req.get("pages"), len(r.pages)))
+    w = PdfWriter()
+    for i, page in enumerate(r.pages, 1):
+        if i in want:
+            box = page.mediabox
+            l, b = float(box.left) + m["left"], float(box.bottom) + m["bottom"]
+            rt, t = float(box.right) - m["right"], float(box.top) - m["top"]
+            if rt - l < 72 or t - b < 72:
+                raise ValueError("القص كبير؛ ما يبقى من صفحة %d شي" % i)
+            rect = RectangleObject([l, b, rt, t])
+            page.mediabox = rect
+            page.cropbox = rect
+        w.add_page(page)
+    with open(req["out"], "wb") as fh:
+        w.write(fh)
+    return {"out": req["out"], "cropped": len(want), "margins": m}
+
+
 OPS = {
     "xlsx_sheets": xlsx_sheets, "xlsx_read": xlsx_read, "xlsx_find": xlsx_find,
     "xlsx_set": xlsx_set, "xlsx_append": xlsx_append, "xlsx_new": xlsx_new,
@@ -393,6 +477,9 @@ OPS = {
     "pptx_read": pptx_read, "pptx_replace": pptx_replace, "pptx_new": pptx_new, "pptx_add": pptx_add,
     "pdf_info": pdf_info, "pdf_text": pdf_text, "pdf_merge": pdf_merge,
     "pdf_split": pdf_split, "pdf_rotate": pdf_rotate,
+    "pdf_delete_pages": pdf_delete_pages, "pdf_crop": pdf_crop,
+    "doc_paras": doc_paras, "doc_edit": doc_edit, "doc_revert": doc_revert,
+    "doc_versions": doc_versions, "doc_preview": doc_preview,
 }
 # الأوامر اللي تكتب: agent.ps1 يحفظ نسخة قديمة قبلها
 WRITES = ["xlsx_set", "xlsx_append", "xlsx_add_sheet", "docx_replace", "docx_append",
@@ -412,7 +499,12 @@ def main(argv):
         data = OPS[op](req)
         print(json.dumps(dict(data, ok=True), ensure_ascii=False, default=str))
     except Exception as e:  # noqa: BLE001
-        print(json.dumps({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, ensure_ascii=False))
+        code = getattr(e, "code", None)
+        if code:      # DocEditError: الكود الثابت (VERSION_CONFLICT...) حتى الواجهة تفهمه
+            print(json.dumps({"ok": False, "error": str(e), "code": code, "status": getattr(e, "status", 422)},
+                             ensure_ascii=False))
+        else:
+            print(json.dumps({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

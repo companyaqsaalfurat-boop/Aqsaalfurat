@@ -219,7 +219,9 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
  if(path.startsWith('/aqsa-live/')||path.startsWith('/suhail-app/')){
   const asset=assets[path];if(!asset||request.method!=='GET')return json({error:'NOT_FOUND'},404);
   return new Response(asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(self), geolocation=()','content-security-policy':path==='/suhail-app/finish.html'?
-   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:*; frame-src blob:; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":path==='/suhail-app/files.html'?
+   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:*; frame-src blob:; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":path==='/suhail-app/edit.html'?
+   // the edit page shows the laptop's PDF preview in a blob: frame; nothing else is framed and it talks to this origin only
+   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src blob:; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":path==='/suhail-app/files.html'?
    "default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; img-src 'self' data: https://accounts.google.com; media-src 'self' blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":
    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'" }});
  }

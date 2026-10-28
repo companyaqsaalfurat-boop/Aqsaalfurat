@@ -38,7 +38,9 @@ const T=n=>'text:'+n,T0=n=>'text?:'+n;
 export const LAPTOP_SENSITIVE = new Set(['install','default_printer','clear_queue','close_word','screenshot','wake_time','open_url','update']);
 export const OFFICE_FILE_OPS = new Set(['xlsx_sheets','xlsx_read','xlsx_find','xlsx_set','xlsx_append','xlsx_new','xlsx_add_sheet',
  'docx_read','docx_tables','docx_replace','docx_new','docx_append','pptx_read','pptx_replace','pptx_new','pptx_add',
- 'pdf_info','pdf_text','pdf_merge','pdf_split','pdf_rotate']);
+ 'pdf_info','pdf_text','pdf_merge','pdf_split','pdf_rotate','pdf_delete_pages','pdf_crop',
+ // document review/edit (phase 3): new versions are written beside the file, the original is never overwritten
+ 'doc_paras','doc_edit','doc_revert','doc_versions','doc_preview']);
 export const LAPTOP_COMMANDS = Object.freeze({
  // library (Claude, Codex, the site)
  roots:{},ls:{path:PATH},find:{path:PATH,pattern:T0(120)},get:{path:PATH},put:{path:PATH,file:FILE,size:NUM},mkdir:{path:PATH},
