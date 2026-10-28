@@ -118,7 +118,7 @@ const OFFICE_CMDS = {
 // أوامر يكدر البوت يدزها للابتوب
 const PUSH_CMDS = ['print', 'shutdown', 'restart', 'sleep', 'lock', 'text', 'printfile', 'inboxfile', 'tender', 'docs', 'status', 'voice', 'volup', 'voldown', 'volmute'];
 const FILE_CMDS = ['printfile', 'inboxfile', 'tender', 'voice'];
-const PC_OPS = ['roots', 'ls', 'find', 'get', 'put', 'mkdir', 'copy', 'pdf', 'print', 'tender', 'check', 'docs',
+const PC_OPS = ['roots', 'ls', 'find', 'get', 'put', 'mkdir', 'copy', 'pdf', 'print', 'tender', 'tender_study', 'check', 'docs',
   'status', 'printers', 'zip', 'log', 'office'];
 // الأوامر الحساسة: وصفها يطلع لصاحب البوت قبل الموافقة
 const APPROVE_OPS = {
@@ -1067,6 +1067,11 @@ async function pcRoute(request, env, url) {
 
 /** يحط أمر من المكتبة بطابور اللابتوب. الحساس يروح لصاحب البوت يوافق عليه أول. who: منو طلبه (Claude أو الموقع). */
 async function pcEnqueue(env, op, args, who) {
+  // Studies only use the signed device queue; never fall back to legacy KV.
+  if (op === 'tender_study') {
+    if (!liveOn(env)) return { ok: false, error: 'LIVE_DISABLED' };
+    return liveLaptop(env, op, args, who === 'NEXUS' ? 'site' : 'pc', who);
+  }
   if (!legacyKvQueueEnabled(env)) {
     if (!liveOn(env)) return { ok: false, error: 'LEGACY_KV_QUEUE_DISABLED' };
     // ملف من الجلسة (put، طلب مناقصة): ينحفظ بـ KV والمهمة تحمل رقمه بس، واللابتوب يسحبه بطلب موقّع
