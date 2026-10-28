@@ -157,10 +157,11 @@ def checks(f, estimate=None):
         facts = load_facts()
         best = max(facts.get('similar_works', []), key=lambda w: w['value'], default=None)
         if best:
-            ok = best['value'] >= need
             notes.append(f'العمل المماثل المطلوب ≥ {need:,} ({f["similar_pct"]}%). أكبر عقد عندنا: '
-                         f'{best["title"]} {best["value"]:,} ← {"يغطي" if ok else "ما يغطي"}'
+                         f'{best["title"]} {best["value"]:,}؛ المقارنة المالية وحدها لا تثبت الأهلية'
                          + (f'؛ {best["note"]}' if best.get('note') else '') + '.')
+        else:
+            notes.append('ماكو عمل مماثل موثق بالسجل؛ يحتاج تحقق.')
     if f['liquidity']:
         notes.append(f'السيولة المطلوبة {f["liquidity"]:,} بكشف مصرفي باسم الشركة.')
     return contradictions, notes
@@ -189,10 +190,9 @@ def study(f):
         lines.append(f'  - سقف الغرامات {f["penalty_cap_pct"]}%.')
     if contradictions:
         lines += ['', '⚠️ تناقضات:'] + [f'  - {c}' for c in contradictions]
-    covered = all('ما يغطي' not in n for n in notes)
-    verdict = ('🟡 ندخل بشرط: كشف السيولة وتخويل المصنع جاهزين قبل الغلق.' if covered and not contradictions else
-               '🔴 لا ندخل، إلا إذا انحلّت النقاط أعلاه.' if not covered else
-               '🟡 يحتاج قرار على التناقض قبل التسعير.')
+    verdict = ('🟡 يحتاج تحقق من العمل المماثل وإنجازه وحصة الشركة والسيولة وبقية الشروط؛ '
+               'القرار للمدير بعد مراجعة الأدلة.'
+               + (' ويحتاج قرار على التناقض قبل التسعير.' if contradictions else ''))
     lines += ['', 'الحكم: ' + verdict]
     return '\n'.join(lines)
 
@@ -588,3 +588,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     sys.exit(main())
+
