@@ -14,7 +14,7 @@ const response=(body,status,speech_text,screen='assistant',data={})=>({
 const shownTender=x=>({sub:clampDisplay(x.sub,80)||null,observed_at:clampDisplay(x.observed_at,40)||null,issuer:clampDisplay(x.issuer,300),id:clampDisplay(x.id,128),title:clampDisplay(x.title,140),governorate:clampDisplay(x.governorate,80),sector:clampDisplay(x.sector,80),closing_date:x.deadline??null,source_name:clampDisplay(typeof x.source==='string'?x.source:'',140),source_url:typeof x.source==='string'&&x.source.startsWith('https://')?x.source:null,source_verified:x.validation_status==='verified',is_mock:x.validation_status==='synthetic'});
 const shownJob=j=>({job_id:j.jobId,state:j.state,title:j.title});
 const shownApproval=a=>({approval_id:a.approvalId,summary:a.summary,expires_at:new Date(a.expiresAt*1000).toISOString()});
-export function createExecutor({store,ports={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000)}) {
+export function createExecutor({store,ports={},enabledOperations=['mock_noop'],deviceRoles={},now=()=>Math.floor(Date.now()/1000)}) {
  if(!store)throw new Error('STORE_REQUIRED');
  const canExecute=new Set(enabledOperations.filter(t=>['mock_noop','device_status','printer_list','draft_tender_request','record_decision','create_draft','print_document','laptop_command'].includes(t)));
  async function business(tool,args,identity,requestId) {
@@ -184,9 +184,11 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],n
  }
  /** Device claim with a fresh authorization check for package drafts (decision may have expired or changed). */
  async function claimForDevice(deviceId){
-   const ops=[...canExecute].filter(t=>DEVICE_OPERATIONS.has(t));
+   // Harith's factory laptop takes only its own laptop commands; the office laptop never sees them.
+   const role=Object.hasOwn(deviceRoles,deviceId)&&deviceRoles[deviceId]==='factory'?'factory':'office';
+   const ops=role==='factory'?['laptop_command']:[...canExecute].filter(t=>DEVICE_OPERATIONS.has(t));
    for(let i=0;i<5;i++){
-     const j=await store.claim(deviceId,now(),ops);
+     const j=await store.claim(deviceId,now(),ops,undefined,role);
      if(!j)return null;
      if(j.type==='draft_tender_request'){
        const auth=typeof ports.verifyPackageAuthorization==='function'?await ports.verifyPackageAuthorization({tender_id:j.params.tender_id,company_id:j.params.company_id}):{authorized:false};

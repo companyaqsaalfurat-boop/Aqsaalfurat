@@ -37,6 +37,13 @@
               office xlsx_set <مسار> --json '{"cells":{"B2":777,"C2":"=B2*2"}}'
               office pdf_merge --json '{"paths":["G:\\..\\a.pdf","G:\\..\\b.pdf"],"out":"G:\\..\\كامل.pdf"}'
   bridge.py pc pdf <مسار Word/Excel/PowerPoint> [out.pdf]   تحويل لـ PDF بالبرنامج الحقيقي
+لابتوب حارث (المصنع، factory_agent.py؛ ما يطبع):
+  bridge.py fx status | roots | ls <مسار> | mkdir <مسار> | get <مسار> [ملف] | put <ملف_محلي> <مسار>
+  bridge.py fx study <وثائق.pdf محلي أو مسار هناك>      دراسة بمحرك المصنع (ما تجيز البناء)
+  bridge.py fx build <وثائق> <cfg.json محلي> <قوالب> <مجلد_إخراج> [--pdf]     مسودة بلا أرقام
+  bridge.py fx official <نفسها> --decision "R… ندخل" [--pdf] [--archive]       رسمي: موافقة تلغرام + حجز أرقام
+  bridge.py fx part4 <طلب.xlsx> | office <أمر> [مسار] [--json '{...}']
+  bridge.py fx install <اسم> | sync_code                (موافقة تلغرام)
 مكتبة الأوامر الحساسة (توصل لصاحب البوت بتلغرام وما تتنفذ إلا يوافق خلال ساعة):
   bridge.py pc install <sumatra|libreoffice|python|gdrive|7zip|chrome|acrobat>
   bridge.py pc default_printer "<اسم الطابعة>" | clear_queue | close_word | wake_time 07:45
@@ -154,10 +161,13 @@ def ai_main(args):
     sys.exit("ai list [open|all|new|done] | ai take <id> | ai done <id> <نص أو ملف> | ai cancel <id>")
 
 
-def pc_call(op, args, wait=600):
+def pc_call(op, args, wait=600, target=None):
     base = office_base()
     hdr = pc_headers()
-    req = urllib.request.Request(base + "/pc/cmd", data=json.dumps({"op": op, "args": args}).encode("utf-8"),
+    body = {"op": op, "args": args}
+    if target:
+        body["target"] = target
+    req = urllib.request.Request(base + "/pc/cmd", data=json.dumps(body).encode("utf-8"),
                                  headers=hdr, method="POST")
     with urllib.request.urlopen(req, timeout=120) as res:
         sent = json.loads(res.read().decode("utf-8"))
@@ -183,6 +193,49 @@ def pc_call(op, args, wait=600):
             sys.exit("اللابتوب: " + str(body.get("error")))
         return body.get("data")
     sys.exit("ما وصلت نتيجة خلال %d ثانية (الأمر %s بالطابور)" % (wait, sent["id"]))
+
+
+def fx_main(args):
+    """لابتوب حارث (المصنع): دراسة وبناء المناقصات وتعديل الكتب والبرامج. ما يطبع."""
+    op, rest = args[0], args[1:]
+    call = lambda o, a, wait=900: pc_call(o, a, wait, target="factory")
+    local = lambda p: os.path.isfile(p)
+    def b64(p):
+        with open(p, "rb") as fh:
+            return base64.b64encode(fh.read()).decode("ascii")
+    if op in ("study", "part4"):
+        name = "tender_study" if op == "study" else "part4"
+        src = rest[0]
+        return call(name, {"b64": b64(src), "name": os.path.basename(src)} if local(src) else {"path": src})
+    if op in ("build", "official"):
+        source, cfg, templates, out = rest[:4]
+        with open(cfg, encoding="utf-8") as fh:
+            args2 = {"source": source, "config": json.load(fh), "templates": templates, "out": out, "pdf": flag(rest, "--pdf")}
+        if op == "official":
+            args2["decision"] = option(rest, "--decision") or sys.exit("--decision لازم (رقم طلب المدير أو تاريخ قراره)")
+            args2["archive"] = flag(rest, "--archive")
+            return call("tender_official", args2, wait=3700)
+        return call("tender_build", args2)
+    if op == "office":
+        extra = option(rest, "--json")
+        a = json.loads(extra) if extra else {}
+        a["op"] = rest[0]
+        if len(rest) > 1 and not rest[1].startswith("--"):
+            a["path"] = rest[1]
+        return call("office", a)
+    if op == "get":
+        data = call("get", {"path": rest[0]})
+        out = rest[1] if len(rest) > 1 else os.path.basename(rest[0].replace("\\", "/"))
+        with open(out, "wb") as fh:
+            fh.write(base64.b64decode(data["b64"]))
+        return {"saved": out}
+    if op == "put":
+        return call("put", {"path": rest[1], "b64": b64(rest[0])})
+    simple = {"status": lambda: {}, "roots": lambda: {}, "ls": lambda: {"path": rest[0]}, "mkdir": lambda: {"path": rest[0]},
+              "install": lambda: {"name": rest[0]}, "sync_code": lambda: {}}
+    if op not in simple:
+        sys.exit("أمر fx غير معروف: " + op)
+    return call(op, simple[op](), wait=3700 if op in ("install", "sync_code") else 900)
 
 
 def pc_main(args):
@@ -318,6 +371,8 @@ def main(argv):
                     "brief": data.get("brief"), "push": push or False})
     elif cmd == "pc":
         out = pc_main(args)
+    elif cmd == "fx":
+        out = fx_main(args)
     elif cmd == "ai":
         out = ai_main(args)
     elif cmd == "tenders-list":

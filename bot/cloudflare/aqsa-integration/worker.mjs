@@ -2,7 +2,7 @@ import {createVoiceApi} from '../suhail-voice/voice-api.mjs';
 import {D1Store} from '../aqsa-executor/d1-store.mjs';
 import {createOptInOpenAIClassifier} from '../aqsa-executor/openai-classifier.mjs';
 import {sha256} from '../aqsa-executor/crypto.mjs';
-import {DEVICE_OPERATIONS,ApiError,LAPTOP_SENSITIVE} from '../aqsa-executor/validation.mjs';
+import {DEVICE_OPERATIONS,ApiError,sensitiveOps} from '../aqsa-executor/validation.mjs';
 import {createReferencePorts} from '../../aqsa-core/src/index.mjs';
 import {AQSA_REFERENCE} from '../../aqsa-core/reference/aqsa-reference.mjs';
 import {createLiveService} from './service.mjs';
@@ -53,13 +53,25 @@ function companyList(env){
  const list=String(env.AQSA_COMPANY_IDS||env.AQSA_COMPANY_ID||'').split(',').map(x=>x.trim()).filter(x=>known.has(x));
  return list.includes(env.AQSA_COMPANY_ID)?list:[];
 }
-function deviceConfig(env){
- const id=env.AQSA_DEVICE_ID,secret=env.AQSA_DEVICE_SECRET;
- if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(id)||typeof secret!=='string'||secret.length<32)return {};
- // A device key must be independent of every browser/bot credential.
- if(['OFFICE_PIN','MANAGER_PIN','PC_KEY','CODEX_KEY','AQSA_SESSION_SECRET','TG_SECRET','TG_TOKEN','API_KEY','UPDATE_KEY'].some(k=>env[k]&&env[k]===secret))return {};
- return {[id]:secret};
+const OTHER_SECRETS=['OFFICE_PIN','MANAGER_PIN','PC_KEY','CODEX_KEY','AQSA_SESSION_SECRET','TG_SECRET','TG_TOKEN','API_KEY','UPDATE_KEY'];
+function oneDevice(env,id,secret,other){
+ if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(id)||typeof secret!=='string'||secret.length<32)return null;
+ // A device key must be independent of every browser/bot credential and of the other device.
+ if(OTHER_SECRETS.some(k=>env[k]&&env[k]===secret)||(other&&other===secret))return null;
+ return [id,secret];
 }
+/** The office laptop (printing): AQSA_DEVICE_ID/SECRET. */
+function deviceConfig(env){
+ const d=oneDevice(env,env.AQSA_DEVICE_ID,env.AQSA_DEVICE_SECRET,env.AQSA_FACTORY_DEVICE_SECRET);
+ return d?{[d[0]]:d[1]}:{};
+}
+/** Harith's laptop (the factory): AQSA_FACTORY_DEVICE_ID/SECRET. Never the same id or key as the office one. */
+function factoryConfig(env){
+ const d=oneDevice(env,env.AQSA_FACTORY_DEVICE_ID,env.AQSA_FACTORY_DEVICE_SECRET,env.AQSA_DEVICE_SECRET);
+ return d&&d[0]!==env.AQSA_DEVICE_ID?{[d[0]]:d[1]}:{};
+}
+const allDevices=env=>({...deviceConfig(env),...factoryConfig(env)});
+const deviceRoles=env=>Object.fromEntries(Object.keys(factoryConfig(env)).map(id=>[id,'factory']));
 const deviceOps=env=>String(env.AQSA_DEVICE_OPS||'').split(',').map(x=>x.trim()).filter(x=>DEVICE_OPERATIONS.has(x));
 // Telegram owner buttons («💻 حالة اللابتوب») ride the signed D1 path, never the legacy KV queue.
 // Only read-only operations the owner already enabled in AQSA_DEVICE_OPS; the result is posted back by telegramJobResult.
@@ -81,21 +93,22 @@ export async function queueOwnerDeviceJob(env,type){
 const LAPTOP_SOURCES=['tg','site','pc'];
 const LAPTOP_RESULT_TTL=24*3600;
 /** null when laptop commands can be queued, otherwise the reason. */
-export function laptopLiveError(env){
+export function laptopLiveError(env,target='office'){
  if(env.AQSA_LIVE_ENABLED!=='1'||!env.AQSA_LIVE_DB)return 'LIVE_DISABLED';
+ if(target==='factory')return Object.keys(factoryConfig(env)).length?null:'FACTORY_NOT_CONFIGURED';
  if(!Object.keys(deviceConfig(env)).length)return 'DEVICE_NOT_CONFIGURED';
  if(!deviceOps(env).includes('laptop_command'))return 'OP_DISABLED';
  return null;
 }
-export async function queueLaptopCommand(env,{op,args={},source,title,summary=''}){
- const why=laptopLiveError(env);
+export async function queueLaptopCommand(env,{op,args={},source,title,summary='',target='office'}){
+ const why=laptopLiveError(env,target);
  if(why)return {ok:false,error:why};
  if(!LAPTOP_SOURCES.includes(source))return {ok:false,error:'BAD_SOURCE'};
  const store=new D1Store(env.AQSA_LIVE_DB),now=Math.floor(Date.now()/1000);
- const sensitive=LAPTOP_SENSITIVE.has(op);
+ const sensitive=sensitiveOps(target).has(op);
  try{
   const {job,approval}=await store.newJob({userId:'harith',requestId:source+'-'+crypto.randomUUID(),
-   action:sensitive?'laptop_sensitive':'laptop_command',type:'laptop_command',params:{op,args},
+   action:sensitive?'laptop_sensitive':'laptop_command',type:'laptop_command',params:target==='factory'?{op,args,target}:{op,args},
    title:String(title||op).slice(0,120),approvalRequired:sensitive,summary:sensitive?String(summary||op):'',ttl:3600,now});
   const status=await store.deviceStatus(now);
   return {ok:true,jobId:job.jobId,approvalId:approval?.approvalId??null,online:status.online,lastSeen:status.lastSeen};
@@ -107,7 +120,7 @@ const LAPTOP_ERRORS={REJECTED:'صاحب البوت رفض الأمر',APPROVAL_E
 const laptopError=j=>j.result?.message||LAPTOP_ERRORS[j.result?.code]||LAPTOP_ERRORS[j.error]||j.result?.code||j.error||'فشل';
 /** The bridge/site view of a laptop job: {pending} until it ends, then {ok,data} or {ok:false,error}. */
 export async function laptopJobView(env,jobId){
- if(laptopLiveError(env)==='LIVE_DISABLED')return {ok:false,error:'LIVE_DISABLED'};
+ if(env.AQSA_LIVE_ENABLED!=='1'||!env.AQSA_LIVE_DB)return {ok:false,error:'LIVE_DISABLED'};
  const store=new D1Store(env.AQSA_LIVE_DB),now=Math.floor(Date.now()/1000);
  await store.expireApprovals(now);
  await store.sweepLeases(now);
@@ -136,7 +149,7 @@ function toB64(u8){
 }
 /** ✅/❌ from the owner's Telegram on a sensitive laptop command. */
 export async function decideLaptopApproval(env,approvalId,decision){
- if(laptopLiveError(env)==='LIVE_DISABLED')return {ok:false,error:'LIVE_DISABLED'};
+ if(env.AQSA_LIVE_ENABLED!=='1'||!env.AQSA_LIVE_DB)return {ok:false,error:'LIVE_DISABLED'};
  const store=new D1Store(env.AQSA_LIVE_DB),now=Math.floor(Date.now()/1000);
  try{
   await store.expireApprovals(now);
@@ -144,8 +157,9 @@ export async function decideLaptopApproval(env,approvalId,decision){
   if(!a)return {ok:false,error:'NOT_FOUND'};
   const j=await store.readJob(a.jobId);
   if(!j||j.type!=='laptop_command'||a.action!=='laptop_sensitive')return {ok:false,error:'NOT_A_LAPTOP_APPROVAL'};
-  const r=await store.decideApproval(approvalId,decision,'harith',now,deviceOps(env));
-  return {ok:true,state:r.job?.state??null,op:j.params?.op};
+  const ops=j.params?.target==='factory'?(laptopLiveError(env,'factory')?[]:['laptop_command']):deviceOps(env);
+  const r=await store.decideApproval(approvalId,decision,'harith',now,ops);
+  return {ok:true,state:r.job?.state??null,op:j.params?.op,target:j.params?.target??'office'};
  }catch(e){return {ok:false,error:e instanceof ApiError?e.code:'LIVE_ERROR'};}
 }
 /** The office files kept in KV (single value, or 16 MB parts with an m: record) as a stream for the laptop. */
@@ -292,7 +306,7 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
    }:null;
  const service=createLiveService({r19Factory,store,businessPorts:{...cachedTenderPorts(kv,reference),
    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
-  secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:deviceConfig(env),enabledOperations:deviceOps(env),onJobTransition,
+  secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:allDevices(env),deviceRoles:deviceRoles(env),enabledOperations:deviceOps(env),onJobTransition,
   blobs:{read:fileId=>officeBlob(kv,fileId,ctx),saveResult:(jobId,bytes)=>kv.put('lr:'+jobId,bytes,{expirationTtl:LAPTOP_RESULT_TTL})},
   verifyDraftStart:async({job,deviceId})=>{
     if(!env.AQSA_DECISION_GATE)return false;

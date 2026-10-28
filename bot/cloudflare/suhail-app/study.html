@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10253a">
+<meta name="robots" content="noindex,nofollow">
+<title>سُهيل | ادرس مناقصة</title>
+<link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/suhail-app/files.css">
+<link rel="stylesheet" href="/suhail-app/edit.css">
+<script type="module" src="/suhail-app/src/tender-study.mjs"></script>
+</head>
+<body>
+<header class="topbar">
+ <div class="brand"><div class="brand-bubble">س</div><div><strong>سُهيل</strong><span>أقصى الفرات / دراسة مناقصة</span></div></div>
+ <a href="/suhail-app/files.html" class="back">↩ مركز الملفات</a>
+</header>
+<main>
+ <div class="intro">
+  <div class="eyebrow">SUHAIL / TENDER STUDY</div>
+  <h1>ادرس مناقصة <em>على لابتوب حارث</em></h1>
+  <p>ارفع وثائق الدعوة (PDF). محرك المصنع يقراها على لابتوب حارث ويطلّع البنود والشروط والتناقضات. الدراسة ما تبني حزمة ولا تطبع، والقرار للمدير.</p>
+ </div>
+ <div id="sessionNotice" class="notice" role="status">جاري التحقق من جلسة سُهيل…</div>
+ <section class="connector" aria-label="توصيل لابتوب حارث">
+  <div><strong>اتصال لابتوب حارث</strong><p>رمز المكتب (حارث بس) لهذا التشغيل. ما ينحفظ بالمتصفح.</p></div>
+  <div class="connect-controls"><label for="officePin">رمز المكتب</label><input id="officePin" type="password" autocomplete="off" spellcheck="false" maxlength="128" placeholder="رمز الصلاحية"></div>
+ </section>
+ <section class="edit-card" aria-labelledby="pickTitle">
+  <h2 id="pickTitle">1 · اختار وثائق الدعوة</h2>
+  <div class="path-row"><input id="pdfFile" type="file" accept="application/pdf,.pdf"><button id="studyGo" type="button" class="strong">ادرسها</button></div>
+  <p class="meta">لحد 11 ميغا. الـ PDF المصوّر يرجع «يحتاج مراجعة» لحد ما تتفعّل القراءة بالذكاء.</p>
+ </section>
+ <section class="edit-card" id="resultCard" hidden aria-labelledby="resultTitle">
+  <h2 id="resultTitle">2 · الدراسة</h2>
+  <div id="resultMeta" class="meta"></div>
+  <pre id="studyText" class="study-text"></pre>
+  <ul id="missingList" class="queue"></ul>
+  <div class="doc-actions"><button id="copyStudy" type="button">⧉ انسخ الدراسة</button></div>
+ </section>
+ <div id="status" class="notice soft" role="status" aria-live="polite"></div>
+</main>
+</body>
+</html>

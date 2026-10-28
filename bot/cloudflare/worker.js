@@ -131,6 +131,15 @@ const APPROVE_OPS = {
   open_url: 'فتح رابط بالمتصفح على اللابتوب',
   update: 'تحديث برنامج المكتب (حزمة موقّعة برمز التحديث، والقديمة تنحفظ)'
 };
+// لابتوب حارث (المصنع): محرك المناقصات وتعديل الكتب والبرامج. ما يطبع ولا يشغّل أمر حر.
+const FACTORY_OPS = ['status', 'roots', 'ls', 'get', 'put', 'mkdir', 'office', 'tender_study', 'tender_build', 'part4',
+  'tender_official', 'install', 'sync_code'];
+const FACTORY_APPROVE = {
+  tender_official: 'بناء رسمي يحجز أرقام صادر من الشركات.json (بعد قرار المدير)',
+  install: 'تنصيب برنامج على لابتوب حارث من القائمة المسموحة',
+  sync_code: 'تحديث كود المصنع بلابتوب حارث (git pull)'
+};
+const FACTORY_FILE_OPS = ['put', 'tender_study', 'part4'];
 const APPROVAL_TTL = 3600;
 // الموافقات المعلّقة بمفتاح واحد (ap:list) حتى التطبيق يعرضها بدون KV list (حده 1000 باليوم ببلاش)
 async function pendingApprovals(env) {
@@ -357,6 +366,7 @@ async function enqueue(env, cmd) {
 // اللابتوب يسحبها بطلب موقّع بمفتاح الجهاز وينفّذ دالة ثابتة من برنامجه. الحساس ينتظر ✅ صاحب البوت بالتلغرام.
 const LIVE_ERRORS = {
   LIVE_DISABLED: 'AQSA LIVE مطفي بالوسيط',
+  FACTORY_NOT_CONFIGURED: 'لابتوب حارث ما مربوط: مفاتيح AQSA_FACTORY_DEVICE_ID/SECRET ناقصة بالوسيط',
   DEVICE_NOT_CONFIGURED: 'مفاتيح الجهاز (AQSA_DEVICE_ID/SECRET) ناقصة بالوسيط',
   OP_DISABLED: 'laptop_command مو مضاف لـ AQSA_DEVICE_OPS بالوسيط'
 };
@@ -364,20 +374,23 @@ const LIVE_ERRORS = {
 const PUSH_TO_LIVE = { print: 'print_test', status: 'report_status', docs: 'report_docs' };
 const liveOn = env => !laptopLiveError(env);
 
-async function liveLaptop(env, op, args, source, who) {
-  const title = APPROVE_OPS[op] || OFFICE_CMDS[op] || OFFICE_CMDS[Object.keys(PUSH_TO_LIVE).find(k => PUSH_TO_LIVE[k] === op)] || 'أمر المكتبة: ' + op;
-  const r = await queueLaptopCommand(env, { op, args, source, title, summary: APPROVE_OPS[op] || '' });
+async function liveLaptop(env, op, args, source, who, target) {
+  const factory = target === 'factory';
+  const desc = factory ? FACTORY_APPROVE[op] : APPROVE_OPS[op];
+  const title = factory ? (desc || 'لابتوب حارث: ' + op) :
+    APPROVE_OPS[op] || OFFICE_CMDS[op] || OFFICE_CMDS[Object.keys(PUSH_TO_LIVE).find(k => PUSH_TO_LIVE[k] === op)] || 'أمر المكتبة: ' + op;
+  const r = await queueLaptopCommand(env, { op, args, source, title, summary: desc || '', target: factory ? 'factory' : 'office' });
   if (!r.ok) return { ok: false, error: LIVE_ERRORS[r.error] || r.error };
   const seen = r.lastSeen ? r.lastSeen * 1000 : 0;
   if (r.approvalId) {
     // نفس رسالة الموافقة القديمة، والزر يمسك المهمة الموقّعة (ما تتنفذ إلا بعد ✅)
     const pending = await pendingApprovals(env);
-    pending.unshift({ id: r.approvalId, op, desc: APPROVE_OPS[op], who, at: Date.now(),
+    pending.unshift({ id: r.approvalId, op, desc, who, at: Date.now(),
       args: Object.keys(args).slice(0, 6).map(k => k + ': ' + String(args[k]).slice(0, 120)) });
     await env.OFFICE_KV.put('ap:list', JSON.stringify(pending.slice(0, 20)));
-    await addFeed(env, 'ask', '🟡 ' + who + ' يطلب: ' + APPROVE_OPS[op] + ' (ينتظر موافقتك بالتلغرام)');
+    await addFeed(env, 'ask', '🟡 ' + who + ' يطلب: ' + desc + ' (ينتظر موافقتك بالتلغرام)');
     const lines = Object.keys(args).map(k => '• ' + k + ': ' + String(args[k]).slice(0, 300));
-    await tellOwner(env, '🟡 ' + who + ' يطلب أمر على اللابتوب:\n' + APPROVE_OPS[op] + ' (' + op + ')' +
+    await tellOwner(env, '🟡 ' + who + ' يطلب أمر على ' + (factory ? 'لابتوب حارث' : 'اللابتوب') + ':\n' + desc + ' (' + op + ')' +
       (lines.length ? '\n' + lines.join('\n') : '') + '\n\nما يتنفذ إلا توافق (خلال ساعة).',
       { inline_keyboard: [[{ text: '✅ نفّذ', callback_data: 'lvok:' + r.approvalId }, { text: '❌ ارفض', callback_data: 'lvno:' + r.approvalId }]] });
     return { ok: true, id: r.jobId, awaiting_approval: true, now: Date.now(), seen };
@@ -1035,6 +1048,10 @@ async function pcRoute(request, env, url) {
     if (!pcOk(request, env)) return new Response('forbidden', { status: 403 });
     let data;
     try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+    if (data && data.target === 'factory') {
+      const out = await factoryEnqueue(env, data.op, data.args || {}, 'pc', pcWho(request, env));
+      return json(out, out.ok ? 200 : 400);
+    }
     if (!data || (PC_OPS.indexOf(data.op) < 0 && !APPROVE_OPS[data.op])) return json({ ok: false, error: 'unknown op' }, 400);
     const out = await pcEnqueue(env, data.op, data.args || {}, pcWho(request, env));
     return json(out, out.ok ? 200 : 400);
@@ -1063,6 +1080,19 @@ async function pcRoute(request, env, url) {
     return new Response(r, { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
   }
   return new Response('not found', { status: 404 });
+}
+
+/** أمر للابتوب حارث (المصنع). ملف base64 من الجلسة ينحفظ بـ KV والمهمة تحمل رقمه. */
+async function factoryEnqueue(env, op, args, source, who) {
+  if (FACTORY_OPS.indexOf(op) < 0) return { ok: false, error: 'unknown op' };
+  const a = Object.assign({}, args && typeof args === 'object' ? args : {});
+  if (typeof a.b64 === 'string' && FACTORY_FILE_OPS.indexOf(op) >= 0) {
+    const f = await saveB64File(env, a.b64);
+    if (!f.ok) return f;
+    delete a.b64;
+    a.file = f.file; a.size = f.size;
+  }
+  return liveLaptop(env, op, a, source, who, 'factory');
 }
 
 /** يحط أمر من المكتبة بطابور اللابتوب. الحساس يروح لصاحب البوت يوافق عليه أول. who: منو طلبه (Claude أو الموقع). */
@@ -1227,6 +1257,10 @@ async function officePc(request, env, url) {
   if (request.method !== 'POST') return new Response('method', { status: 405 });
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+  if (data && data.target === 'factory') {
+    const out = await factoryEnqueue(env, data.op, data.args, 'site', 'سُهيل');
+    return json(out, out.ok ? 200 : 400);
+  }
   if (!data || (SITE_OPS.indexOf(data.op) < 0 && !APPROVE_OPS[data.op])) return json({ ok: false, error: 'unknown op' }, 400);
   const args = data.args && typeof data.args === 'object' ? data.args : {};
   const out = await pcEnqueue(env, data.op, args, 'NEXUS');

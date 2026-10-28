@@ -255,6 +255,12 @@ JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,go
 - **مسار الوثائق (المرحلة 2) مفعّل:** `SUHAIL_DOCUMENT_LANE_ENABLED=1` وconfig (study=claude-sonnet-5-5، light=claude-haiku-5-5، 200 ألف توكن) بـ wrangler.jsonc. يستعمل `ANTHROPIC_API_KEY` الموجود بالوسيط؛ إذا ناقص المسار ينطفي لحاله (`SUHAIL_DOCUMENT_LANE_OFF` بالسجل) وبقية سُهيل تشتغل. السقف نفس `aqex_budget` (5 دولار/شهر؛ دراسة 66 صفحة بـ Sonnet تحجز ~0.5 دولار). جدول `aqsa_tender_costs` انطبّق على D1 الإنتاج (suhail-live). Batch مطفي. حارث يفكر يرفع السقف لـ 40 دولار.
 - الوصفات المتعلَّمة: `tender_engine.py recipe-propose` ثم `recipe-approve <id> --by حارث` (بـ `engine/recipes/`).
 
+## وضع 2026-10-28 بالليل (لابتوب حارث صار جهاز ثاني بسُهيل)
+- طلب حارث: سُهيل يستعمل المحركات على لابتوبه، ويكدر ينزّل برامج بموافقته، ولابتوب المكتب للطباعة بس. التفاصيل `docs/FACTORY_LAPTOP_AR.md`.
+- مهام `laptop_command` ويه `params.target='factory'` يسحبها جهاز المصنع بس (`AQSA_FACTORY_DEVICE_ID/SECRET` بالوسيط)، والمكتب ما يشوفها. الأوامر `FACTORY_COMMANDS`؛ الحساس (✅ تلغرام): `tender_official` و`install` و`sync_code`. ماكو طباعة.
+- البرنامج `bot/laptop/factory/factory_agent.py` (Python، HMAC، المفتاح بـ DPAPI، يشتغل ويه تسجيل الدخول). التنصيب: دبل كلك `bot\laptop\لابتوب حارث - تنصيب.cmd`، وبعدها حارث يضيف `AQSA_FACTORY_DEVICE_ID=harith-laptop` وSecret `AQSA_FACTORY_DEVICE_SECRET` بالوسيط.
+- Claude: `bridge.py fx status|study|build|official|part4|office|ls|get|put|install|sync_code`. سُهيل: «ادرس مناقصة» (`study.html`) و«عدّل كتاب» صار يروح للابتوب حارث.
+
 ## المحادثة الصوتية المباشرة (2026-10-24، موافقة حارث)
 - `suhail-voice/realtime-api.mjs` + `suhail-app/src/realtime-voice.mjs`: SDP عبر الخادم، والمفتاح ما يطلع للمتصفح، وRealtime Mini يقرأ نتيجة مسار المكتب المعتمد؛ السمع العربي عبر mini-transcribe.
 - دوسة تبدأ/توقف؛ إخفاء الصفحة/الخروج/60 ثانية خمول يوقف المايك. بطلب حارث أُلغي سقف الجلسات اليومي وحد العشر دقائق؛ عدادات الاستخدام القديمة لا تؤثر. `SUHAIL_REALTIME=off` يرجع لمسار المقاطع القديم.

@@ -75,9 +75,10 @@ export class MemoryStore {
      }
    }
  }
- async claim(deviceId,now,enabledOperations,leaseSeconds=60){
+ async claim(deviceId,now,enabledOperations,leaseSeconds=60,target='office'){
    await this.sweepLeases(now);
-   const job=[...this.jobs.values()].find(j=>['queued','offline'].includes(j.state) && j.attempts<j.maxAttempts && enabledOperations.includes(j.type));
+   const job=[...this.jobs.values()].find(j=>['queued','offline'].includes(j.state) && j.attempts<j.maxAttempts && enabledOperations.includes(j.type)
+     && (j.type!=='laptop_command'||(j.params?.target??'office')===(target==='factory'?'factory':'office')));
    if(!job)return null;
    job.state='running';job.attempts++;job.leaseToken=randomId('lease');job.leaseDevice=deviceId;job.leaseUntil=now+(job.type==='laptop_command'?LAPTOP_LEASE_SECONDS:leaseSeconds);job.ackAt=null;job.updatedAt=now;
    this.log('job_claimed',job.jobId,deviceId,now,{attempt:job.attempts});

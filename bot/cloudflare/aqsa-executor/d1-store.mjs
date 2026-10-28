@@ -112,7 +112,8 @@ export class D1Store {
       error=CASE WHEN attempts>=max_attempts THEN 'ATTEMPTS_EXHAUSTED' ELSE NULL END,lease_token=CASE WHEN attempts>=max_attempts THEN lease_token ELSE NULL END,updated_at=?
       WHERE state='running' AND lease_until<=? AND (ack_at IS NULL OR type IN (${READ_ONLY_SQL}))`,now,now);
  }
- async claim(deviceId,now,enabledOperations,leaseSeconds=60){
+ // target: 'office' (the printing laptop) or 'factory' (Harith's laptop). A laptop_command goes only to its own target.
+ async claim(deviceId,now,enabledOperations,leaseSeconds=60,target='office'){
    await this.sweepLeases(now);
    if(!enabledOperations?.length)return null;
    const placeholders=enabledOperations.map(()=>'?').join(',');
@@ -122,8 +123,9 @@ export class D1Store {
    const r=await first(this.db,`UPDATE aqex_jobs SET state='running', attempts=attempts+1,lease_token=?,lease_device=?,
       lease_until=CASE WHEN type='laptop_command' THEN ? ELSE ? END,ack_at=NULL,updated_at=?
       WHERE job_id=(SELECT job_id FROM aqex_jobs WHERE state IN ('queued','offline') AND attempts<max_attempts AND type IN (${placeholders})
+        AND (type<>'laptop_command' OR COALESCE(json_extract(params_json,'$.target'),'office')=?)
         ORDER BY created_at,rowid LIMIT 1) AND state IN ('queued','offline') AND attempts<max_attempts RETURNING *`,
-      token,deviceId,now+LAPTOP_LEASE_SECONDS,now+leaseSeconds,now,...enabledOperations);
+      token,deviceId,now+LAPTOP_LEASE_SECONDS,now+leaseSeconds,now,...enabledOperations,target==='factory'?'factory':'office');
    return jobRow(r);
  }
  async ack(jobId,deviceId,leaseToken,now){
