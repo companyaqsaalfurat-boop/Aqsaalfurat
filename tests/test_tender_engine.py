@@ -28,6 +28,8 @@ class TenderEngineStudy(unittest.TestCase):
   self.assertEqual(result['recipe_id'],'lmd')
   self.assertEqual(result['source']['sha256'],hashlib.sha256(self.source.read_bytes()).hexdigest())
   self.assertEqual(result['tender']['number'],'DI/LMD-17/2026')
+  self.assertIn(result['tender']['items'][0]['name'],result['study_text'])
+  self.assertIn(result['contradictions'][0],result['study_text'])
   self.assertTrue(result['contradictions'])
   self.assertTrue(result['manager_decision_required'])
   self.assertFalse(result['authorized_to_build'])

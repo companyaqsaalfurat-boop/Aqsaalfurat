@@ -78,8 +78,20 @@ def study(source, expected_sha256=None):
         source_facts['budget_liquidity_risk']=None
     # The legacy prose also includes fixed tax assumptions, so never present it
     # as a document-derived study. Structured extracted fields remain available.
-    narrative=(f'دراسة أولية للدعوة {facts["number"]}: راجع أصل الوثيقة '
-        'والتناقضات والملاحظات قبل قرار المدير.\n'+'\n'.join(missing))
+    lines=[f'دراسة أولية للدعوة {facts["number"]} — {facts["entity"]}',
+           f'المشروع: {facts["title"]}', f'الغلق: {facts["closing"]} {facts.get("closing_time", "")}',
+           'البنود المستخرجة:']
+    lines.extend(f'  {item["no"]}- {item["name"]}: {item["qty"]:,} {item["unit"]}' for item in facts['items'])
+    if contradictions:
+        lines.append('التناقضات:')
+        lines.extend(contradictions)
+    if notes:
+        lines.append('ملاحظات الأهلية:')
+        lines.extend(notes)
+    lines.append('شروط تحتاج مراجعة الأصل:')
+    lines.extend(missing)
+    lines.append('راجع أصل الوثيقة قبل قرار المدير؛ الدراسة لا تجيز بناء الحزمة.')
+    narrative='\n'.join(lines)
     return {**common,'status':'human_review_required','recipe_id':'lmd','tender':source_facts,
             'contradictions':contradictions,'eligibility_notes':notes,
             'study_text':narrative,
