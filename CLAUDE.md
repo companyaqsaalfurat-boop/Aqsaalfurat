@@ -260,6 +260,7 @@ JSON للمزامنة: `{brief:{date,body}, tenders:[{key,title,entity,number,go
 - مهام `laptop_command` ويه `params.target='factory'` يسحبها جهاز المصنع بس (`AQSA_FACTORY_DEVICE_ID/SECRET` بالوسيط)، والمكتب ما يشوفها. الأوامر `FACTORY_COMMANDS`؛ الحساس (✅ تلغرام): `tender_official` و`install` و`sync_code`. ماكو طباعة.
 - البرنامج `bot/laptop/factory/factory_agent.py` (Python، HMAC، المفتاح بـ DPAPI، يشتغل ويه تسجيل الدخول). التنصيب: دبل كلك `bot\laptop\لابتوب حارث - تنصيب.cmd`، وبعدها حارث يضيف `AQSA_FACTORY_DEVICE_ID=harith-laptop` وSecret `AQSA_FACTORY_DEVICE_SECRET` بالوسيط.
 - Claude: `bridge.py fx status|study|build|official|part4|office|ls|get|put|install|sync_code`. سُهيل: «ادرس مناقصة» (`study.html`) و«عدّل كتاب» صار يروح للابتوب حارث.
+- تحديث تلقائي (طلب حارث): البرنامج من نسخة المستودع يسحب main كل 6 ساعات (`auto_update`، fast-forward بس) ويعيد تشغيل نفسه إذا تغيّر كود المصنع. الـ zip ما يتحدّث؛ التنصيب يكون من المستودع.
 
 ## المحادثة الصوتية المباشرة (2026-10-24، موافقة حارث)
 - `suhail-voice/realtime-api.mjs` + `suhail-app/src/realtime-voice.mjs`: SDP عبر الخادم، والمفتاح ما يطلع للمتصفح، وRealtime Mini يقرأ نتيجة مسار المكتب المعتمد؛ السمع العربي عبر mini-transcribe.
