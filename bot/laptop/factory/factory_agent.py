@@ -5,6 +5,9 @@
     python factory_agent.py run          (يشتغل لحاله ويه تسجيل الدخول بعد setup)
     python factory_agent.py once         (دورة وحدة: للفحص)
 
+إذا البرنامج من نسخة المستودع (git) على main، يتحدّث لحاله كل 6 ساعات (git pull --ff-only)
+ويعيد تشغيل نفسه إذا تغيّر كود المصنع. نسخة الـ zip ما تتحدث لحالها.
+
 الأوامر ثابتة بس (مثل validation.mjs FACTORY_COMMANDS): الحالة، الملفات جوّا My Drive، أوامر office.py،
 دراسة وبناء المناقصات (tender_engine)، الجزء الرابع (tools)، والحساس بعد ✅ صاحب البوت: البناء الرسمي،
 تنصيب برنامج من القائمة، وتحديث الكود (git pull). ماكو طباعة ولا أمر حر.
@@ -307,6 +310,30 @@ class Agent:
         return r['outcome']
 
 
+UPDATE_EVERY = 6 * 3600
+
+
+def auto_update(repo=REPO, run=subprocess.run):
+    """تحديث تلقائي من GitHub (fast-forward بس). يرجّع True إذا تغيّر كود المصنع فلازم نعيد تشغيل البرنامج.
+
+    يشتغل بس إذا البرنامج من نسخة المستودع (git)، وعلى فرع main، وماكو تعديلات محلية بالكود."""
+    if not (repo / '.git').exists() or not shutil.which('git'):
+        return False
+    git = lambda *a: run(['git', '-C', str(repo), *a], capture_output=True, text=True, timeout=600)
+    if git('rev-parse', '--abbrev-ref', 'HEAD').stdout.strip() != 'main':
+        return False
+    if git('status', '--porcelain', '--', 'bot/laptop/factory').stdout.strip():
+        return False      # أحد عدّل الكود بإيده: ما نكتب فوقه
+    before = git('rev-parse', 'HEAD').stdout.strip()
+    if git('pull', '--ff-only', '--quiet').returncode:
+        return False
+    after = git('rev-parse', 'HEAD').stdout.strip()
+    if before == after:
+        return False
+    changed = git('diff', '--name-only', before, after, '--', 'bot/laptop/factory').stdout.strip()
+    return bool(changed)
+
+
 def build_agent(home=HOME):
     cfg, secret = load_config(home)
     factory = Factory(cfg['roots'])
@@ -339,8 +366,16 @@ def main(argv=None):
     if a.cmd == 'once':
         print(agent.tick())
         return 0
-    delay = 8
+    delay, next_update = 8, time.time() + 60
     while True:
+        if time.time() >= next_update:
+            next_update = time.time() + UPDATE_EVERY
+            try:
+                if auto_update():
+                    # الكود الجديد ينقرا من جديد: نفس الأمر ونفس البيئة
+                    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), 'run'])
+            except Exception:  # noqa: BLE001  تحديث فاشل ما يوكّف البرنامج
+                pass
         try:
             state = agent.tick()
             delay = 2 if state not in ('idle', 'ack_failed') else 8
