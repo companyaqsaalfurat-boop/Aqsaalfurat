@@ -32,6 +32,8 @@
     "SUHAIL_AI_PROVIDER_DEFAULT": "claude",
     "SUHAIL_REASONING_PROVIDER_DEFAULT": "claude",
     "SUHAIL_AI_COMPARE_ENABLED": "0",
+    "SUHAIL_DOCUMENT_LANE_ENABLED": "1",
+    "SUHAIL_DOCUMENT_LANE_CONFIG": "{\"models\":{\"study\":\"claude-sonnet-5-5\",\"light\":\"claude-haiku-5-5\"},\"maxInputTokens\":200000,\"maxOutputTokens\":6000}",
     "SUHAIL_CLAUDE_MODEL": "claude-haiku-5-5",
     "SUHAIL_CLAUDE_REASONING_MODEL": "claude-sonnet-5-5",
     "SUHAIL_CLAUDE_BUDGET_CONFIG": "{\"provider\":\"claude\",\"model\":\"claude-haiku-5-5\",\"prices\":{\"inputMicrosPerMillionTokens\":100000,\"outputMicrosPerMillionTokens\":500000},\"maxInputTokens\":1024,\"maxOutputTokens\":220}",
