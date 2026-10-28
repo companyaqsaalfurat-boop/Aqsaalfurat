@@ -133,14 +133,14 @@ class Stage3Tests(unittest.TestCase):
         ws.append(["رقم البند","الوصف","الكمية","الوحدة"])
         ws.append(["BOQ-1","مادة تجريبية 1",2,"kg"])
         wb.save(t/"document.xlsx")
-        example=json.loads((ROOT/"examples/suhail_tender_compiler_DEMO_ONLY.json").read_text())
+        example=json.loads((ROOT/"examples/suhail_tender_compiler_DEMO_ONLY.json").read_text(encoding='utf-8'))
         example["source_files"]=[{"ref":"DOC-01","path":"document.xlsx"}]
         example["tender"]["boq"]=[{"id":"BOQ-1","item_id":"MAT-1",
                                        "spec":"مادة تجريبية 1","quantity":"2","unit":"kg"}]
         # No pricing assumptions or invented facts.
         example["prices"]=[]
         example["cost_inputs"]={}
-        (t/"input.json").write_text(json.dumps(example,ensure_ascii=False))
+        (t/"input.json").write_text(json.dumps(example,ensure_ascii=False),encoding='utf-8')
         cmds=[
             ["node",str(ROOT/"scripts/suhail_tender_compile.mjs"),
              "--input",str(t/"input.json"),"--output",str(t/"stage1.json")],

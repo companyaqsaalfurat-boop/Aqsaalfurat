@@ -28,7 +28,7 @@
 4. لا يتم منح إذن بالعمل الإنتاجي قبل تجربة Staging معزولة وتدقيق مستقل ثم مراجعة مسؤول النظام.
 
 ## طريقة التشغيل الآمنة
-راجع `START_HERE_AR.md` والوثائق `docs/aqsa-next/SUHAIL_TENDER_STRICT_AUDIT_REMEDIATION_AR.md`.
+راجع `docs/archive/rounds/START_HERE_AR.md` والوثائق `docs/aqsa-next/SUHAIL_TENDER_STRICT_AUDIT_REMEDIATION_AR.md`.
 نفذ أوامر المناقصات أولاً على ملفات تجريبية أو بيانات منقحة، ولا تحدد مجلد بيانات الشركة الحقيقي كوجهة `--factory-snapshot`. لا تستخدم مفاتيح API حقيقية إلى أن تُراجع حدود الفوترة والبيانات.
 
 ## أدلة الاختبارات

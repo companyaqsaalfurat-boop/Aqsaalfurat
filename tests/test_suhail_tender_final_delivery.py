@@ -106,7 +106,13 @@ class FullPackageTests(unittest.TestCase):
             self.assertFalse((snap/forbidden).exists())
     def test_snapshot_symlink_rejected(self):
         self.compile()
-        s=self.d/"snapshot";s.mkdir(); (s/"link").symlink_to(self.d/"input.json")
+        s=self.d/"snapshot";s.mkdir()
+        try:
+            (s/"link").symlink_to(self.d/"input.json")
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) == 1314:
+                self.skipTest('Windows symlink privilege unavailable')
+            raise
         with self.assertRaisesRegex(bridge.Unsafe,"snapshot_symlink"):
             bridge.execute(self.d/"compiled",self.mapping,self.d/"x",s)
 

@@ -49,7 +49,7 @@ test('R19 HTTP: Python R16 Word review -> owner approval -> separate printer lap
   writeFileSync(reviewSecret,secretReview);writeFileSync(printerSecret,secretPrinter);
   const agent=path.resolve('bot/laptop/r19_pilot_agent.py');
   async function launch(role,deviceId,secretFile){
-   const result=await execFileAsync(process.env.SUHAIL_PYTHON_EXE||'python3',[agent,'--role',role,'--server',origin,'--device-id',deviceId,
+   const result=await execFileAsync(process.env.SUHAIL_PYTHON_EXE||(process.platform==='win32'?'python':'python3'),[agent,'--role',role,'--server',origin,'--device-id',deviceId,
     '--secret-file',secretFile,'--out',folder,'--once'],{encoding:'utf8',timeout:35000});
    return result.stdout;
   }

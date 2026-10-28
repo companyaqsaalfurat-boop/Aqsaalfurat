@@ -11,7 +11,7 @@ import {R19D1Store} from '../bot/cloudflare/suhail-r19/store.mjs';
 import {ReviewStore,ReviewWorkflow} from '../bot/cloudflare/suhail-r19/review-workflow.mjs';
 import {createR19Routes} from '../bot/cloudflare/suhail-r19/routes.mjs';
 import {sha256} from '../bot/cloudflare/aqsa-executor/crypto.mjs';
-const exec=promisify(execFile),python=process.env.SUHAIL_PYTHON_EXE||'python3';
+const exec=promisify(execFile),python=process.env.SUHAIL_PYTHON_EXE||(process.platform==='win32'?'python':'python3');
 test('HTTP to actual local tender compiler: original sources -> audited editable Word -> targeted staging', {timeout:90000},async()=>{
  const folder=mkdtempSync(path.join(tmpdir(),'suhail-remote-review-')),db=new DatabaseSync(':memory:');let server;
  try{

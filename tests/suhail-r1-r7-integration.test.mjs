@@ -21,7 +21,7 @@ test('R6 voice remains strictly read-only and status reflects real job states',(
 });
 
 const fixture=JSON.parse(await readFile(new URL('../examples/suhail_tender_compiler_DEMO_ONLY.json',import.meta.url),'utf8'));
-const python=spawnSync('python3',['-c',`
+const python=spawnSync(process.env.SUHAIL_PYTHON_EXE||(process.platform==='win32'?'python':'python3'),['-c',`
 import io,base64
 from openpyxl import Workbook
 from docx import Document
@@ -36,7 +36,7 @@ for n,label in enumerate(headers):t.cell(0,n).text=label
 t.cell(3,0).text='المجموع'
 b=io.BytesIO();d.save(b);print(base64.b64encode(b.getvalue()).decode())
 `],{encoding:'utf8',timeout:30000});
-const [source,template]=python.stdout?.trim().split('\n')??[];
+const [source,template]=python.stdout?.trim().split(/\r?\n/)??[];
 function payload(){
  const input=structuredClone(fixture);
  input.source_files=[{ref:'DOC-01',path:'source.xlsx'}];

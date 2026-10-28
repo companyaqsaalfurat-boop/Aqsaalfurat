@@ -57,4 +57,4 @@ node --test tests/suhail-r17-document-vault.test.mjs
 node --test tests/suhail-r16-command-engine.test.mjs tests/suhail-local-studio.studio.mjs tests/suhail-document-style.test.mjs tests/suhail-roundtrip.test.mjs
 npm run build
 ```
-التفاصيل والقيود في `SUHAIL_R17_EXECUTION_REPORT_AR.md`.
+التفاصيل والقيود في `docs/archive/rounds/SUHAIL_R17_EXECUTION_REPORT_AR.md`.
