@@ -14,10 +14,11 @@ import {sqliteD1,MemoryKV} from './helpers/d1.mjs';
 import {memoryDecisionGate} from './helpers/gate.mjs';
 const PWSH=process.env.AQSA_PWSH||'pwsh';
 const hasPwsh=spawnSync(PWSH,['-NoProfile','-c','1'],{encoding:'utf8'}).status===0;
-const hasPython=spawnSync('python3',['-c','import openpyxl'],{encoding:'utf8'}).status===0;
+const PYTHON=process.env.SUHAIL_PYTHON_EXE||(process.platform==='win32'?'python':'python3');
+const hasPython=spawnSync(PYTHON,['-c','import openpyxl'],{encoding:'utf8'}).status===0;
 const ROOT=fileURLToPath(new URL('..',import.meta.url));
 const SECRET='device-secret-for-tests-only-0123456789abcdef';
-const agent=readFileSync(join(ROOT,'bot/laptop/agent.ps1'),'utf8');
+const agent=readFileSync(join(ROOT,'bot/laptop/agent.ps1'),'utf8').replace(/\r\n/g,'\n');
 const region=agent.slice(agent.indexOf('#region AQSA LIVE adapter'),agent.indexOf('#endregion AQSA LIVE adapter'));
 const runFactory=agent.match(/^function Run-Factory[\s\S]*?^}\n/m)[0];
 async function start(){
@@ -41,7 +42,7 @@ async function start(){
  const turn=async(s,text)=>(await fetch(O+'/api/aqsa/v1/assistant/turn',{method:'POST',headers:{origin:O,cookie:s.cookie,'x-aqsa-csrf':s.csrf},body:JSON.stringify({request_id:crypto.randomUUID(),conversation_id:'c',text,client:'aqsa-live'})})).json();
  const job=async(s,id)=>(await fetch(O+'/api/aqsa/v1/jobs/'+id,{headers:{cookie:s.cookie}})).json();
  const data=mkdtempSync(join(tmpdir(),'aqsa-factory-'));
- spawnSync('python3',['-c',`import sys;sys.path.insert(0,${JSON.stringify(join(ROOT,'bot/laptop/factory'))});import seed;seed.create(${JSON.stringify(data)})`]);
+ spawnSync(PYTHON,['-c',`import sys;sys.path.insert(0,${JSON.stringify(join(ROOT,'bot/laptop/factory'))});import seed;seed.create(${JSON.stringify(data)})`]);
  const work=mkdtempSync(join(tmpdir(),'aqsa-ps-'));
  return {db,kv,env,O,hooks,login,turn,job,data,work,receipts:join(work,'receipts'),
   async queueDraft(){const h=await login('owner-pin-test');await turn(h,'دور مناقصات كركوك');await turn(h,'الأولى');
@@ -49,7 +50,7 @@ async function start(){
    const q=await turn(h,'جهز حزمة مناقصة');assert.equal(q.job?.state,'queued',JSON.stringify(q));return {h,id:q.job.job_id};},
   ps(body,{secret=SECRET}={}){
    const script=`$ErrorActionPreference='Stop'
-$python='python3'; $factory=${JSON.stringify(join(ROOT,'bot/laptop/factory/factory.py'))}; $dataDir=${JSON.stringify(data)}; $env:TEMP=${JSON.stringify(work)}
+$python=${"'"+PYTHON.replaceAll("'","''")+"'"}; $factory=${JSON.stringify(join(ROOT,'bot/laptop/factory/factory.py'))}; $dataDir=${JSON.stringify(data)}; $env:TEMP=${JSON.stringify(work)}
 function Laptop-Status { @{ computer='LINUX-TEST'; version='1.9'; battery='ماكو (كهرباء)'; charger='مركّب'; defaultPrinter='EPSON TEST'; word=$false; python=$true; googleDrive=$false; disks=@(@{drive='C';freeGB=12.5}); printFolderWaiting=0; tenderJobsWaiting=0; upSince='2026-10-20 08:00'; agentSince='2026-10-20 08:01'; user='secret-user-name' } }
 function Printer-List { @(@{ name='EPSON WF-5620'; default=$true; status='Normal'; jobs=0 }) }
 ${runFactory}
@@ -69,7 +70,7 @@ ${body}`;
   receipt(id){for(const p of [join(work,'receipts',id+'.json'),join(work,'receipts','done',id+'.json')])if(existsSync(p))return JSON.parse(readFileSync(p,'utf8'));return null;},
   close(){server.close();db.close();rmSync(data,{recursive:true,force:true});rmSync(work,{recursive:true,force:true});}};
 }
-const skip=!hasPwsh?'pwsh not installed (set AQSA_PWSH)':!hasPython?'python3 with openpyxl not available':false;
+const skip=!hasPwsh?'pwsh not installed (set AQSA_PWSH)':!hasPython?'Python with openpyxl not available':false;
 test('PowerShell adapter: read-only status and an unnumbered draft through the real factory',{skip},async t=>{
  const k=await start();t.after(()=>k.close());
  const h=await k.login('owner-pin-test');const st=await k.turn(h,'تقرير حالة اللابتوب');

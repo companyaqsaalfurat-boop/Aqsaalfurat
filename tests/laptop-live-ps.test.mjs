@@ -16,7 +16,7 @@ const hasPwsh=spawnSync(PWSH,['-NoProfile','-c','1'],{encoding:'utf8'}).status==
 const ROOT=fileURLToPath(new URL('..',import.meta.url));
 const SECRET='device-secret-for-tests-only-0123456789abcdef';
 const psLiteral=value=>"'"+String(value).replaceAll("'","''")+"'";
-const agent=readFileSync(join(ROOT,'bot/laptop/agent.ps1'),'utf8').replace(/^﻿/,'');
+const agent=readFileSync(join(ROOT,'bot/laptop/agent.ps1'),'utf8').replace(/^﻿/,'').replace(/\r\n/g,'\n');
 const region=agent.slice(agent.indexOf('#region AQSA LIVE adapter'),agent.indexOf('#endregion AQSA LIVE adapter'));
 const fn=name=>agent.match(new RegExp('^function '+name+'\\b[\\s\\S]*?^}\\n','m'))[0];
 // Pc-Op's screenshot branch uses System.Drawing, which only exists on Windows: PowerShell on Linux cannot even compile it.
