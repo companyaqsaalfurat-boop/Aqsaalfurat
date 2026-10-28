@@ -141,7 +141,7 @@ input,select,textarea{max-width:100%}.finish-panel details{border-color:#c4d9d1}
 .login-screen{background:radial-gradient(circle at 50% 20%,#326d72,#112c3d 48%,#081725)}.login-card{border:1px solid #d7b67588;box-shadow:0 30px 80px #0007,0 0 40px #d5ac6430}
 @media(max-width:700px){.avatar-area{min-height:300px}.providers-page{padding:12px}.providers-page article{padding:22px 18px}.site-header{backdrop-filter:none}body{background-attachment:scroll}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
-.mission-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 24px}
+.mission-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:18px 0 24px}
 .mission-nav a{display:grid;grid-template-columns:40px 1fr;column-gap:10px;align-items:center;min-height:86px;padding:14px;text-decoration:none;color:#f4f6ed;background:linear-gradient(140deg,#194251,#102b3b);border:1px solid #d8bd7c55;border-radius:16px;box-shadow:0 15px 35px #0003;transition:transform .2s,box-shadow .2s,border-color .2s}
 .mission-nav a:hover{transform:translateY(-4px);border-color:#e5c785;box-shadow:0 18px 40px #0006}
 .mission-nav a>span{grid-row:span 2;display:grid;place-items:center;width:40px;height:40px;color:#efd398;background:#e7bf7021;border:1px solid #e7bf704d;border-radius:12px;font-size:23px}.mission-nav strong{font-size:14px}.mission-nav small{color:#c1d4d0;font-size:11px}

@@ -189,3 +189,26 @@ test('without laptop_command in AQSA_DEVICE_OPS nothing is queued and the reason
  const site=await k.call('/office/cmd',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pin:'owner-pin-test',cmd:'lock'})});
  assert.equal(site.status,503);
 });
+
+test('phase 3: document edit commands reach the laptop as fixed office ops, with their arguments intact',async t=>{
+ const k=setup();t.after(()=>k.done());
+ await k.device('heartbeat');
+ const sha='a'.repeat(64),ops=[{op:'set_date',new:'30/10'},{op:'reprice',table:0,row:2,field:'unit',value:13000}];
+ for(const args of [
+  {op:'doc_paras',path:'G:\\My Drive\\كتاب.docx'},
+  {op:'doc_edit',path:'G:\\My Drive\\كتاب.docx',ops,expect:sha,request:'req-12345678',dry:false,note:'تعديل'},
+  {op:'doc_revert',path:'G:\\My Drive\\كتاب.docx',expect:sha,request:'req-12345679'},
+  {op:'doc_versions',path:'G:\\My Drive\\كتاب.docx'},{op:'doc_preview',path:'G:\\My Drive\\كتاب.docx'},
+  {op:'pdf_delete_pages',path:'G:\\a.pdf',out:'G:\\a (معدّل).pdf',pages:'2,4'},
+  {op:'pdf_crop',path:'G:\\a.pdf',out:'G:\\a (قص).pdf',left:10,right:10,top:0,bottom:0}
+ ]){
+  const sent=await k.pc('office',args);
+  assert.equal(sent.ok,true,args.op);
+  const c=await k.claimAck();
+  assert.deepEqual(c.job.params,{op:'office',args},args.op);
+  await k.device('result',{...c.lease,state:'completed',result:{op:'office',data:{ok:true}}});
+ }
+ assert.equal((await k.pc('office',{op:'doc_edit_everything',path:'G:\\كتاب.docx'})).ok,false);
+ assert.equal((await k.pc('office',{op:'doc_edit',path:'G:\\a\u0000.docx',ops})).ok,false);
+ assert.equal(k.messages().length,0,'editing a letter never needs a Telegram approval and never prints');
+});

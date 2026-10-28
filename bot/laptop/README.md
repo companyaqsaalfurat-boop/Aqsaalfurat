@@ -31,7 +31,8 @@
      | Excel | `xlsx_sheets` `xlsx_read` `xlsx_find` `xlsx_set` (خلايا ومعادلات) `xlsx_append` `xlsx_new` `xlsx_add_sheet` |
      | Word | `docx_read` `docx_tables` `docx_replace` `docx_new` `docx_append` (فقرات وجداول) |
      | PowerPoint | `pptx_read` `pptx_replace` `pptx_new` `pptx_add` |
-     | PDF | `pdf_info` `pdf_text` `pdf_merge` `pdf_split` `pdf_rotate` |
+     | PDF | `pdf_info` `pdf_text` `pdf_merge` `pdf_split` `pdf_rotate` `pdf_delete_pages` (مسح صفحات) `pdf_crop` (قص هوامش) |
+     | تعديل الكتب (المرحلة 3) | `doc_paras` `doc_edit` `doc_revert` `doc_versions` `doc_preview`: فقرة فقرة، نسخ ما تنكتب فوق الأصل، الترويسة والتذييل ما ينمسّون. التفاصيل بـ `docs/DOCUMENT_REVIEW_EDIT_PHASE3_AR.md` |
 
      كل حقل مسار (`path`, `out`, `out_dir`, `paths`) يتأكد إنه داخل المجلدات المسموحة، والكتابة تحفظ النسخة القديمة بـ `_نسخ_قبل_التعديل`. الـ PDF المصوّر ما بيه نص محفور، فـ `pdf_text` يكلك إنه مصوّر ويحتاج قراية كصورة.
 

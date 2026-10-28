@@ -31,7 +31,8 @@
        Excel: xlsx_sheets | xlsx_read | xlsx_find | xlsx_set | xlsx_append | xlsx_new | xlsx_add_sheet
        Word:  docx_read | docx_tables | docx_replace | docx_new | docx_append
        PPT:   pptx_read | pptx_replace | pptx_new | pptx_add
-       PDF:   pdf_info | pdf_text | pdf_merge | pdf_split | pdf_rotate
+       PDF:   pdf_info | pdf_text | pdf_merge | pdf_split | pdf_rotate | pdf_delete_pages | pdf_crop
+       كتب:   doc_paras | doc_edit | doc_revert | doc_versions | doc_preview  (تعديل فقرة فقرة، نسخ بدون كتابة فوق الأصل)
        أمثلة: office xlsx_read "G:\\...\\سجل.xlsx"
               office xlsx_set <مسار> --json '{"cells":{"B2":777,"C2":"=B2*2"}}'
               office pdf_merge --json '{"paths":["G:\\..\\a.pdf","G:\\..\\b.pdf"],"out":"G:\\..\\كامل.pdf"}'
