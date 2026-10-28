@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 const sql=name=>readFileSync(new URL('../../bot/cloudflare/aqsa-executor/'+name,import.meta.url),'utf8');
 export function sqliteD1(){
  const db=new DatabaseSync(':memory:');
- db.exec(sql('aqsa_executor_001_REVIEW_ONLY.sql'));db.exec(sql('aqsa_executor_002_REVIEW_ONLY.sql'));
+ db.exec(sql('aqsa_executor_001_REVIEW_ONLY.sql'));db.exec(sql('aqsa_executor_002_REVIEW_ONLY.sql'));db.exec(sql('aqsa_executor_003_REVIEW_ONLY.sql'));
  const adapter={
   prepare(q){let values=[];return {bind(...v){values=v;return this;},
    async first(){return db.prepare(q).get(...values)??null;},

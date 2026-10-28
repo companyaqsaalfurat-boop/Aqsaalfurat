@@ -1,0 +1,1022 @@
+[
+ {
+  "name": "good",
+  "valid": true,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "extra_top_key",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   },
+   "approved": {
+    "by": "x"
+   }
+  }
+ },
+ {
+  "name": "bad_id_upper",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "Gas",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "bad_id_short",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "ab",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "empty_recognition",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [],
+    "any_of": [],
+    "min_any": 0
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "min_any_zero_with_any",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 0
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "min_any_too_big",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 9
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "all_of_only",
+  "valid": true,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": []
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "no_fields",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {}
+  }
+ },
+ {
+  "name": "bad_field_key",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    },
+    "Bad-Key": {
+     "label": "x",
+     "patterns": [
+      "(a)"
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "no_group",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "broken_regex",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "(رقم"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "nested_quantifier",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "(a+)+b(c)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "too_many_patterns",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "(a)",
+      "(b)",
+      "(c)",
+      "(d)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "pattern_too_long",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "empty_pattern_list",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "unknown_field_prop",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true,
+     "extra": 1
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "required_not_bool",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": "yes"
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "control_char_name",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "a\u0000b",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "wrong_version",
+  "valid": false,
+  "recipe": {
+   "schema_version": 2,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "كتاب تقديم العطاء",
+    "جدول المعدات",
+    "التعهدات"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ },
+ {
+  "name": "too_many_letters",
+  "valid": false,
+  "recipe": {
+   "schema_version": 1,
+   "recipe_id": "gas-north-clean",
+   "name": "غاز الشمال — كنس وتنظيف",
+   "entity": "شركة غاز الشمال",
+   "recognition": {
+    "all_of": [
+     "شركة غاز الشمال"
+    ],
+    "any_of": [
+     "كنس",
+     "تنظيف",
+     "استمارات العطاء"
+    ],
+    "min_any": 2
+   },
+   "required_letters": [
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x",
+    "x"
+   ],
+   "fields": {
+    "number": {
+     "label": "رقم المناقصة",
+     "patterns": [
+      "رقم المناقصة\\s*[:：]?\\s*([^\\n]+)"
+     ],
+     "required": true
+    },
+    "closing": {
+     "label": "تاريخ الغلق",
+     "patterns": [
+      "آخر موعد[^\\n]{0,30}?(\\d{1,2}/\\d{1,2}/\\d{4})"
+     ],
+     "required": true
+    },
+    "validity_days": {
+     "label": "مدة نفاذ العطاء",
+     "patterns": [
+      "نفاذ العطاء\\D{0,15}(\\d+)\\s*يوم"
+     ],
+     "required": false
+    }
+   }
+  }
+ }
+]

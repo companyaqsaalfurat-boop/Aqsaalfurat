@@ -1,6 +1,7 @@
 import {ApiError,validateOperation,READ_ONLY_OPERATIONS,maxAttemptsFor,LAPTOP_LEASE_SECONDS} from './validation.mjs';
 const READ_ONLY_SQL=[...READ_ONLY_OPERATIONS].map(t=>`'${t}'`).join(',');
 import {fingerprint,randomId} from './crypto.mjs';
+import {normalizeCostRecord,summarizeCosts} from './tender-costs.mjs';
 const decode=x=>x===null||x===undefined?null:JSON.parse(x);
 const body=x=>JSON.stringify(x);
 const first=async(db,sql,...params)=>db.prepare(sql).bind(...params).first();
@@ -222,6 +223,21 @@ export class D1Store {
      if(!inserted)return {invoke:false,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
    }catch(e){throw new ApiError('BUDGET_EXCEEDED',429);}
    return {invoke:true,record:await first(this.db,'SELECT * FROM aqex_usage WHERE request_id=?',requestId)};
+ }
+ /** Phase 2 cost ledger (aqsa_executor_003_REVIEW_ONLY.sql). Idempotent per request_id. */
+ async recordTenderCost(record){
+   const r=normalizeCostRecord(record);
+   await run(this.db,`INSERT OR IGNORE INTO aqsa_tender_costs(request_id,month,tender_id,recipe_id,entity,tier,task,model,
+     input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,estimated_cost_micros,batch,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,r.requestId,r.month,r.tenderId,r.recipeId,r.entity,r.tier,r.task,r.model,
+     r.inputTokens,r.outputTokens,r.cacheReadTokens,r.cacheWriteTokens,r.estimatedCostMicros,r.batch?1:0,r.createdAt);
+ }
+ async tenderCostReport(month){
+   const rows=await all(this.db,'SELECT * FROM aqsa_tender_costs WHERE month=? ORDER BY created_at LIMIT 5000',month);
+   return summarizeCosts(rows.map(x=>({requestId:x.request_id,month:x.month,tenderId:x.tender_id,recipeId:x.recipe_id,
+     entity:x.entity,tier:x.tier,task:x.task,model:x.model,inputTokens:x.input_tokens,outputTokens:x.output_tokens,
+     cacheReadTokens:x.cache_read_tokens,cacheWriteTokens:x.cache_write_tokens,estimatedCostMicros:x.estimated_cost_micros,
+     batch:x.batch===1,createdAt:x.created_at})),month);
  }
  async startAI(requestId){
    const r=await first(this.db,'UPDATE aqex_usage SET started=1,calls=1 WHERE request_id=? AND started=0 RETURNING *',requestId);

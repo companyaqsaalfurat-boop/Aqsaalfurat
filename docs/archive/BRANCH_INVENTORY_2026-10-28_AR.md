@@ -53,3 +53,5 @@
 | `suhail-r21-repairs` | `fd36725` | 2026-10-27 | Integrate R21 review workflow and audit repairs | مدمج بالتاريخ |
 | `suhail-universe-ui` | `cf09690` | 2026-10-27 | Refresh Suhail workspace visual design | يحتاج مراجعة |
 | `suhail-workspace-universe` | `11dd79d` | 2026-10-27 | Expand tender observatory to full screen | مدمج بالتاريخ |
+
+قرار جولات R16–R21 (تجميد R19/R20/المراجعة عن بعد): `docs/ROUNDS_R16_R21_DECISION_AR.md`. فرع `suhail-r21-repairs` وأمثاله ما ينحذفون بدون موافقة حارث.

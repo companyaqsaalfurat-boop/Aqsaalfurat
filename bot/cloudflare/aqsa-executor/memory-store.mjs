@@ -1,8 +1,9 @@
 import {ApiError,validateOperation,READ_ONLY_OPERATIONS,maxAttemptsFor,LAPTOP_LEASE_SECONDS} from './validation.mjs';
 import {randomId} from './crypto.mjs';
+import {normalizeCostRecord,summarizeCosts} from './tender-costs.mjs';
 const copy=x=>x===undefined?undefined:structuredClone(x);
 export class MemoryStore {
- constructor(){this.locks=new Map();this.liveSessions=new Map();this.logins=new Map();this.requests=new Map();this.jobs=new Map();this.approvals=new Map();this.sessions=new Map();this.devices=new Map();this.nonces=new Map();this.audit=[];this.budgets=new Map();this.usage=new Map();}
+ constructor(){this.locks=new Map();this.liveSessions=new Map();this.logins=new Map();this.requests=new Map();this.jobs=new Map();this.approvals=new Map();this.sessions=new Map();this.devices=new Map();this.nonces=new Map();this.audit=[];this.budgets=new Map();this.usage=new Map();this.tenderCosts=new Map();}
  log(type,entity,actor,now,details={}){this.audit.push({type,entity,actor,at:now,details:copy(details)});}
  async beginRequest({userId,requestId,hash,now}) {
    const key=`${userId}:${requestId}`,old=this.requests.get(key);
@@ -166,6 +167,13 @@ export class MemoryStore {
    budget.reservedMicros+=estimateMicros;
    const record={requestId,month,estimateMicros,provider,model,started:false,calls:0,inputTokens:0,outputTokens:0,chargedMicros:0,audioSeconds:0,providerError:null,createdAt:now};
    this.usage.set(requestId,record);return {invoke:true,record:copy(record)};
+ }
+ async recordTenderCost(record){
+   const r=normalizeCostRecord(record);
+   if(!this.tenderCosts.has(r.requestId))this.tenderCosts.set(r.requestId,r);
+ }
+ async tenderCostReport(month){
+   return summarizeCosts([...this.tenderCosts.values()].filter(r=>r.month===month).map(copy),month);
  }
  async startAI(requestId){
    const row=this.usage.get(requestId);if(!row||row.started)throw new ApiError('AI_REQUEST_REPLAY',409);

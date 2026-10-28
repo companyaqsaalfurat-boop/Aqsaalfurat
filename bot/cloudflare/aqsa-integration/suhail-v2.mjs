@@ -12,13 +12,14 @@ import {runBusinessTool} from '../../aqsa-core/src/index.mjs';
 import {createMemoryApi} from '../suhail-memory/api.mjs';
 import {createKnowledgeApi} from '../suhail-memory/knowledge-api.mjs';
 import {createR20Api} from '../suhail-r20/api.mjs';
+import {DOCUMENT_LANE_LIMITS,recordRulesRun} from '../suhail-brain/document-lane.mjs';
 
 const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'private, no-store',
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,driveClientId=null,aiCapabilities=null,wording=null}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,driveClientId=null,aiCapabilities=null,wording=null,documentLane=null}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -69,6 +70,59 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
     let lane;try{lane=wording.select(body.provider);}catch{throw new ApiError('AI_PROVIDER_NOT_APPROVED',403);}
     const suggestion=await lane.suggest({text:body.text,requestId:'word-'+who.userId+'-'+body.request_id,userId:who.userId});
     return json({suggestion,provider:lane.name,requires_human_approval:true,warning:'VERIFY_FACTS_AND_LEGAL_MEANING'});
+   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
+  }
+  if(path==='/api/aqsa/v1/suhail/ai/tender-costs'){
+   if(request.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
+   try{
+    const who=await verifySession(request,{mutation:false});
+    if(who?.role!=='owner')return json({error:'OWNER_ONLY'},403);
+    if(typeof store.tenderCostReport!=='function')return json({error:'COST_LEDGER_UNAVAILABLE'},503);
+    const seconds=typeof now==='function'?now():Math.floor(Date.now()/1000);
+    const month=new URL(request.url).searchParams.get('month')??new Date(seconds*1000).toISOString().slice(0,7);
+    if(!/^20[2-9][0-9]-(0[1-9]|1[0-2])$/.test(month))throw new ApiError('INVALID_MONTH',400);
+    return json(await store.tenderCostReport(month));
+   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
+  }
+  if(path==='/api/aqsa/v1/suhail/documents/rules-note'){
+   // The laptop's rules-only study cost nothing; log it so the entity average is honest.
+   if(request.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);
+   try{
+    const who=await verifySession(request,{mutation:true});
+    if(who?.role!=='owner')throw new ApiError('OWNER_ONLY',403);
+    if(request.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json')throw new ApiError('JSON_REQUIRED',415);
+    const raw=await request.text();if(raw.length>2048)throw new ApiError('PAYLOAD_TOO_LARGE',413);
+    let b;try{b=JSON.parse(raw);}catch{throw new ApiError('BAD_JSON',400);}
+    if(!b||Array.isArray(b)||Object.keys(b).some(k=>!['request_id','tender_id','recipe_id','entity'].includes(k)))
+     throw new ApiError('INVALID_SCHEMA',400);
+    const ok=await recordRulesRun(store,{requestId:'rules-'+String(b.request_id),tenderId:b.tender_id,recipeId:b.recipe_id??null,
+     entity:b.entity??null,...(typeof now==='function'?{now}:{})});
+    if(!ok)throw new ApiError('COST_LEDGER_UNAVAILABLE',503);
+    return json({recorded:true});
+   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
+  }
+  if(path==='/api/aqsa/v1/suhail/documents/study'){
+   if(request.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);
+   try{
+    const who=await verifySession(request,{mutation:true});
+    if(who?.role!=='owner')throw new ApiError('OWNER_ONLY',403);
+    if(!documentLane?.enabled)throw new ApiError('SUHAIL_DOCUMENT_LANE_DISABLED',503);
+    if(request.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json')throw new ApiError('JSON_REQUIRED',415);
+    const max=Math.ceil(DOCUMENT_LANE_LIMITS.maxPdfBytes*4/3)+8192;
+    const declared=Number(request.headers.get('content-length')??0);
+    if(declared>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
+    const raw=await request.text();if(raw.length>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
+    let b;try{b=JSON.parse(raw);}catch{throw new ApiError('BAD_JSON',400);}
+    const allowed=['request_id','tender_id','name','task','pdf_base64','recipe','missing_fields','base_study','entity','consent'];
+    if(!b||Array.isArray(b)||Object.keys(b).some(k=>!allowed.includes(k)))throw new ApiError('INVALID_SCHEMA',400);
+    if(b.consent!=='I_APPROVE_PAID_AI_REQUEST')throw new ApiError('AI_CONSENT_REQUIRED',422);
+    if(typeof b.pdf_base64!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(b.pdf_base64))throw new ApiError('INVALID_PDF',400);
+    const bin=atob(b.pdf_base64),pdf=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)pdf[i]=bin.charCodeAt(i);
+    const result=await documentLane.run({requestId:'doc-'+String(b.request_id),tenderId:b.tender_id,task:b.task,pdf,
+     name:b.name,recipe:b.recipe??null,entity:b.entity??null,missingFields:b.missing_fields??[],baseStudy:b.base_study??null});
+    // Never an authorisation: the study only goes to the manager, whose «ندخل» is a separate, bound decision.
+    return json({...result,requires_human_approval:true});
    }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
   }
   if(path==='/api/aqsa/v1/suhail/drive/config'){
