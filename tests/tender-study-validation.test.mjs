@@ -31,5 +31,8 @@ test('laptop study runs the real engine and does not build for an unknown PDF',{
   const run=spawnSync(ps,['-NoProfile','-File',file],{encoding:'utf8',timeout:20000,env:{...process.env,PYTHONIOENCODING:'utf-8'}});
   assert.equal(run.status,0,run.stderr);const data=JSON.parse(run.stdout.trim());
   assert.equal(data.status,'unsupported_or_unreadable');assert.equal(data.authorized_to_build,false);
+  writeFileSync(file,script.replace(lit(digest),lit('0'.repeat(64))),'utf8');
+  const changed=spawnSync(ps,['-NoProfile','-File',file],{encoding:'utf8',timeout:20000});
+  assert.notEqual(changed.status,0,'a mismatched digest must refuse the study');
  }finally{rmSync(folder,{recursive:true,force:true})}
 });
