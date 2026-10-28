@@ -2,6 +2,8 @@
 """محرك المناقصات: دراسة ثم بناء، بلابتوب حارث (المصنع). لابتوب المكتب للطباعة بس.
 
     python tender_engine.py recipes
+    python tender_engine.py recipe-propose وصفة.json          (مقترح من Claude؛ ما يشتغل)
+    python tender_engine.py recipe-approve <id> --by حارث     (موافقة حارث؛ تشتغل بالقواعد بصفر كلفة)
     python tender_engine.py study  وثائق.pdf [--json دراسة.json]
     python tender_engine.py build  وثائق.pdf --config cfg.json --templates قوالب --out مجلد [--pdf]
     python tender_engine.py build  ... --official --decision "R261023-006 ندخل" [--archive]
@@ -28,6 +30,7 @@ FACTORY=Path(__file__).resolve().parent
 if str(FACTORY) not in sys.path:
     sys.path.insert(0,str(FACTORY))
 import lmd_tender as lmd
+from engine import recipe_store
 
 MAX_BYTES=150*1024*1024
 
@@ -64,7 +67,12 @@ def study(source, expected_sha256=None):
     try:
         facts=lmd.extract(text)
     except lmd.NotLmd:
+        # وصفة جهة وافق عليها حارث = دراسة بالقواعد بصفر كلفة (المرحلة 2)
+        learned=recipe_store.identify(text)
+        if learned is not None:
+            return recipe_store.study_with_recipe(text,learned,common['source'])
         return {**common,'status':'unsupported_or_unreadable','recipe_id':None,
+                'next_step':'document_lane',
                 'missing_information':['نموذج غير معروف أو نص PDF غير مقروء؛ يحتاج مراجعة بشرية.']}
     contradictions,notes=lmd.checks(facts)
     # The legacy extractor supplies defaults for missing clauses.  A default is
@@ -124,7 +132,13 @@ class Refused(ValueError):
     """البناء انرفض قبل ما يكتب أي شي رسمي."""
 
 def recipes():
-    return {k:{'name':v['name'],'templates':v['templates']} for k,v in RECIPES.items()}
+    out={k:{'name':v['name'],'templates':v['templates'],'source':'builtin'} for k,v in RECIPES.items()}
+    for k,v in recipe_store.load_approved().items():
+        out[k]={'name':v['name'],'entity':v['entity'],'templates':v['required_letters'],'source':'learned',
+                'approved_by':v['approved']['by']}
+    for k,v in recipe_store.load_proposed().items():
+        out.setdefault(k,{'name':v['name'],'entity':v['entity'],'templates':v['required_letters'],'source':'proposed'})
+    return out
 
 def _file_hash(path: Path) -> str:
     h=hashlib.sha256()
@@ -293,6 +307,11 @@ def main(argv=None):
     bd.add_argument('--company',default=COMPANY)
     bd.add_argument('--pdf',action='store_true')
     bd.add_argument('--archive',action='store_true')
+    rp=sub.add_parser('recipe-propose',help='يحفظ وصفة جهة مقترحة (من Claude) بمجلد _proposed؛ ما تشتغل لحد ما حارث يوافق')
+    rp.add_argument('file')
+    ra=sub.add_parser('recipe-approve',help='موافقة حارث على وصفة مقترحة: تصير فعّالة وتشتغل بالقواعد بصفر كلفة')
+    ra.add_argument('recipe_id')
+    ra.add_argument('--by',required=True,help='اسم الموافق (حارث)')
     p4=sub.add_parser('part4',help='المقاولات: الجزء الرابع/كلفة/جدول كميات من طلب xlsx (بلا رقم صادر)')
     p4.add_argument('request')
     p4.add_argument('--data',default=os.environ.get('AQSA_FACTORY_DATA',''))
@@ -306,6 +325,12 @@ def main(argv=None):
             result=tools.run(args.request,str(_data_dir(args.data)),args.out or None)
             if not result.get('ok'):
                 raise Refused('الملف مو طلب جزء رابع أو كلفة أو جدول كميات.')
+        elif args.action=='recipe-propose':
+            path=recipe_store.propose(json.loads(Path(args.file).read_text(encoding='utf-8')))
+            result={'status':'proposed','path':str(path),'note':'ما تشتغل لحد ما حارث يوافق: recipe-approve <id> --by حارث'}
+        elif args.action=='recipe-approve':
+            path=recipe_store.approve(args.recipe_id,args.by)
+            result={'status':'approved','path':str(path)}
         elif args.action=='study':
             result=study(args.source,expected_sha256=args.sha256)
             if args.json:
