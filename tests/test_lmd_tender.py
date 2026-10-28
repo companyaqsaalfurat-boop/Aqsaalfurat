@@ -100,9 +100,6 @@ class Tafqit(unittest.TestCase):
                          'ملياران وستمائة وسبعون مليوناً ومائة وسبعة وخمسون ألفاً وخمسمائة دينار عراقي لا غير')
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 class EligibilityEvidence(unittest.TestCase):
     def test_high_value_incomplete_work_never_confirms_eligibility(self):
         from unittest.mock import patch
@@ -123,4 +120,8 @@ class EligibilityEvidence(unittest.TestCase):
             report = lmd.study(f)
         self.assertIn('يحتاج تحقق', report)
         self.assertNotIn('ندخل بشرط', report)
+
+
+if __name__ == '__main__':
+    unittest.main()
 
