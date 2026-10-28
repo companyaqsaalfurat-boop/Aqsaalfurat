@@ -100,5 +100,28 @@ class Tafqit(unittest.TestCase):
                          'ملياران وستمائة وسبعون مليوناً ومائة وسبعة وخمسون ألفاً وخمسمائة دينار عراقي لا غير')
 
 
+class EligibilityEvidence(unittest.TestCase):
+    def test_high_value_incomplete_work_never_confirms_eligibility(self):
+        from unittest.mock import patch
+        f = lmd.extract(SAMPLE)
+        f['estimate_stated'] = f['estimate_from_liquidity'] = 1000000
+        with patch.object(lmd, 'load_facts', return_value={'similar_works': [
+            {'title': 'مشروع تجريبي', 'value': 900000, 'note': 'قيد التنفيذ'}]}):
+            report = lmd.study(f)
+        self.assertNotIn('← يغطي', report)
+        self.assertNotIn('ندخل بشرط', report)
+        self.assertIn('يحتاج تحقق', report)
+
+    def test_missing_similar_work_requires_verification(self):
+        from unittest.mock import patch
+        f = lmd.extract(SAMPLE)
+        f['estimate_stated'] = f['estimate_from_liquidity'] = 1000000
+        with patch.object(lmd, 'load_facts', return_value={'similar_works': []}):
+            report = lmd.study(f)
+        self.assertIn('يحتاج تحقق', report)
+        self.assertNotIn('ندخل بشرط', report)
+
+
 if __name__ == '__main__':
     unittest.main()
+
