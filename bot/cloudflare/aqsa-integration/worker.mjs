@@ -12,6 +12,7 @@ export {SuhailDecisionGate} from './decision-gate.mjs';
 import {gateStub,readGateState} from './decision-gate.mjs';
 import {createSuhailV2Routes} from './suhail-v2.mjs';
 import {createApprovedSuhailAI} from '../suhail-brain/approved-ai.mjs';
+import {createDocumentLane} from '../suhail-brain/document-lane.mjs';
 import {createMemoryStore} from '../suhail-memory/store.mjs';
 import {createCompanyKnowledge} from '../suhail-memory/knowledge.mjs';
 import {createApprovedProcedures} from '../suhail-r20/procedures.mjs';
@@ -342,6 +343,8 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    verifySession:auth.verify,store,businessPorts,
    enabledBrain:env.SUHAIL_BRAIN_V2_ENABLED==='1',provider:paid.provider,reasoner:paid.reasoner,
    wording:paid.wording,
+   // Phase 2 document lane: OFF unless SUHAIL_DOCUMENT_LANE_ENABLED=1 plus its Secret and approved config.
+   documentLane:env.SUHAIL_DOCUMENT_LANE_ENABLED==='1'?createDocumentLane({env,store,staticContext:env.SUHAIL_DOCUMENT_LANE_CONTEXT??''}):null,
    aiCapabilities:{available:paid.provider?.available??[],default:paid.provider?.name??null,compareEnabled:paid.provider?.compareEnabled===true},
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
    knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db):null,
