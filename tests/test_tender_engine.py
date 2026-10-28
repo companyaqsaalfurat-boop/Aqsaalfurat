@@ -82,3 +82,27 @@ class SourceBinding(unittest.TestCase):
     with self.assertRaisesRegex(ValueError,'source_digest_mismatch'):
      engine.study(source,expected_sha256='0'*64)
     read.assert_not_called()
+
+class MissingConditions(unittest.TestCase):
+ def test_missing_similarity_term_must_not_be_reported_as_a_real_requirement(self):
+  import re
+  altered=re.sub(r'- تقديم عمل مماثل واحد منجز[\s\S]*?30 % من الكلفة التخمينية للمشروع\.','',SAMPLE)
+  with tempfile.TemporaryDirectory() as temp:
+   source=Path(temp)/'invitation.pdf';source.write_bytes(b'%PDF-1.4\nexample')
+   with patch.object(engine.lmd,'read_text',return_value=altered):
+    result=engine.study(source)
+  self.assertIsNone(result['tender']['similar_pct'])
+  self.assertIsNone(result['tender']['similar_years'])
+  self.assertTrue(any('العمل المماثل' in m for m in result['missing_information']))
+  self.assertNotIn('30%',result['study_text'])
+  self.assertFalse(result['authorized_to_build'])
+
+ def test_unverified_manufacturer_and_payment_are_not_asserted(self):
+  with tempfile.TemporaryDirectory() as temp:
+   source=Path(temp)/'invitation.pdf';source.write_bytes(b'%PDF-1.4\nexample')
+   with patch.object(engine.lmd,'read_text',return_value=SAMPLE):
+    result=engine.study(source)
+  if not engine.re.search(r'تخويل الجهة المصنعة[^\n]{0,30}\(مطلوبة\)', SAMPLE):
+   self.assertIsNone(result['tender']['manufacturer_auth'])
+  self.assertIsNone(result['tender']['payment'])
+  self.assertNotIn('ضريبة 2.7%',result['study_text'])
