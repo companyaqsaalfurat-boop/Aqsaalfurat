@@ -26,6 +26,11 @@ function extractJSON(raw){
  return interpretation;
 }
 const int=n=>Number.isSafeInteger(n)&&n>=0;
+export function claudeRequestOptions(model){
+ if(model==='claude-haiku-5-5')return {output_config:{effort:'low'}};
+ if(model==='claude-sonnet-5-5')return {thinking:{type:'between_tools'}};
+ return {temperature:0};
+}
 export function geminiUsage(data){
  const u=data?.usageMetadata,inputTokens=u?.promptTokenCount,visible=u?.candidatesTokenCount,thoughts=u?.thoughtsTokenCount??0;
  if(!int(inputTokens)||!int(visible)||!int(thoughts)||!int(visible+thoughts))throw Error('AI_USAGE_UNAVAILABLE');
@@ -44,7 +49,7 @@ export function createVendorClassifier({name,apiKey,model,fetchImpl=globalThis.f
   if(name==='claude'){
    url=host.claude;
    options={method:'POST',headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','content-type':'application/json'},
-    body:JSON.stringify({model,max_tokens:maxOutputTokens,temperature:0,
+    body:JSON.stringify({model,max_tokens:maxOutputTokens,...claudeRequestOptions(model),
      system,messages:[{role:'user',content:input}]})};
   }else{
    url=host.gemini+encodeURIComponent(model)+':generateContent';
@@ -60,6 +65,7 @@ export function createVendorClassifier({name,apiKey,model,fetchImpl=globalThis.f
    if(!response.ok)throw Error('API_FAILURE');
    body=await response.json();
   }catch{throw Error('AI_PROVIDER_UNAVAILABLE');}
+  if(name==='claude'&&['refusal','max_tokens','model_context_window_exceeded'].includes(body?.stop_reason))throw Error('CLAUDE_RESPONSE_INCOMPLETE');
   const raw=name==='claude'
    ?body?.content?.find(p=>p.type==='text')?.text
    :body?.candidates?.[0]?.content?.parts?.find(p=>typeof p.text==='string')?.text;
@@ -112,7 +118,7 @@ export function createVendorReasoner({name,apiKey,model,fetchImpl=globalThis.fet
   if(name==='claude'){
    url=host.claude;
    options={method:'POST',headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','content-type':'application/json'},
-    body:JSON.stringify({model,max_tokens:maxOutputTokens,temperature:0,system:advisorSystem,
+    body:JSON.stringify({model,max_tokens:maxOutputTokens,...claudeRequestOptions(model),system:advisorSystem,
      messages:[{role:'user',content:text}]})};
   }else{
    url=host.gemini+encodeURIComponent(model)+':generateContent';
@@ -128,6 +134,7 @@ export function createVendorReasoner({name,apiKey,model,fetchImpl=globalThis.fet
    if(!response.ok)throw Error('REMOTE_ERROR');
    data=await response.json();
   }catch{throw Error('REASONING_PROVIDER_FAILED');}
+  if(name==='claude'&&['refusal','max_tokens','model_context_window_exceeded'].includes(data?.stop_reason))throw Error('CLAUDE_RESPONSE_INCOMPLETE');
   const raw=name==='claude'?data?.content?.find(x=>x.type==='text')?.text:
    data?.candidates?.[0]?.content?.parts?.find(x=>typeof x.text==='string')?.text;
   let result;
