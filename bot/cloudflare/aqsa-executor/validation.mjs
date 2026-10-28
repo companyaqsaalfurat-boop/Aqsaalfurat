@@ -56,12 +56,29 @@ export const LAPTOP_COMMANDS = Object.freeze({
 });
 // Ops whose args.file is a file the server keeps for the laptop (update's file is a path on the laptop itself).
 export const LAPTOP_FILE_OPS = new Set(['put','tender','printfile','voice']);
+// Harith's own laptop (the factory): tender engine, document editing, apps. It never prints and never runs a free command.
+// Its jobs are laptop_command jobs with params.target='factory'; only the factory device claims them.
+export const FACTORY_COMMANDS = Object.freeze({
+ status:{},roots:{},ls:{path:PATH},get:{path:PATH},put:{path:PATH,file:FILE,size:NUM},mkdir:{path:PATH},office:'office',
+ tender_study:{path:PATH0,file:FILE0,name:T0(160),size:NUM},
+ tender_build:{source:PATH,config:'json',templates:PATH,out:PATH,pdf:BOOL},
+ part4:{path:PATH0,file:FILE0,name:T0(160),size:NUM},
+ // sensitive: only after the owner taps ✅ in Telegram
+ tender_official:{source:PATH,config:'json',templates:PATH,out:PATH,decision:T(160),pdf:BOOL,archive:BOOL},
+ install:{name:T(40)},sync_code:{}
+});
+export const FACTORY_SENSITIVE = new Set(['tender_official','install','sync_code']);
+export const FACTORY_FILE_OPS = new Set(['put','tender_study','part4']);
+export const LAPTOP_TARGETS = new Set(['office','factory']);
+export const commandSpec = target => target==='factory'?FACTORY_COMMANDS:LAPTOP_COMMANDS;
+export const sensitiveOps = target => target==='factory'?FACTORY_SENSITIVE:LAPTOP_SENSITIVE;
+export const fileOps = target => target==='factory'?FACTORY_FILE_OPS:LAPTOP_FILE_OPS;
 const LAPTOP_PARAMS_MAX=16000,LAPTOP_RESULT_MAX=60000;
 export const LAPTOP_LEASE_SECONDS=900;
 export const LAPTOP_BLOB_MAX=24*1024*1024; // KV holds 25 MiB per value
-function laptopArgs(op,args){
- const spec=LAPTOP_COMMANDS[op];
- if(!spec||!Object.hasOwn(LAPTOP_COMMANDS,op))throw new ApiError('OPERATION_NOT_SUPPORTED',422);
+function laptopArgs(op,args,target='office'){
+ const table=commandSpec(target),spec=table[op];
+ if(!spec||!Object.hasOwn(table,op))throw new ApiError('OPERATION_NOT_SUPPORTED',422);
  if(!isRecord(args))throw new ApiError('INVALID_SCHEMA');
  if(spec==='office'){
   // Office/PDF edits run by office.py (fixed functions). Field names are plain words; paths are re-checked on the laptop.
@@ -88,6 +105,7 @@ function laptopArgs(op,args){
   else if(kind==='hhmm'){if(typeof v!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw new ApiError('INVALID_SCHEMA');out[k]=v;}
   else if(kind==='url'){if(typeof v!=='string'||v.length>1000||!/^https?:\/\/[^\s]+$/i.test(v))throw new ApiError('INVALID_URL');out[k]=v;}
   else if(kind==='version'){if(typeof v!=='string'||!/^\d+(\.\d+){1,3}$/.test(v))throw new ApiError('INVALID_SCHEMA');out[k]=v;}
+  else if(kind==='json'){if(!isRecord(v)||JSON.stringify(v).length>8000)throw new ApiError('INVALID_SCHEMA');out[k]=v;}
   else if(kind==='hex64'){if(typeof v!=='string'||!/^[a-f0-9]{64}$/i.test(v))throw new ApiError('INVALID_HASH');out[k]=v.toLowerCase();}
   else out[k]=text(v,Number(kind.split(':')[1]));
  }
@@ -101,10 +119,12 @@ function laptopPath(v){
 const DRAFT_REQUEST_KEYS=['tender_id','company_id','company_key','decision_id','binding_hash','title','number','entity','closing'];
 export function validateOperation(type,params={}) {
   const t = text(type,64);
-  strictKeys(params, t==='record_decision'?['tender_id']:t==='mock_noop'?['label']:t==='create_draft'?['draft_kind','tender_id','template_ref','output_ref']:t==='print_document'?['document_ref','content_sha256','printer_id']:t==='draft_tender_request'?DRAFT_REQUEST_KEYS:t==='laptop_command'?['op','args']:[]);
+  strictKeys(params, t==='record_decision'?['tender_id']:t==='mock_noop'?['label']:t==='create_draft'?['draft_kind','tender_id','template_ref','output_ref']:t==='print_document'?['document_ref','content_sha256','printer_id']:t==='draft_tender_request'?DRAFT_REQUEST_KEYS:t==='laptop_command'?['op','args','target']:[]);
   if(t==='laptop_command'){
     if(typeof params.op!=='string')throw new ApiError('INVALID_SCHEMA');
-    const out={op:params.op,args:laptopArgs(params.op,params.args??{})};
+    if(params.target!==undefined&&params.target!=='factory')throw new ApiError('INVALID_TARGET');
+    const out={op:params.op,args:laptopArgs(params.op,params.args??{},params.target)};
+    if(params.target==='factory')out.target='factory';
     if(JSON.stringify(out).length>LAPTOP_PARAMS_MAX)throw new ApiError('PARAMS_TOO_LARGE',413);
     return {type:t,params:out};
   }
@@ -149,7 +169,7 @@ export function validateResult(type,state,result){
   }
   if(type==='laptop_command'){
     strictKeys(result,['op','data','blob']);
-    if(!Object.hasOwn(LAPTOP_COMMANDS,result.op)||!isRecord(result.data)||JSON.stringify(result.data).length>LAPTOP_RESULT_MAX)throw new ApiError('INVALID_RESULT');
+    if((!Object.hasOwn(LAPTOP_COMMANDS,result.op)&&!Object.hasOwn(FACTORY_COMMANDS,result.op))||!isRecord(result.data)||JSON.stringify(result.data).length>LAPTOP_RESULT_MAX)throw new ApiError('INVALID_RESULT');
     const out={op:result.op,data:result.data};
     if(result.blob!==undefined){strictKeys(result.blob,['name','size']);
       if(!Number.isSafeInteger(result.blob.size)||result.blob.size<0||result.blob.size>LAPTOP_BLOB_MAX)throw new ApiError('INVALID_RESULT');

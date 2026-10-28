@@ -1,4 +1,4 @@
-import {ApiError,safeError,id,isRecord,strictKeys,validateResult,LAPTOP_BLOB_MAX,LAPTOP_FILE_OPS} from './validation.mjs';
+import {ApiError,safeError,id,isRecord,strictKeys,validateResult,LAPTOP_BLOB_MAX,fileOps} from './validation.mjs';
 import {requireUser} from './policy.mjs';
 import {deviceMessage,hmacVerify} from './crypto.mjs';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
@@ -138,7 +138,7 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
          strictKeys(data,['job_id','lease_token']);
          const j=await store.readJob(id(data.job_id));
          if(!j||j.type!=='laptop_command'||j.state!=='running'||j.leaseDevice!==deviceId||j.leaseToken!==id(data.lease_token)||j.ackAt===null)throw new ApiError('INVALID_LEASE',409);
-         const file=LAPTOP_FILE_OPS.has(j.params?.op)?j.params.args?.file:null;
+         const file=fileOps(j.params?.target).has(j.params?.op)?j.params.args?.file:null;
          if(typeof file!=='string'||typeof blobs?.read!=='function')throw new ApiError('NO_FILE',404);
          const res=await blobs.read(file);
          if(!res)throw new ApiError('FILE_GONE',410);

@@ -22,7 +22,7 @@ async function sessionCheck(){
   authenticated=true;
   const box=document.querySelector('.connector');if(box)box.style.display='none';
   const intro=document.querySelector('.intro p');if(intro)intro.textContent='الكتاب يبقى على هذا اللابتوب. كل تعديل نسخة جديدة والأصل ما ينمس، والترويسة والتذييل ومربع الإيميل يبقون مثل ما هم. التعديل ما يطبع شي.';
-  $('sessionNotice').textContent='✓ وضع لابتوب حارث: الكتب تتعدّل على هذا الجهاز مباشرة، بدون لابتوب المكتب.';
+  $('sessionNotice').textContent='✓ وضع لابتوب حارث: الكتب تتعدّل على هذا الجهاز مباشرة، بدون إنترنت.';
   return;
  }
  try{
@@ -54,17 +54,18 @@ async function laptop(op,args){
   if(!r.ok||!json?.ok)throw Error(json?.error||`تعذر الطلب (HTTP ${r.status}).`);
   return json.data;
  }
- const sent=await officeApi('/office/pc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,args})});
+ // الكتب تتعدّل على لابتوب حارث (المصنع)، مو لابتوب المكتب (الطباعة بس)
+ const sent=await officeApi('/office/pc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,args,target:'factory'})});
  if(sent.awaiting_approval)throw Error('الأمر هذا يحتاج موافقتك بالتلغرام.');
  if(!sent.id)throw Error('ما انسجل الطلب.');
  for(let i=0;i<150;i++){
   await wait(i<4?900:2000);
   const a=await officeApi('/office/pc?id='+encodeURIComponent(sent.id));
-  if(a.pending){if(i>8)say('بعدنا ننتظر لابتوب المكتب…');continue;}
+  if(a.pending){if(i>8)say('بعدنا ننتظر لابتوب حارث…');continue;}
   if(a.ok===false)throw Error(a.error||'فشل الأمر');
   return a.data??a;
  }
- throw Error('لابتوب المكتب ما رد. تأكد إنه شغّال ومتصل.');
+ throw Error('لابتوب حارث ما رد. تأكد إنه شغّال ومتصل وبرنامج المصنع يشتغل.');
 }
 const office=(op,args)=>laptop('office',{op,...args});
 async function guarded(fn,label){
