@@ -4,6 +4,8 @@
 import {parseEditCommand,errorText,opForCellEdit,pdfToolRequest,splitPath} from './doc-edit-core.mjs';
 const $=id=>document.getElementById(id);
 const pin=$('officePin'),statusBox=$('status');
+// وضع لابتوب حارث: الصفحة يقدّمها doc_edit_local.py على 127.0.0.1 والأوامر تنفّذ بنفس الجهاز
+const LOCAL=document.querySelector('meta[name="aqsa-local"]')?.content||'';
 let authenticated=false,busy=false;
 const S={path:'',sha:'',version:0,paras:[],next:null,boq:null,selected:null,pending:null,dir:'',pdfUrl:null};
 
@@ -16,6 +18,13 @@ function el(tag,props={},...kids){
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
 async function sessionCheck(){
+ if(LOCAL){
+  authenticated=true;
+  const box=document.querySelector('.connector');if(box)box.style.display='none';
+  const intro=document.querySelector('.intro p');if(intro)intro.textContent='الكتاب يبقى على هذا اللابتوب. كل تعديل نسخة جديدة والأصل ما ينمس، والترويسة والتذييل ومربع الإيميل يبقون مثل ما هم. التعديل ما يطبع شي.';
+  $('sessionNotice').textContent='✓ وضع لابتوب حارث: الكتب تتعدّل على هذا الجهاز مباشرة، بدون لابتوب المكتب.';
+  return;
+ }
  try{
   const r=await fetch('/api/aqsa/v1/session',{credentials:'same-origin',cache:'no-store'});
   if(!r.ok)throw Error('SESSION_REQUIRED');
@@ -39,6 +48,12 @@ async function officeApi(path,options={}){
 // one laptop command: queue, then poll the job until the laptop answers
 async function laptop(op,args){
  if(!authenticated)throw Error('SESSION_REQUIRED');
+ if(LOCAL){
+  const r=await fetch('/local/pc',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Local-Token':LOCAL},body:JSON.stringify({op,args})});
+  let json;try{json=await r.json();}catch{}
+  if(!r.ok||!json?.ok)throw Error(json?.error||`تعذر الطلب (HTTP ${r.status}).`);
+  return json.data;
+ }
  const sent=await officeApi('/office/pc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,args})});
  if(sent.awaiting_approval)throw Error('الأمر هذا يحتاج موافقتك بالتلغرام.');
  if(!sent.id)throw Error('ما انسجل الطلب.');

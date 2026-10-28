@@ -311,9 +311,12 @@ class HeaderAndFooterSurvive(Base):
         self.assertEqual(second['version'], 1)
         self.assertEqual(second['pages'], first['pages'])
         a, b = PdfReader(first['pdf']).pages[0], PdfReader(second['pdf']).pages[0]
+        # عرض المربع يعتمد على خطوط الجهاز (LibreOffice على CI يقص آخر حرفين)؛ المهم إن التعديل ما يغيّره
+        email_line = lambda page: next(l for l in page.extract_text().splitlines() if '@' in l)
+        self.assertEqual(email_line(a), email_line(b), 'مربع الإيميل بالتذييل')
+        self.assertIn(fx.EMAIL.split('@')[0] + '@aqsaalfurat', email_line(b))
         for page in (a, b):
             text = page.extract_text()
-            self.assertIn(fx.EMAIL, text, 'مربع الإيميل بالتذييل')
             self.assertIn('07716428069', text)
             self.assertEqual(len(list(page.images)), 1, 'صورة الترويسة')
         self.assertEqual([i.data for i in a.images], [i.data for i in b.images], 'نفس صورة الترويسة')
