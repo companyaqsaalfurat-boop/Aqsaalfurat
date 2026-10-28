@@ -23,6 +23,7 @@ for idx,label in enumerate(headers): t.cell(0,idx).text=label
 t.cell(3,0).text='المجموع';b=io.BytesIO();d.save(b);print(base64.b64encode(b.getvalue()).decode())
 `],{encoding:'utf8',timeout:20000});
 const missingDeps=fixtures.status!==0;
+const hasPdfDependency=spawnSync('python',['-c','import fitz'],{encoding:'utf8',timeout:12000}).status===0;
 const [source,template]=(fixtures.stdout||'').trim().split(/\r?\n/);
 async function session(fn){
  const dir=await mkdtemp(path.join(os.tmpdir(),'suhail-studio-tests-'));
@@ -95,7 +96,7 @@ test('ADVERSARIAL page navigation must preserve token in URL fragment',async()=>
  assert.match(js,/event\.preventDefault\(\)/);
 });
 
-test('ADVERSARIAL PDF with no machine-readable BOQ must not create a Word tender',{skip:missingDeps},async()=>{
+test('ADVERSARIAL PDF with no machine-readable BOQ must not create a Word tender',{skip:missingDeps ? 'Python Word/Excel dependencies unavailable' : !hasPdfDependency ? 'PyMuPDF unavailable' : false},async()=>{
  const sample=spawnSync('python',['-c',[
  'import fitz,base64',
  'doc=fitz.open();p=doc.new_page();p.insert_text((70,70),"Synthetic PDF evidence only")',
