@@ -1,11 +1,27 @@
 #!/usr/bin/env python3
-"""Review-only tender study for known, machine-readable LMD documents."""
+"""محرك المناقصات: دراسة ثم بناء، بلابتوب حارث (المصنع). لابتوب المكتب للطباعة بس.
+
+    python tender_engine.py recipes
+    python tender_engine.py study  وثائق.pdf [--json دراسة.json]
+    python tender_engine.py build  وثائق.pdf --config cfg.json --templates قوالب --out مجلد [--pdf]
+    python tender_engine.py build  ... --official --decision "R261023-006 ندخل" [--archive]
+
+البناء بلا --official مسودة: «العدد: مسودة» بدل رقم الصادر، وما ينحجز رقم.
+--official يحتاج قرار المدير (--decision)، ويحجز أرقام الصادر من الشركات.json بمجلد
+المصنع بالدرايف (AQSA_FACTORY_DATA أو --data)، ويكتبها بسجل الصادر.
+نموذج غير معروف: الدراسة ترجع unsupported_or_unreadable وClaude يدرسها بنفسه.
+"""
 from __future__ import annotations
 import argparse
+import datetime as dt
 import hashlib
 import json
+import os
 import re
+import shutil
 import sys
+import time
+import zipfile
 from pathlib import Path
 
 FACTORY=Path(__file__).resolve().parent
@@ -97,14 +113,207 @@ def study(source, expected_sha256=None):
             'study_text':narrative,
             'missing_information':missing+['تحقق من المستند الأصلي والأهلية والسيولة والعمل المماثل قبل قرار المدير.']}
 
+RECIPES={'lmd':{'name':'كهرباء الوسط (LMD) — وثائق العطاء القياسية للسلع',
+                'templates':['1_عرض_فني.docx','2_جدول_مطابقة_المواصفات.docx','3_تعهد.docx',
+                             '4_تعهد_هوية_الشركة.docx','5_معلومات_الشركة.docx','6_عرض_تجاري.docx',
+                             '7_القسم_الرابع.docx']}}
+COMPANY='أقصى الفرات'
+LOCK_STALE_SECONDS=600
+
+class Refused(ValueError):
+    """البناء انرفض قبل ما يكتب أي شي رسمي."""
+
+def recipes():
+    return {k:{'name':v['name'],'templates':v['templates']} for k,v in RECIPES.items()}
+
+def _file_hash(path: Path) -> str:
+    h=hashlib.sha256()
+    with path.open('rb') as f:
+        for chunk in iter(lambda:f.read(1024*1024),b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+def _data_dir(data):
+    root=Path(data or os.environ.get('AQSA_FACTORY_DATA','') or '.')
+    if not (root/'الشركات.json').is_file():
+        raise Refused(f'ما لكيت الشركات.json بمجلد المصنع: {root}. حدد --data أو AQSA_FACTORY_DATA.')
+    return root
+
+def _lock(root: Path):
+    lock=root/'الشركات.json.lock'
+    for _ in range(50):
+        try:
+            fd=os.open(str(lock),os.O_CREAT|os.O_EXCL|os.O_WRONLY)
+            os.write(fd,str(os.getpid()).encode())
+            os.close(fd)
+            return lock
+        except FileExistsError:
+            if time.time()-lock.stat().st_mtime>LOCK_STALE_SECONDS:
+                lock.unlink(missing_ok=True)
+                continue
+            time.sleep(0.2)
+    raise Refused('ملف الأرقام مقفول من بناء ثاني؛ انتظر وعيد.')
+
+def reserve_numbers(data, count, subject, entity='', number='', company=COMPANY):
+    """يحجز «count» رقم صادر من الشركات.json بالترتيب (يتخطى أرقام_متخطاة) ويسجلهن بسجل الصادر."""
+    if count<1:
+        return []
+    root=_data_dir(data)
+    lock=_lock(root)
+    try:
+        path=root/'الشركات.json'
+        companies=json.loads(path.read_text(encoding='utf-8'))
+        if company not in companies:
+            raise Refused(f'الشركة «{company}» مو موجودة بالشركات.json')
+        c=companies[company]
+        n=int(c.get('الرقم_التالي',1))
+        skip={int(x) for x in c.get('أرقام_متخطاة',[])}
+        nums=[]
+        while len(nums)<count:
+            if n not in skip:
+                nums.append(n)
+            n+=1
+        c['الرقم_التالي']=nums[-1]+1
+        tmp=path.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps(companies,ensure_ascii=False,indent=2),encoding='utf-8')
+        os.replace(tmp,path)
+    finally:
+        lock.unlink(missing_ok=True)
+    import factory
+    today=dt.date.today().isoformat()
+    factory.append_xlsx(str(root/'سجل الصادر.xlsx'),['التاريخ','الرقم','الشركة','الموضوع','الجهة','رقم الدعوة'],
+                        [[today,k,company,subject,entity,number] for k in nums])
+    return nums
+
+def _apply_numbers(path: Path, number):
+    old=f'العدد: {lmd.DRAFT_NUMBER}'
+    tmp=path.with_suffix('.tmp')
+    found=False
+    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data=zin.read(item.filename)
+            if item.filename.endswith('.xml'):
+                x=data.decode('utf-8')
+                if old in x:
+                    found=True
+                    x=x.replace(old,f'العدد: {number}')
+                data=x.encode('utf-8')
+            zout.writestr(item,data)
+    if not found:
+        tmp.unlink()
+        raise Refused(f'ما لكيت «{old}» بـ {path.name}؛ الرقم ما انكتب.')
+    tmp.replace(path)
+
+def build(source, cfg, templates, out, *, official=False, decision=None, data=None, pdf=False,
+          archive=False, company=COMPANY):
+    """يبني حزمة LMD. بلا official = مسودة بلا أرقام. official = قرار المدير + حجز أرقام."""
+    path=Path(source)
+    if path.is_symlink() or not path.is_file():
+        raise Refused('source_not_regular_file')
+    if isinstance(cfg,(str,Path)):
+        cfg=json.loads(Path(cfg).read_text(encoding='utf-8'))
+    cfg=dict(cfg)
+    if 'outgoing_start' in cfg:
+        raise Refused('لا تكتب outgoing_start بالإعدادات؛ الأرقام ينحجزن من الشركات.json بـ --official.')
+    if 'date' not in cfg:
+        raise Refused('الإعدادات ناقصها "date" (تاريخ الكتب).')
+    if official:
+        if not isinstance(decision,str) or len(decision.strip())<3:
+            raise Refused('البناء الرسمي يحتاج قرار المدير «ندخل» (--decision، مثل رقم طلب البوت).')
+        _data_dir(data)
+    templates=Path(templates)
+    missing=[t for t in RECIPES['lmd']['templates'] if not (templates/t).is_file()]
+    if missing:
+        raise Refused('قوالب ناقصة: '+'، '.join(missing))
+    out=Path(out)
+    if out.exists() and any(out.iterdir()):
+        raise Refused(f'مجلد الإخراج مو فارغ: {out}')
+    digest=_file_hash(path)
+    try:
+        facts=lmd.extract(lmd.read_text(path))
+    except lmd.NotLmd as exc:
+        raise Refused('الوثيقة مو نموذج LMD؛ تحتاج دراسة وبناء من Claude.') from exc
+    if _file_hash(path)!=digest:
+        raise Refused('source_changed_during_read')
+    cfg['draft']=True
+    result=lmd.build(facts,cfg,templates,out)
+    numbered=[n for n in lmd.NUMBERED if (out/f'{n}.docx').is_file()]
+    own=[n for n in numbered if not n.startswith('2_')]
+    outgoing={}
+    if official:
+        nums=reserve_numbers(data,len(own),'حزمة '+facts['number'],facts.get('entity',''),facts['number'],company)
+        outgoing=dict(zip(own,nums))
+        if '2_جدول_مطابقة_المواصفات' in numbered:
+            outgoing['2_جدول_مطابقة_المواصفات']=outgoing['1_عرض_فني']
+        for name in numbered:
+            _apply_numbers(out/f'{name}.docx',outgoing[name])
+    result['outgoing']=outgoing
+    if pdf:
+        result['pdf']=str(lmd.to_pdf(out))
+    manifest={'schema_version':1,'recipe_id':'lmd','mode':'official' if official else 'draft',
+              'built_at':dt.datetime.now().isoformat(timespec='seconds'),
+              'source':{'name':path.name,'sha256':digest},'tender':{'number':facts['number'],
+              'entity':facts.get('entity'),'title':facts.get('title'),'closing':facts.get('closing')},
+              'manager_decision':decision.strip() if official else None,
+              'outgoing':outgoing,'total':result['total'],'words':result['words'],
+              'files':{p.name:_file_hash(p) for p in sorted(out.rglob('*')) if p.is_file()}}
+    (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=1),encoding='utf-8')
+    if archive and official:
+        import factory
+        root=factory.Data(str(_data_dir(data))).archive_root()
+        if not root:
+            result['archive']=None
+            result.setdefault('warnings',[]).append('ما لكيت مجلد الأرشيف؛ الحزمة بقت بمجلد الإخراج.')
+        else:
+            name=re.sub(r'[\\/:*?"<>|]','-',f'{facts["number"].replace("/","-")} - {facts.get("title","")[:60]}')
+            dest=Path(root)/'03_مناقصات_مقدمة'/name/('الحزمة '+dt.date.today().isoformat())
+            if dest.exists():
+                raise Refused(f'مجلد الأرشيف موجود: {dest}')
+            shutil.copytree(out,dest)
+            result['archive']=str(dest)
+    result['mode']=manifest['mode']
+    return result
+
 def main(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['study'])
-    parser.add_argument('source')
-    parser.add_argument('--sha256')
+    parser=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub=parser.add_subparsers(dest='action',required=True)
+    sub.add_parser('recipes')
+    st=sub.add_parser('study')
+    st.add_argument('source')
+    st.add_argument('--sha256')
+    st.add_argument('--json',help='يحفظ الدراسة JSON بهذا المسار')
+    bd=sub.add_parser('build')
+    bd.add_argument('source')
+    bd.add_argument('--config',required=True)
+    bd.add_argument('--templates',required=True)
+    bd.add_argument('--out',required=True)
+    bd.add_argument('--official',action='store_true')
+    bd.add_argument('--decision')
+    bd.add_argument('--data',default=os.environ.get('AQSA_FACTORY_DATA',''))
+    bd.add_argument('--company',default=COMPANY)
+    bd.add_argument('--pdf',action='store_true')
+    bd.add_argument('--archive',action='store_true')
+    p4=sub.add_parser('part4',help='المقاولات: الجزء الرابع/كلفة/جدول كميات من طلب xlsx (بلا رقم صادر)')
+    p4.add_argument('request')
+    p4.add_argument('--data',default=os.environ.get('AQSA_FACTORY_DATA',''))
+    p4.add_argument('--out',default='')
     args=parser.parse_args(argv)
     try:
-        result=study(args.source,expected_sha256=args.sha256)
+        if args.action=='recipes':
+            result=recipes()
+        elif args.action=='part4':
+            import tools
+            result=tools.run(args.request,str(_data_dir(args.data)),args.out or None)
+            if not result.get('ok'):
+                raise Refused('الملف مو طلب جزء رابع أو كلفة أو جدول كميات.')
+        elif args.action=='study':
+            result=study(args.source,expected_sha256=args.sha256)
+            if args.json:
+                Path(args.json).write_text(json.dumps(result,ensure_ascii=False,indent=1),encoding='utf-8')
+        else:
+            result=build(args.source,args.config,args.templates,args.out,official=args.official,
+                         decision=args.decision,data=args.data,pdf=args.pdf,archive=args.archive,
+                         company=args.company)
     except (OSError,ValueError) as exc:
         print(json.dumps({'status':'failed','error':str(exc)},ensure_ascii=False))
         return 2

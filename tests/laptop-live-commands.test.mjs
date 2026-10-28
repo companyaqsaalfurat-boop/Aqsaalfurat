@@ -189,18 +189,3 @@ test('without laptop_command in AQSA_DEVICE_OPS nothing is queued and the reason
  const site=await k.call('/office/cmd',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pin:'owner-pin-test',cmd:'lock'})});
  assert.equal(site.status,503);
 });
-
-test('owner submits fingerprinted inbox study via signed queue; manager and legacy queue cannot',async t=>{
- const k=setup();t.after(()=>k.done());
- const payload={op:'tender_study',args:{file_ref:'a'.repeat(32),sha256:'b'.repeat(64)}};
- const submit=pin=>k.call('/office/pc',{method:'POST',headers:{'X-Office-Pin':pin,'content-type':'application/json'},body:JSON.stringify(payload)});
- assert.equal((await submit('manager-pin-test')).status,403);
- const r=await submit('owner-pin-test');assert.equal(r.status,200);
- const queued=await r.json();assert.equal(queued.ok,true);
- const {job,lease}=await k.claimAck();assert.deepEqual(job.params,payload);
- const data={status:'unsupported_or_unreadable',authorized_to_build:false};
- assert.equal((await k.device('result',{...lease,state:'completed',result:{op:'tender_study',data}})).status,200);
- const view=await k.call('/office/pc?id='+queued.id,{headers:{'X-Office-Pin':'owner-pin-test'}});
- assert.deepEqual((await view.json()).data,data);
- assert.equal(await k.kv.get('queue'),null);
-});

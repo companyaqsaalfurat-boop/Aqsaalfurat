@@ -2,7 +2,6 @@ import './finish-file.mjs';
 import {mountDriveBrowser} from './drive-browser.mjs';
 import {fileProblem,sendOfficeFile,MAX_FILE_BYTES} from './file-workflow.mjs';
 import {documentProblem,documentFingerprint,makeRoundtripRecord,roundtripComparison,roundtripReceipt} from './document-roundtrip.mjs';
-import {studyReference,queueStudy} from './tender-study-flow.mjs';
 const $=id=>document.getElementById(id);
 const pin=$('officePin'),state=$('sessionNotice'),feedback=$('feedback');
 let authenticated=false,busy=false;
@@ -43,20 +42,8 @@ function paintReceipts(){
  for(const item of recent.slice().reverse()){
   const li=document.createElement('li');
   const label=document.createElement('span');
-  label.textContent=`${item.mode==='printfile'?'🖨️ طباعة':item.mode==='tender_study'?'📋 دراسة':'📥 مراجعة'} — ${item.name} — ${item.status}`;
-  li.append(label);
-  if(item.receipt&&!item.studyQueued){
-   const button=document.createElement('button');button.type='button';button.textContent='ادرس المناقصة';
-   button.disabled=busy;button.addEventListener('click',async()=>{
-    if(busy)return;busy=true;button.disabled=true;
-    try{const result=await queueStudy(item.receipt,officeApi);item.studyQueued=true;
-     recent.push({id:result.id,mode:'tender_study',name:item.name,status:'بالطابور، افحص الحالة لاحقاً'});
-     status('انطلبت الدراسة على اللابتوب. قرار المدير مطلوب قبل بناء أي حزمة.');
-    }catch(e){status('تعذر طلب الدراسة: '+e.message,true);}finally{busy=false;paintReceipts();}
-   });li.append(button);
-  }
-  if(item.studyText){const pre=document.createElement('pre');pre.textContent=item.studyText;li.append(pre);}
-  ul.append(li);
+  label.textContent=`${item.mode==='printfile'?'🖨️ طباعة':'📥 مراجعة'} — ${item.name} — ${item.status}`;
+  li.append(label);ul.append(li);
  }
 }
 async function refreshJobs(){
@@ -66,17 +53,9 @@ async function refreshJobs(){
   try{
    const answer=await officeApi(`/office/pc?id=${encodeURIComponent(item.id)}`);
    if(answer.pending)item.status='بعدها قيد المعالجة: '+(answer.state||'بانتظار الجهاز');
-   else if(answer.ok===true){
-    if(item.mode==='tender_study'){
-     item.status=answer.data?.status==='human_review_required'?'الدراسة جاهزة للمراجعة؛ قرار المدير مطلوب.':
-      'الملف غير مقروء أو نموذجه غير مدعوم؛ يحتاج مراجعة بشرية.';
-     item.studyText=typeof answer.data?.study_text==='string'?answer.data.study_text:'';
-    }else if(item.mode==='inboxfile'){
-     const ref=studyReference(item.name,answer.data);
-     item.receipt=ref?answer.data:null;
-     item.status='وكيل Windows أكّد انتهاء استلام الملف.';
-    }else item.status='وكيل Windows أكّد انتهاء أمر الطباعة؛ تحقق من طابور الطابعة والورق.';
-   }
+   else if(answer.ok===true)item.status=item.mode==='printfile'?
+    'وكيل Windows أكّد انتهاء أمر الطباعة؛ تحقق من طابور الطابعة والورق.':
+    'وكيل Windows أكّد انتهاء استلام الملف.';
    else item.status='فشل التنفيذ: '+(answer.error||'راجع لابتوب Windows');
   }catch(e){item.status='تعذر فحص الحالة: '+e.message;}
  }

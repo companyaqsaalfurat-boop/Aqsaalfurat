@@ -108,3 +108,94 @@ class MissingConditions(unittest.TestCase):
    self.assertIsNone(result['tender']['manufacturer_auth'])
   self.assertIsNone(result['tender']['payment'])
   self.assertNotIn('ضريبة 2.7%',result['study_text'])
+
+def _company_data(root,next_number=243,skip=()):
+ import json
+ (root/'الشركات.json').write_text(json.dumps({'أقصى الفرات':{'الرقم_التالي':next_number,'أرقام_متخطاة':list(skip)}},ensure_ascii=False),encoding='utf-8')
+ return root
+
+def _numbered_docx(path):
+ import zipfile
+ with zipfile.ZipFile(path,'w') as z:
+  z.writestr('word/document.xml','<w:document><w:t>العدد: مسودة</w:t></w:document>')
+
+def _fake_lmd_build(f,cfg,templates,out):
+ out=Path(out);out.mkdir(parents=True,exist_ok=True)
+ assert cfg['draft'] is True and 'outgoing_start' not in cfg
+ for name in engine.lmd.NUMBERED:
+  _numbered_docx(out/f'{name}.docx')
+ return {'total':100,'words':'مائة دينار','unit_prices':[1]}
+
+class Numbers(unittest.TestCase):
+ def test_reserve_skips_listed_numbers_advances_counter_and_logs(self):
+  import json
+  from openpyxl import load_workbook
+  with tempfile.TemporaryDirectory() as temp:
+   root=_company_data(Path(temp),243,[244])
+   self.assertEqual(engine.reserve_numbers(root,3,'حزمة X','جهة','DI/X'),[243,245,246])
+   self.assertEqual(json.loads((root/'الشركات.json').read_text(encoding='utf-8'))['أقصى الفرات']['الرقم_التالي'],247)
+   rows=list(load_workbook(root/'سجل الصادر.xlsx').worksheets[0].values)
+   self.assertEqual([r[1] for r in rows[1:]],[243,245,246])
+   self.assertFalse((root/'الشركات.json.lock').exists())
+ def test_fresh_lock_blocks_and_stale_lock_is_cleared(self):
+  with tempfile.TemporaryDirectory() as temp:
+   root=_company_data(Path(temp))
+   lock=root/'الشركات.json.lock';lock.write_text('1')
+   with patch.object(engine.time,'sleep'):
+    with self.assertRaises(engine.Refused):
+     engine.reserve_numbers(root,1,'x')
+   import os
+   os.utime(lock,(0,0))
+   self.assertEqual(engine.reserve_numbers(root,1,'x'),[243])
+ def test_missing_company_file_refused(self):
+  with tempfile.TemporaryDirectory() as temp:
+   with self.assertRaises(engine.Refused):
+    engine.reserve_numbers(Path(temp),1,'x')
+
+class BuildGate(unittest.TestCase):
+ def setUp(self):
+  self.temp=tempfile.TemporaryDirectory();root=Path(self.temp.name)
+  self.source=root/'docs.pdf';self.source.write_bytes(b'%PDF-1.4\nx')
+  self.tpl=root/'tpl';self.tpl.mkdir()
+  for name in engine.RECIPES['lmd']['templates']:
+   (self.tpl/name).write_bytes(b'')
+  (root/'data').mkdir();self.data=_company_data(root/'data')
+  self.cfg={'date':'28/10/2026'}
+ def tearDown(self): self.temp.cleanup()
+ def run_build(self,out,**kw):
+  with patch.object(engine.lmd,'read_text',return_value=SAMPLE),patch.object(engine.lmd,'build',side_effect=_fake_lmd_build):
+   return engine.build(self.source,self.cfg,self.tpl,out,data=self.data,**kw)
+ def test_official_needs_manager_decision_and_reserves_nothing_without_it(self):
+  import json
+  with self.assertRaises(engine.Refused):
+   self.run_build(Path(self.temp.name)/'o',official=True)
+  self.assertEqual(json.loads((self.data/'الشركات.json').read_text(encoding='utf-8'))['أقصى الفرات']['الرقم_التالي'],243)
+ def test_fixed_outgoing_start_and_missing_templates_and_dirty_output_refused(self):
+  self.cfg['outgoing_start']=300
+  with self.assertRaises(engine.Refused):self.run_build(Path(self.temp.name)/'a')
+  del self.cfg['outgoing_start']
+  (self.tpl/'6_عرض_تجاري.docx').unlink()
+  with self.assertRaises(engine.Refused):self.run_build(Path(self.temp.name)/'b')
+  (self.tpl/'6_عرض_تجاري.docx').write_bytes(b'')
+  dirty=Path(self.temp.name)/'c';dirty.mkdir();(dirty/'old.docx').write_bytes(b'')
+  with self.assertRaises(engine.Refused):self.run_build(dirty)
+ def test_draft_keeps_draft_marker_and_reserves_no_numbers(self):
+  import json,zipfile
+  out=Path(self.temp.name)/'d'
+  result=self.run_build(out)
+  self.assertEqual(result['mode'],'draft');self.assertEqual(result['outgoing'],{})
+  self.assertIn('العدد: مسودة',zipfile.ZipFile(out/'1_عرض_فني.docx').read('word/document.xml').decode())
+  self.assertEqual(json.loads((self.data/'الشركات.json').read_text(encoding='utf-8'))['أقصى الفرات']['الرقم_التالي'],243)
+  self.assertIsNone(json.loads((out/'manifest.json').read_text(encoding='utf-8'))['manager_decision'])
+ def test_official_numbers_books_in_package_order(self):
+  import json,zipfile
+  out=Path(self.temp.name)/'o'
+  result=self.run_build(out,official=True,decision='R261028-001 ندخل')
+  self.assertEqual(result['outgoing']['1_عرض_فني'],243)
+  self.assertEqual(result['outgoing']['2_جدول_مطابقة_المواصفات'],243)
+  self.assertEqual(result['outgoing']['8_العمل_المماثل'],248)
+  xml=zipfile.ZipFile(out/'3_تعهد.docx').read('word/document.xml').decode()
+  self.assertIn('العدد: 244',xml);self.assertNotIn('مسودة',xml)
+  manifest=json.loads((out/'manifest.json').read_text(encoding='utf-8'))
+  self.assertEqual(manifest['mode'],'official');self.assertEqual(manifest['manager_decision'],'R261028-001 ندخل')
+  self.assertEqual(json.loads((self.data/'الشركات.json').read_text(encoding='utf-8'))['أقصى الفرات']['الرقم_التالي'],249)

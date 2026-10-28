@@ -23,6 +23,9 @@ from tafqit import tafqit  # noqa: E402
 FACTS = HERE / 'data' / 'aqsa_facts.json'
 REF_PRICES = HERE / 'data' / 'lmd_reference_prices.json'
 BIDI = dict.fromkeys(map(ord, '‎‏‪‫‬‭‮⁦⁧⁨⁩'))
+DRAFT_NUMBER = 'مسودة'
+NUMBERED = ['1_عرض_فني', '2_جدول_مطابقة_المواصفات', '3_تعهد', '4_تعهد_هوية_الشركة', '5_معلومات_الشركة',
+            '6_عرض_تجاري', '8_العمل_المماثل']
 
 
 class NotLmd(Exception):
@@ -469,8 +472,7 @@ def build(f, cfg, templates, out):
 
     # المربعات والترويسات + أرقام الصادر
     n0 = cfg.get('outgoing_start')
-    order = ['1_عرض_فني', '2_جدول_مطابقة_المواصفات', '3_تعهد', '4_تعهد_هوية_الشركة', '5_معلومات_الشركة',
-             '6_عرض_تجاري', '8_العمل_المماثل']
+    order = NUMBERED
     nums = {}
     if n0:
         k = n0
@@ -480,6 +482,9 @@ def build(f, cfg, templates, out):
                 continue
             nums[name] = k
             k += 1
+    elif cfg.get('draft'):
+        # مسودة: رقم القالب القديم ما يبقى، و«مسودة» مكانه لحد ما ينحجز رقم رسمي
+        nums = dict.fromkeys(order, DRAFT_NUMBER)
     xml_common += [('[07716428069]', f'[{co["rep_phones"]}]')]
     for p in sorted(out.glob('*.docx')):
         _xml_numbers(p, xml_common, nums.get(p.stem))

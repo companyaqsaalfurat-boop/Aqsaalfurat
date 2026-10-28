@@ -184,7 +184,7 @@ function Save-ReviewInboxFile($c) {
     $stored = Get-Item -LiteralPath $target -ErrorAction Stop
     $digest = (Get-FileHash -LiteralPath $target -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
     Report ('📥 وصل ملف للمراجعة بدون طباعة: ' + $name) $c.chat
-    return @{ saved = $true; file_ref = $unique; bytes = [long]$stored.Length; sha256 = $digest; printed = $false }
+    return @{ saved = $true; bytes = [long]$stored.Length; sha256 = $digest; printed = $false }
   } catch {
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue }
@@ -421,23 +421,6 @@ function Pc-Op($c) {
       return @{ path = $dst; backup = $old; app = $app }
     }
     'print' { $p = Allowed-Path $a.path; Print-File $p; return @{ printed = $p } }
-    'tender_study' {
-      $ref = "$($a.file_ref)"; $expected = "$($a.sha256)"
-      if ($ref -notmatch '^[a-f0-9]{32}$' -or $expected -notmatch '^[a-f0-9]{64}$') { throw 'مرجع ملف المناقصة غير صالح' }
-      $foundFiles = @(Get-ChildItem -LiteralPath $inboxDir -File -Filter ($ref + '-*.pdf') -ErrorAction Stop)
-      if ($foundFiles.Count -ne 1) { throw 'ملف المناقصة غير موجود أو غير فريد بوارد المراجعة' }
-      $p = $foundFiles[0].FullName
-      if ($foundFiles[0].Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'ملف المناقصة رابط غير مسموح' }
-      if ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'بصمة ملف المناقصة تغيّرت' }
-      $engine = Join-Path $dir 'factory\tender_engine.py'
-      if (-not $python -or -not (Test-Path -LiteralPath $engine)) { throw 'محرك دراسة المناقصة أو Python مو منصّب' }
-      $env:PYTHONIOENCODING = 'utf-8'
-      $lines = & $python $engine 'study' $p '--sha256' $expected 2>&1 | ForEach-Object { "$_" }
-      if ($LASTEXITCODE -ne 0) { throw 'تعذرت قراءة المناقصة؛ تأكد من ملف PDF ومكتبات اللابتوب' }
-      $last = @($lines | Where-Object { $_ -like '{*' } | Select-Object -Last 1)
-      if ($last.Count -ne 1) { throw 'محرك الدراسة ما رجّع نتيجة صالحة' }
-      try { return ($last[0] | ConvertFrom-Json -ErrorAction Stop) } catch { throw 'نتيجة دراسة المناقصة غير صالحة' }
-    }
     'tender' {
       if ($a.b64) {
         $job = Join-Path $env:TEMP ('aqsa-job-' + $c.id + '.xlsx')
@@ -951,7 +934,7 @@ $LiveSideEffect = @('draft_tender_request', 'laptop_command')
 $LiveNeedsStart = @('draft_tender_request')   # مسودة الحزمة تتأكد من قرار المدير قبل ما تبدي
 # أوامر المكتبة (laptop_command): نفس دوال البرنامج اللي چان ينفّذها الطابور القديم، بأسماء ثابتة بس.
 # الوسيط يتأكد من القيم، وهنا كل مسار يمر على Allowed-Path. ماكو أمر حر.
-$LivePcOps = @('roots', 'ls', 'find', 'get', 'put', 'mkdir', 'copy', 'pdf', 'print', 'tender', 'tender_study', 'check', 'docs', 'status', 'printers', 'log', 'zip', 'office',
+$LivePcOps = @('roots', 'ls', 'find', 'get', 'put', 'mkdir', 'copy', 'pdf', 'print', 'tender', 'check', 'docs', 'status', 'printers', 'log', 'zip', 'office',
   'install', 'default_printer', 'clear_queue', 'close_word', 'screenshot', 'wake_time', 'open_url', 'update')
 $LiveButtons = @{ print_test = 'print'; shutdown = 'shutdown'; restart = 'restart'; sleep = 'sleep'; lock = 'lock'; text = 'text'
   printfile = 'printfile'; inboxfile = 'inboxfile'; printpath = 'printpath'; voice = 'voice'; volup = 'volup'; voldown = 'voldown'; volmute = 'volmute'

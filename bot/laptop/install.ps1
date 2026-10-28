@@ -89,16 +89,6 @@ if ($py) {
   $fdst = Join-Path $dir 'factory'
   New-Item -ItemType Directory -Force -Path $fdst | Out-Null
   Copy-Item -Path (Join-Path $PSScriptRoot 'factory\*.py') -Destination $fdst -Force
-  # بيانات المحرك المرجعية جزء من الحزمة؛ لا نستبدل أي نسخة موجودة على الجهاز.
-  $factoryDataSrc = Join-Path $PSScriptRoot 'factory\data'
-  $factoryDataDst = Join-Path $fdst 'data'
-  if (Test-Path -LiteralPath $factoryDataSrc) {
-    New-Item -ItemType Directory -Force -Path $factoryDataDst | Out-Null
-    Get-ChildItem -LiteralPath $factoryDataSrc -Filter '*.json' -File | ForEach-Object {
-      $target = Join-Path $factoryDataDst $_.Name
-      if (-not (Test-Path -LiteralPath $target)) { Copy-Item -LiteralPath $_.FullName -Destination $target }
-    }
-  }
   New-Item -ItemType Directory -Force -Path $data | Out-Null
   $env:PYTHONIOENCODING = 'utf-8'
   $seed = & $py -c "import sys; sys.path.insert(0, r'$fdst'); import seed; print(seed.create(r'$data'))" 2>&1

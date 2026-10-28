@@ -43,7 +43,6 @@ export const LAPTOP_COMMANDS = Object.freeze({
  // library (Claude, Codex, the site)
  roots:{},ls:{path:PATH},find:{path:PATH,pattern:T0(120)},get:{path:PATH},put:{path:PATH,file:FILE,size:NUM},mkdir:{path:PATH},
  copy:{from:PATH,to:PATH},pdf:{path:PATH,out:PATH0},print:{path:PATH},tender:{path:PATH0,file:FILE0,name:T0(120),dry:BOOL,quiet:BOOL,size:NUM,chat:CHAT},
- tender_study:{file_ref:'hex32',sha256:'hex64'},
  check:{path:PATH},docs:{days:NUM},status:{},printers:{},log:{lines:NUM},zip:{path:PATH,out:PATH0},office:'office',
  // sensitive: only after the owner taps ✅ in Telegram
  install:{name:T(40)},default_printer:{name:T(120)},clear_queue:{},close_word:{},screenshot:{},
@@ -88,7 +87,6 @@ function laptopArgs(op,args){
   else if(kind==='url'){if(typeof v!=='string'||v.length>1000||!/^https?:\/\/[^\s]+$/i.test(v))throw new ApiError('INVALID_URL');out[k]=v;}
   else if(kind==='version'){if(typeof v!=='string'||!/^\d+(\.\d+){1,3}$/.test(v))throw new ApiError('INVALID_SCHEMA');out[k]=v;}
   else if(kind==='hex64'){if(typeof v!=='string'||!/^[a-f0-9]{64}$/i.test(v))throw new ApiError('INVALID_HASH');out[k]=v.toLowerCase();}
-  else if(kind==='hex32'){if(typeof v!=='string'||!/^[a-f0-9]{32}$/i.test(v))throw new ApiError('INVALID_ID');out[k]=v.toLowerCase();}
   else out[k]=text(v,Number(kind.split(':')[1]));
  }
  for(const [k,kind] of Object.entries(spec))if(!kind.endsWith('?')&&!/^text\?:/.test(kind)&&out[k]===undefined)throw new ApiError('INVALID_SCHEMA');
