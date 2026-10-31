@@ -32,7 +32,7 @@ const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', 
  * Cron Trigger (Settings → Triggers → Cron Triggers): كل 5 دقايق (اختار Every 5 minutes)
  *   كل نص ساعة يسحب المناقصات المفتوحة من منصة الإعلانات الموحدة itp.iq، ويصنّفها بالمحافظة،
  *   ويخزنها بـ KV للموقع. المناقصات الجديدة بالمحافظات الخمس توصل لصاحب البوت برسالة وحدة
- *   (ITP_ALERTS = 0 بالمتغيرات يطفيها).
+ *   (ITP_ALERTS = 0 بالمتغيرات يطفيها). ونفس التنبيه يوصل للمدير عبر notify مال Apps Script (ITP_ALERTS_MANAGER = 0 يطفيه).
  *   كل 5 دقايق يفحص: إذا اللابتوب ما دز نبضة 10 دقايق، رسالة «🔴 انقطع» لصاحب البوت (مرة وحدة)،
  *   ولما يرجع يدز نبضة، رسالة «🟢 رجع».
  *
@@ -962,8 +962,26 @@ async function alertNewItp(env, items) {
   fresh.sort((a, b) => order(a) - order(b));
   const lines = fresh.slice(0, 15).map(t => '• ' + t.gov + ' | ' + t.title.slice(0, 90) + '\n  ' + t.entity.slice(0, 70) +
     (t.cost ? ' | ' + Number(t.cost).toLocaleString('en-US') : '') + ' | غلق ' + t.close.slice(0, 10) + '\n  https://itp.iq/BUSINESS/tenders/' + t.id);
-  await tellOwner(env, '📢 مناقصات جديدة بالمنصة (' + fresh.length + '):\n\n' + lines.join('\n') +
-    (fresh.length > 15 ? '\n\n…والباقي بالموقع' : ''));
+  const text = '📢 مناقصات جديدة بالمنصة (' + fresh.length + '):\n\n' + lines.join('\n') +
+    (fresh.length > 15 ? '\n\n…والباقي بالموقع' : '');
+  await tellOwner(env, text);
+  // المدير ياخذ نفس التنبيه (طلب حارث 2026-10-31). الوسيط ما يعرف رقم المدير، فيمر بـ notify مال Apps Script.
+  // ITP_ALERTS_MANAGER=0 يطفيه.
+  if (env.ITP_ALERTS_MANAGER !== '0') await tellManagerViaBot(env, text);
+}
+
+/** رسالة للمدير عبر Apps Script (notify → MANAGER_ID بـ Script Properties). نص عادي، فنهرّب HTML. */
+async function tellManagerViaBot(env, text) {
+  if (!env.API_KEY || !env.GAS_URL) return;
+  const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  try {
+    await fetch(env.GAS_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'notify', target: 'manager', text: safe, api_key: env.API_KEY })
+    });
+  } catch (e) {
+    console.log('manager alert', e);
+  }
 }
 
 async function itpData(env, fresh) {
