@@ -12,6 +12,7 @@
   bridge.py upload <id> <file>...             يرفع ملفات النتائج لمجلد "النتائج"
   bridge.py deliver <id> [--manager] [--msg النص]
   bridge.py notify <manager|all|chat_id> <text>
+  bridge.py sendfile <manager|owner> <file>... [--msg النص]   ملف مباشرة بدون طلب (دراسة، تقرير)
   bridge.py tenders <file.json> [--push manager|all]   يحدّث مناقصات اليوم (JSON فيه tenders وbrief)
   bridge.py tenders-list
 
@@ -363,6 +364,17 @@ def main(argv):
         out = call({"action": "deliver", "id": args[0], "message": msg, "to_manager": manager})
     elif cmd == "notify":
         out = call({"action": "notify", "target": args[0], "text": " ".join(args[1:])})
+    elif cmd == "sendfile":
+        msg = option(args, "--msg")
+        target, paths = args[0], args[1:]
+        out = []
+        for i, p in enumerate(paths):
+            ext = os.path.splitext(p)[1].lower()
+            mime = MIME.get(ext) or mimetypes.guess_type(p)[0] or "application/octet-stream"
+            with open(p, "rb") as fh:
+                b64 = base64.b64encode(fh.read()).decode("ascii")
+            out.append(call({"action": "sendfile", "target": target, "name": os.path.basename(p), "mime": mime,
+                             "b64": b64, "caption": msg if i == 0 and msg else ""}))
     elif cmd == "tenders":
         push = option(args, "--push")
         with open(args[0], encoding="utf-8") as fh:
