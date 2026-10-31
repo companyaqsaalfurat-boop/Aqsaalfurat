@@ -57,6 +57,7 @@ python3 bridge.py update <id> "قيد العمل" --notify
 python3 bridge.py upload <id> out/*.pdf out/*.docx
 python3 bridge.py deliver <id> --manager --msg "..."
 python3 bridge.py notify manager "نص"
+python3 bridge.py sendfile manager دراسة.pdf --msg "..."   # ملف مباشرة بدون طلب (دراسة، تقرير)؛ manager أو owner بس
 python3 bridge.py tenders today.json --push manager
 python3 bridge.py tenders-list
 ```

@@ -7,6 +7,7 @@
  *   upload   {id, name, mime, b64}           → يحفظ ملف نتيجة بمجلد "النتائج"
  *   deliver  {id, message, to_manager?}      → يرسل ملفات النتائج لمقدم الطلب، وللمدير بأزرار الطباعة
  *   notify   {target, text}                  → رسالة: "manager" أو "all" أو chat_id
+ *   sendfile {target, name, mime, b64, caption?} → ملف مباشرة بدون طلب (دراسة، تقرير): "manager" أو "owner" بس
  *   tenders_sync {tenders, brief?, push?}    → يحدّث قائمة المناقصات اليومية، وpush = "manager" أو "all" يرسل النشرة
  *   tenders_list {}                          → قائمة المناقصات بالجدول
  */
@@ -78,6 +79,19 @@ function handleApi_(d) {
       targets = targets.filter(function (t, i, a) { return t && a.indexOf(t) === i; });
       targets.forEach(function (t) { send_(t, d.text); });
       return { sent: targets.length };
+    }
+
+    case 'sendfile': {
+      const to = { manager: prop_('MANAGER_ID'), owner: prop_('OWNER_ID') }[d.target];
+      if (!to) throw new Error('sendfile للمدير أو صاحب البوت بس');
+      const blob = Utilities.newBlob(Utilities.base64Decode(d.b64), d.mime || 'application/octet-stream', d.name);
+      const payload = { chat_id: String(to), document: blob };
+      if (d.caption) payload.caption = String(d.caption).slice(0, 1000);
+      const res = JSON.parse(UrlFetchApp.fetch(tgUrl_('sendDocument'), {
+        method: 'post', payload: payload, muteHttpExceptions: true
+      }).getContentText() || '{}');
+      if (!res.ok) throw new Error('تلغرام رفض الملف: ' + (res.description || ''));
+      return { sent: 1, name: d.name };
     }
 
     case 'tenders_sync': {
