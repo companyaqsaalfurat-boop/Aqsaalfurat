@@ -942,7 +942,7 @@ async function syncItp(env, force) {
     if (x.status !== 'Published') continue;
     const item = slimItp(x, govOf(x));
     if (env.ITP_RATING_ENABLED === '1') {
-      item.rating = rateTender(item, ITP_FACTS, {cap:env.AQSA_GRADE_CAP_IQD, skip:skip || []});
+      item.rating = rateTender(item, ITP_FACTS, {cap:env.AQSA_GRADE_CAP_IQD, skip:skip || [], interestOnly:true});
       if (!skip && item.rating.color === 'green') item.rating = {color:'yellow', reasons:['قائمة المستبعد غير متوفرة']};
     }
     items.push(item);

@@ -56,3 +56,11 @@ test('a non-IQD estimate is unknown until converted',()=>{
  const r=rateTender({gov:'بغداد',cost:500,cur:'USD'}, {}, cfg);
  assert.equal(r.color,'yellow');assert.ok(r.reasons.includes('عملة الكلفة تحتاج تحويل للدينار'));
 });
+
+test('construction and electrical interests reject known unrelated categories and flag unclear subjects',()=>{
+ const interest={...cfg,interestOnly:true};
+ assert.equal(rateTender({gov:'كركوك',title:'تجهيز كيبلات كهربائية',cost:500}, {}, interest).color,'green');
+ assert.equal(rateTender({gov:'نينوى',title:'إنشاء مدرسة',cost:500}, {}, interest).color,'green');
+ assert.equal(rateTender({gov:'بغداد',title:'تجهيز مواد غذائية',cost:500}, {}, interest).color,'red');
+ assert.equal(rateTender({gov:'بغداد',title:'تجهيز مواد عامة',cost:500}, {}, interest).color,'yellow');
+});
