@@ -223,7 +223,7 @@ mustFind_ (bot.mjs `mustFind`) · handleApi_ (api.mjs `handleApi`) · handleOwne
 
 ## 9. ترتيب الشغل (من البطاقة) — كله خلص (2026-11-04)
 1. ✅ هذا الجرد.
-2. ✅ migration `bot/cloudflare/aqsa-executor/aqsa_executor_005_bot_requests_REVIEW_ONLY.sql` (للمراجعة، **ما انطبق**).
+2. ✅ migration `bot/cloudflare/aqsa-executor/aqsa_executor_005_bot_requests_REVIEW_ONLY.sql` (**انطبق على `suhail-live` يوم 2026-11-04 بموافقة حارث**: جدولين فارغين و3 فهارس).
 3. ✅ وحدة `bot/cloudflare/aqsa-bot/` (bot، search، tenders، office، admin، api، store، drive، telegram، backup). المجموعات 3.1 → 3.9 كلها، وفحوصها `tests/bot-*.test.mjs` بتحديثات تلغرام وهمية.
 4. ✅ باب الدرايف `bot/apps-script-drive/Gate.gs`. ينحط **ويه** البوت القديم بنفس `bot/single/Code.gs` (حتى الرجوع يبقى يشتغل)، والوسيط يناديه على نفس `GAS_URL`. ولحاله: `bot/single/DriveGate.gs` (لمّا يتقاعد القديم).
 5. ✅ `bridge.py`: `BOT_VIA=worker` بالبيئة = نفس الأوامر التسعة تروح لـ `<الوسيط>/bot/api`. بدونه = Apps Script مثل هسة.
@@ -236,7 +236,7 @@ mustFind_ (bot.mjs `mustFind`) · handleApi_ (api.mjs `handleApi`) · handleOwne
 
 1. **ادمج طلب الدمج.** الوسيط ينشر لحاله، والعلم مطفي فما يتغير شي.
 2. **الصق `bot/single/Code.gs` بـ Apps Script (آخر لصقة):** افتح المشروع ← امسح كل اللي بـ Code.gs ← الصق الجديد ← Deploy ← Manage deployments ← ✏️ ← Version: New version ← Deploy. (نفس الرابط ما يتغير.) هذا يضيف باب الدرايف بس، والبوت يبقى نفسه.
-3. **وافق بالمحادثة على الـ migration:** «طبّق 005». (أنا أطبّقه على `suhail-live` بس بعد ما تگول.)
+3. ✅ (انسوّت 2026-11-04) **وافق بالمحادثة على الـ migration:** «طبّق 005». (أنا أطبّقه على `suhail-live` بس بعد ما تگول.)
 4. **وافق على النقل:** «انقل الطلبات». أشغّل `bot_migrate_to_d1.py`، أدزلك الخلاصة (كم طلب وكم مفتوح)، وبعد ما توافق أطبّق `requests.sql` و`kv.json`.
 5. **شيل مشغّل النشرة من Apps Script** حتى ما توصل مرتين: Apps Script ← Triggers (⏰) ← `dailyTenderBrief` ← 🗑️ (وإذا اكو مشغّل `cleanTemp` شيله هم، الوسيط صار ينظّف «مؤقت» كل يوم).
 6. **فعّل:** «فعّل البوت بالوسيط». أفتح طلب دمج سطر واحد (`"BOT_IN_WORKER": "1"` بـ `wrangler.jsonc`)، وإنت تدمجه.
