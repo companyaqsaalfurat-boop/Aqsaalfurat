@@ -7532,6 +7532,7 @@ export default {
 
   // Cron Trigger (Settings → Triggers → Cron: */5 * * * *): ينبّه صاحب البوت إذا اللابتوب انقطع
   async scheduled(event, env, ctx) {
+    if (env.AQSA_HEALTH_ENABLED === '1' && env.OFFICE_KV) ctx.waitUntil(env.OFFICE_KV.put('health:cron', String(Date.now())));
     ctx.waitUntil(checkLaptop(env));
     ctx.waitUntil(syncItp(env, false).catch(e => console.log('itp sync failed', e)));
   }
