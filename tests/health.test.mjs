@@ -26,3 +26,8 @@ test('health route rejects director and CODEX_KEY but allows owner and PC_KEY', 
  assert.equal((await healthRoute(req('pc-demo-key'),env,async()=>{throw Error()})).status,200);
  assert.equal((await healthRoute(req(),env,async()=>({role:'owner'}))).status,200);
 });
+test('health navigation is visible to owner only', async () => {
+ const {appPages}=await import('../bot/cloudflare/suhail-app/src/commands.mjs');
+ assert.ok(appPages('owner').some(x=>x.href==='/suhail-app/health.html'));
+ assert.ok(!appPages('director').some(x=>x.href==='/suhail-app/health.html'));
+});

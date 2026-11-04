@@ -67,8 +67,9 @@ export const APP_PAGES=Object.freeze([
  {label:'📥 طلبات البوت',page:'requests',owner:true},
  {label:'🏢 المكتب 3D',page:'office',owner:true},
  {label:'📈 التقارير',page:'reports',owner:true},
- {label:'⚙️ حالة النظام',page:'settings',owner:true}
+ {label:'⚙️ حالة النظام',page:'settings',owner:true},
+ {label:'🩺 فحص المنظومة',href:'/suhail-app/health.html',owner:true}
 ]);
 export function appPages(role){
- return APP_PAGES.filter(p=>role==='owner'||!p.owner).map(p=>({label:p.label,href:'/hq#'+p.page}));
+ return APP_PAGES.filter(p=>role==='owner'||!p.owner).map(p=>({label:p.label,href:p.href||'/hq#'+p.page}));
 }
