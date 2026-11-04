@@ -1,4 +1,4 @@
-import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
+import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner,rateTender,selectRatedAlerts} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
 const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
@@ -929,13 +929,26 @@ async function syncItp(env, force) {
     all.push(...rows);
     if (rows.length < 100) break;
   }
+  let skip = null;
+  if (env.ITP_RATING_ENABLED === '1' && env.API_KEY && env.GAS_URL) {
+    try {
+      const res = await fetch(env.GAS_URL, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'itp_skip_list',api_key:env.API_KEY})});
+      const payload = await res.json();
+      if (payload.ok && Array.isArray(payload.skip)) skip = payload.skip;
+    } catch (e) { console.log('itp skip list unavailable'); }
+  }
   const items = [];
   for (const x of all) {
     if (x.status !== 'Published') continue;
-    items.push(slimItp(x, govOf(x)));
+    const item = slimItp(x, govOf(x));
+    if (env.ITP_RATING_ENABLED === '1') {
+      item.rating = rateTender(item, ITP_FACTS, {cap:env.AQSA_GRADE_CAP_IQD, skip:skip || []});
+      if (!skip && item.rating.color === 'green') item.rating = {color:'yellow', reasons:['قائمة المستبعد غير متوفرة']};
+    }
+    items.push(item);
   }
   items.sort((a, b) => a.close < b.close ? -1 : a.close > b.close ? 1 : 0);
-  const data = { at: Date.now(), open: all.filter(x => x.status === 'Published').length, items };
+  const data = { ratingEnabled: env.ITP_RATING_ENABLED === '1', at: Date.now(), open: all.filter(x => x.status === 'Published').length, items };
   await kv.put('itp', JSON.stringify(data));
   await alertNewItp(env, items);
   return data;
@@ -947,7 +960,7 @@ async function alertNewItp(env, items) {
   const mine = items.filter(t => ITP_GOVS.indexOf(t.gov) >= 0);
   const prevRaw = await kv.get('itp:seen');
   const prev = new Set(JSON.parse(prevRaw || '[]'));
-  const fresh = mine.filter(t => !prev.has(t.id));
+  const fresh = selectRatedAlerts(mine.filter(t => !prev.has(t.id)), env.ITP_RATING_ENABLED === '1');
   if (!fresh.length && prevRaw) return;
   await kv.put('itp:seen', JSON.stringify(Array.from(new Set(mine.map(t => t.id).concat(Array.from(prev)))).slice(0, 600)));
   if (prevRaw && fresh.length) {
@@ -992,6 +1005,7 @@ async function itpData(env, fresh) {
   if (!data) data = JSON.parse((await env.OFFICE_KV.get('itp')) || 'null');
   if (!data) return json({ ok: false, error: 'itp not synced yet' }, 503);
   const news = JSON.parse((await env.OFFICE_KV.get('itp:new')) || '[]');
+  if (env.ITP_RATING_ENABLED !== '1') { data.ratingEnabled = false; data.items = data.items.map(({rating,...t}) => t); }
   return json(Object.assign({ ok: true, news }, data));
 }
 

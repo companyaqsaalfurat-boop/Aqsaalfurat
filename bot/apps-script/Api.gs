@@ -13,6 +13,8 @@
  */
 function handleApi_(d) {
   switch (d.action) {
+    case 'itp_skip_list':
+      return { skip: JSON.parse(prop_('ITP_SKIP') || '[]') };
     case 'list':
       return { requests: listRequests_(d.status === undefined ? STATUS.NEW : d.status) };
 

@@ -17,3 +17,10 @@ test('green warns when there is no completed similar work', () => {
   assert.equal(r.color, 'green');
   assert.ok(r.reasons.includes('ماكو عمل مماثل منجز مسجّل'));
 });
+
+test('notification selection is unchanged when disabled and green-only when enabled', async () => {
+  const { selectRatedAlerts } = await import('../bot/cloudflare/itp-rating/rating.mjs');
+  const items = [{ id: 1, rating: {color: 'green'} }, {id: 2, rating: {color: 'yellow'}}, {id: 3, rating: {color: 'red'}}];
+  assert.deepEqual(selectRatedAlerts(items, false), items);
+  assert.deepEqual(selectRatedAlerts(items, true).map(t => t.id), [1]);
+});

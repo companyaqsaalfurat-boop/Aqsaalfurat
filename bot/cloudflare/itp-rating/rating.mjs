@@ -20,3 +20,7 @@ export function rateTender(t, facts = {}, cfg = {}) {
   if (!reasons.length && !(facts.similar_works || []).some(w => w.status === 'completed')) reasons.push('ماكو عمل مماثل منجز مسجّل');
   return { color: (!validCost || !validCap || !gov) ? 'yellow' : 'green', reasons };
 }
+
+export function selectRatedAlerts(items, enabled) {
+  return enabled ? items.filter(t => t.rating?.color === 'green') : items;
+}

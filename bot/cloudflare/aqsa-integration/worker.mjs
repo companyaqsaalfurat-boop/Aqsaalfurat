@@ -400,4 +400,4 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
  return service.fetch(request);
 }
 
-export {rateTender} from '../itp-rating/rating.mjs';
+export {rateTender,selectRatedAlerts} from '../itp-rating/rating.mjs';

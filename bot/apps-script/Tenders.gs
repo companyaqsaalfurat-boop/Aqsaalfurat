@@ -210,7 +210,7 @@ function itpTenders_() {
     if (ka !== kb) return ka - kb;
     return a.close < b.close ? -1 : a.close > b.close ? 1 : 0;
   });
-  return { ok: true, items: items, at: res.at };
+  return { ok: true, items: items, at: res.at, ratingEnabled: res.ratingEnabled === true };
 }
 
 function itpLink_(t) { return 'https://itp.iq/BUSINESS/tenders/' + t.id; }
@@ -308,7 +308,9 @@ function dailyTenderBrief() {
   const kb = [[btn_('📊 عرض المناقصات', 'menu:tenders')]];
   const site = siteButton_();
   if (site) kb.push(site);
-  send_(mgr, itpBriefText_(res.items), kb);
+  const yellow = res.ratingEnabled ? res.items.filter(function (t) { return t.rating && t.rating.color === 'yellow'; }).length : 0;
+  const briefItems = res.ratingEnabled ? res.items.filter(function (t) { return t.rating && t.rating.color === 'green'; }) : res.items;
+  send_(mgr, itpBriefText_(briefItems) + (res.ratingEnabled ? '\n🟡 تحتاج معلومات: ' + yellow : ''), kb);
 }
 
 /** شغّلها مرة وحدة من المحرر: نشرة المناقصات للمدير كل يوم الساعة 7:50 الصبح بتوقيت بغداد. */
