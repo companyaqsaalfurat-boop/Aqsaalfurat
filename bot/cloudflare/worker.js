@@ -1,4 +1,4 @@
-import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError} from './aqsa-integration/worker.mjs';
+import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
 const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
@@ -1073,6 +1073,14 @@ async function pcRoute(request, env, url) {
     if (!data || (PC_OPS.indexOf(data.op) < 0 && !APPROVE_OPS[data.op])) return json({ ok: false, error: 'unknown op' }, 400);
     const out = await pcEnqueue(env, data.op, data.args || {}, pcWho(request, env));
     return json(out, out.ok ? 200 : 400);
+  }
+  if (path === '/pc/number' && request.method === 'POST') {
+    // رمز المدير ما يوصل هنا؛ بس PC_KEY / CODEX_KEY (صاحب البوت)
+    if (!pcOk(request, env)) return new Response('forbidden', { status: 403 });
+    let data;
+    try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+    const out = await outgoingForOwner(env, data, pcWho(request, env));
+    return json(out.body, out.status);
   }
   if (path === '/pc/ai') return aiRoute(request, env, pcWho(request, env));
   if (path === '/pc/result' && request.method === 'GET') {

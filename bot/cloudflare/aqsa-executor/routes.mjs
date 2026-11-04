@@ -28,7 +28,7 @@ async function readBody(req,max=32768){
  if(!isRecord(data))throw new ApiError('BAD_JSON');
  return {raw,data};
 }
-export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null,blobs=null}){
+export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null,blobs=null,outgoing=null,outgoingCompanyId=null,factoryDeviceIds=[]}){
  if(!executor||!store)throw new Error('DEPENDENCIES_REQUIRED');
  async function human(req,mutation=false){
    if(typeof verifyHumanRequest!=='function')throw new ApiError('AUTH_NOT_CONFIGURED',503);
@@ -113,6 +113,15 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
        if(typeof blobs?.saveResult!=='function')throw new ApiError('BLOB_STORE_UNAVAILABLE',503);
        await blobs.saveResult(j.jobId,bytes);
        return json({job_id:j.jobId,size:bytes.byteLength});
+     }
+     // Card A: outgoing-letter numbers. Only the factory device's signature opens this; a human session or the office laptop cannot.
+     if(path==='/api/aqsa/v1/agent/outgoing/reserve'&&request.method==='POST'){
+       if(!outgoing||!outgoingCompanyId)throw new ApiError('OUTGOING_COUNTER_DISABLED',503);
+       const {raw,data}=await readBody(request);
+       const deviceId=await device(request,raw,url);
+       if(!factoryDeviceIds.includes(deviceId))throw new ApiError('NOT_AUTHORIZED',403);
+       strictKeys(data,['count','subject','entity','tender_number','ref']);
+       return json(await outgoing.reserve({companyId:outgoingCompanyId,count:data.count,by:'factory:'+deviceId,meta:data}));
      }
      if(path.startsWith('/api/aqsa/v1/agent/')&&request.method==='POST'){
        const {raw,data}=await readBody(request,path==='/api/aqsa/v1/agent/result'?131072:32768);

@@ -2,6 +2,7 @@ import {createVoiceApi} from '../suhail-voice/voice-api.mjs';
 import {D1Store} from '../aqsa-executor/d1-store.mjs';
 import {createOptInOpenAIClassifier} from '../aqsa-executor/openai-classifier.mjs';
 import {sha256} from '../aqsa-executor/crypto.mjs';
+import {createOutgoing} from '../aqsa-executor/outgoing.mjs';
 import {DEVICE_OPERATIONS,ApiError,sensitiveOps} from '../aqsa-executor/validation.mjs';
 import {createReferencePorts} from '../../aqsa-core/src/index.mjs';
 import {AQSA_REFERENCE} from '../../aqsa-core/reference/aqsa-reference.mjs';
@@ -231,6 +232,22 @@ export async function bindManagerDecision(env,{tenderId,decision,companyId,analy
  if(!body?.ok||!body?.bound?.decision_id)throw new Error('STRONG_DECISION_GATE_UNCONFIRMED');
  return body.bound;
 }
+/** Card A: the bot owner's number counter (bridge.py number ...), reached with PC_KEY by worker.js only. Off unless AQSA_OUTGOING_COUNTER_ENABLED=1. */
+export async function outgoingForOwner(env,body,who){
+ if(env.AQSA_OUTGOING_COUNTER_ENABLED!=='1'||!env.AQSA_LIVE_DB||!env.AQSA_COMPANY_ID)return {status:503,body:{ok:false,error:'OUTGOING_COUNTER_DISABLED'}};
+ try{
+  const o=createOutgoing(env.AQSA_LIVE_DB),companyId=env.AQSA_COMPANY_ID;
+  if(!body||typeof body!=='object')throw new ApiError('BAD_JSON',400);
+  if(body.action==='next')return {status:200,body:{ok:true,...await o.next(companyId)}};
+  if(body.action==='log')return {status:200,body:{ok:true,...await o.log(companyId,body.limit)}};
+  if(body.action==='reserve')return {status:200,body:{ok:true,...await o.reserve({companyId,count:body.count,by:'owner:'+String(who||'pc'),meta:body})}};
+  if(body.action==='seed')return {status:200,body:{ok:true,...await o.seed({companyId,nextNumber:body.next_number,skipped:body.skipped??[]})}};
+  throw new ApiError('UNKNOWN_ACTION',400);
+ }catch(e){
+  const known=e instanceof ApiError;
+  return {status:known?(e.status||400):500,body:{ok:false,error:known?e.code:'INTERNAL'}};
+ }
+}
 export async function liveWorkerFetch(request,env,assets,ctx=null){
  const path=new URL(request.url).pathname;
  if(env.AQSA_LIVE_ENABLED!=='1')return json({error:'LIVE_DISABLED'},503);
@@ -307,6 +324,7 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
  const service=createLiveService({r19Factory,store,businessPorts:{...cachedTenderPorts(kv,reference),
    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
   secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:allDevices(env),deviceRoles:deviceRoles(env),enabledOperations:deviceOps(env),onJobTransition,
+  outgoing:env.AQSA_OUTGOING_COUNTER_ENABLED==='1'?createOutgoing(db):null,outgoingCompanyId:env.AQSA_COMPANY_ID,
   blobs:{read:fileId=>officeBlob(kv,fileId,ctx),saveResult:(jobId,bytes)=>kv.put('lr:'+jobId,bytes,{expirationTtl:LAPTOP_RESULT_TTL})},
   verifyDraftStart:async({job,deviceId})=>{
     if(!env.AQSA_DECISION_GATE)return false;
