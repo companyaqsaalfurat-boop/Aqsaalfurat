@@ -370,8 +370,8 @@ def _find(doc, start):
 
 def build_part4(kv, rows, data_dir, company):
     from docx import Document
-    blank = s(kv.get('أسعار فارغة')) in ('نعم', '1', 'true')
-    items = boq_items(rows, blank)
+    no_prices = s(kv.get('أسعار فارغة')) in ('نعم', '1', 'true')
+    items = boq_items(rows, no_prices)
     tpl = s(kv.get('ملف النموذج')) or os.path.join(data_dir, PART4_TEMPLATE)
     if not os.path.exists(tpl):
         raise ToolError('نموذج الجزء الرابع مو موجود: ' + tpl)
@@ -380,11 +380,11 @@ def build_part4(kv, rows, data_dir, company):
     number = s(kv.get('رقم المناقصة'))
     to = s(kv.get('صاحب العمل'))
     project = s(kv.get('اسم المشروع'))
-    total = None if blank else sum(i['amount'] for i in items)
+    total = None if no_prices else sum(i['amount'] for i in items)
     DOTS = '(...........................)'
-    m_total = DOTS if blank else money(total)
-    w_total = DOTS if blank else tafqit(total)
-    wd_total = DOTS if blank else tafqit(total, 'دينار').replace(' لا غير', '')
+    m_total = DOTS if no_prices else money(total)
+    w_total = DOTS if no_prices else tafqit(total)
+    wd_total = DOTS if no_prices else tafqit(total, 'دينار').replace(' لا غير', '')
     date = s(kv.get('التاريخ')) or '    /    /2026'
     fill = {
         'التاريخ :': 'التاريخ : ' + date,
@@ -462,17 +462,17 @@ def build_part4(kv, rows, data_dir, company):
         if kind == 'group':
             _set_cell(cells[2], v)
             continue
-        if blank:
+        if no_prices:
             vals = [v['no'], '', v['desc'], v['unit'], money(v['qty']), '', '', '', '']
         else:
             vals = [v['no'], '', v['desc'], v['unit'], money(v['qty']), money(v['price']),
                     tafqit(v['price'], 'دينار').replace(' لا غير', ''), money(v['amount']),
                     tafqit(v['amount'], 'دينار').replace(' لا غير', '')]
-        done = set()
+        done = []  # نحتفظ بالعناصر نفسها: id() لعنصر lxml مؤقت ممكن يتكرر فتنطفر خلايا الأسعار
         for cell, val in zip(cells, vals):
-            if id(cell._tc) in done:  # أول عمودين خلية وحدة مدموجة (رقم الفقرة)
+            if any(cell._tc is x for x in done):  # أول عمودين خلية وحدة مدموجة (رقم الفقرة)
                 continue
-            done.add(id(cell._tc))
+            done.append(cell._tc)
             _set_cell(cell, val)
     # عرض الأعمدة: النموذج عمود الوصف بيه ضيق، فنوسعه حتى الجدول ما يطلع عشرين صفحة
     from docx_tools import _fixed_grid, _cell_width
@@ -489,8 +489,8 @@ def build_part4(kv, rows, data_dir, company):
                 _cell_width(tc, w)
     lc = boq.rows[-1].cells
     _set_cell(lc[1], 'المجموع للجدول رقم (1) – ينقل الى الخلاصة')
-    _set_cell(lc[-2], '' if blank else money(total))
-    _set_cell(lc[-1], '' if blank else wd_total)
+    _set_cell(lc[-2], '' if no_prices else money(total))
+    _set_cell(lc[-1], '' if no_prices else wd_total)
     # الفقرات الاحتياطية: لا يوجد
     res = t[1]
     for r in list(res.rows[2:-1]):
@@ -500,12 +500,12 @@ def build_part4(kv, rows, data_dir, company):
     _set_cell(res.rows[-1].cells[-1], 'صفر')
     # الخلاصة: جدول (1) والمجاميع
     sm = t[2]
-    _set_cell(sm.rows[1].cells[2], '' if blank else money(total))
+    _set_cell(sm.rows[1].cells[2], '' if no_prices else money(total))
     for r in list(sm.rows[2:5]):
         r._tr.getparent().remove(r._tr)
-    _set_cell(sm.rows[2].cells[2], '' if blank else money(total))
+    _set_cell(sm.rows[2].cells[2], '' if no_prices else money(total))
     _set_cell(sm.rows[3].cells[2], 'صفر')
-    _set_cell(sm.rows[4].cells[2], '' if blank else '%s (%s)' % (money(total), tafqit(total)))
+    _set_cell(sm.rows[4].cells[2], '' if no_prices else '%s (%s)' % (money(total), tafqit(total)))
     liquidity = s(kv.get('السيولة المطلوبة'))
     if liquidity:
         p = next((x for x in doc.paragraphs if 'السيولة النقدية المطلوبة' in x.text), None)
@@ -554,9 +554,9 @@ def build_part4(kv, rows, data_dir, company):
     for r in jv.rows[1:6]:
         _set_cell(r.cells[0], 'لا يوجد – شركة منفردة')
     title = 'القسم الرابع %s' % number
-    summary = '📄 القسم الرابع %s معبّى\nالمشروع: %s\nالمجموع: %s' % (number, project, 'يتعبى بالإيد' if blank else money(total) + ' دينار')
+    summary = '📄 القسم الرابع %s معبّى\nالمشروع: %s\nالمجموع: %s' % (number, project, 'يتعبى بالإيد' if no_prices else money(total) + ' دينار')
     warn = ['المعدات والخبرة المماثلة%s تبقى فارغة تتعبى بالإيد' % ('' if liquidity else ' والسيولة')]
-    if blank:
+    if no_prices:
         warn.append('الأسعار والمجاميع فارغة تتعبى بالإيد')
     if not validity:
         warn.append('نفاذ العطاء ما انكتب (ماكو قيمة بالطلب)')

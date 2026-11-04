@@ -98,6 +98,12 @@ def build(cfg, out, template=None, recipe=None):
     if path.exists():
         raise Part4Refused('الملف موجود: ' + str(path))
     doc.save(path)
+    man = out / 'manifest.json'
+    if not man.exists():
+        man.write_text(json.dumps({'schema_version': 1, 'recipe_id': recipe['recipe_id'], 'mode': 'draft',
+                                   'expect': {'tender_number': cfg['tender_number'], 'date': cfg['date'],
+                                              'validity_days': int(cfg['validity_days'])}},
+                                  ensure_ascii=False, indent=1), encoding='utf-8')
     return {'status': 'built', 'recipe_id': recipe['recipe_id'], 'docx': str(path), 'title': title,
             'summary': summary, 'warnings': warn, 'validity_days': int(cfg['validity_days']),
             'validity_source': cfg['validity_source']}
