@@ -17,3 +17,12 @@ test('health reads device, cron, tender and budget status', async () => {
  const checks=await collectHealth(env,now); for(const id of ['D1','KV','device:office-laptop','device:harith-laptop','cron','itp','budget']) assert.equal(checks.find(x=>x.id===id).ok,true,id);
 });
 
+test('health route rejects director and CODEX_KEY but allows owner and PC_KEY', async () => {
+ const {healthRoute}=await import('../bot/cloudflare/aqsa-executor/health.mjs');
+ const env={AQSA_HEALTH_ENABLED:'1',PC_KEY:'pc-demo-key',CODEX_KEY:'codex-demo-key'};
+ const req=key=>new Request('https://example.invalid/api/aqsa/v1/health',{headers:key?{'X-PC-Key':key}:{}});
+ assert.equal((await healthRoute(req(),env,async()=>({role:'director'}))).status,403);
+ assert.equal((await healthRoute(req('codex-demo-key'),env,async()=>{throw Error()})).status,401);
+ assert.equal((await healthRoute(req('pc-demo-key'),env,async()=>{throw Error()})).status,200);
+ assert.equal((await healthRoute(req(),env,async()=>({role:'owner'}))).status,200);
+});

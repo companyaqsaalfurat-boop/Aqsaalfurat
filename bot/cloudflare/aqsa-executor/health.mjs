@@ -27,3 +27,17 @@ export async function collectHealth(env, now=Date.now()) {
  add('budget',valid&&spent/limit<=0.8,valid?`${(spent/1000000).toFixed(2)} / ${(limit/1000000).toFixed(2)} USD`:'الميزانية غير متاحة');
  return checks;
 }
+export async function healthRoute(request,env,verifySession) {
+ const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
+ if(env.AQSA_HEALTH_ENABLED!=='1')return reply({error:'HEALTH_DISABLED'},503);
+ if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
+ const provided=request.headers.get('X-PC-Key'); let pc=false;
+ if(provided&&typeof env.PC_KEY==='string'&&env.PC_KEY){
+  const digest=async v=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  const [a,b]=await Promise.all([digest(provided),digest(env.PC_KEY)]);let diff=0;for(let i=0;i<a.length;i++)diff|=a[i]^b[i];pc=diff===0;
+ }
+ if(!pc){let identity;try{identity=await verifySession(request);}catch{return reply({error:'UNAUTHENTICATED'},401);}
+  if(identity?.role!=='owner')return reply({error:'FORBIDDEN'},403);
+ }
+ return reply({checks:await collectHealth(env)});
+}
