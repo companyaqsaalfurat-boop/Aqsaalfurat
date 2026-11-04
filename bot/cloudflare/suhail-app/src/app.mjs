@@ -396,6 +396,8 @@ async function showResults(items,total){
 }
 function paintBoard(){
  const source=results?results.items:feed;
+ const hasRatings=source.some(t=>t.rating?.color); $('bRatingLabel').hidden=!hasRatings; if(!hasRatings)$('bRating').value='';
+ filter.rating=$('bRating').value;
  rows=boardRows(source,filter);
  // Sort only the actually retrieved source rows. Re-number after sorting so
  // speech selection and keyboard selection always refer to the same row.
@@ -421,6 +423,7 @@ function paintBoard(){
   li.classList.toggle('selected',selected?.tender.id===row.tender.id);
   const body=el('div','b-body');
   body.append(el('span','b-gov-tag'+(row.kirkuk?' kirkuk':''),row.tender.governorate),el('span','b-title',row.tender.title),el('span','b-issuer',row.tender.issuer||'جهة غير مذكورة'));
+  if(row.tender.rating){const color={green:'🟢',yellow:'🟡',red:'🔴'}[row.tender.rating.color]; const badge=el('span','b-rating',color); badge.title=row.tender.rating.reasons.join('؛ '); badge.setAttribute('aria-label','تقييم '+row.tender.rating.color); body.prepend(badge);}
   const due=el('div','b-due');due.append(el('b','',row.due.label),el('small','',row.tender.closing_date||''));
   li.append(el('span','b-num',row.number),body,due);
   const open=()=>openRow(row.number,{speak:false});
@@ -541,6 +544,7 @@ for(const button of document.querySelectorAll('[data-action]')){
   else if(action==='notifications')void handle('شنو الاشعارات');
  });
 }
+$('bRating').addEventListener('change',()=>{paintBoard();holdAuto();});
 $('bSort').addEventListener('change',()=>{paintBoard();holdAuto();});
 $('bAuto').addEventListener('click',()=>setAuto(!autoPlaying));
 $('bRefresh').addEventListener('click',async()=>{

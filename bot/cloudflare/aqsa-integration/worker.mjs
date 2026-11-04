@@ -32,7 +32,7 @@ import {ReviewStore,ReviewWorkflow} from '../suhail-r19/review-workflow.mjs';
 const GOV={كركوك:'Kirkuk',بغداد:'Baghdad',البصرة:'Basra',نينوى:'Nineveh','صلاح الدين':'Salah al-Din'};
 const ID=/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}$/;
 // Cached projection only. Never crawls, calls AI, invents qualifications or manufactures prices.
-export function cachedTenderPorts(kv,corePorts={}){
+export function cachedTenderPorts(kv,corePorts={},ratingEnabled=false){
  const rows=async()=>{
   const raw=await kv.get('itp');if(!raw)throw new Error('TENDER_CACHE_UNAVAILABLE');
   const cache=JSON.parse(raw);if(!Array.isArray(cache.items)||!Number.isFinite(cache.at))throw new Error('INVALID_TENDER_CACHE');
@@ -43,6 +43,7 @@ export function cachedTenderPorts(kv,corePorts={}){
     sub:String(x.sub||'').slice(0,80)||null,governorate:GOV[x.gov]??(String(x.gov||'').slice(0,80)||'غير محددة'),sector:String(x.category||x.type||'').slice(0,80)||'غير محدد',
     deadline:String(x.close).slice(0,10),number:String(x.number||'').slice(0,100),subject:String(x.subject||'').slice(0,300),
     estimated_cost:String(x.cost??'').trim()||null,currency:String(x.cur||'').slice(0,3)||null,
+    rating:ratingEnabled && ['green','yellow','red'].includes(x.rating?.color) ? {color:x.rating.color,reasons:(x.rating.reasons||[]).filter(r=>typeof r==='string').slice(0,8)} : null,
     requirements:[],eligibility:[],amendments:[],provenance:p};
   });
  };
@@ -321,7 +322,7 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
     return createR19Routes({store:new R19D1Store(db),auth:auth.verify,bucket:env.SUHAIL_R19_BUCKET,devices,
       reviewWorkflow:env.SUHAIL_REMOTE_REVIEW_PILOT==='1'?new ReviewWorkflow({store:new ReviewStore(db),bucket:env.SUHAIL_R19_BUCKET,now,devices}):null,now});
    }:null;
- const service=createLiveService({r19Factory,store,businessPorts:{...cachedTenderPorts(kv,reference),
+ const service=createLiveService({r19Factory,store,businessPorts:{...cachedTenderPorts(kv,reference,env.ITP_RATING_ENABLED === '1'),
    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
   secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:allDevices(env),deviceRoles:deviceRoles(env),enabledOperations:deviceOps(env),onJobTransition,
   outgoing:env.AQSA_OUTGOING_COUNTER_ENABLED==='1'?createOutgoing(db):null,outgoingCompanyId:env.AQSA_COMPANY_ID,
@@ -399,3 +400,5 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
   });}});
  return service.fetch(request);
 }
+
+export {rateTender,selectRatedAlerts} from '../itp-rating/rating.mjs';

@@ -1,4 +1,4 @@
-import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
+import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner,rateTender,selectRatedAlerts} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
 const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
@@ -843,6 +843,7 @@ async function officeCommit(request, env) {
 
 // ---------------------------------------------------------------- منصة المناقصات (itp.iq)
 
+const ITP_FACTS = '/*ITP_FACTS*/';
 const ITP_API = 'https://api.itp.iq/api/bus/tenders/get';
 const ITP_EVERY = 30 * 60 * 1000;
 const ITP_GOVS = ['كركوك', 'نينوى', 'صلاح الدين', 'بغداد'];
@@ -928,13 +929,26 @@ async function syncItp(env, force) {
     all.push(...rows);
     if (rows.length < 100) break;
   }
+  let skip = null;
+  if (env.ITP_RATING_ENABLED === '1' && env.API_KEY && env.GAS_URL) {
+    try {
+      const res = await fetch(env.GAS_URL, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'itp_skip_list',api_key:env.API_KEY})});
+      const payload = await res.json();
+      if (payload.ok && Array.isArray(payload.skip)) skip = payload.skip;
+    } catch (e) { console.log('itp skip list unavailable'); }
+  }
   const items = [];
   for (const x of all) {
     if (x.status !== 'Published') continue;
-    items.push(slimItp(x, govOf(x)));
+    const item = slimItp(x, govOf(x));
+    if (env.ITP_RATING_ENABLED === '1') {
+      item.rating = rateTender(item, ITP_FACTS, {cap:env.AQSA_GRADE_CAP_IQD, skip:skip || [], interestOnly:true});
+      if (!skip && item.rating.color === 'green') item.rating = {color:'yellow', reasons:['قائمة المستبعد غير متوفرة']};
+    }
+    items.push(item);
   }
   items.sort((a, b) => a.close < b.close ? -1 : a.close > b.close ? 1 : 0);
-  const data = { at: Date.now(), open: all.filter(x => x.status === 'Published').length, items };
+  const data = { ratingEnabled: env.ITP_RATING_ENABLED === '1', at: Date.now(), open: all.filter(x => x.status === 'Published').length, items };
   await kv.put('itp', JSON.stringify(data));
   await alertNewItp(env, items);
   return data;
@@ -946,7 +960,9 @@ async function alertNewItp(env, items) {
   const mine = items.filter(t => ITP_GOVS.indexOf(t.gov) >= 0);
   const prevRaw = await kv.get('itp:seen');
   const prev = new Set(JSON.parse(prevRaw || '[]'));
-  const fresh = mine.filter(t => !prev.has(t.id));
+  const allFresh = mine.filter(t => !prev.has(t.id));
+  const fresh = selectRatedAlerts(allFresh, env.ITP_RATING_ENABLED === '1');
+  const yellowCount = env.ITP_RATING_ENABLED === '1' ? allFresh.filter(t => t.rating?.color === 'yellow').length : 0;
   if (!fresh.length && prevRaw) return;
   await kv.put('itp:seen', JSON.stringify(Array.from(new Set(mine.map(t => t.id).concat(Array.from(prev)))).slice(0, 600)));
   if (prevRaw && fresh.length) {
@@ -963,7 +979,7 @@ async function alertNewItp(env, items) {
   const lines = fresh.slice(0, 15).map(t => '• ' + t.gov + ' | ' + t.title.slice(0, 90) + '\n  ' + t.entity.slice(0, 70) +
     (t.cost ? ' | ' + Number(t.cost).toLocaleString('en-US') : '') + ' | غلق ' + t.close.slice(0, 10) + '\n  https://itp.iq/BUSINESS/tenders/' + t.id);
   const text = '📢 مناقصات جديدة بالمنصة (' + fresh.length + '):\n\n' + lines.join('\n') +
-    (fresh.length > 15 ? '\n\n…والباقي بالموقع' : '');
+    (fresh.length > 15 ? '\n\n…والباقي بالموقع' : '') + (yellowCount ? '\n🟡 تحتاج معلومات: ' + yellowCount : '');
   await tellOwner(env, text);
   // المدير ياخذ نفس التنبيه (طلب حارث 2026-10-31). الوسيط ما يعرف رقم المدير، فيمر بـ notify مال Apps Script.
   // ITP_ALERTS_MANAGER=0 يطفيه.
@@ -991,6 +1007,8 @@ async function itpData(env, fresh) {
   if (!data) data = JSON.parse((await env.OFFICE_KV.get('itp')) || 'null');
   if (!data) return json({ ok: false, error: 'itp not synced yet' }, 503);
   const news = JSON.parse((await env.OFFICE_KV.get('itp:new')) || '[]');
+  if (env.ITP_RATING_ENABLED !== '1') { data.ratingEnabled = false; data.items = data.items.map(({rating,...t}) => t); }
+  else { data.ratingEnabled = true; data.items = data.items.map(t => t.rating ? t : {...t,rating:{color:'yellow',reasons:['التقييم ينتظر تحديث المنصة']}}); }
   return json(Object.assign({ ok: true, news }, data));
 }
 

@@ -80,3 +80,8 @@ test('server results are turned into short spoken sentences',()=>{
  assert.equal(spokenSummary(null),'');
  assert.equal(spokenSummary({title:'حالة اللابتوب',rows:[['الاتصال','متصل'],['فارغ','']],lists:[],notes:[]}),'حالة اللابتوب. الاتصال: متصل');
 });
+
+test('rating filter keeps only the requested color',()=>{
+ const items=[{id:'g',title:'أ',governorate:'كركوك',closing_date:'2026-12-01',rating:{color:'green'}},{id:'y',title:'ب',governorate:'بغداد',closing_date:'2026-12-01',rating:{color:'yellow'}}];
+ assert.deepEqual(boardRows(items,{rating:'green'},new Date('2026-11-04')).map(x=>x.tender.id),['g']);
+});

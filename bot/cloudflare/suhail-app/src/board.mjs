@@ -27,12 +27,13 @@ export function boardGroups(items,now=new Date()){
 // البحث يساوي «ة» و«ه» لأن الكتابة السريعة والتعرّف على الكلام يخلطن بيناتهن
 const fold=s=>normalizeSpeech(s).replace(/ة/gu,'ه');
 /** صفوف القائمة: المفتوحة بس، الأقرب غلقاً أول، وبعدها اللي ما إلها موعد. الرقم = ترتيب الصف بالشاشة. */
-export function boardRows(items,{governorate='',query=''}={},now=new Date()){
+export function boardRows(items,{governorate='',query='',rating=''}={},now=new Date()){
  const q=fold(query);
  return normalizeTenderList(items)
   .map((t,i)=>({t,i,due:deadline(t,now)}))
   .filter(x=>x.due.days===null||x.due.days>=0)
   .filter(x=>!governorate||x.t.governorate===governorate)
+  .filter(x=>!rating||x.t.rating?.color===rating)
   .filter(x=>!q||fold([x.t.title,x.t.issuer,x.t.id,x.t.governorate].join(' ')).includes(q))
   .sort((a,b)=>(a.due.days??1e9)-(b.due.days??1e9)||a.i-b.i)
   .map((x,index)=>({number:index+1,tender:x.t,due:x.due,kirkuk:x.t.governorate===KIRKUK}));
