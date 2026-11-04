@@ -32,7 +32,7 @@ export function searchTenders(items,{governorate=null,sector=null,query=null,inc
     .sort((a,b)=>a.deadline.localeCompare(b.deadline)||a.id.localeCompare(b.id))
     .map(t=>({id:t.id,title:t.title,issuer:t.issuer,governorate:t.governorate,
       sector:t.sector,sub:t.sub??null,deadline:t.deadline,source:t.provenance.source,observed_at:t.provenance.observed_at,
-      validation_status:t.provenance.validation_status}));
+      validation_status:t.provenance.validation_status,rating:t.rating??null}));
   return {items:results,duplicate_warnings:duplicates, as_of, count:results.length};
 }
 export function documentRequirements(tender,company,asOf) {

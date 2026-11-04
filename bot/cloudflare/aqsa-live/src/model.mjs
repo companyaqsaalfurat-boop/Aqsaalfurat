@@ -24,6 +24,7 @@ export function normalizeTender(raw) {
   if (!id) return null;
   return {
     id,
+    rating: ['green','yellow','red'].includes(raw.rating?.color) ? {color:raw.rating.color,reasons:Array.isArray(raw.rating.reasons)?raw.rating.reasons.filter(r=>typeof r==='string').slice(0,8).map(r=>limited(r,160)):[]} : null,
     governorate: (Object.hasOwn(GOV_AR,raw.governorate)?GOV_AR[raw.governorate]:limited(raw.governorate, 50)) || 'محافظة غير محددة',
     title: limited(raw.title, 260) || 'عنوان غير متوفر',
     issuer: limited(raw.issuer, 200) || '',
