@@ -249,3 +249,18 @@ class BuildGate(unittest.TestCase):
   manifest=json.loads((out/'manifest.json').read_text(encoding='utf-8'))
   self.assertEqual(manifest['mode'],'official');self.assertEqual(manifest['manager_decision'],'R261028-001 ندخل')
   self.assertEqual(json.loads((self.data/'الشركات.json').read_text(encoding='utf-8'))['أقصى الفرات']['الرقم_التالي'],249)
+ def test_official_manifest_feeds_checker_numbers(self):
+  """بطاقة G: manifest البناء الرسمي يكفي المدقق حتى يفحص الأرقام (محجوزة ومتسلسلة)."""
+  import json
+  from engine import checker
+  out=Path(self.temp.name)/'o'
+  self.run_build(out,official=True,decision='R261028-001 ندخل')
+  manifest=json.loads((out/'manifest.json').read_text(encoding='utf-8'))
+  self.assertEqual(manifest['reservation']['numbers'],[243,244,245,246,247,248])
+  self.assertEqual(manifest['expect']['tender_number'],'DI/LMD-17/2026')
+  self.assertEqual(manifest['expect']['date'],'28/10/2026')
+  number_errors=lambda r:[e for e in r['errors'] if e['code'].startswith('number')]
+  self.assertEqual(number_errors(checker.check(out,data=self.data)),[])
+  _numbered_docx(out/'5_معلومات_الشركة.docx')   # رجع «مسودة» بالرسمي
+  codes={e['code'] for e in number_errors(checker.check(out,data=self.data))}
+  self.assertIn('number_draft',codes)
