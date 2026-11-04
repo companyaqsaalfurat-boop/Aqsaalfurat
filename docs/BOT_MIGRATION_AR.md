@@ -206,12 +206,26 @@ bridge.py ─► Apps Script doPost {api_key=BOT_KEY, action}  ← الطلبا�
 | `sheet_requests` | كل صفوف الطابور (لسكربت النقل لمرة وحدة) |
 | `backup {name, json}` | يحط نسخة D1 بـ `99_قديم_ومكرر/نسخ D1` |
 
-## 9. ترتيب الشغل (من البطاقة)
+## 9. ترتيب الشغل (من البطاقة) — كله خلص (2026-11-04)
 1. ✅ هذا الجرد.
-2. migration `aqsa_executor_005_bot_requests_REVIEW_ONLY.sql`.
-3. وحدة `bot/cloudflare/aqsa-bot/` بالمجموعات 3.1 → 3.9، كل وحدة بفحوصها.
-4. باب الدرايف `bot/apps-script-drive/`.
-5. bridge.py للوسيط.
-6. علم `BOT_IN_WORKER` (مطفي = مثل هسة).
-7. سكربت النقل لمرة وحدة (بموافقة حارث).
-8. نسخة احتياط أسبوعية لـ D1.
+2. ✅ migration `bot/cloudflare/aqsa-executor/aqsa_executor_005_bot_requests_REVIEW_ONLY.sql` (للمراجعة، **ما انطبق**).
+3. ✅ وحدة `bot/cloudflare/aqsa-bot/` (bot، search، tenders، office، admin، api، store، drive، telegram، backup). المجموعات 3.1 → 3.9 كلها، وفحوصها `tests/bot-*.test.mjs` بتحديثات تلغرام وهمية.
+4. ✅ باب الدرايف `bot/apps-script-drive/Gate.gs`. ينحط **ويه** البوت القديم بنفس `bot/single/Code.gs` (حتى الرجوع يبقى يشتغل)، والوسيط يناديه على نفس `GAS_URL`. ولحاله: `bot/single/DriveGate.gs` (لمّا يتقاعد القديم).
+5. ✅ `bridge.py`: `BOT_VIA=worker` بالبيئة = نفس الأوامر التسعة تروح لـ `<الوسيط>/bot/api`. بدونه = Apps Script مثل هسة.
+6. ✅ علم `BOT_IN_WORKER`: مو موجود/مو `1` = الوسيط يحوّل لـ Apps Script مثل قبل. `1` = الوسيط يمسك البوت والطلبات والنشرة الصباحية وتنبيه المدير.
+7. ✅ `bot/bot_migrate_to_d1.py export <مجلد>`: يطلّع `requests.sql` و`kv.json` للمراجعة. ما يطبّق شي.
+8. ✅ نسخة D1 أسبوعية: الجمعة 3 الصبح بغداد، JSON لـ `99_قديم_ومكرر/نسخ D1` (قائمة جداول ثابتة بدون جلسات ولا مفاتيح). إذا فشلت توصل رسالة لحارث.
+
+## 10. شنو يسوي حارث (خطوة خطوة)
+> لحد الخطوة 5 ماكو أي تغيير يشوفه أحد: البوت يبقى بـ Apps Script.
+
+1. **ادمج طلب الدمج.** الوسيط ينشر لحاله، والعلم مطفي فما يتغير شي.
+2. **الصق `bot/single/Code.gs` بـ Apps Script (آخر لصقة):** افتح المشروع ← امسح كل اللي بـ Code.gs ← الصق الجديد ← Deploy ← Manage deployments ← ✏️ ← Version: New version ← Deploy. (نفس الرابط ما يتغير.) هذا يضيف باب الدرايف بس، والبوت يبقى نفسه.
+3. **وافق بالمحادثة على الـ migration:** «طبّق 005». (أنا أطبّقه على `suhail-live` بس بعد ما تگول.)
+4. **وافق على النقل:** «انقل الطلبات». أشغّل `bot_migrate_to_d1.py`، أدزلك الخلاصة (كم طلب وكم مفتوح)، وبعد ما توافق أطبّق `requests.sql` و`kv.json`.
+5. **شيل مشغّل النشرة من Apps Script** حتى ما توصل مرتين: Apps Script ← Triggers (⏰) ← `dailyTenderBrief` ← 🗑️.
+6. **فعّل:** «فعّل البوت بالوسيط». أفتح طلب دمج سطر واحد (`"BOT_IN_WORKER": "1"` بـ `wrangler.jsonc`)، وإنت تدمجه.
+7. **جرّب كل زر** بالقائمة (القائمة بالبوت نفسها). إذا شي خربان: گلي «رجّع البوت» وأشيل السطر، أو من Cloudflare ← aqsa-bot ← Settings ← Variables خلي `BOT_IN_WORKER` = `0`. يرجع لـ Apps Script فوراً.
+8. بعد أسبوع زين: بالجلسة `BOT_VIA=worker` بدل `BOT_URL`، وبعدها نصغّر Apps Script لـ `DriveGate.gs` بس.
+
+**ملاحظات:** الطلبات اللي تنسوّى بعد التفعيل تنكتب بـ D1 بس، مو بالجدول. الرجوع (BOT_IN_WORKER=0) يرجّع البوت القديم بس ما يشوف الطلبات الجديدة اللي بـ D1؛ فإذا رجعنا، أنقلها يدوي. الوصولات تبقى بورقة «الوصولات» بالجدول مثل هسة.
