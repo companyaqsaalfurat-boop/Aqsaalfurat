@@ -6931,13 +6931,15 @@ function rateTender(t, facts = {}, cfg = {}) {
   const cap = Number(cfg.cap), cost = Number(String(t.cost ?? '').replace(/[,،\s]/g, ''));
   const validCap = Number.isFinite(cap) && cap > 0;
   const validCost = Number.isFinite(cost) && cost > 0;
-  if (validCap && validCost && cost > cap) reasons.push('الكلفة فوق سقف الدرجة الخامسة');
+  const validCurrency = !t.cur || String(t.cur).toUpperCase() === 'IQD';
+  if (validCap && validCost && validCurrency && cost > cap) reasons.push('الكلفة فوق سقف الدرجة الخامسة');
   if (reasons.length) return { color: 'red', reasons };
   if (!gov) reasons.push('المحافظة غير معروفة');
   if (!validCost) reasons.push('الكلفة غير متوفرة');
+  if (!validCurrency) reasons.push('عملة الكلفة تحتاج تحويل للدينار');
   if (!validCap) reasons.push('سقف الدرجة الخامسة غير مضبوط');
   if (!reasons.length && !(facts.similar_works || []).some(w => w.status === 'completed')) reasons.push('ماكو عمل مماثل منجز مسجّل');
-  return { color: (!validCost || !validCap || !gov) ? 'yellow' : 'green', reasons };
+  return { color: (!validCost || !validCap || !validCurrency || !gov) ? 'yellow' : 'green', reasons };
 }
 
 function selectRatedAlerts(items, enabled) {
@@ -8342,7 +8344,9 @@ async function alertNewItp(env, items) {
   const mine = items.filter(t => ITP_GOVS.indexOf(t.gov) >= 0);
   const prevRaw = await kv.get('itp:seen');
   const prev = new Set(JSON.parse(prevRaw || '[]'));
-  const fresh = selectRatedAlerts(mine.filter(t => !prev.has(t.id)), env.ITP_RATING_ENABLED === '1');
+  const allFresh = mine.filter(t => !prev.has(t.id));
+  const fresh = selectRatedAlerts(allFresh, env.ITP_RATING_ENABLED === '1');
+  const yellowCount = env.ITP_RATING_ENABLED === '1' ? allFresh.filter(t => t.rating?.color === 'yellow').length : 0;
   if (!fresh.length && prevRaw) return;
   await kv.put('itp:seen', JSON.stringify(Array.from(new Set(mine.map(t => t.id).concat(Array.from(prev)))).slice(0, 600)));
   if (prevRaw && fresh.length) {
@@ -8359,7 +8363,7 @@ async function alertNewItp(env, items) {
   const lines = fresh.slice(0, 15).map(t => '• ' + t.gov + ' | ' + t.title.slice(0, 90) + '\n  ' + t.entity.slice(0, 70) +
     (t.cost ? ' | ' + Number(t.cost).toLocaleString('en-US') : '') + ' | غلق ' + t.close.slice(0, 10) + '\n  https://itp.iq/BUSINESS/tenders/' + t.id);
   const text = '📢 مناقصات جديدة بالمنصة (' + fresh.length + '):\n\n' + lines.join('\n') +
-    (fresh.length > 15 ? '\n\n…والباقي بالموقع' : '');
+    (fresh.length > 15 ? '\n\n…والباقي بالموقع' : '') + (yellowCount ? '\n🟡 تحتاج معلومات: ' + yellowCount : '');
   await tellOwner(env, text);
   // المدير ياخذ نفس التنبيه (طلب حارث 2026-10-31). الوسيط ما يعرف رقم المدير، فيمر بـ notify مال Apps Script.
   // ITP_ALERTS_MANAGER=0 يطفيه.
@@ -8388,6 +8392,7 @@ async function itpData(env, fresh) {
   if (!data) return json({ ok: false, error: 'itp not synced yet' }, 503);
   const news = JSON.parse((await env.OFFICE_KV.get('itp:new')) || '[]');
   if (env.ITP_RATING_ENABLED !== '1') { data.ratingEnabled = false; data.items = data.items.map(({rating,...t}) => t); }
+  else { data.ratingEnabled = true; data.items = data.items.map(t => t.rating ? t : {...t,rating:{color:'yellow',reasons:['التقييم ينتظر تحديث المنصة']}}); }
   return json(Object.assign({ ok: true, news }, data));
 }
 

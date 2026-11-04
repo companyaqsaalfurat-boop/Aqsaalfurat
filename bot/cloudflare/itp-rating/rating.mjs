@@ -12,13 +12,15 @@ export function rateTender(t, facts = {}, cfg = {}) {
   const cap = Number(cfg.cap), cost = Number(String(t.cost ?? '').replace(/[,،\s]/g, ''));
   const validCap = Number.isFinite(cap) && cap > 0;
   const validCost = Number.isFinite(cost) && cost > 0;
-  if (validCap && validCost && cost > cap) reasons.push('الكلفة فوق سقف الدرجة الخامسة');
+  const validCurrency = !t.cur || String(t.cur).toUpperCase() === 'IQD';
+  if (validCap && validCost && validCurrency && cost > cap) reasons.push('الكلفة فوق سقف الدرجة الخامسة');
   if (reasons.length) return { color: 'red', reasons };
   if (!gov) reasons.push('المحافظة غير معروفة');
   if (!validCost) reasons.push('الكلفة غير متوفرة');
+  if (!validCurrency) reasons.push('عملة الكلفة تحتاج تحويل للدينار');
   if (!validCap) reasons.push('سقف الدرجة الخامسة غير مضبوط');
   if (!reasons.length && !(facts.similar_works || []).some(w => w.status === 'completed')) reasons.push('ماكو عمل مماثل منجز مسجّل');
-  return { color: (!validCost || !validCap || !gov) ? 'yellow' : 'green', reasons };
+  return { color: (!validCost || !validCap || !validCurrency || !gov) ? 'yellow' : 'green', reasons };
 }
 
 export function selectRatedAlerts(items, enabled) {
