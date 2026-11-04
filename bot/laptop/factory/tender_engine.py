@@ -4,6 +4,7 @@
 مكتبة بـ engine/evidence.py، والباقي بانتظار موافقة حارث على الأرشفة (docs/FACTORY_ONE_ROAD_AR.md).
 
     python tender_engine.py recipes
+    python tender_engine.py part4 cfg.json --out مجلد          (وصفة الجزء الرابع للمقاولات، engine/part4.py)
     python tender_engine.py requirements وثائق.pdf [ملحق.docx ...] [--json بنود.json]
     python tender_engine.py recipe-propose وصفة.json          (مقترح من Claude؛ ما يشتغل)
     python tender_engine.py recipe-approve <id> --by حارث     (موافقة حارث؛ تشتغل بالقواعد بصفر كلفة)
@@ -377,10 +378,11 @@ def main(argv=None):
     rq.add_argument('sources',nargs='+')
     rq.add_argument('--tender-id',default='tender')
     rq.add_argument('--json',help='يحفظ النتيجة JSON بهذا المسار')
-    p4=sub.add_parser('part4',help='المقاولات: الجزء الرابع/كلفة/جدول كميات من طلب xlsx (بلا رقم صادر)')
+    p4=sub.add_parser('part4',help='المقاولات: وصفة الجزء الرابع من cfg.json، أو كلفة/جدول كميات/جزء رابع من طلب xlsx (بلا رقم صادر)')
     p4.add_argument('request')
     p4.add_argument('--data',default=os.environ.get('AQSA_FACTORY_DATA',''))
     p4.add_argument('--out',default='')
+    p4.add_argument('--template',default='',help='قالب الجزء الرابع (افتراضي: bot/laptop/templates)')
     args=parser.parse_args(argv)
     try:
         if args.action=='recipes':
@@ -389,6 +391,11 @@ def main(argv=None):
             result=requirements(args.sources,args.tender_id)
             if args.json:
                 Path(args.json).write_text(json.dumps(result,ensure_ascii=False,indent=1),encoding='utf-8')
+        elif args.action=='part4' and args.request.lower().endswith('.json'):
+            from engine import part4
+            if not args.out:
+                raise Refused('حدد --out لمجلد الجزء الرابع.')
+            result=part4.build(args.request,args.out,args.template or None)
         elif args.action=='part4':
             import tools
             result=tools.run(args.request,str(_data_dir(args.data)),args.out or None)
