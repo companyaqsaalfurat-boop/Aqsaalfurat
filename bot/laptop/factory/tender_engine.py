@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """محرك المناقصات: دراسة ثم بناء، بلابتوب حارث (المصنع). لابتوب المكتب للطباعة بس.
+هذا المدخل الوحيد للمصنع (بطاقة G). سكربتات scripts/suhail_tender_* القديمة: المفيد منهن صار
+مكتبة بـ engine/evidence.py، والباقي بانتظار موافقة حارث على الأرشفة (docs/FACTORY_ONE_ROAD_AR.md).
 
     python tender_engine.py recipes
+    python tender_engine.py requirements وثائق.pdf [ملحق.docx ...] [--json بنود.json]
     python tender_engine.py recipe-propose وصفة.json          (مقترح من Claude؛ ما يشتغل)
     python tender_engine.py recipe-approve <id> --by حارث     (موافقة حارث؛ تشتغل بالقواعد بصفر كلفة)
     python tender_engine.py study  وثائق.pdf [--json دراسة.json]
@@ -31,6 +34,7 @@ if str(FACTORY) not in sys.path:
     sys.path.insert(0,str(FACTORY))
 import lmd_tender as lmd
 from engine import recipe_store
+from engine import evidence
 
 MAX_BYTES=150*1024*1024
 
@@ -120,6 +124,20 @@ def study(source, expected_sha256=None):
             'contradictions':contradictions,'eligibility_notes':notes,
             'study_text':narrative,
             'missing_information':missing+['تحقق من المستند الأصلي والأهلية والسيولة والعمل المماثل قبل قرار المدير.']}
+
+def requirements(sources, tender_id='tender'):
+    """بنود الوثيقة (engine.evidence) + وثائق الجزء الثالث اللي الدعوة تذكرها. ما يجيز دخول ولا بناء."""
+    paths=[Path(s) for s in sources]
+    result=evidence.requirements(paths,tender_id)
+    text=''
+    for p in paths:
+        if p.suffix.lower()=='.pdf':
+            try:
+                text+='\n'+lmd.read_text(p)
+            except Exception:
+                result.setdefault('warnings',[]).append({'source_ref':p.name,'warning':'pdf_text_unreadable'})
+    result['part3_documents']=evidence.part3_documents(text)
+    return result
 
 RECIPES={'lmd':{'name':'كهرباء الوسط (LMD) — وثائق العطاء القياسية للسلع',
                 'templates':['1_عرض_فني.docx','2_جدول_مطابقة_المواصفات.docx','3_تعهد.docx',
@@ -355,6 +373,10 @@ def main(argv=None):
     ra=sub.add_parser('recipe-approve',help='موافقة حارث على وصفة مقترحة: تصير فعّالة وتشتغل بالقواعد بصفر كلفة')
     ra.add_argument('recipe_id')
     ra.add_argument('--by',required=True,help='اسم الموافق (حارث)')
+    rq=sub.add_parser('requirements',help='بنود الوثيقة المحتملة + وثائق الجزء الثالث (مراجعة بشرية بس)')
+    rq.add_argument('sources',nargs='+')
+    rq.add_argument('--tender-id',default='tender')
+    rq.add_argument('--json',help='يحفظ النتيجة JSON بهذا المسار')
     p4=sub.add_parser('part4',help='المقاولات: الجزء الرابع/كلفة/جدول كميات من طلب xlsx (بلا رقم صادر)')
     p4.add_argument('request')
     p4.add_argument('--data',default=os.environ.get('AQSA_FACTORY_DATA',''))
@@ -363,6 +385,10 @@ def main(argv=None):
     try:
         if args.action=='recipes':
             result=recipes()
+        elif args.action=='requirements':
+            result=requirements(args.sources,args.tender_id)
+            if args.json:
+                Path(args.json).write_text(json.dumps(result,ensure_ascii=False,indent=1),encoding='utf-8')
         elif args.action=='part4':
             import tools
             result=tools.run(args.request,str(_data_dir(args.data)),args.out or None)
