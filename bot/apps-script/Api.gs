@@ -104,8 +104,12 @@ function handleApi_(d) {
     case 'tenders_list':
       return { tenders: listTenders_() };
 
-    default:
+    default: {
+      // باب الدرايف (bot/apps-script-drive/Gate.gs): الوسيط ينادي هذني لمّا BOT_IN_WORKER=1
+      const gate = handleGate_(d);
+      if (gate) return gate;
       throw new Error('أمر غير معروف: ' + d.action);
+    }
   }
 }
 

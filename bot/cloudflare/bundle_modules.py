@@ -8,7 +8,7 @@ at build time. Production parity is checked by the standalone Worker test suite.
 import re
 from pathlib import Path
 
-def bundle_named(entry: Path):
+def bundle_named(entry: Path, prefix='__aqsa_module_'):
     modules, emitted, active = {}, [], set()
     declaration = re.compile(r'^export ((?:async )?function|class|const|let|var)\s+(\w+)', re.M)
     linkage = re.compile(r"^(import|export)\s*\{([^}]+)\}\s*from\s*['\"]([^'\"]+)['\"];?\s*$", re.M)
@@ -45,7 +45,7 @@ def bundle_named(entry: Path):
         source = declaration.sub(unexport, source)
         if re.search(r'^\s*(?:import|export)\s', source, re.M):
             raise ValueError('unsupported module syntax in ' + str(path))
-        name = '__aqsa_module_' + str(len(modules))
+        name = prefix + str(len(modules))
         modules[path] = name
         emitted.append('const '+name+' = (()=>{\n'+'\n'.join(prelude)+'\n'+source+'\nreturn {'+','.join(exports)+'};\n})();')
         active.remove(path)
