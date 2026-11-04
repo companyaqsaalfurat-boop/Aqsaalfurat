@@ -29,3 +29,11 @@ test('backup failure tells the owner',async t=>{
  assert.equal(await botCron(k.env,k.deps,friday3()),null);
  assert.match(k.last(OWNER).text,/نسخة D1 الأسبوعية فشلت/);
 });
+
+test('temp cleanup: once a day at 4am Baghdad through the gate',async t=>{
+ const k=await botHarness();t.after(()=>k.done());
+ const d=new Date();d.setUTCHours(1,5,0,0);if(d.getUTCDay()===5)d.setUTCDate(d.getUTCDate()+1);
+ k.drive.handle=(orig=>x=>x.action==='clean_temp'?{ok:true,trashed:2}:orig(x))(k.drive.handle);
+ assert.deepEqual(await botCron(k.env,k.deps,d.getTime()),{clean:{ok:true,trashed:2}});
+ assert.equal(await botCron(k.env,k.deps,d.getTime()+600000),null);
+});

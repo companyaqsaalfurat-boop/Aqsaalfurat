@@ -85,6 +85,19 @@ bridge.py ─► Apps Script doPost {api_key=BOT_KEY, action}  ← الطلبا�
 | finishReject_ | ملاحظة الإرجاع لمقدم الطلب | 3.5 |
 | printRequest_ | الطباعة بإيميل Epson (احتياط) | 3.5 (الباب) |
 
+### Storage.gs (الطابور والمجلدات والحالة)
+| الدالة | شنو | ينتقل لـ |
+|---|---|---|
+| getState_ / setState_ / clearState_ | حالة المحادثة بـ Script Properties | KV `bot:state:<chat>` (`kvStore` بـ store.mjs) |
+| sheet_ / rowToRequest_ / appendRequest_ / findRequest_ / listRequests_ / updateStatus_ | الطابور بالجدول | D1 `aqsa_bot_requests` (`requestStore`) |
+| nextRequestId_ (REQ_COUNTER، قفل) | رقم الطلب | `requestStore.create` (أعلى seq + 1، والتعارض يعيد) |
+| now_ | التاريخ بتوقيت بغداد | `nowText` بـ util.mjs |
+| appendReceipt_ / receiptsFolder_ | الوصولات | الباب `receipt` (تبقى بورقة الوصولات) |
+| rootFolder_ / childFolder_ / createRequestFolders_ | مجلدات الدرايف | الباب `mkreq` |
+
+### دوال مساعدة صغيرة (نفس الشي بالوسيط)
+mustFind_ (bot.mjs `mustFind`) · handleApi_ (api.mjs `handleApi`) · handleOwnerCommand_ / showAdmin_ / setIdList_ (admin.mjs) · searchArchive_ / shortName_ (search.mjs) · daysLeft_ / today_ / fmtCost_ / whenText_ / itpLink_ (util.mjs وtenders.mjs) · rowToTender_ / cellText_ / textColumns_ (ورقة المناقصات؛ صارت KV `bot:tenders`، وcellText_ بالباب) · tgUrl_ (telegram.mjs) · json_ / webAppUrl_ (تبقى بـ Apps Script، أدوات تنصيب).
+
 ### Search.gs (الأرشيف) — كله يحتاج DriveApp
 | الدالة | ينتقل لـ |
 |---|---|
@@ -158,7 +171,7 @@ bridge.py ─► Apps Script doPost {api_key=BOT_KEY, action}  ← الطلبا�
 | `loose:ask` `loose:search` | الكل | الرسالة الحرة تصير طلب أو بحث | 3.1 |
 | `co:<i>` `ent:<i>` `reason:<i>` `notes:none` | اللي بالاعتذار | خطوات الاعتذار | 3.8 |
 | `files:done` | اللي بالطلب | أرسل الطلب | 3.1 |
-| `confirm:send|restart|cancel` | اللي بالخطوات | | 3.1 |
+| `confirm:send` `confirm:restart` `confirm:cancel` | اللي بالخطوات | | 3.1 |
 | `sf:<fileId>` | الكل | يدز ملف من الأرشيف | 3.1 |
 | `fd:<folderId>` | الكل | يفتح مجلد | 3.1 |
 | `rq:files:<id>` | مدير، مراقب | ملفات طلب | 3.7 |
@@ -201,7 +214,9 @@ bridge.py ─► Apps Script doPost {api_key=BOT_KEY, action}  ← الطلبا�
 | `byname {name}` | ملف باسمه («طلب مناقصة.xlsx») |
 | `put {folder|request+kind, name, mime, b64}` | يرفع ملف (مرفقات، نتائج، مؤقت، وصولات، نسخ D1) |
 | `mkreq {id,type,company,number}` | مجلدات الطلب (`مرفقات` و`النتائج`) |
-| `move {file, folder}` / `trash_temp {file}` | ينقل من «مؤقت»؛ يمسح من «مؤقت» بس |
+| `trash_temp {files}` | يمسح من «مؤقت» بس (النقل للمرفقات صار جوّا `mkreq`) |
+| `clean_temp` | يمسح ملفات «مؤقت» الأقدم من يومين (بدل مشغّل cleanTemp؛ الوسيط يناديه يومياً 4 الصبح) |
+| `bot_settings` | الموظفين والمدير والمراقبين وITP_SKIP وITP_EVAL والمناقصات المنتقاة (لسكربت النقل) |
 | `receipt {…}` | صف بورقة الوصولات |
 | `sheet_requests` | كل صفوف الطابور (لسكربت النقل لمرة وحدة) |
 | `backup {name, json}` | يحط نسخة D1 بـ `99_قديم_ومكرر/نسخ D1` |
@@ -223,7 +238,7 @@ bridge.py ─► Apps Script doPost {api_key=BOT_KEY, action}  ← الطلبا�
 2. **الصق `bot/single/Code.gs` بـ Apps Script (آخر لصقة):** افتح المشروع ← امسح كل اللي بـ Code.gs ← الصق الجديد ← Deploy ← Manage deployments ← ✏️ ← Version: New version ← Deploy. (نفس الرابط ما يتغير.) هذا يضيف باب الدرايف بس، والبوت يبقى نفسه.
 3. **وافق بالمحادثة على الـ migration:** «طبّق 005». (أنا أطبّقه على `suhail-live` بس بعد ما تگول.)
 4. **وافق على النقل:** «انقل الطلبات». أشغّل `bot_migrate_to_d1.py`، أدزلك الخلاصة (كم طلب وكم مفتوح)، وبعد ما توافق أطبّق `requests.sql` و`kv.json`.
-5. **شيل مشغّل النشرة من Apps Script** حتى ما توصل مرتين: Apps Script ← Triggers (⏰) ← `dailyTenderBrief` ← 🗑️.
+5. **شيل مشغّل النشرة من Apps Script** حتى ما توصل مرتين: Apps Script ← Triggers (⏰) ← `dailyTenderBrief` ← 🗑️ (وإذا اكو مشغّل `cleanTemp` شيله هم، الوسيط صار ينظّف «مؤقت» كل يوم).
 6. **فعّل:** «فعّل البوت بالوسيط». أفتح طلب دمج سطر واحد (`"BOT_IN_WORKER": "1"` بـ `wrangler.jsonc`)، وإنت تدمجه.
 7. **جرّب كل زر** بالقائمة (القائمة بالبوت نفسها). إذا شي خربان: گلي «رجّع البوت» وأشيل السطر، أو من Cloudflare ← aqsa-bot ← Settings ← Variables خلي `BOT_IN_WORKER` = `0`. يرجع لـ Apps Script فوراً.
 8. بعد أسبوع زين: بالجلسة `BOT_VIA=worker` بدل `BOT_URL`، وبعدها نصغّر Apps Script لـ `DriveGate.gs` بس.

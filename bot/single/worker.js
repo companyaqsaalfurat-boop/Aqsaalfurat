@@ -8949,6 +8949,11 @@ async function botCron(env, deps, now) {
   }
   const bg = new Date(ms + 3 * 3600 * 1000);
   const mins = bg.getUTCHours() * 60 + bg.getUTCMinutes();
+  // تنظيف «مؤقت» (طلبات انقطعت بالنص) مرة باليوم 4 الصبح، بدل مشغّل cleanTemp بـ Apps Script
+  if (bg.getUTCHours() === 4 && await env.OFFICE_KV.get('bot:clean_day') !== todayText(ms)) {
+    await env.OFFICE_KV.put('bot:clean_day', todayText(ms), { expirationTtl: 3 * 86400 });
+    try { return { clean: await driveGate(env).call('clean_temp') }; } catch (e) { console.log('clean temp', e && e.message); return null; }
+  }
   if (mins < 7 * 60 + 50 || mins > 8 * 60 + 20) return null;
   const day = todayText(ms);
   if (await env.OFFICE_KV.get('bot:brief_day') === day) return null;

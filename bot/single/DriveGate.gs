@@ -17,13 +17,14 @@
  *   sheet_requests {with_files}   صفوف الطابور القديم (لسكربت النقل لمرة وحدة)
  *   bot_settings                  إعدادات البوت القديمة اللي مو سرية (الموظفين، المدير، المراقبين، ITP_SKIP...) والمناقصات المنتقاة
  *   backup {name, json}           نسخة D1 بـ 99_قديم_ومكرر/نسخ D1
+ *   clean_temp                    يمسح ملفات «مؤقت» الأقدم من يومين (نفس cleanTemp)
  *
  * هذا الملف ينحط ويه كود البوت القديم بنفس المشروع (bot/single/Code.gs)، حتى الرجوع (BOT_IN_WORKER=0) يبقى يشتغل.
  */
 
 const GATE_ARCHIVE_ID = '18ypIMmqpsXTlMFNFN0LtX64V0ipAUXSY';
 const GATE_HIDDEN = /^(97|98|99|09)_/;
-const GATE_ACTIONS = ['folders', 'search', 'ls', 'get', 'byname', 'put', 'mkreq', 'trash_temp', 'receipt', 'sheet_requests', 'bot_settings', 'backup'];
+const GATE_ACTIONS = ['folders', 'search', 'ls', 'get', 'byname', 'put', 'mkreq', 'trash_temp', 'receipt', 'sheet_requests', 'bot_settings', 'backup', 'clean_temp'];
 
 function gateProp_(name) {
   return PropertiesService.getScriptProperties().getProperty(name) || '';
@@ -284,6 +285,17 @@ function handleGate_(d) {
         }
       }
       return out;
+    }
+
+    case 'clean_temp': {
+      const limit = Date.now() - 2 * 24 * 3600 * 1000;
+      const it = gateTemp_().getFiles();
+      let n = 0;
+      while (it.hasNext()) {
+        const f = it.next();
+        if (f.getDateCreated().getTime() < limit) { f.setTrashed(true); n++; }
+      }
+      return { trashed: n };
     }
 
     case 'backup': {
