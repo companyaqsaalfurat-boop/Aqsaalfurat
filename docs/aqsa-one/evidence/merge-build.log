@@ -1,7 +1,0 @@
-
-> aqsa-nexus-command@2.0.0 build
-> python3 bot/build.py && python3 bot/cloudflare/build.py
-
-single/Code.gs جاهز
-reference: 1 companies, 21 prices, 1 suppliers
-wrote /workspace/aqsa-one/bot/single/worker.js 855419 bytes
