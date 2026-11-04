@@ -1,4 +1,5 @@
 import {healthRoute} from '../aqsa-executor/health.mjs';
+export {healthTick} from '../aqsa-executor/health.mjs';
 import {createVoiceApi} from '../suhail-voice/voice-api.mjs';
 import {D1Store} from '../aqsa-executor/d1-store.mjs';
 import {createOptInOpenAIClassifier} from '../aqsa-executor/openai-classifier.mjs';

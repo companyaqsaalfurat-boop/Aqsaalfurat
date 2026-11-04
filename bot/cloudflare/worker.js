@@ -1,4 +1,4 @@
-import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError} from './aqsa-integration/worker.mjs';
+import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,healthTick} from './aqsa-integration/worker.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
 const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
@@ -285,7 +285,7 @@ export default {
 
   // Cron Trigger (Settings → Triggers → Cron: */5 * * * *): ينبّه صاحب البوت إذا اللابتوب انقطع
   async scheduled(event, env, ctx) {
-    if (env.AQSA_HEALTH_ENABLED === '1' && env.OFFICE_KV) ctx.waitUntil(env.OFFICE_KV.put('health:cron', String(Date.now())));
+    ctx.waitUntil(healthTick(env, text => tellOwner(env, text)).catch(() => console.warn('HEALTH_TICK_FAILED')));
     ctx.waitUntil(checkLaptop(env));
     ctx.waitUntil(syncItp(env, false).catch(e => console.log('itp sync failed', e)));
   }
