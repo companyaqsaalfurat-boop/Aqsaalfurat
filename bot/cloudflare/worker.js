@@ -1,4 +1,5 @@
 import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
+import {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests} from './aqsa-bot/index.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
 const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
@@ -244,6 +245,8 @@ export default {
     if (url.pathname === '/office/push') return officePush(request, env);
     if (url.pathname === '/office/file') return officeFile(request, env, url, ctx);
     if (url.pathname.startsWith('/pc/')) return pcRoute(request, env, url);
+    // بطاقة D: أوامر bridge.py بالوسيط (تشتغل بس إذا BOT_IN_WORKER=1)
+    if (url.pathname === '/bot/api') return botApiRoute(request, env, botDeps(url.origin));
     if (request.method !== 'POST') {
       return new Response('Aqsa bot relay is running', { status: 200 });
     }
@@ -272,6 +275,13 @@ export default {
       const handled = await approvalButton(env, body);
       if (handled) return new Response('ok', { status: 200 });
     }
+    // بطاقة D: BOT_IN_WORKER=1 = الوسيط يمسك البوت كله بنفسه. مطفي = يحوّل لـ Apps Script مثل قبل (رجوع فوري).
+    if (botInWorker(env)) {
+      let update = null;
+      try { update = JSON.parse(body); } catch (e) { return new Response('ok', { status: 200 }); }
+      ctx.waitUntil(handleBotUpdate(env, update, botDeps(url.origin)).catch(e => console.log('bot', e && e.stack || e)));
+      return new Response('ok', { status: 200 });
+    }
     const target = env.GAS_URL + (env.GAS_URL.includes('?') ? '&' : '?') + 'tg=' + encodeURIComponent(env.TG_SECRET);
     // Apps Script ينفّذ doPost قبل ما يرد بالتحويل، فما نحتاج نتبع التحويل
     ctx.waitUntil(fetch(target, {
@@ -287,8 +297,27 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(checkLaptop(env));
     ctx.waitUntil(syncItp(env, false).catch(e => console.log('itp sync failed', e)));
+    // بطاقة D: النشرة الصباحية 7:50 للمدير من الوسيط (بس إذا BOT_IN_WORKER=1)
+    ctx.waitUntil(botCron(env, botDeps()).catch(e => console.log('bot cron', e)));
   }
 };
+
+/** اللي يحتاجه البوت (aqsa-bot) من الوسيط: المناقصات، طابور اللابتوب الموقّع، وآخر نبضة. */
+function botDeps(origin) {
+  return {
+    origin: origin || '',
+    async itp(env) {
+      let data = null;
+      try { data = await syncItp(env, false); } catch (e) { console.log('itp', e); }
+      return data || JSON.parse((await env.OFFICE_KV.get('itp')) || 'null');
+    },
+    async laptopPush(env, payload) {
+      const r = await pushOfficeCommand(env, payload);
+      return r.body;
+    },
+    async laptopSeen(env) { return Number((await env.OFFICE_KV.get('seen')) || 0); }
+  };
+}
 
 const OFFLINE_AFTER = 10 * 60 * 1000; // النبضة كل 3 دقايق، فـ 10 دقايق بدون نبضة = انقطع
 
@@ -571,30 +600,37 @@ async function approvalButton(env, body) {
 /** أمر من البوت للابتوب. الملف (b64) ينحفظ بـ KV والابتوب يسحبه بـ /office/file. */
 async function officePush(request, env) {
   if (request.method !== 'POST' || !botOk(request, env)) return new Response('forbidden', { status: 403 });
-  if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
   let data;
   try { data = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
-  if (!data || PUSH_CMDS.indexOf(data.cmd) < 0) return json({ ok: false, error: 'unknown command' }, 400);
+  const r = await pushOfficeCommand(env, data);
+  return json(r.body, r.status);
+}
+
+/** أمر من البوت للابتوب (Apps Script عبر /office/push، أو aqsa-bot مباشرة). يرجّع {status, body}. */
+async function pushOfficeCommand(env, data) {
+  const res = (body, status) => ({ status: status || 200, body });
+  if (!env.OFFICE_KV) return res({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  if (!data || PUSH_CMDS.indexOf(data.cmd) < 0) return res({ ok: false, error: 'unknown command' }, 400);
   if (!legacyKvQueueEnabled(env)) {
-    if (!liveOn(env)) return legacyQueueUnavailable();
+    if (!liveOn(env)) return res({ ok: false, error: 'LEGACY_KV_QUEUE_DISABLED', message: 'Unsafe legacy KV task queue is disabled. Use authenticated D1 jobs.' }, 503);
     const args = {};
     if (data.cmd === 'text') args.text = String(data.text || '').slice(0, 300);
     if (/^-?\d{1,20}$/.test(String(data.chat || '')) && String(data.chat) !== String(env.OWNER_ID)) args.chat = String(data.chat);
     if (FILE_CMDS.indexOf(data.cmd) >= 0) {
-      if (typeof data.b64 !== 'string' || !data.b64) return json({ ok: false, error: 'no file' }, 400);
+      if (typeof data.b64 !== 'string' || !data.b64) return res({ ok: false, error: 'no file' }, 400);
       const f = await saveB64File(env, data.b64);
-      if (!f.ok) return json(f, 400);
+      if (!f.ok) return res(f, 400);
       args.file = f.file; args.size = f.size;
       args.name = String(data.name || 'ملف').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120);
     }
     const sent = await liveLaptop(env, PUSH_TO_LIVE[data.cmd] || data.cmd, args, 'tg', 'البوت');
-    if (!sent.ok) return json(sent, 503);
+    if (!sent.ok) return res(sent, 503);
     await addFeed(env, 'cmd', '🤖 ' + (OFFICE_CMDS[data.cmd] || data.cmd) + (args.name ? ': ' + args.name : ''));
-    return json({ ok: true, seen: sent.seen, now: Date.now() });
+    return res({ ok: true, seen: sent.seen, now: Date.now() });
   }
   const cmd = { cmd: data.cmd, text: String(data.text || '').slice(0, 300), chat: String(data.chat || '') };
   if (FILE_CMDS.indexOf(data.cmd) >= 0) {
-    if (typeof data.b64 !== 'string' || !data.b64) return json({ ok: false, error: 'no file' }, 400);
+    if (typeof data.b64 !== 'string' || !data.b64) return res({ ok: false, error: 'no file' }, 400);
     const bin = atob(data.b64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -605,7 +641,7 @@ async function officePush(request, env) {
   await enqueue(env, cmd);
   await addFeed(env, 'cmd', '🤖 ' + (OFFICE_CMDS[cmd.cmd] || cmd.cmd) + (cmd.name ? ': ' + cmd.name : ''));
   const seen = Number((await env.OFFICE_KV.get('seen')) || 0);
-  return json({ ok: true, seen, now: Date.now() });
+  return res({ ok: true, seen, now: Date.now() });
 }
 
 async function officeFile(request, env, url, ctx) {
@@ -972,6 +1008,12 @@ async function alertNewItp(env, items) {
 
 /** رسالة للمدير عبر Apps Script (notify → MANAGER_ID بـ Script Properties). نص عادي، فنهرّب HTML. */
 async function tellManagerViaBot(env, text) {
+  // بطاقة D: البوت بالوسيط يعرف المدير (KV bot:cfg)، فيدز مباشرة
+  if (botInWorker(env)) {
+    const mgr = await botManagerId(env).catch(() => '');
+    if (mgr && env.TG_TOKEN) await tellChat(env, mgr, text);
+    return;
+  }
   if (!env.API_KEY || !env.GAS_URL) return;
   const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   try {
@@ -1004,6 +1046,19 @@ async function officeData(request, env, url) {
   if (what === 'itp') return itpData(env, url.searchParams.get('fresh') === '1');
   if (what !== 'tenders' && what !== 'requests') return json({ ok: false, error: 'bad what' }, 400);
   if (what === 'requests' && pinRole(env, request.headers.get('X-Office-Pin')) !== 'owner') return json({ ok: false, error: 'owner only' }, 403);
+  // بطاقة D: القائمة المنتقاة (tenders_sync) من KV إذا البوت بالوسيط
+  if (what === 'tenders' && botInWorker(env)) {
+    const list = JSON.parse((await env.OFFICE_KV.get('bot:tenders')) || '[]');
+    return json({ ok: true, at: Date.now(), items: list.map(t => ({ key: t.key, title: t.title, entity: t.entity, number: t.number, gov: t.gov,
+      category: t.category, cost: t.cost, closing: t.closing, link: t.link, fit: t.fit, notes: t.notes, status: t.status, added: t.added })) });
+  }
+  // بطاقة D: الطلبات من D1 إذا البوت بالوسيط
+  if (what === 'requests' && botInWorker(env)) {
+    const rows = await botRecentRequests(env, 60).catch(() => null);
+    if (!rows) return json({ ok: false, error: 'requests db unavailable' }, 503);
+    return json({ ok: true, at: Date.now(), items: rows.map(r => ({ id: r.id, created: r.created, type: r.type, requester: r.requester,
+      company: r.company, number: r.number, entity: r.entity, notes: String(r.notes || '').slice(0, 400), status: r.status, updated: r.updated })) });
+  }
   if (!env.API_KEY || !env.GAS_URL) return json({ ok: false, error: 'API_KEY not set' }, 503);
   const cacheKey = new Request('https://office.cache/' + what);
   const cache = caches.default;
