@@ -876,18 +876,18 @@ function createOutgoing(db,{now=()=>Math.floor(Date.now()/1000)}={}){
    if(typeof by!=='string'||!by)throw new ApiError('INVALID_RESERVER',400);
    const ref=text(meta.ref,120);
    // A retried call whose answer was lost gets the same numbers back instead of burning new ones.
+  for(let attempt=0;attempt<MAX_TRIES;attempt++){
    if(ref){
     const done=await all('SELECT number FROM aqsa_outgoing_log WHERE company_id=? AND ref=? ORDER BY number',companyId,ref);
     if(done.length===count)return {company_id:companyId,numbers:done.map(r=>r.number),replayed:true};
     if(done.length)throw new ApiError('REF_COUNT_CONFLICT',409);
    }
-   for(let attempt=0;attempt<MAX_TRIES;attempt++){
     const c=await counter(companyId);
     const skip=new Set(c.skipped),nums=[];
     let n=c.next;
     while(nums.length<count){if(!skip.has(n))nums.push(n);n++;}
     const at=now(),newNext=nums[nums.length-1]+1;
-    const stmts=[db.prepare('UPDATE aqsa_outgoing_counter SET next_number=?,updated_at=? WHERE company_id=? AND next_number=?').bind(newNext,at,companyId,c.next)];
+    const stmts=[db.prepare("UPDATE aqsa_outgoing_counter SET next_number=?,updated_at=? WHERE company_id=? AND next_number=? AND (?='' OR NOT EXISTS (SELECT 1 FROM aqsa_outgoing_log WHERE company_id=? AND ref=?))").bind(newNext,at,companyId,c.next,ref,companyId,ref)];
     for(const k of nums)stmts.push(db.prepare(`INSERT INTO aqsa_outgoing_log(company_id,number,subject,entity,tender_number,reserved_by,ref,reserved_at)
      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM aqsa_outgoing_counter WHERE company_id=? AND next_number=?)`)
      .bind(companyId,k,text(meta.subject,300),text(meta.entity,300),text(meta.tender_number,100),by,ref,at,companyId,newNext));

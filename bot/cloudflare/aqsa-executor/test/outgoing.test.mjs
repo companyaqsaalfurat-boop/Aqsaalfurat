@@ -48,6 +48,24 @@ test('same ref replays the same numbers; a clashing count is refused',async()=>{
  assert.equal(await code(o.reserve({companyId:'aqsa',count:3,by:'t',meta:{ref:'pkg-1'}})),'REF_COUNT_CONFLICT');
  assert.equal((await o.next('aqsa')).next_number,3);
 });
+test('concurrent requests with the same ref reserve only one batch',async()=>{
+ const {d1,db}=sqlite(),o=createOutgoing(d1);
+ await o.seed({companyId:'aqsa',nextNumber:243});
+ const results=await Promise.all(Array.from({length:20},()=>o.reserve({companyId:'aqsa',count:2,by:'t',meta:{ref:'same'}})));
+ for(const result of results)assert.deepEqual(result.numbers,[243,244]);
+ assert.equal((await o.next('aqsa')).next_number,245);
+ assert.equal(db.prepare('SELECT COUNT(*) c FROM aqsa_outgoing_log').get().c,2);
+});
+test('concurrent same-ref requests with conflicting counts cannot reserve twice',async()=>{
+ const {d1,db}=sqlite(),o=createOutgoing(d1);
+ await o.seed({companyId:'aqsa',nextNumber:243});
+ const requests=[1,2].map(count=>o.reserve({companyId:'aqsa',count,by:'t',meta:{ref:'same'}}));
+ const results=await Promise.allSettled(requests),success=results.find(r=>r.status==='fulfilled');
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal(results.find(r=>r.status==='rejected').reason.code,'REF_COUNT_CONFLICT');
+ assert.equal(db.prepare('SELECT COUNT(*) c FROM aqsa_outgoing_log').get().c,success.value.numbers.length);
+ assert.equal((await o.next('aqsa')).next_number,243+success.value.numbers.length);
+});
 test('bad input is refused and log lists newest first',async()=>{
  const {d1}=sqlite(),o=createOutgoing(d1);
  await o.seed({companyId:'aqsa',nextNumber:1});
