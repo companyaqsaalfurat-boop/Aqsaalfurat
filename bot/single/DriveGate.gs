@@ -15,6 +15,7 @@
  *   trash_temp {files}            يمسح ملفات من «مؤقت» بس
  *   receipt {file, requester, amount, description}  الوصل لمجلد الشهر وصف بورقة الوصولات
  *   sheet_requests {with_files}   صفوف الطابور القديم (لسكربت النقل لمرة وحدة)
+ *   bot_settings                  إعدادات البوت القديمة اللي مو سرية (الموظفين، المدير، المراقبين، ITP_SKIP...) والمناقصات المنتقاة
  *   backup {name, json}           نسخة D1 بـ 99_قديم_ومكرر/نسخ D1
  *
  * هذا الملف ينحط ويه كود البوت القديم بنفس المشروع (bot/single/Code.gs)، حتى الرجوع (BOT_IN_WORKER=0) يبقى يشتغل.
@@ -22,7 +23,7 @@
 
 const GATE_ARCHIVE_ID = '18ypIMmqpsXTlMFNFN0LtX64V0ipAUXSY';
 const GATE_HIDDEN = /^(97|98|99|09)_/;
-const GATE_ACTIONS = ['folders', 'search', 'ls', 'get', 'byname', 'put', 'mkreq', 'trash_temp', 'receipt', 'sheet_requests', 'backup'];
+const GATE_ACTIONS = ['folders', 'search', 'ls', 'get', 'byname', 'put', 'mkreq', 'trash_temp', 'receipt', 'sheet_requests', 'bot_settings', 'backup'];
 
 function gateProp_(name) {
   return PropertiesService.getScriptProperties().getProperty(name) || '';
@@ -263,6 +264,26 @@ function handleGate_(d) {
         out.push(req);
       }
       return { requests: out };
+    }
+
+    case 'bot_settings': {
+      const out = {};
+      ['ALLOWED_IDS', 'MANAGER_ID', 'WATCH_IDS', 'ITP_SKIP', 'ITP_EVAL', 'LAST_BRIEF', 'REQ_COUNTER'].forEach(function (k) { out[k] = gateProp_(k); });
+      const sh = SpreadsheetApp.openById(gateProp_('SHEET_ID')).getSheetByName('المناقصات');
+      out.tenders = [];
+      if (sh) {
+        const cell = function (x) {
+          return Object.prototype.toString.call(x) === '[object Date]' ? Utilities.formatDate(x, 'Asia/Baghdad', 'yyyy-MM-dd') : String(x == null ? '' : x);
+        };
+        const values = sh.getDataRange().getValues();
+        for (let i = 1; i < values.length; i++) {
+          const r = values[i];
+          if (!r[0]) continue;
+          out.tenders.push({ key: cell(r[0]), added: cell(r[1]), entity: cell(r[2]), title: cell(r[3]), number: cell(r[4]), gov: cell(r[5]),
+            category: cell(r[6]), cost: cell(r[7]), closing: cell(r[8]), link: cell(r[9]), fit: cell(r[10]), notes: cell(r[11]), status: cell(r[12]), updated: cell(r[13]) });
+        }
+      }
+      return out;
     }
 
     case 'backup': {
