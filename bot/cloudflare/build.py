@@ -41,7 +41,14 @@ bundled, module_name = bundle_named(here / 'aqsa-integration' / 'worker.mjs')
 live_names = 'liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner'
 live_import = "import {" + live_names + "} from './aqsa-integration/worker.mjs';"
 assert src.count(live_import) == 1
-src = bundled + '\n' + src.replace(live_import, 'const {' + live_names + '} = ' + module_name + ';') + '\nexport const SuhailDecisionGate = ' + module_name + '.SuhailDecisionGate;\n'
+src = src.replace(live_import, 'const {' + live_names + '} = ' + module_name + ';')
+# بطاقة D: البوت بالوسيط (bot/cloudflare/aqsa-bot/) وحدة لحالها بأسماء ما تتعارض
+bot_bundled, bot_module = bundle_named(here / 'aqsa-bot' / 'index.mjs', prefix='__aqsa_bot_module_')
+bot_names = 'botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests'
+bot_import = "import {" + bot_names + "} from './aqsa-bot/index.mjs';"
+assert src.count(bot_import) == 1
+src = src.replace(bot_import, 'const {' + bot_names + '} = ' + bot_module + ';')
+src = bundled + '\n' + bot_bundled + '\n' + src + '\nexport const SuhailDecisionGate = ' + module_name + '.SuhailDecisionGate;\n'
 out = here.parent / 'single' / 'worker.js'
 out.write_text(src, encoding='utf-8')
 print('wrote', out, out.stat().st_size, 'bytes')

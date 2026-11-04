@@ -1,0 +1,60 @@
+// مدخل البوت للوسيط (worker.js). كله ورا العلم BOT_IN_WORKER: مطفي = الوسيط يحوّل لـ Apps Script مثل قبل.
+import { createBot, handleUpdate } from './bot.mjs';
+import { handleApi } from './api.mjs';
+import { dailyTenderBrief } from './tenders.mjs';
+import { kvStore, requestStore } from './store.mjs';
+import { todayText } from './util.mjs';
+
+export function botInWorker(env) { return env.BOT_IN_WORKER === '1'; }
+
+/** تحديث تلغرام (بعد ما الوسيط مسك pcpr/off:status/lvok/pcok). */
+export async function handleBotUpdate(env, update, deps) {
+  if (!update || typeof update !== 'object') return;
+  const kv = kvStore(env);
+  if (update.update_id && await kv.isDuplicate(update.update_id)) return;
+  const b = await createBot(env, deps);
+  await handleUpdate(b, update);
+}
+
+function sameKey(a, c) {
+  if (typeof a !== 'string' || typeof c !== 'string' || !a || a.length !== c.length) return false;
+  let x = 0;
+  for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ c.charCodeAt(i);
+  return x === 0;
+}
+const out = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+
+/** POST /bot/api: نفس عقد Apps Script (api_key بالجسم). يرد {ok:true,...} أو {ok:false,error}. */
+export async function botApiRoute(request, env, deps) {
+  if (request.method !== 'POST') return out({ ok: false, error: 'POST only' }, 405);
+  if (!botInWorker(env)) return out({ ok: false, error: 'BOT_IN_WORKER_OFF' }, 503);
+  let d;
+  try { d = await request.json(); } catch (e) { return out({ ok: false, error: 'bad json' }, 400); }
+  if (!d || !env.API_KEY || !sameKey(String(d.api_key || request.headers.get('X-Bot-Key') || ''), env.API_KEY)) return out({ ok: false, error: 'unauthorized' }, 401);
+  try {
+    const b = await createBot(env, deps);
+    return out(Object.assign({ ok: true }, await handleApi(b, d)));
+  } catch (e) {
+    return out({ ok: false, error: String(e && e.message || e) });
+  }
+}
+
+/** cron كل 5 دقايق: النشرة الصباحية مرة وحدة باليوم بين 7:50 و8:20 بغداد. */
+export async function botCron(env, deps, now) {
+  if (!botInWorker(env) || !env.OFFICE_KV) return null;
+  const ms = now || Date.now();
+  const bg = new Date(ms + 3 * 3600 * 1000);
+  const mins = bg.getUTCHours() * 60 + bg.getUTCMinutes();
+  if (mins < 7 * 60 + 50 || mins > 8 * 60 + 20) return null;
+  const day = todayText(ms);
+  if (await env.OFFICE_KV.get('bot:brief_day') === day) return null;
+  await env.OFFICE_KV.put('bot:brief_day', day, { expirationTtl: 3 * 86400 });
+  const b = await createBot(env, deps);
+  return dailyTenderBrief(b);
+}
+
+/** رقم المدير (للتنبيهات اللي كانت تمر بـ notify مال Apps Script). */
+export async function botManagerId(env) { return (await kvStore(env).cfg()).manager; }
+
+/** آخر الطلبات لصفحة المكتب (/office/data?what=requests) من D1. */
+export async function botRecentRequests(env, limit) { return requestStore(env).latest(limit || 60); }
