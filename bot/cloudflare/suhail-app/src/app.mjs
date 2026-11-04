@@ -119,6 +119,8 @@ async function showSession(){
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
   role=s.role;voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
+  $('healthLink').hidden=true;
+  if(role==='owner')fetch('/api/aqsa/v1/health',{credentials:'same-origin',cache:'no-store'}).then(r=>{if(r.ok&&role==='owner')$('healthLink').hidden=false;}).catch(()=>{});
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
   lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
@@ -126,7 +128,7 @@ async function showSession(){
  }catch{lock();return false;}
 }
 function lock(){
- role='';cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
+ role='';$('healthLink').hidden=true;cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
  feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
  $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;updateSessionUi(false);face('idle');restingCaption();
 }

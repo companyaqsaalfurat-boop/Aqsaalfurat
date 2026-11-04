@@ -3,6 +3,7 @@ const TABLES=['aqex_requests','aqex_sessions','aqex_jobs','aqex_approvals','aqex
 export async function collectHealth(env, now=Date.now()) {
  const checks=[];
  const add=(id,ok,note)=>checks.push({id,ok:!!ok,note});
+ const stamp=value=>Number.isFinite(value)&&value>0&&value<=now?value:0;
  for(const key of REQUIRED) add(key,typeof env[key]==='string'&&env[key].trim().length>0,env[key]?'موجود':'ناقص');
  const ops=String(env.AQSA_DEVICE_OPS||'').split(',').map(x=>x.trim());
  add('laptop_command',ops.includes('laptop_command'),ops.includes('laptop_command')?'مفعّل':'ناقص');
@@ -13,11 +14,12 @@ export async function collectHealth(env, now=Date.now()) {
  if(dbOk) try {const rows=await env.AQSA_LIVE_DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all(); present=(rows.results||[]).map(x=>x.name);} catch {}
  for(const name of TABLES) add('table:'+name,present.includes(name),present.includes(name)?'موجود':'غير متاح');
  for(const device of ['office-laptop','harith-laptop']) {
-  let seen=0; try {const row=await env.AQSA_LIVE_DB.prepare('SELECT last_seen FROM aqex_devices WHERE device_id=?').bind(device).first(); seen=Number(row?.last_seen)||0;} catch {}
+  let seen=0; try {const row=await env.AQSA_LIVE_DB.prepare('SELECT last_seen FROM aqex_devices WHERE device_id=?').bind(device).first(); seen=stamp(Number(row?.last_seen)*1000)/1000;} catch {}
   add('device:'+device,seen>0&&now-seen*1000<=7200000,seen?new Date(seen*1000).toISOString():'ماكو نبضة');
  }
  let kvOk=false,cron=0,itp=0;
- try {if(!env.OFFICE_KV) throw 0; const values=await Promise.all([env.OFFICE_KV.get('health:cron'),env.OFFICE_KV.get('itp')]); kvOk=true; cron=Number(values[0])||0; itp=Number(JSON.parse(values[1]||'null')?.at)||0;} catch {}
+ let cached=null; try {if(!env.OFFICE_KV) throw 0; const values=await Promise.all([env.OFFICE_KV.get('health:cron'),env.OFFICE_KV.get('itp')]); await env.OFFICE_KV.put('health:probe','ok',{expirationTtl:60}); kvOk=true; cron=stamp(Number(values[0])); cached=values[1];} catch {}
+ try {itp=stamp(Number(JSON.parse(cached||'null')?.at));} catch {}
  add('KV',kvOk,kvOk?'متصل':'غير متصل');
  add('cron',cron>0&&now-cron<=1200000,cron?new Date(cron).toISOString():'ماكو تشغيل مسجّل');
  add('itp',itp>0,itp?new Date(itp).toISOString():'ماكو سحب مسجّل');
@@ -46,7 +48,7 @@ export async function checkHealthAlerts(env,checks,send){
  const names={'device:office-laptop':'لابتوب المكتب','device:harith-laptop':'لابتوب حارث','cron':'المجدول','budget':'ميزانية الذكاء'};
  for(const check of checks){
   if(!Object.hasOwn(names,check.id))continue;
-  if(check.id.startsWith('device:') && checks.some(x=>x.id==='D1'&&!x.ok))continue;
+  if(check.id.startsWith('device:') && (check.note==='ماكو نبضة'||checks.some(x=>x.id==='D1'&&!x.ok)))continue;
   if(check.id==='budget'&&check.note==='الميزانية غير متاحة')continue;
   if(check.id==='cron'&&check.note==='ماكو تشغيل مسجّل')continue;
   const key='health:alert:'+check.id,old=await env.OFFICE_KV.get(key),state=check.ok?'ok':'alert';

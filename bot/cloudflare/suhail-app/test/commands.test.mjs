@@ -41,9 +41,10 @@ test('the manager does not get Harith-only buttons; Harith gets everything',()=>
 });
 test('the menu links to the full app pages; the manager only gets decisions',()=>{
  const owner=appPages('owner');
- assert.ok(owner.length>=10&&owner.every(p=>/^\/hq#[a-z]+$/.test(p.href)));
+ assert.ok(owner.filter(p=>/^\/hq#[a-z]+$/.test(p.href)).length>=10);
+ assert.ok(owner.some(p=>p.href==='/suhail-app/health.html'));
  assert.deepEqual(appPages('director').map(p=>p.href),['/hq#decisions']);
  const hq=readFileSync(new URL('../../hq.html',import.meta.url),'utf8');
  const names=/navNames=\{([^}]*)\}/.exec(hq)[1];
- for(const p of APP_PAGES)assert.match(names,new RegExp('(?:^|,)'+p.page+':'),p.page+' is a real page in the app');
+ for(const p of APP_PAGES.filter(p=>p.page))assert.match(names,new RegExp('(?:^|,)'+p.page+':'),p.page+' is a real page in the app');
 });
