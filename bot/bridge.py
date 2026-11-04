@@ -337,7 +337,14 @@ def main(argv):
         sys.exit(__doc__)
     cmd, args = argv[0], argv[1:]
 
-    if cmd == "list":
+    if cmd == "health":
+        key = os.environ.get("PC_KEY")
+        if not key:
+            sys.exit("PC_KEY لازم يكون بالبيئة")
+        req = urllib.request.Request(office_base() + "/api/aqsa/v1/health", headers={"X-PC-Key": key})
+        with urllib.request.urlopen(req, timeout=60) as res:
+            out = json.loads(res.read().decode("utf-8"))
+    elif cmd == "list":
         payload = {"action": "list"}
         if args:
             payload["status"] = args[0]

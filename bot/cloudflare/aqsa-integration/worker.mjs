@@ -1,3 +1,5 @@
+import {healthRoute} from '../aqsa-executor/health.mjs';
+export {healthTick} from '../aqsa-executor/health.mjs';
 import {createVoiceApi} from '../suhail-voice/voice-api.mjs';
 import {D1Store} from '../aqsa-executor/d1-store.mjs';
 import {createOptInOpenAIClassifier} from '../aqsa-executor/openai-classifier.mjs';
@@ -233,6 +235,7 @@ export async function bindManagerDecision(env,{tenderId,decision,companyId,analy
 }
 export async function liveWorkerFetch(request,env,assets,ctx=null){
  const path=new URL(request.url).pathname;
+ if(path==='/api/aqsa/v1/health' && request.headers.has('X-PC-Key'))return healthRoute(request,env,async()=>{throw new Error('UNAUTHENTICATED');});
  if(env.AQSA_LIVE_ENABLED!=='1')return json({error:'LIVE_DISABLED'},503);
  if(path==='/aqsa-live'||path==='/suhail-app')return Response.redirect(new URL(path+'/',request.url),302);
  if(path.startsWith('/aqsa-live/')||path.startsWith('/suhail-app/')){
@@ -379,5 +382,6 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    // No external Telegram/WebPush delivery is activated here.
    // Draft requests remain OFF in Brain until dispatch authorization is verified.
   });}});
+ if(path==='/api/aqsa/v1/health')return healthRoute(request,env,service.auth.verify);
  return service.fetch(request);
 }
