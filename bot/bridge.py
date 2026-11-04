@@ -48,6 +48,9 @@
   bridge.py fx build <وثائق> <cfg.json محلي> <قوالب> <مجلد_إخراج> [--pdf]     مسودة بلا أرقام
   bridge.py fx official <نفسها> --decision "R… ندخل" [--pdf] [--archive]       رسمي: موافقة تلغرام + حجز أرقام
   bridge.py fx part4 <طلب.xlsx> | office <أمر> [مسار] [--json '{...}']
+  bridge.py fx check <مجلد الحزمة هناك>                  المدقق بالمصنع (غلط = يوكف)
+  bridge.py check <مجلد الحزمة محلي> [--expect f.json]    المدقق هنا
+  bridge.py deliver <id> --manager --package <مجلد محلي> | --fx-package <مجلد هناك>   يدقق أول ويوكف إذا اكو غلط
   bridge.py fx install <اسم> | sync_code                (موافقة تلغرام)
 مكتبة الأوامر الحساسة (توصل لصاحب البوت بتلغرام وما تتنفذ إلا يوافق خلال ساعة):
   bridge.py pc install <sumatra|libreoffice|python|gdrive|7zip|chrome|acrobat>
@@ -290,6 +293,11 @@ def fx_main(args):
             args2["archive"] = flag(rest, "--archive")
             return call("tender_official", args2, wait=3700)
         return call("tender_build", args2)
+    if op == "check":
+        r = call("tender_check", {"path": rest[0]})
+        if isinstance(r, dict) and r.get("check_summary"):
+            print(r["check_summary"], file=sys.stderr)
+        return r
     if op == "office":
         extra = option(rest, "--json")
         a = json.loads(extra) if extra else {}
@@ -389,6 +397,17 @@ def pc_update(rest):
                               "sha256": sha, "sig": package.sign(key, ver, sha)})
 
 
+def local_check(folder, expect=None):
+    """المدقق (tender_engine check) على مجلد بهالجهاز."""
+    factory = os.path.join(os.path.dirname(os.path.abspath(__file__)), "laptop", "factory")
+    if factory not in sys.path:
+        sys.path.insert(0, factory)
+    from engine import checker
+    r = checker.check(folder, expect, os.environ.get("AQSA_FACTORY_DATA") or None)
+    r["summary"] = checker.summary_ar(r)
+    return r
+
+
 def flag(args, name):
     if name in args:
         args.remove(name)
@@ -431,9 +450,22 @@ def main(argv):
                 b64 = base64.b64encode(fh.read()).decode("ascii")
             r = call({"action": "upload", "id": rid, "name": os.path.basename(p), "mime": mime, "b64": b64})
             out.append({"name": os.path.basename(p), "file_id": r["file_id"]})
+    elif cmd == "check":
+        expect = option(args, "--expect")
+        out = local_check(args[0], expect)
+        print(out["summary"], file=sys.stderr)
+        if not out["ok"]:
+            print(json.dumps(out, ensure_ascii=False, indent=1))
+            sys.exit(3)
     elif cmd == "deliver":
         manager = flag(args, "--manager")
         msg = option(args, "--msg") or ""
+        package, fx_package = option(args, "--package"), option(args, "--fx-package")
+        if package or fx_package:
+            res = local_check(package) if package else fx_main(["check", fx_package])
+            ok = res.get("ok") if package else (isinstance(res, dict) and res.get("send_blocked") is False)
+            if not ok:
+                sys.exit("الإرسال وكف — المدقق لكى غلط:\n" + str(res.get("summary") or res.get("check_summary") or res))
         out = call({"action": "deliver", "id": args[0], "message": msg, "to_manager": manager})
     elif cmd == "notify":
         out = call({"action": "notify", "target": args[0], "text": " ".join(args[1:])})

@@ -24,7 +24,9 @@ def version():
 
 
 def factory_files():
-    return sorted((HERE / "factory").glob("*.py")) + sorted((HERE / "factory" / "data").glob("*.json"))
+    f = HERE / "factory"
+    return (sorted(f.glob("*.py")) + sorted((f / "data").glob("*.json"))
+            + sorted((f / "engine").glob("*.py")) + sorted((f / "engine" / "recipes").glob("*.json")))
 
 
 def _arc(f):

@@ -155,6 +155,14 @@ class Factory:
                 'word': bool(shutil.which('winword')) or Path(r'C:\Program Files\Microsoft Office').exists(),
                 'libreoffice': bool(shutil.which('soffice')), 'git': bool(shutil.which('git'))}
 
+    def check_package(self, folder):
+        """المدقق (بطاقة G) بعد كل بناء: غلط = send_blocked والإرسال للمدير يوكف."""
+        from engine import checker
+        r = checker.check(folder, data=self.data_dir or None)
+        return {'check': {'ok': r['ok'], 'mode': r['mode'], 'checked_files': r['checked_files'],
+                          'errors': r['errors'][:40], 'warnings': r['warnings'][:20]},
+                'check_summary': checker.summary_ar(r), 'send_blocked': not r['ok']}
+
     def run(self, op, a, blob=None):
         if op == 'status':
             return self.status(a)
@@ -202,9 +210,13 @@ class Factory:
         if op in ('tender_build', 'tender_official'):
             import tender_engine
             official = op == 'tender_official'
-            return tender_engine.build(self.path(a['source']), a['config'], self.path(a['templates']), self.path(a['out']),
-                                       official=official, decision=a.get('decision'), data=self.data_dir,
-                                       pdf=bool(a.get('pdf')), archive=official and bool(a.get('archive')))
+            out = self.path(a['out'])
+            result = tender_engine.build(self.path(a['source']), a['config'], self.path(a['templates']), out,
+                                         official=official, decision=a.get('decision'), data=self.data_dir,
+                                         pdf=bool(a.get('pdf')), archive=official and bool(a.get('archive')))
+            return dict(result, **self.check_package(out))
+        if op == 'tender_check':
+            return self.check_package(self.path(a['path']))
         if op == 'install':
             name = str(a.get('name', '')).lower()
             if name not in INSTALLABLE:

@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """محرك المناقصات: دراسة ثم بناء، بلابتوب حارث (المصنع). لابتوب المكتب للطباعة بس.
+هذا المدخل الوحيد للمصنع (بطاقة G). سكربتات scripts/suhail_tender_* القديمة: المفيد منهن صار
+مكتبة بـ engine/evidence.py، والباقي بانتظار موافقة حارث على الأرشفة (docs/FACTORY_ONE_ROAD_AR.md).
 
     python tender_engine.py recipes
+    python tender_engine.py part4 cfg.json --out مجلد          (وصفة الجزء الرابع للمقاولات، engine/part4.py)
+    python tender_engine.py check <مجلد الحزمة> [--expect توقعات.json]  (المدقق؛ غلط = خروج 3 والإرسال يوكف)
+    python tender_engine.py requirements وثائق.pdf [ملحق.docx ...] [--json بنود.json]
     python tender_engine.py recipe-propose وصفة.json          (مقترح من Claude؛ ما يشتغل)
     python tender_engine.py recipe-approve <id> --by حارث     (موافقة حارث؛ تشتغل بالقواعد بصفر كلفة)
     python tender_engine.py study  وثائق.pdf [--json دراسة.json]
@@ -31,6 +36,8 @@ if str(FACTORY) not in sys.path:
     sys.path.insert(0,str(FACTORY))
 import lmd_tender as lmd
 from engine import recipe_store
+from engine import evidence
+from engine import checker
 
 MAX_BYTES=150*1024*1024
 
@@ -120,6 +127,20 @@ def study(source, expected_sha256=None):
             'contradictions':contradictions,'eligibility_notes':notes,
             'study_text':narrative,
             'missing_information':missing+['تحقق من المستند الأصلي والأهلية والسيولة والعمل المماثل قبل قرار المدير.']}
+
+def requirements(sources, tender_id='tender'):
+    """بنود الوثيقة (engine.evidence) + وثائق الجزء الثالث اللي الدعوة تذكرها. ما يجيز دخول ولا بناء."""
+    paths=[Path(s) for s in sources]
+    result=evidence.requirements(paths,tender_id)
+    text=''
+    for p in paths:
+        if p.suffix.lower()=='.pdf':
+            try:
+                text+='\n'+lmd.read_text(p)
+            except Exception:
+                result.setdefault('warnings',[]).append({'source_ref':p.name,'warning':'pdf_text_unreadable'})
+    result['part3_documents']=evidence.part3_documents(text)
+    return result
 
 RECIPES={'lmd':{'name':'كهرباء الوسط (LMD) — وثائق العطاء القياسية للسلع',
                 'templates':['1_عرض_فني.docx','2_جدول_مطابقة_المواصفات.docx','3_تعهد.docx',
@@ -296,10 +317,12 @@ def build(source, cfg, templates, out, *, official=False, decision=None, data=No
     numbered=[n for n in lmd.NUMBERED if (out/f'{n}.docx').is_file()]
     own=[n for n in numbered if not n.startswith('2_')]
     outgoing={}
+    reservation=None
     if official:
         nums=reserve_numbers(data,len(own),'حزمة '+facts['number'],facts.get('entity',''),facts['number'],company,
                              ref=f"{facts['number']}|{decision.strip()}|{digest[:16]}")
         outgoing=dict(zip(own,nums))
+        reservation={'source':'counter' if counter_enabled() else 'file','numbers':nums}
         if '2_جدول_مطابقة_المواصفات' in numbered:
             outgoing['2_جدول_مطابقة_المواصفات']=outgoing['1_عرض_فني']
         for name in numbered:
@@ -312,7 +335,10 @@ def build(source, cfg, templates, out, *, official=False, decision=None, data=No
               'source':{'name':path.name,'sha256':digest},'tender':{'number':facts['number'],
               'entity':facts.get('entity'),'title':facts.get('title'),'closing':facts.get('closing')},
               'manager_decision':decision.strip() if official else None,
-              'outgoing':outgoing,'total':result['total'],'words':result['words'],
+              'outgoing':outgoing,'reservation':reservation,'total':result['total'],'words':result['words'],
+              'expect':{'tender_number':facts['number'],'entity':facts.get('entity'),'date':cfg['date'],
+                        'validity_days':facts.get('validity_days'),'max_delivery_days':facts.get('max_days'),
+                        'part3_required':list(cfg.get('part3_required') or [])},
               'files':{p.name:_file_hash(p) for p in sorted(out.rglob('*')) if p.is_file()}}
     (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=1),encoding='utf-8')
     if archive and official:
@@ -355,14 +381,37 @@ def main(argv=None):
     ra=sub.add_parser('recipe-approve',help='موافقة حارث على وصفة مقترحة: تصير فعّالة وتشتغل بالقواعد بصفر كلفة')
     ra.add_argument('recipe_id')
     ra.add_argument('--by',required=True,help='اسم الموافق (حارث)')
-    p4=sub.add_parser('part4',help='المقاولات: الجزء الرابع/كلفة/جدول كميات من طلب xlsx (بلا رقم صادر)')
+    ck=sub.add_parser('check',help='المدقق: يفحص مجلد الحزمة قبل أي إرسال للمدير (غلط = يوكف)')
+    ck.add_argument('folder')
+    ck.add_argument('--expect',help='توقعات JSON (تغلب manifest.json)')
+    ck.add_argument('--data',default=os.environ.get('AQSA_FACTORY_DATA',''))
+    rq=sub.add_parser('requirements',help='بنود الوثيقة المحتملة + وثائق الجزء الثالث (مراجعة بشرية بس)')
+    rq.add_argument('sources',nargs='+')
+    rq.add_argument('--tender-id',default='tender')
+    rq.add_argument('--json',help='يحفظ النتيجة JSON بهذا المسار')
+    p4=sub.add_parser('part4',help='المقاولات: وصفة الجزء الرابع من cfg.json، أو كلفة/جدول كميات/جزء رابع من طلب xlsx (بلا رقم صادر)')
     p4.add_argument('request')
     p4.add_argument('--data',default=os.environ.get('AQSA_FACTORY_DATA',''))
     p4.add_argument('--out',default='')
+    p4.add_argument('--template',default='',help='قالب الجزء الرابع (افتراضي: bot/laptop/templates)')
     args=parser.parse_args(argv)
     try:
         if args.action=='recipes':
             result=recipes()
+        elif args.action=='check':
+            result=checker.check(args.folder,args.expect,args.data or None)
+            result['summary']=checker.summary_ar(result)
+            print(json.dumps(result,ensure_ascii=False))
+            return 0 if result['ok'] else 3
+        elif args.action=='requirements':
+            result=requirements(args.sources,args.tender_id)
+            if args.json:
+                Path(args.json).write_text(json.dumps(result,ensure_ascii=False,indent=1),encoding='utf-8')
+        elif args.action=='part4' and args.request.lower().endswith('.json'):
+            from engine import part4
+            if not args.out:
+                raise Refused('حدد --out لمجلد الجزء الرابع.')
+            result=part4.build(args.request,args.out,args.template or None)
         elif args.action=='part4':
             import tools
             result=tools.run(args.request,str(_data_dir(args.data)),args.out or None)

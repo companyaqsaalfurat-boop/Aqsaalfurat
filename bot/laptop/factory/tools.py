@@ -41,8 +41,8 @@ COMPANY_DEFAULTS = {
     'التأسيس': '2026',
     'العنوان_القانوني': 'العراق – بغداد',
     'العنوان': 'كركوك',
-    'الهاتف': '07716428069',
-    'الإيميل': 'companyaqsaalfurat@gmail.com',
+    'الهاتف': '07716428069 - 07832220332',
+    'الإيميل': 'info@aqsaalfurat.com',
     'الكادر': [
         {'الاسم': 'عمر علي مضلوم', 'المنصب': 'مدير مشروع', 'المؤهل': 'مهندس مدني', 'الخبرة': '10 سنوات'},
         {'الاسم': 'سارة صباح عيدان', 'المنصب': 'معاون مدير المشروع', 'المؤهل': 'مهندسة كهرباء', 'الخبرة': '10 سنوات'},
@@ -271,7 +271,8 @@ def build_cost(kv, rows, lh):
 
 # ------------------------------------------------------------------ جدول كميات
 
-def boq_items(rows):
+def boq_items(rows, blank_prices=False):
+    """blank_prices: الأسعار تنكتب بالإيد (مثل المرمر)؛ كل الأسعار لازم فارغة، ما ينخلط."""
     items = []
     for name, r in rows:
         if name != 'الفقرات':
@@ -280,9 +281,13 @@ def boq_items(rows):
         if not desc:
             continue
         q = num(r.get('الكمية'), 'كمية: ' + desc[:30])
-        p = num(r.get('سعر المفرد'), 'سعر المفرد: ' + desc[:30])
-        a = q * p
-        assert a == q * p
+        if blank_prices:
+            if s(r.get('سعر المفرد')):
+                raise ToolError('الأسعار فارغة بالطلب بس الفقرة بيها سعر: ' + desc[:30])
+            p = a = None
+        else:
+            p = num(r.get('سعر المفرد'), 'سعر المفرد: ' + desc[:30])
+            a = q * p
         items.append({'group': s(r.get('الجدول')) or 'جدول الكميات', 'no': s(r.get('ت')) or str(len(items) + 1),
                       'desc': desc, 'unit': s(r.get('الوحدة')), 'qty': q, 'price': p, 'amount': a})
     if not items:
@@ -365,7 +370,8 @@ def _find(doc, start):
 
 def build_part4(kv, rows, data_dir, company):
     from docx import Document
-    items = boq_items(rows)
+    no_prices = s(kv.get('أسعار فارغة')) in ('نعم', '1', 'true')
+    items = boq_items(rows, no_prices)
     tpl = s(kv.get('ملف النموذج')) or os.path.join(data_dir, PART4_TEMPLATE)
     if not os.path.exists(tpl):
         raise ToolError('نموذج الجزء الرابع مو موجود: ' + tpl)
@@ -374,7 +380,11 @@ def build_part4(kv, rows, data_dir, company):
     number = s(kv.get('رقم المناقصة'))
     to = s(kv.get('صاحب العمل'))
     project = s(kv.get('اسم المشروع'))
-    total = sum(i['amount'] for i in items)
+    total = None if no_prices else sum(i['amount'] for i in items)
+    DOTS = '(...........................)'
+    m_total = DOTS if no_prices else money(total)
+    w_total = DOTS if no_prices else tafqit(total)
+    wd_total = DOTS if no_prices else tafqit(total, 'دينار').replace(' لا غير', '')
     date = s(kv.get('التاريخ')) or '    /    /2026'
     fill = {
         'التاريخ :': 'التاريخ : ' + date,
@@ -399,15 +409,16 @@ def build_part4(kv, rows, data_dir, company):
     p = next((x for x in doc.paragraphs if x.text.strip().startswith('ج- السعر الكلي')), None)
     if p is not None:
         _set_par(p, 'ج- السعر الكلي لعطائنا بعد استثناء أي من الحسومات الواردة في عطائنا والمبينة في الفقرة (د) '
-                    'أدناه يبلغ (%s) دينار عراقي، فقط %s.' % (money(total), tafqit(total)))
+                    'أدناه يبلغ (%s) دينار عراقي، فقط %s.' % (m_total, w_total))
     p = next((x for x in doc.paragraphs if 'د- الحسومات' in x.text), None)
     if p is not None:
         _set_par(p, 'د- الحسومات الواردة في عطائنا وطريقة تطبيقها هي: لا توجد حسومات.')
     p = next((x for x in doc.paragraphs if 'يكون عطاؤنا نافذا لمدة' in x.text), None)
     validity = s(kv.get('نفاذ العطاء (يوم)'))
+    until = s(kv.get('نفاذ لغاية'))
     if p is not None and validity:
-        _set_par(p, 'هـ- يكون عطاؤنا نافذا لمدة (%s) يوم من التاريخ النهائي المحدد لتسليم العطاء في وثائق المناقصة '
-                    'ويبقى ملزما لنا ومقبولاً منا الى حين انتهاء فترة نفاذه .' % validity)
+        _set_par(p, 'هـ- يكون عطاؤنا نافذا لمدة (%s) يوم من التاريخ النهائي المحدد لتسليم العطاء في وثائق المناقصة%s '
+                    'ويبقى ملزما لنا ومقبولاً منا الى حين انتهاء فترة نفاذه .' % (validity, (' ولغاية ' + until) if until else ''))
     p = next((x for x in doc.paragraphs if x.text.strip().startswith('ك- نؤكد بأننا لسنا')), None)
     if p is not None:
         _set_par(p, 'ك- نؤكد بأننا لسنا جهة حكومية .')
@@ -451,14 +462,17 @@ def build_part4(kv, rows, data_dir, company):
         if kind == 'group':
             _set_cell(cells[2], v)
             continue
-        vals = [v['no'], '', v['desc'], v['unit'], money(v['qty']), money(v['price']),
-                tafqit(v['price'], 'دينار').replace(' لا غير', ''), money(v['amount']),
-                tafqit(v['amount'], 'دينار').replace(' لا غير', '')]
-        done = set()
+        if no_prices:
+            vals = [v['no'], '', v['desc'], v['unit'], money(v['qty']), '', '', '', '']
+        else:
+            vals = [v['no'], '', v['desc'], v['unit'], money(v['qty']), money(v['price']),
+                    tafqit(v['price'], 'دينار').replace(' لا غير', ''), money(v['amount']),
+                    tafqit(v['amount'], 'دينار').replace(' لا غير', '')]
+        done = []  # نحتفظ بالعناصر نفسها: id() لعنصر lxml مؤقت ممكن يتكرر فتنطفر خلايا الأسعار
         for cell, val in zip(cells, vals):
-            if id(cell._tc) in done:  # أول عمودين خلية وحدة مدموجة (رقم الفقرة)
+            if any(cell._tc is x for x in done):  # أول عمودين خلية وحدة مدموجة (رقم الفقرة)
                 continue
-            done.add(id(cell._tc))
+            done.append(cell._tc)
             _set_cell(cell, val)
     # عرض الأعمدة: النموذج عمود الوصف بيه ضيق، فنوسعه حتى الجدول ما يطلع عشرين صفحة
     from docx_tools import _fixed_grid, _cell_width
@@ -475,8 +489,8 @@ def build_part4(kv, rows, data_dir, company):
                 _cell_width(tc, w)
     lc = boq.rows[-1].cells
     _set_cell(lc[1], 'المجموع للجدول رقم (1) – ينقل الى الخلاصة')
-    _set_cell(lc[-2], money(total))
-    _set_cell(lc[-1], tafqit(total, 'دينار').replace(' لا غير', ''))
+    _set_cell(lc[-2], '' if no_prices else money(total))
+    _set_cell(lc[-1], '' if no_prices else wd_total)
     # الفقرات الاحتياطية: لا يوجد
     res = t[1]
     for r in list(res.rows[2:-1]):
@@ -486,12 +500,18 @@ def build_part4(kv, rows, data_dir, company):
     _set_cell(res.rows[-1].cells[-1], 'صفر')
     # الخلاصة: جدول (1) والمجاميع
     sm = t[2]
-    _set_cell(sm.rows[1].cells[2], money(total))
+    _set_cell(sm.rows[1].cells[2], '' if no_prices else money(total))
     for r in list(sm.rows[2:5]):
         r._tr.getparent().remove(r._tr)
-    _set_cell(sm.rows[2].cells[2], money(total))
+    _set_cell(sm.rows[2].cells[2], '' if no_prices else money(total))
     _set_cell(sm.rows[3].cells[2], 'صفر')
-    _set_cell(sm.rows[4].cells[2], '%s (%s)' % (money(total), tafqit(total)))
+    _set_cell(sm.rows[4].cells[2], '' if no_prices else '%s (%s)' % (money(total), tafqit(total)))
+    liquidity = s(kv.get('السيولة المطلوبة'))
+    if liquidity:
+        p = next((x for x in doc.paragraphs if 'السيولة النقدية المطلوبة' in x.text), None)
+        if p is not None:
+            _set_par(p, 'يرفق كشف مصدق من مصرف معتمد يبين حركة التدفق المالي لمدة سنة قبل تاريخ الغلق '
+                        'وبمبلغ لا يقل عن (%s) دينار عراقي، وخاضع لصحة الصدور.' % money(num(liquidity, 'السيولة')))
     # الكادر: الخلية بيها 4 سطور (الاسم، المنصب، المؤهل، الخبرة)
     staff = c.get('الكادر') or []
     for row, m in zip(t[3].rows, staff):
@@ -534,8 +554,12 @@ def build_part4(kv, rows, data_dir, company):
     for r in jv.rows[1:6]:
         _set_cell(r.cells[0], 'لا يوجد – شركة منفردة')
     title = 'القسم الرابع %s' % number
-    summary = '📄 القسم الرابع %s معبّى\nالمشروع: %s\nالمجموع: %s دينار' % (number, project, money(total))
-    warn = ['المعدات والخبرة المماثلة والسيولة تبقى فارغة تتعبى بالإيد'] + ([] if validity else ['نفاذ العطاء ما انكتب (ماكو قيمة بالطلب)'])
+    summary = '📄 القسم الرابع %s معبّى\nالمشروع: %s\nالمجموع: %s' % (number, project, 'يتعبى بالإيد' if no_prices else money(total) + ' دينار')
+    warn = ['المعدات والخبرة المماثلة%s تبقى فارغة تتعبى بالإيد' % ('' if liquidity else ' والسيولة')]
+    if no_prices:
+        warn.append('الأسعار والمجاميع فارغة تتعبى بالإيد')
+    if not validity:
+        warn.append('نفاذ العطاء ما انكتب (ماكو قيمة بالطلب)')
     return doc, title, summary, warn
 
 
