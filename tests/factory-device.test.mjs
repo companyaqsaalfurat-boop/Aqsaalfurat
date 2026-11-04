@@ -101,6 +101,14 @@ test('official builds need approval and a manager decision field; bad arguments 
  assert.equal((await k.pc('tender_build',{...args,config:'not an object'},'factory')).ok,false);
 });
 
+test('card G: the package checker is a plain read-only factory command (no Telegram approval)',async t=>{
+ const k=setup();t.after(()=>k.done());
+ const r=await k.pc('tender_check',{path:'H:\\My Drive\\حزمة'},'factory');
+ assert.equal(r.ok,true);assert.notEqual(r.awaiting_approval,true);
+ assert.equal((await k.pc('tender_check',{path:'H:\\x',extra:1},'factory')).ok,false,'unknown arguments refused');
+ assert.equal((await k.pc('tender_check',{path:'G:\\x'})).ok,false,'not an office-laptop command');
+});
+
 test('without the factory keys nothing is queued for it, and the office keeps working',async t=>{
  const k=setup({AQSA_FACTORY_DEVICE_ID:undefined,AQSA_FACTORY_DEVICE_SECRET:undefined});t.after(()=>k.done());
  const r=await k.pc('status',{},'factory');

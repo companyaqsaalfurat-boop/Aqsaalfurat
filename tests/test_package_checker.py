@@ -158,5 +158,40 @@ class Checker(unittest.TestCase):
             self.assertEqual(engine.main(['check',str(self.d)]),0)
 
 
+class Wiring(unittest.TestCase):
+    """الخطوة 4: factory_agent يدقق بعد كل بناء، وbridge يوكف الإرسال للمدير."""
+    def setUp(self):
+        self.t=tempfile.TemporaryDirectory(); self.d=Path(self.t.name)/'pkg'; self.d.mkdir()
+        good_package(self.d)
+    def tearDown(self): self.t.cleanup()
+
+    def test_factory_agent_checks_after_official_build(self):
+        import factory_agent as fa
+        f=fa.Factory([self.t.name],data_dir='')
+        with patch.object(checker,'pdf_text',return_value='كشف'), \
+             patch('tender_engine.build',return_value={'total':1,'mode':'official'}):
+            r=f.run('tender_official',{'source':str(self.d/'1_عرض_فني.docx'),'config':{},'templates':self.t.name,
+                                       'out':str(self.d),'decision':'R1 ندخل'})
+        self.assertFalse(r['send_blocked'],r['check'])
+        letter(self.d/'3_تعهد.docx',244,['شمس الهمام'])
+        with patch.object(checker,'pdf_text',return_value='كشف'):
+            r=f.run('tender_check',{'path':str(self.d)})
+        self.assertTrue(r['send_blocked'])
+        self.assertIn('forbidden',{e['code'] for e in r['check']['errors']})
+
+    def test_bridge_deliver_refuses_bad_package(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('bridge',ROOT/'bot/bridge.py')
+        bridge=importlib.util.module_from_spec(spec); spec.loader.exec_module(bridge)
+        letter(self.d/'3_تعهد.docx',244,['شمس الهمام'])
+        sent=[]
+        with patch.object(bridge,'call',side_effect=lambda p:sent.append(p) or {'ok':True}), \
+             patch.object(checker,'pdf_text',return_value='كشف'):
+            with self.assertRaises(SystemExit) as cm:
+                bridge.main(['deliver','R1','--manager','--package',str(self.d)])
+        self.assertIn('وكف',str(cm.exception.code))
+        self.assertEqual(sent,[],'ما ينرسل شي للمدير')
+
+
 if __name__=='__main__':
     unittest.main()

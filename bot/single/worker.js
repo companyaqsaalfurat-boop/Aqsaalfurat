@@ -65,6 +65,8 @@ const FACTORY_COMMANDS = Object.freeze({
  tender_study:{path:PATH0,file:FILE0,name:T0(160),size:NUM},
  tender_build:{source:PATH,config:'json',templates:PATH,out:PATH,pdf:BOOL},
  part4:{path:PATH0,file:FILE0,name:T0(160),size:NUM},
+ // card G: the package checker (read-only) before anything goes to the manager
+ tender_check:{path:PATH},
  // sensitive: only after the owner taps ✅ in Telegram
  tender_official:{source:PATH,config:'json',templates:PATH,out:PATH,decision:T(160),pdf:BOOL,archive:BOOL},
  install:{name:T(40)},sync_code:{}
@@ -7480,7 +7482,7 @@ const APPROVE_OPS = {
 };
 // لابتوب حارث (المصنع): محرك المناقصات وتعديل الكتب والبرامج. ما يطبع ولا يشغّل أمر حر.
 const FACTORY_OPS = ['status', 'roots', 'ls', 'get', 'put', 'mkdir', 'office', 'tender_study', 'tender_build', 'part4',
-  'tender_official', 'install', 'sync_code'];
+  'tender_check', 'tender_official', 'install', 'sync_code'];
 const FACTORY_APPROVE = {
   tender_official: 'بناء رسمي يحجز أرقام صادر من الشركات.json (بعد قرار المدير)',
   install: 'تنصيب برنامج على لابتوب حارث من القائمة المسموحة',

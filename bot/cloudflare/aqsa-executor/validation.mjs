@@ -63,6 +63,8 @@ export const FACTORY_COMMANDS = Object.freeze({
  tender_study:{path:PATH0,file:FILE0,name:T0(160),size:NUM},
  tender_build:{source:PATH,config:'json',templates:PATH,out:PATH,pdf:BOOL},
  part4:{path:PATH0,file:FILE0,name:T0(160),size:NUM},
+ // card G: the package checker (read-only) before anything goes to the manager
+ tender_check:{path:PATH},
  // sensitive: only after the owner taps ✅ in Telegram
  tender_official:{source:PATH,config:'json',templates:PATH,out:PATH,decision:T(160),pdf:BOOL,archive:BOOL},
  install:{name:T(40)},sync_code:{}
