@@ -7456,11 +7456,13 @@ const FOLDERS_TTL = 6 * 3600; // نفس كاش archive_folders2 بـ Apps Script
 
 function driveGate(env) {
   async function call(action, data) {
-    if (!env.DRIVE_GATE_URL || !env.API_KEY) throw new Error('باب الدرايف مو مضبوط (DRIVE_GATE_URL)');
+    // الباب بنفس مشروع Apps Script القديم، فالافتراضي GAS_URL. DRIVE_GATE_URL إذا انفصل بمشروع لحاله.
+    const url = env.DRIVE_GATE_URL || env.GAS_URL;
+    if (!url || !env.API_KEY) throw new Error('باب الدرايف مو مضبوط (DRIVE_GATE_URL)');
     let body;
     try {
       // Apps Script يرد بتحويل 302 لصفحة النتيجة؛ fetch يتبعه
-      const r = await fetch(env.DRIVE_GATE_URL, {
+      const r = await fetch(url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(Object.assign({}, data || {}, { action, api_key: env.API_KEY }))
       });

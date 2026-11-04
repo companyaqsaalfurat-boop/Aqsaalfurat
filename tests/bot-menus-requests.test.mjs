@@ -114,7 +114,7 @@ test('طلباتي shows my last 5 newest first',async t=>{
 });
 
 test('errors are reported to the user, not swallowed',async t=>{
- const k=await botHarness({extra:{DRIVE_GATE_URL:''}});t.after(()=>k.done());
+ const k=await botHarness({extra:{DRIVE_GATE_URL:'',GAS_URL:''}});t.after(()=>k.done());
  await k.press(STAFF,'menu:browse');
  assert.match(k.last(STAFF).text,/⚠️ صار خطأ: باب الدرايف مو مضبوط/);
 });
