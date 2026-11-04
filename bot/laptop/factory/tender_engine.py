@@ -38,6 +38,7 @@ import lmd_tender as lmd
 from engine import recipe_store
 from engine import evidence
 from engine import checker
+from engine import invitation_audit
 
 MAX_BYTES=150*1024*1024
 
@@ -51,7 +52,7 @@ def _source_hash(path: Path) -> str:
             h.update(chunk)
     return h.hexdigest()
 
-def study(source, expected_sha256=None):
+def study(source, expected_sha256=None, use_condensed=False):
     path=Path(source)
     if path.is_symlink() or not path.is_file():
         raise ValueError('source_not_regular_file')
@@ -78,10 +79,39 @@ def study(source, expected_sha256=None):
         learned=recipe_store.identify(text)
         if learned is not None:
             return recipe_store.study_with_recipe(text,learned,common['source'])
-        return {**common,'status':'unsupported_or_unreadable','recipe_id':None,
+        result={**common,'status':'unsupported_or_unreadable','recipe_id':None,
                 'next_step':'document_lane',
                 'missing_information':['نموذج غير معروف أو نص PDF غير مقروء؛ يحتاج مراجعة بشرية.']}
+        if use_condensed:
+            import condense
+            summary, report=condense.condense(path)
+            if report['source']['sha256']!=digest or _source_hash(path)!=digest:
+                raise ValueError('source_changed_during_condense')
+            # The condensed document remains an input for human/AI review; never an eligibility decision.
+            result['condensed']={'schema_version':report['schema_version'], 'source':report['source'],
+                'complete':report['complete'], 'pages':report['pages'],
+                'missing_ocr_pages':report['missing_ocr_pages'], 'fields':report['fields'],
+                'stats':report['stats'], 'text':summary}
+            if report['missing_ocr_pages']:
+                result['next_step']='ocr_required_before_document_lane'
+                result['missing_information'].append('صفحات تحتاج OCR: '+', '.join(map(str,report['missing_ocr_pages'])))
+            elif len(summary)>120000:
+                result['next_step']='manual_condense_review'
+                result['missing_information'].append('الملخص أطول من الحد المسموح؛ لا ترسله مباشرة.')
+            else:
+                result['next_step']='document_lane_condensed_after_review'
+        return result
     contradictions,notes=lmd.checks(facts)
+    try:
+        pages=invitation_audit.pdf_pages(path)
+        audit_findings=invitation_audit.inspect_invitation(
+            pages,source=path.name,expected_number=facts.get('number'),facts=facts)
+    except Exception:
+        # Text-layer extraction may work when per-page evidence fails. Never
+        # claim verified page references in this case.
+        audit_findings=[{'code':'PAGE_EVIDENCE_UNAVAILABLE','severity':'critical',
+            'message_ar':'تعذر تدقيق مصادر الشروط صفحة بصفحة؛ راجع الملف الأصلي.',
+            'evidence':[],'requires_human_review':True}]
     # The legacy extractor supplies defaults for missing clauses.  A default is
     # not evidence that the invitation contains that requirement.
     missing=[]
@@ -116,6 +146,11 @@ def study(source, expected_sha256=None):
     if contradictions:
         lines.append('التناقضات:')
         lines.extend(contradictions)
+    if audit_findings:
+        lines.append('فحوص الأدلة المرتبطة بصفحات المصدر:')
+        for finding in audit_findings:
+            refs=', '.join(str(e['page']) for e in finding['evidence'])
+            lines.append(f"- {finding['message_ar']}" + (f" (الصفحات: {refs})" if refs else ""))
     if notes:
         lines.append('ملاحظات الأهلية:')
         lines.extend(notes)
@@ -125,6 +160,7 @@ def study(source, expected_sha256=None):
     narrative='\n'.join(lines)
     return {**common,'status':'human_review_required','recipe_id':'lmd','tender':source_facts,
             'contradictions':contradictions,'eligibility_notes':notes,
+            'audit_findings':audit_findings,
             'study_text':narrative,
             'missing_information':missing+['تحقق من المستند الأصلي والأهلية والسيولة والعمل المماثل قبل قرار المدير.']}
 
@@ -357,6 +393,30 @@ def build(source, cfg, templates, out, *, official=False, decision=None, data=No
     result['mode']=manifest['mode']
     return result
 
+def compare_documents(invitation, offer):
+    """Read-only comparison against a submitted LMD package. No approvals or writes."""
+    source, submitted = Path(invitation), Path(offer)
+    for path in (source, submitted):
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES:
+            raise Refused('source_not_regular_file_or_too_large')
+        _source_hash(path)
+    inv_digest, offer_digest = _file_hash(source), _file_hash(submitted)
+    try:
+        facts=lmd.extract(lmd.read_text(source))
+        result=invitation_audit.compare_offer(
+            invitation_audit.pdf_pages(source), invitation_audit.pdf_pages(submitted),
+            facts, invitation_name=source.name, offer_name=submitted.name)
+    except Exception as exc:
+        if isinstance(exc, lmd.NotLmd):
+            raise Refused('invitation_is_not_lmd') from exc
+        raise Refused('comparison_unreadable_pdf') from exc
+    if _file_hash(source)!=inv_digest or _file_hash(submitted)!=offer_digest:
+        raise Refused('source_changed_during_comparison')
+    result.update({'invitation':{'name':source.name,'sha256':inv_digest},
+                   'offer':{'name':submitted.name,'sha256':offer_digest},
+                   'tender_number':facts['number']})
+    return result
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     sub=parser.add_subparsers(dest='action',required=True)
@@ -364,7 +424,12 @@ def main(argv=None):
     st=sub.add_parser('study')
     st.add_argument('source')
     st.add_argument('--sha256')
+    st.add_argument('--condensed',action='store_true',help='للنموذج المجهول: أرفق ملخصاً محلياً (لا يخول البناء)')
     st.add_argument('--json',help='يحفظ الدراسة JSON بهذا المسار')
+    cp=sub.add_parser('compare',help='يقارن دعوة LMD الأصلية بحزمة العطاء، قراءة فقط وبدون أي حجز أو إرسال')
+    cp.add_argument('invitation')
+    cp.add_argument('offer')
+    cp.add_argument('--json',help='يحفظ تقرير المقارنة JSON')
     bd=sub.add_parser('build')
     bd.add_argument('source')
     bd.add_argument('--config',required=True)
@@ -394,6 +459,12 @@ def main(argv=None):
     p4.add_argument('--data',default=os.environ.get('AQSA_FACTORY_DATA',''))
     p4.add_argument('--out',default='')
     p4.add_argument('--template',default='',help='قالب الجزء الرابع (افتراضي: bot/laptop/templates)')
+    r5=sub.add_parser('r5-draft',help='مسودة اختبار R5 اصطناعية فقط؛ مطفأة افتراضياً، بلا إرسال أو طباعة')
+    r5.add_argument('--config',required=True)
+    r5.add_argument('--evidence',required=True)
+    r5.add_argument('--source',required=True)
+    r5.add_argument('--out',required=True)
+    r5.add_argument('--template',default='')
     args=parser.parse_args(argv)
     try:
         if args.action=='recipes':
@@ -403,6 +474,9 @@ def main(argv=None):
             result['summary']=checker.summary_ar(result)
             print(json.dumps(result,ensure_ascii=False))
             return 0 if result['ok'] else 3
+        elif args.action=='r5-draft':
+            from engine import part4
+            result=part4.reviewed_draft(args.config,args.evidence,args.source,args.out,args.template or None)
         elif args.action=='requirements':
             result=requirements(args.sources,args.tender_id)
             if args.json:
@@ -424,7 +498,11 @@ def main(argv=None):
             path=recipe_store.approve(args.recipe_id,args.by)
             result={'status':'approved','path':str(path)}
         elif args.action=='study':
-            result=study(args.source,expected_sha256=args.sha256)
+            result=study(args.source,expected_sha256=args.sha256,use_condensed=args.condensed)
+            if args.json:
+                Path(args.json).write_text(json.dumps(result,ensure_ascii=False,indent=1),encoding='utf-8')
+        elif args.action=='compare':
+            result=compare_documents(args.invitation,args.offer)
             if args.json:
                 Path(args.json).write_text(json.dumps(result,ensure_ascii=False,indent=1),encoding='utf-8')
         else:

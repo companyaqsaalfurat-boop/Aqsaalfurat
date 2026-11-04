@@ -110,6 +110,93 @@ test('actual Worker route accepts the tenth chunk and stages without invoking pr
  assert.notEqual(queue[0].cmd,'printfile');
 });
 
+
+test('R1: streamed chunk over 20MiB is rejected without persistence',async()=>{
+ const worker=(await import('../bot/single/worker.js')).default;
+ const writes=[];
+ const env={OFFICE_PIN:'safe-owner',LEGACY_KV_QUEUE_ENABLED:'true',OFFICE_KV:{
+  get:async()=>null,put:async(...args)=>{writes.push(args);}
+ }};
+ const size=20*1024*1024;
+ const body=new ReadableStream({
+  start(controller){
+   controller.enqueue(new Uint8Array(size));
+   controller.enqueue(new Uint8Array([1]));
+   controller.close();
+  }
+ });
+ const response=await worker.fetch(new Request('https://local.example/office/part?id=fstreamsafe1&n=0',{
+  method:'POST',headers:{'X-Office-Pin':'safe-owner','Content-Type':'application/octet-stream'},
+  body,duplex:'half'
+ }),env,{});
+ assert.equal(response.status,413);
+ assert.equal(writes.length,0);
+});
+
+test('R1: commit verifies stored bytes and owner authority before queuing any document',async()=>{
+ const worker=(await import('../bot/single/worker.js')).default;
+ class KV {
+  constructor(){this.store=new Map([['queue','[]']]);}
+  async get(key,{type}={}) {
+   const value=this.store.get(key)??null;
+   if(type==='arrayBuffer'&&value!==null)return value instanceof ArrayBuffer?value:new Uint8Array(value).buffer;
+   return value;
+  }
+  async put(key,value){this.store.set(key,value);}
+  async list({prefix}){return {keys:[...this.store.keys()].filter(k=>k.startsWith(prefix)).map(name=>({name}))};}
+ }
+ const kv=new KV(), env={OFFICE_PIN:'owner-r1',MANAGER_PIN:'manager-r1',OFFICE_KV:kv,LEGACY_KV_QUEUE_ENABLED:'true'};
+ const id='fr1secure123';
+ const invoke=(path,pin,body)=>worker.fetch(new Request('https://test.example'+path,{
+  method:'POST',headers:{'X-Office-Pin':pin,'Content-Type':typeof body==='string'?'application/json':'application/octet-stream'},
+  body
+ }),env,{waitUntil(){}});
+ const commit=(size,parts=2,pin='owner-r1')=>invoke('/office/commit',pin,JSON.stringify({
+  id,parts,size,cmd:'inboxfile',name:'audit.pdf'
+ }));
+ // A manager's otherwise valid PIN must not create a file chunk or a job.
+ let r=await invoke('/office/part?id='+id+'&n=0','manager-r1',new Uint8Array([1,2]));
+ assert.equal(r.status,403);
+ assert.equal(kv.store.has(id+'.0'),false);
+ r=await invoke('/office/part?id='+id+'&n=0','owner-r1',new Uint8Array([1,2]));
+ assert.equal(r.status,200);
+ r=await commit(3);
+ assert.equal(r.status,409);
+ assert.equal((await r.json()).error,'missing part 1');
+ assert.equal(kv.store.has('m:'+id),false);
+ r=await invoke('/office/part?id='+id+'&n=1','owner-r1',new Uint8Array([3]));
+ assert.equal(r.status,200);
+ for(const invalid of [2,4]){
+  r=await commit(invalid);
+  assert.equal(r.status,409);
+  assert.equal((await r.json()).error,'FILE_SIZE_MISMATCH');
+  assert.equal(kv.store.has('m:'+id),false);
+  assert.deepEqual(JSON.parse(kv.store.get('queue')),[]);
+ }
+ // Corrupt a stored part to an empty value: listing alone would have allowed the commit.
+ kv.store.set(id+'.1',new ArrayBuffer(0));
+ r=await commit(2);
+ assert.equal(r.status,409);
+ assert.equal((await r.json()).error,'INVALID_PART_SIZE');
+ assert.equal(kv.store.has('m:'+id),false);
+ // The valid workflow still works, but is inbox-only (no printer command).
+ kv.store.set(id+'.1',new Uint8Array([3]).buffer);
+ const oldFetch=globalThis.fetch;
+ globalThis.fetch=async url=>{
+  if(!String(url).startsWith('https://api.telegram.org/'))throw new Error('UNEXPECTED_NETWORK');
+  return new Response('{"ok":true}');
+ };
+ try{r=await commit(3);}finally{globalThis.fetch=oldFetch;}
+ assert.equal(r.status,200);
+ assert.equal((await r.json()).queued,true);
+ const manifest=JSON.parse(kv.store.get('m:'+id));
+ assert.equal(manifest.parts,2);
+ assert.equal(manifest.size,3);
+ assert.equal(manifest.hashes.length,2);
+ assert.ok(manifest.hashes.every(hash=>/^[a-f0-9]{64}$/.test(hash)));
+ assert.equal(JSON.parse(kv.store.get('queue'))[0].cmd,'inboxfile');
+});
+
 test('built Cloudflare Worker serves the new file portal and required client assets',async()=>{
  const worker=(await import('../bot/single/worker.js')).default;
  const env={AQSA_LIVE_ENABLED:'1'};

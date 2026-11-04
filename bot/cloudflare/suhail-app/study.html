@@ -29,15 +29,15 @@
  </section>
  <section class="edit-card" aria-labelledby="pickTitle">
   <h2 id="pickTitle">1 · اختار وثائق الدعوة</h2>
-  <div class="path-row"><input id="pdfFile" type="file" accept="application/pdf,.pdf"><button id="studyGo" type="button" class="strong">ادرسها</button></div>
-  <p class="meta">لحد 11 ميغا. الـ PDF المصوّر يرجع «يحتاج مراجعة» لحد ما تتفعّل القراءة بالذكاء.</p>
+  <div class="path-row"><input id="pdfFile" type="file" accept="application/pdf,.pdf"><button id="studyGo" type="button" class="strong">ادرسها بالقواعد</button><button id="condenseGo" type="button">كثّفها محلياً (مجاني)</button></div>
+  <p class="meta">لحد 11 ميغا. التكثيف لا يرسل PDF للذكاء، ويثبت أرقام الصفحات؛ المصوّر يحتاج OCR مُختبر قبل الاستعانة بملخصه.</p>
  </section>
  <section class="edit-card" id="resultCard" hidden aria-labelledby="resultTitle">
   <h2 id="resultTitle">2 · الدراسة</h2>
   <div id="resultMeta" class="meta"></div>
   <pre id="studyText" class="study-text"></pre>
   <ul id="missingList" class="queue"></ul>
-  <div class="doc-actions"><button id="copyStudy" type="button">⧉ انسخ الدراسة</button></div>
+  <div class="doc-actions"><button id="copyStudy" type="button">⧉ انسخ النص</button><button id="sendCondensedGo" type="button" hidden>حلّل الملخص بـ Claude (مدفوع بموافقتي)</button></div>
  </section>
  <div id="status" class="notice soft" role="status" aria-live="polite"></div>
 </main>

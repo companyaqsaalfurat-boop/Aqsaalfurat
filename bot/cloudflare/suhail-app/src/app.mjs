@@ -118,7 +118,7 @@ async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  role=s.role;voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
+  role=s.role;$('ownerHealth').hidden=role!=='owner';$('ownerRegister').hidden=role!=='owner';voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
   lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
@@ -126,7 +126,7 @@ async function showSession(){
  }catch{lock();return false;}
 }
 function lock(){
- role='';cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
+ role='';$('ownerHealth').hidden=true;$('ownerRegister').hidden=true;cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
  feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
  $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;updateSessionUi(false);face('idle');restingCaption();
 }
@@ -397,6 +397,7 @@ async function showResults(items,total){
 function paintBoard(){
  const source=results?results.items:feed;
  rows=boardRows(source,filter);
+ rows=rows.filter(x=>!$('bColor').value||x.tender.rating?.color===$('bColor').value);
  // Sort only the actually retrieved source rows. Re-number after sorting so
  // speech selection and keyboard selection always refer to the same row.
  const order=$('bSort').value;
@@ -420,6 +421,7 @@ function paintBoard(){
   const li=el('li','b-row tone-'+row.due.tone);li.dataset.tenderId=row.tender.id;li.tabIndex=0;
   li.classList.toggle('selected',selected?.tender.id===row.tender.id);
   const body=el('div','b-body');
+  if(row.tender.rating){const label={green:'🟢',yellow:'🟡',red:'🔴'}[row.tender.rating.color];if(label)body.append(el('span','b-gov-tag',label+' '+(row.tender.rating.reasons?.[0]||'')));}
   body.append(el('span','b-gov-tag'+(row.kirkuk?' kirkuk':''),row.tender.governorate),el('span','b-title',row.tender.title),el('span','b-issuer',row.tender.issuer||'جهة غير مذكورة'));
   const due=el('div','b-due');due.append(el('b','',row.due.label),el('small','',row.tender.closing_date||''));
   li.append(el('span','b-num',row.number),body,due);
@@ -542,6 +544,7 @@ for(const button of document.querySelectorAll('[data-action]')){
  });
 }
 $('bSort').addEventListener('change',()=>{paintBoard();holdAuto();});
+$('bColor').addEventListener('change',()=>{paintBoard();holdAuto();});
 $('bAuto').addEventListener('click',()=>setAuto(!autoPlaying));
 $('bRefresh').addEventListener('click',async()=>{
  if(!role)return;

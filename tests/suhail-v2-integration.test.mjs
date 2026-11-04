@@ -141,3 +141,34 @@ test('Disabled Memory V2 returns explicit 503 rather than false confirmation',as
  assert.equal(response.status,503);
  assert.equal((await response.json()).error,'SUHAIL_MEMORY_NOT_ENABLED');
 });
+
+
+test('Merge R2: live-service cancellation is opt-in and still requires session plus CSRF',async()=>{
+ const {createLiveService}=await import('../bot/cloudflare/aqsa-integration/service.mjs');
+ const common={store:new MemoryStore(),businessPorts:createMemoryPorts(data),
+  secret:'s'.repeat(64),origin:'https://local.invalid',secure:false,development:false,
+  companies:['DEMO_CO_A'],
+  resolvePin:async()=>({userId:'demo_owner',role:'owner',companyId:'DEMO_CO_A',secretFp:'abc'}),
+  currentFp:async()=> 'abc'};
+ const path='https://local.invalid/api/aqsa/v1/jobs/r2-synthetic-missing/cancel';
+ const req=(headers={})=>new Request(path,{method:'POST',headers:{'content-type':'application/json',
+  origin:'https://local.invalid',...headers},body:'{}'});
+ const defaultOff=createLiveService(common);
+ const disabled=await defaultOff.fetch(req());
+ assert.equal(disabled.status,503);
+ assert.equal((await disabled.json()).error,'CANCELLATION_DISABLED');
+ const pilot=createLiveService({...common,r2CancelPilot:true});
+ const unauthorized=await pilot.fetch(req());
+ assert.equal(unauthorized.status,401);
+ const login=await pilot.fetch(new Request('https://local.invalid/api/aqsa/v1/session/login',{
+  method:'POST',headers:{origin:'https://local.invalid','content-type':'application/json'},
+  body:JSON.stringify({pin:'DEV'})}));
+ assert.equal(login.status,200);
+ const cookie=login.headers.get('set-cookie')?.split(';')[0];
+ const {csrf_token}=await login.json();
+ const withoutCsrf=await pilot.fetch(req({cookie}));
+ assert.notEqual(withoutCsrf.status,200);
+ const withCsrf=await pilot.fetch(req({cookie,'x-aqsa-csrf':csrf_token}));
+ assert.notEqual(withCsrf.status,503);
+ assert.notEqual(withCsrf.status,200); // No matching job; never report an invented cancellation.
+});

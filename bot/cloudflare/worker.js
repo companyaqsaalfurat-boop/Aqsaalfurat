@@ -1,5 +1,9 @@
 import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
 import {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests} from './aqsa-bot/index.mjs';
+import {recordCronTick,healthAlerts} from './aqsa-integration/health.mjs';
+import {rateTender,ratingConfig} from './itp-rating/rate.mjs';
+import {RATING_FACTS} from './itp-rating/facts.mjs';
+import {createTenderRegister} from './aqsa-executor/tender-register.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
 const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
@@ -133,14 +137,14 @@ const APPROVE_OPS = {
   update: 'تحديث برنامج المكتب (حزمة موقّعة برمز التحديث، والقديمة تنحفظ)'
 };
 // لابتوب حارث (المصنع): محرك المناقصات وتعديل الكتب والبرامج. ما يطبع ولا يشغّل أمر حر.
-const FACTORY_OPS = ['status', 'roots', 'ls', 'get', 'put', 'mkdir', 'office', 'tender_study', 'tender_build', 'part4',
+const FACTORY_OPS = ['status', 'roots', 'ls', 'get', 'put', 'mkdir', 'office', 'tender_study', 'tender_condense', 'tender_build', 'part4',
   'tender_check', 'tender_official', 'install', 'sync_code'];
 const FACTORY_APPROVE = {
   tender_official: 'بناء رسمي يحجز أرقام صادر من الشركات.json (بعد قرار المدير)',
   install: 'تنصيب برنامج على لابتوب حارث من القائمة المسموحة',
   sync_code: 'تحديث كود المصنع بلابتوب حارث (git pull)'
 };
-const FACTORY_FILE_OPS = ['put', 'tender_study', 'part4'];
+const FACTORY_FILE_OPS = ['put', 'tender_study', 'tender_condense', 'part4'];
 const APPROVAL_TTL = 3600;
 // الموافقات المعلّقة بمفتاح واحد (ap:list) حتى التطبيق يعرضها بدون KV list (حده 1000 باليوم ببلاش)
 async function pendingApprovals(env) {
@@ -162,7 +166,9 @@ export default {
     if (env.CANONICAL_ORIGIN && request.method === 'GET' && url.origin !== env.CANONICAL_ORIGIN && PAGE_PATHS.has(url.pathname)) {
       return Response.redirect(env.CANONICAL_ORIGIN + url.pathname + url.search, 301);
     }
-    if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
+    if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302);
+    if(env.LEGACY_UI_REDIRECT==='1'&&request.method==='GET'&&['/office','/office/','/nexus','/nexus/','/hq','/hq/'].includes(url.pathname))
+      return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
     if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx);
     // بطلب حارث (2026-10-23): الرابط الرئيسي يفتح سُهيل وهو يحچي، ومن زر «☰ كلشي» يطلع لباقي التطبيق (/hq).
     // الصفحة نفسها عامة؛ كل البيانات تحتاج جلسة.
@@ -224,6 +230,7 @@ export default {
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Frame-Options': 'SAMEORIGIN' }
       });
     }
+    if (url.pathname === '/mcp/claude-r0') return nexusMcp(request, env, url, {r0Only:true});
     if (url.pathname === '/mcp') return nexusMcp(request, env, url);
     if (url.pathname === '/office/cmd') return officeCommand(request, env);
     if (url.pathname === '/office/pc') return officePc(request, env, url);
@@ -295,10 +302,20 @@ export default {
 
   // Cron Trigger (Settings → Triggers → Cron: */5 * * * *): ينبّه صاحب البوت إذا اللابتوب انقطع
   async scheduled(event, env, ctx) {
+    ctx.waitUntil((async()=>{if(env.OFFICE_KV){
+      await healthAlerts({env,db:env.AQSA_LIVE_DB,kv:env.OFFICE_KV,notify:msg=>tellOwner(env,msg)}).catch(()=>{});
+      await recordCronTick(env.OFFICE_KV);
+    }})());
     ctx.waitUntil(checkLaptop(env));
     ctx.waitUntil(syncItp(env, false).catch(e => console.log('itp sync failed', e)));
     // بطاقة D: النشرة الصباحية 7:50 للمدير من الوسيط (بس إذا BOT_IN_WORKER=1)
     ctx.waitUntil(botCron(env, botDeps()).catch(e => console.log('bot cron', e)));
+    if(env.TENDER_REGISTER_ENABLED==='1'&&env.TENDER_REGISTER_REMINDERS==='1'&&env.AQSA_LIVE_DB&&env.AQSA_COMPANY_ID&&env.TG_TOKEN&&env.OWNER_ID){
+      ctx.waitUntil((async()=>{
+        const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baghdad',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+        await createTenderRegister(env.AQSA_LIVE_DB).remindOwner(env.AQSA_COMPANY_ID,today,msg=>tellOwner(env,msg));
+      })().catch(()=>{}));
+    }
   }
 };
 
@@ -309,7 +326,8 @@ function botDeps(origin) {
     async itp(env) {
       let data = null;
       try { data = await syncItp(env, false); } catch (e) { console.log('itp', e); }
-      return data || JSON.parse((await env.OFFICE_KV.get('itp')) || 'null');
+      const view=data || JSON.parse((await env.OFFICE_KV.get('itp')) || 'null');
+      return view&&env.ITP_RATING_ENABLED==='1'?{...view,items:view.items.filter(x=>x.rating?.color==='green')}:view;
     },
     async laptopPush(env, payload) {
       const r = await pushOfficeCommand(env, payload);
@@ -644,32 +662,52 @@ async function pushOfficeCommand(env, data) {
   return res({ ok: true, seen, now: Date.now() });
 }
 
+/** Hash each stored upload part so a same-size rewrite cannot silently change a committed document. */
+async function officePartDigest(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function officeFile(request, env, url, ctx) {
   if (!pinOk(request, env)) return new Response('forbidden', { status: 403 });
   const key = url.searchParams.get('id') || '';
   if (!/^f[a-z0-9]+$/.test(key) || !env.OFFICE_KV) return new Response('bad id', { status: 400 });
-  // ملف كبير مقطّع: نرجّع القطع ورا بعض بنفس الرد بدون ما نحمّله كله بالذاكرة
+  // File chunks are streamed, never assembled in Worker memory. R1 manifests include SHA-256
+  // per part; older manifests without digests remain readable for backwards compatibility.
   const meta = await env.OFFICE_KV.get('m:' + key, { type: 'json' });
+  const headers = { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store, private',
+    'X-Content-Type-Options': 'nosniff' };
   if (meta) {
+    if (!Number.isInteger(meta.parts) || meta.parts < 1 || meta.parts > PART_COUNT ||
+        !Number.isSafeInteger(meta.size) || meta.size < meta.parts || meta.size > BIG_MAX ||
+        (meta.hashes !== undefined && (!Array.isArray(meta.hashes) || meta.hashes.length !== meta.parts ||
+          meta.hashes.some(h => typeof h !== 'string' || !/^[0-9a-f]{64}$/.test(h))))) {
+      return json({ ok: false, error: 'INVALID_FILE_MANIFEST' }, 409);
+    }
     const stream = typeof FixedLengthStream === 'function' ? new FixedLengthStream(meta.size) : new TransformStream();
     const pump = (async () => {
       const w = stream.writable.getWriter();
       try {
+        let total = 0;
         for (let i = 0; i < meta.parts; i++) {
           const b = await env.OFFICE_KV.get(key + '.' + i, { type: 'arrayBuffer' });
-          if (!b) throw new Error('part ' + i + ' gone');
+          if (!b || b.byteLength < 1 || b.byteLength > PART_MAX) throw new Error('invalid stored part ' + i);
+          total += b.byteLength;
+          if (total > meta.size) throw new Error('file size exceeded');
+          if (meta.hashes && await officePartDigest(b) !== meta.hashes[i]) throw new Error('file integrity mismatch');
           await w.write(new Uint8Array(b));
         }
+        if (total !== meta.size) throw new Error('file size mismatch');
         await w.close();
       } catch (e) { await w.abort(e); }
     })();
     if (ctx) ctx.waitUntil(pump);
-    return new Response(stream.readable, { headers: { 'Content-Type': 'application/octet-stream' } });
+    return new Response(stream.readable, { headers });
   }
   const bytes = await env.OFFICE_KV.get(key, { type: 'arrayBuffer' });
   if (!bytes) return new Response('gone', { status: 404 });
   // ما نمسحه هنا: إذا انقطع التنزيل اللابتوب يعيد. ينمسح وحده بعد FILE_TTL
-  return new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } });
+  return new Response(bytes, { headers });
 }
 
 const json = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: {
@@ -818,6 +856,39 @@ async function officeUpload(request, env) {
     queued:true,printed:false });
 }
 
+// R1: bound memory use even if a client streams bytes without Content-Length.
+async function readOfficeChunk(request) {
+  const declared = request.headers.get('content-length');
+  if (declared !== null && (!/^[0-9]+$/.test(declared) || Number(declared) < 1 || Number(declared) > PART_MAX)) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > PART_MAX) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    await reader.cancel().catch(() => {});
+    return null;
+  }
+  if (!total || (declared !== null && Number(declared) !== total)) return null;
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 /** قطعة من ملف كبير. المعرّف يسويه الموقع (f + حروف صغيرة وأرقام). */
 async function officePart(request, env, url) {
   if (request.method !== 'POST') return new Response('method', { status: 405 });
@@ -830,8 +901,11 @@ async function officePart(request, env, url) {
   const id = url.searchParams.get('id') || '';
   const n = Number(url.searchParams.get('n'));
   if (!/^f[a-z0-9]{8,24}$/.test(id) || !Number.isInteger(n) || n < 0 || n >= PART_COUNT) return json({ ok: false, error: 'bad part' }, 400);
-  const bytes = await request.arrayBuffer();
-  if (!bytes.byteLength || bytes.byteLength > PART_MAX) return json({ ok: false, error: 'bad size' }, 413);
+  // Best-effort write barrier: after commit a part must not be replaced. KV is eventually
+  // consistent, so this does not substitute for a transactional lock across requests.
+  if (await env.OFFICE_KV.get('m:' + id)) return json({ ok: false, error: 'UPLOAD_ALREADY_COMMITTED' }, 409);
+  const bytes = await readOfficeChunk(request);
+  if (!bytes) return json({ ok: false, error: 'bad size' }, 413);
   await env.OFFICE_KV.put(id + '.' + n, bytes, { expirationTtl: FILE_TTL });
   return json({ ok: true });
 }
@@ -856,11 +930,22 @@ async function officeCommit(request, env) {
     return json({ok:false,error:'UNSUPPORTED_OR_UNSAFE_FILE_NAME'},400);
   const name = String(data.name || 'ملف').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
   if (data.cmd === 'tender' && !/\.(xlsx|json)$/i.test(name)) return json({ ok: false, error: 'xlsx only' }, 400);
-  // نتأكد كل القطع موجودة (list ما يقرأ المحتوى)
-  const listed = await env.OFFICE_KV.list({ prefix: id + '.' });
-  const have = new Set(listed.keys.map(k => k.name));
-  for (let i = 0; i < parts; i++) if (!have.has(id + '.' + i)) return json({ ok: false, error: 'missing part ' + i }, 409);
-  await env.OFFICE_KV.put('m:' + id, JSON.stringify({ parts, size }), { expirationTtl: FILE_TTL });
+  // R1: verify actual stored byte lengths, not just KV listing or a browser-declared size.
+  // Read one chunk at a time to avoid assembling the whole 150MiB file in Worker memory.
+  // Do not publish a manifest or queue a job until every byte is accounted for.
+  let actualSize = 0;
+  const hashes = [];
+  for (let i = 0; i < parts; i++) {
+    const bytes = await env.OFFICE_KV.get(id + '.' + i, { type: 'arrayBuffer' });
+    if (!bytes) return json({ ok: false, error: 'missing part ' + i }, 409);
+    const length = bytes.byteLength;
+    if (length <= 0 || length > PART_MAX) return json({ ok: false, error: 'INVALID_PART_SIZE' }, 409);
+    actualSize += length;
+    if (actualSize > size) return json({ ok: false, error: 'FILE_SIZE_MISMATCH' }, 409);
+    hashes.push(await officePartDigest(bytes));
+  }
+  if (actualSize !== size) return json({ ok: false, error: 'FILE_SIZE_MISMATCH' }, 409);
+  await env.OFFICE_KV.put('m:' + id, JSON.stringify({ parts, size, hashes }), { expirationTtl: FILE_TTL });
   const cmd = { cmd: data.cmd, text: '', chat: '', name, file: id };
   let sent=null;
   if (!legacyKvQueueEnabled(env)) {
@@ -969,9 +1054,16 @@ async function syncItp(env, force) {
     if (x.status !== 'Published') continue;
     items.push(slimItp(x, govOf(x)));
   }
+  if(env.ITP_RATING_ENABLED==='1'){const cfg=ratingConfig(env);for(const t of items)t.rating=rateTender(t,RATING_FACTS,cfg);}
   items.sort((a, b) => a.close < b.close ? -1 : a.close > b.close ? 1 : 0);
   const data = { at: Date.now(), open: all.filter(x => x.status === 'Published').length, items };
   await kv.put('itp', JSON.stringify(data));
+  // Card F: register observed tenders only; never infer submission or outcomes.
+  if(env.TENDER_REGISTER_ENABLED==='1'&&env.AQSA_LIVE_DB&&env.AQSA_COMPANY_ID){
+    try{await createTenderRegister(env.AQSA_LIVE_DB).seen(env.AQSA_COMPANY_ID,items.slice(0,1000));}
+    catch(_){await kv.put('register:last-sync-error',new Date().toISOString());}
+  }
+
   await alertNewItp(env, items);
   return data;
 }
@@ -980,26 +1072,29 @@ async function syncItp(env, force) {
 async function alertNewItp(env, items) {
   const kv = env.OFFICE_KV;
   const mine = items.filter(t => ITP_GOVS.indexOf(t.gov) >= 0);
+  const rated=env.ITP_RATING_ENABLED==='1';
   const prevRaw = await kv.get('itp:seen');
   const prev = new Set(JSON.parse(prevRaw || '[]'));
   const fresh = mine.filter(t => !prev.has(t.id));
+  const eligible=rated?fresh.filter(t=>t.rating?.color==='green'):fresh;
+  const yellow=rated?fresh.filter(t=>t.rating?.color==='yellow').length:0;
   if (!fresh.length && prevRaw) return;
   await kv.put('itp:seen', JSON.stringify(Array.from(new Set(mine.map(t => t.id).concat(Array.from(prev)))).slice(0, 600)));
   if (prevRaw && fresh.length) {
     // للتطبيق: شارة «جديد» وجرس الإشعارات (أول مرة ما نعلّم الموجود كله جديد)
     const now = Date.now();
     const news = JSON.parse((await kv.get('itp:new')) || '[]');
-    await kv.put('itp:new', JSON.stringify(fresh.map(t => ({ id: t.id, t: now })).concat(news).slice(0, NEW_MAX)));
-    const kirkuk = fresh.filter(t => t.gov === 'كركوك').length;
-    await addFeed(env, 'itp', '📢 ' + fresh.length + ' مناقصة جديدة بالمنصة' + (kirkuk ? ' (كركوك ' + kirkuk + ')' : '') + ': ' + fresh[0].title.slice(0, 80));
+    await kv.put('itp:new', JSON.stringify(eligible.map(t => ({ id: t.id, t: now })).concat(news).slice(0, NEW_MAX)));
+    const kirkuk = eligible.filter(t => t.gov === 'كركوك').length;
+    await addFeed(env, 'itp', '📢 ' + (rated?eligible.length:fresh.length) + (rated?' مناقصة جديدة مناسبة للفتح':' مناقصة جديدة بالمنصة') + (rated?' (🟡 ناقصة '+yellow+')':'') + (kirkuk ? ' (كركوك ' + kirkuk + ')' : '') + ': ' + (eligible[0]?.title.slice(0,80)||'راجع لوحة سُهيل'));
   }
-  if (!prevRaw || env.ITP_ALERTS === '0' || !env.TG_TOKEN || !env.OWNER_ID) return;
+  if (!prevRaw || env.ITP_ALERTS === '0' || !env.TG_TOKEN || !env.OWNER_ID || (rated&&!eligible.length)) return;
   const order = t => (t.gov === 'كركوك' ? 0 : 1);
-  fresh.sort((a, b) => order(a) - order(b));
-  const lines = fresh.slice(0, 15).map(t => '• ' + t.gov + ' | ' + t.title.slice(0, 90) + '\n  ' + t.entity.slice(0, 70) +
+  eligible.sort((a, b) => order(a) - order(b));
+  const lines = eligible.slice(0, 15).map(t => '• ' + t.gov + ' | ' + t.title.slice(0, 90) + '\n  ' + t.entity.slice(0, 70) +
     (t.cost ? ' | ' + Number(t.cost).toLocaleString('en-US') : '') + ' | غلق ' + t.close.slice(0, 10) + '\n  https://itp.iq/BUSINESS/tenders/' + t.id);
-  const text = '📢 مناقصات جديدة بالمنصة (' + fresh.length + '):\n\n' + lines.join('\n') +
-    (fresh.length > 15 ? '\n\n…والباقي بالموقع' : '');
+  const text = '📢 مناقصات جديدة بالمنصة (' + eligible.length + ')' + (rated?' 🟡 مؤجلة: '+yellow:'') + ':\n\n' + lines.join('\n') +
+    (eligible.length > 15 ? '\n\n…والباقي بالموقع' : '');
   await tellOwner(env, text);
   // المدير ياخذ نفس التنبيه (طلب حارث 2026-10-31). الوسيط ما يعرف رقم المدير، فيمر بـ notify مال Apps Script.
   // ITP_ALERTS_MANAGER=0 يطفيه.
@@ -1438,20 +1533,34 @@ const MCP_TOOLS = [
   { name: 'nexus_ai_task_statuses', description: 'Read AI collaboration task identifiers, titles and statuses without their potentially sensitive bodies or results.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 30 } }, additionalProperties: false } }
 ];
+// R0 is a separately gated, read-only probe; an MCP tool call is not proof of mobile compatibility.
+const SUHAIL_R0_TOOL = {
+  name: 'suhail_health',
+  description: 'Staging-only connectivity probe for Suhail. No customer data, tender access, actions, or device commands.',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+};
+// The Claude R0 probe must never grant access to the existing MCP data tools.
+const mcpToolsFor = r0Only => r0Only ? [SUHAIL_R0_TOOL] : MCP_TOOLS;
 function rpcErr(id, code, message) { return json({ jsonrpc: '2.0', id, error: { code, message } }, 200); }
 function rpcResult(id, result) { return json({ jsonrpc: '2.0', id, result }); }
 function mcpOutput(value) {
   return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] };
 }
-async function nexusMcp(request, env, url) {
-  if (!env.MCP_READ_TOKEN) return json({ error: 'MCP not configured' }, 503);
+async function nexusMcp(request, env, url, {r0Only=false}={}) {
+  const requiredToken = r0Only
+    ? (env.SUHAIL_CLAUDE_R0_ENABLED === '1' ? env.MCP_R0_TOKEN : null)
+    : env.MCP_READ_TOKEN;
+  if (!requiredToken || (r0Only && (typeof requiredToken !== 'string' ||
+      requiredToken.length < 32 || /^(?:test|demo|password|secret|changeme|12345)/i.test(requiredToken))))
+    return json({ error: 'MCP not configured' }, 503);
   const token = request.headers.get('Authorization') || '';
-  if (token !== 'Bearer ' + env.MCP_READ_TOKEN) return new Response('Unauthorized', {
+  if (token !== 'Bearer ' + requiredToken) return new Response('Unauthorized', {
     status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="Aqsa Nexus MCP"', 'Cache-Control': 'no-store' }
   });
   // JSON-RPC is server-to-server; browser origins need explicit allow-list.
   const origin = request.headers.get('Origin');
-  const allowed = String(env.MCP_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
+  const allowedOrigins = r0Only ? env.MCP_R0_ALLOWED_ORIGINS : env.MCP_ALLOWED_ORIGINS;
+  const allowed = String(allowedOrigins || '').split(',').map(x => x.trim()).filter(Boolean);
   if (origin && origin !== url.origin && !allowed.includes(origin)) return new Response('Origin not allowed', { status: 403 });
   if (request.method !== 'POST') return new Response('Use POST', { status: 405, headers: { Allow: 'POST' } });
   if ((Number(request.headers.get('Content-Length')) || 0) > 16384) return new Response('Request too large', { status: 413 });
@@ -1470,12 +1579,23 @@ async function nexusMcp(request, env, url) {
     serverInfo: { name: 'aqsa-nexus-readonly', version: '2.0.0' }
   });
   if (req.method === 'ping') return rpcResult(id, {});
-  if (req.method === 'tools/list') return rpcResult(id, { tools: MCP_TOOLS });
+  if (req.method === 'tools/list') return rpcResult(id, { tools: mcpToolsFor(r0Only) });
   if (req.method !== 'tools/call') return rpcErr(id, -32601, 'Method not found');
   const name = req.params?.name;
   const arg = req.params?.arguments || {};
-  if (!MCP_TOOLS.some(x => x.name === name) || !arg || Array.isArray(arg) || typeof arg !== 'object')
+  if (!mcpToolsFor(r0Only).some(x => x.name === name) || !arg || Array.isArray(arg) || typeof arg !== 'object')
     return rpcErr(id, -32602, 'Unknown tool or invalid arguments');
+  if (name === 'suhail_health') {
+    if (Object.keys(arg).length) return rpcErr(id, -32602, 'suhail_health accepts no arguments');
+    return rpcResult(id, mcpOutput({
+      service: 'suhail',
+      probe: 'R0',
+      mcp_endpoint_reachable: true,
+      mobile_claude_verified: false,
+      tender_study_enabled: false,
+      official_actions_enabled: false
+    }));
+  }
   if (!env.OFFICE_KV) return rpcResult(id, { isError: true, ...mcpOutput({ error: 'KV unavailable' }) });
   if (name === 'nexus_status') {
     const seen = Number((await env.OFFICE_KV.get('seen')) || 0);

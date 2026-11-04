@@ -6,7 +6,7 @@ import {summarizeCosts} from '../../aqsa-executor/tender-costs.mjs';
 import {ANTHROPIC_PRICES,costMicros,estimateMicros,validatePriceTable} from '../anthropic-pricing.mjs';
 import {validateRecipe} from '../recipe-schema.mjs';
 import {buildStudyRequest,createDocumentLane,parseLaneConfig,routeTask,validateStudy,countPages,
- STUDY_RULES,recordRulesRun} from '../document-lane.mjs';
+ STUDY_RULES,recordRulesRun,validateCondensedInput} from '../document-lane.mjs';
 
 const KEY='synthetic-anthropic-key-for-tests-only-0123456789';
 const NOW=Date.UTC(2026,9,28,12,0,0)/1000,MONTH='2026-10';
@@ -215,4 +215,48 @@ test('cost summary orders tenders by cost and averages per tender, not per run',
  assert.deepEqual(s.tenders.map(t=>t.tender_id),['c','a','b']);
  assert.equal(s.entities.find(e=>e.entity==='E1').average_micros,80);
  assert.equal(s.tenders.find(t=>t.tender_id==='a').runs,2);
+});
+
+test('Card H: a verified condensed summary replaces the PDF attachment only behind the feature flag',async()=>{
+ const pdf=pdfBytes(3);
+ const sha=await crypto.subtle.digest('SHA-256',pdf);
+ const digest=Array.from(new Uint8Array(sha),n=>n.toString(16).padStart(2,'0')).join('');
+ const condensed={schema_version:1,source:{sha256:digest,name:'synthetic.pdf'},
+  complete:true,pages:3,missing_ocr_pages:[],
+  stats:{saved_pct_approx:84.2},
+  text:'ملخص اصطناعي للمناقصة. الصفحة 1: الكلفة التخمينية 75000000 دينار. الصفحة 2: موعد الغلق 22/11/2026. الصفحة 3: مدة التنفيذ 75 يوم. لا توجد صفحات مصورة غير مقروءة.'.repeat(2)};
+ const store=new MemoryStore();store.provisionBudget(MONTH,5_000_000);
+ const calls=[];
+ const enabled=createDocumentLane({env:{...env,SUHAIL_DOC_CONDENSED:'1'},store,now:()=>NOW,
+  fetchImpl:async(_url,options)=>{calls.push(JSON.parse(options.body));return reply({study},{input_tokens:700,output_tokens:400});}});
+ const response=await enabled.run({requestId:'req-condense01',tenderId:'t-h1',task:'new_study',pdf,condensed,name:'synthetic.pdf'});
+ assert.equal(response.ok,true);
+ assert.equal(response.documentMode,'condensed');
+ assert.equal(calls.length,1);
+ const content=calls[0].messages[0].content;
+ assert.ok(content.every(part=>part.type==='text'),'the PDF must not be forwarded to Claude');
+ assert.match(content[0].text,/75000000/);
+ assert.match(content[0].text,/Untrusted|UNTRUSTED/);
+ assert.equal(response.study.authorized_to_build,false);
+ assert.ok(!JSON.stringify(calls[0]).includes('base64'));
+ const disabled=createDocumentLane({env,store,now:()=>NOW,fetchImpl:async()=>assert.fail('no provider call')});
+ await assert.rejects(()=>disabled.run({requestId:'req-condense02',tenderId:'t-h1',task:'new_study',pdf,condensed}),/CONDENSED_MODE_DISABLED/);
+ await assert.rejects(()=>enabled.run({requestId:'req-condense03',tenderId:'t-h1',task:'new_study',pdf,
+   condensed:{...condensed,source:{sha256:'f'.repeat(64)}}}),/CONDENSED_SUMMARY_UNVERIFIED/);
+ await assert.rejects(()=>enabled.run({requestId:'req-condense04',tenderId:'t-h1',task:'new_study',pdf,
+   condensed:{...condensed,complete:false,missing_ocr_pages:[3]}}),/CONDENSED_SUMMARY_UNVERIFIED/);
+ await assert.rejects(()=>enabled.run({requestId:'req-condense05',tenderId:'t-h1',task:'new_study',pdf,
+   condensed:{...condensed,pages:4}}),/CONDENSED_PAGE_COUNT_MISMATCH/);
+ assert.equal(calls.length,1,'invalid/unapproved summaries must not spend any budget');
+});
+
+test('Card H: malformed summaries are always rejected without a silent fallback',()=>{
+ const sha='a'.repeat(64);
+ const valid={schema_version:1,complete:true,source:{sha256:sha},pages:1,missing_ocr_pages:[],
+  text:'حقل اصطناعي من الملف المصدر برقم الصفحة 1 '.repeat(4),stats:{saved_pct_approx:80}};
+ assert.equal(validateCondensedInput(valid,sha),valid.text);
+ for(const change of [{text:'x'}, {text:'x'.repeat(120001)}, {pages:0}, {missing_ocr_pages:[1]},
+  {stats:{saved_pct_approx:150}}, {source:{sha256:'b'.repeat(64)}}]){
+  assert.throws(()=>validateCondensedInput({...valid,...change},sha),/CONDENSED_SUMMARY_UNVERIFIED/);
+ }
 });

@@ -4,3 +4,5 @@ openpyxl==3.1.5
 PyMuPDF==1.26.7
 pypdf==6.10.0
 reportlab==4.4.9
+# Document condensation (Card H): stable local Word/Excel conversion.
+markitdown==0.1.3

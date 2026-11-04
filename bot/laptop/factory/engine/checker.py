@@ -17,6 +17,7 @@
   consistency   التاريخ والجهة ورقم الدعوة نفسهن بكل الكتب
 """
 from __future__ import annotations
+import hashlib
 import json
 import os
 import re
@@ -209,7 +210,7 @@ def load_expect(folder: Path, expect=None):
             exp['outgoing'] = m['outgoing']
     if expect:
         exp.update(json.loads(Path(expect).read_text(encoding='utf-8')) if isinstance(expect, (str, Path)) else expect)
-    return exp, exp.get('mode') or mode or 'draft', reservation
+    return exp, 'official' if mode == 'official' else (exp.get('mode') or mode or 'draft'), reservation
 
 
 def check(folder, expect=None, data=None):
@@ -231,7 +232,10 @@ def check(folder, expect=None, data=None):
             elif p.suffix.lower() == '.pdf':
                 t = pdf_text(p)
                 if t is None:
-                    warnings.append(_issue('pdf_unread', rel, 'PDF ما انقرا (PyMuPDF ناقص أو مقفول)'))
+                    # A production package cannot be marked verified when any attached
+                    # PDF has not been inspected (secrets, amounts and signatures may be in it).
+                    target = errors if mode == 'official' else warnings
+                    target.append(_issue('pdf_unread', rel, 'PDF ما انقرا؛ لازم ينفحص قبل إرسال الحزمة الرسمية'))
                 else:
                     texts[rel] = ('pdf', t)
         except (zipfile.BadZipFile, ValueError, OSError) as exc:
@@ -284,12 +288,28 @@ def check(folder, expect=None, data=None):
                 if int(m.group(1)) > int(maxd):
                     errors.append(_issue('delivery', rel, f'مدة التجهيز {m.group(1)} يوم أكثر من حد الدعوة {maxd}'))
 
+    # Refuse to validate an official package without verifiable booking metadata.
+    # The outgoing map alone is self-reported and is not evidence of reservation.
+    if mode == 'official':
+        valid_reservation = (isinstance(reservation, dict) and
+                             reservation.get('source') in ('counter', 'file') and
+                             isinstance(reservation.get('numbers'), list) and
+                             bool(reservation['numbers']) and
+                             all(isinstance(n, int) and not isinstance(n, bool) and n > 0
+                                 for n in reservation['numbers']))
+        if not valid_reservation:
+            errors.append(_issue('number_unreserved', '', 'الحزمة الرسمية بلا سجل حجز أرقام صادر موثّق'))
+        if not (folder / 'manifest.json').is_file():
+            errors.append(_issue('manifest', '', 'الحزمة الرسمية بلا manifest.json'))
+
     # الأرقام الصادرة
     letters = {}
     for rel, t in docx_files.items():
         vals = _numbers(t)
         if vals:
             letters[rel] = vals
+        elif mode == 'official' and re.search(r'العدد\s*[:：]', _norm(t)):
+            errors.append(_issue('number_missing', rel, 'حقل العدد موجود بلا رقم صادر صحيح'))
     nums = {}
     for rel, vals in letters.items():
         if any(v in ('مسوده', 'مسودة') for v in vals):
@@ -330,7 +350,7 @@ def check(folder, expect=None, data=None):
                 errors.append(_issue('number_unreserved', rel, f'الرقم {n} مو بسجل الصادر'))
         if data and log is None:
             warnings.append(_issue('number_log', '', 'سجل الصادر.xlsx ما انقرا؛ الحجز انفحص من manifest بس'))
-    elif mode == 'official' and letters:
+    elif mode == 'official':
         errors.append(_issue('number_draft', '', 'الحزمة رسمية بس ماكو ولا رقم صادر'))
 
     # الاتساق: رقم الدعوة والجهة والتاريخ بكل كتاب
@@ -363,6 +383,55 @@ def check(folder, expect=None, data=None):
             continue
         if not any(_norm(w).replace('_', ' ') in n for n in names for w in words):
             errors.append(_issue('part3', '', f'وثيقة الجزء الثالث ناقصة: {key} ({words[0]})'))
+
+    # R5 opt-in drafts are intentionally NOT eligible for delivery.
+    # Integrity is checked independently of the generator's self-reported audit.
+    manifest_path = folder / 'manifest.json'
+    if manifest_path.is_file():
+        try:
+            package_manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        except (ValueError, OSError):
+            errors.append(_issue('r5_manifest', 'manifest.json', 'الـ manifest غير قابل للقراءة'))
+            package_manifest = {}
+        review = package_manifest.get('r5_review') if isinstance(package_manifest, dict) else None
+        if review is None and any('مسودة اختبار R5' in t for t in docx_files.values()):
+            errors.append(_issue('r5_manifest', 'manifest.json', 'مسودة R5 فقدت بيانات التدقيق'))
+            errors.append(_issue('r5_approval', '', 'مسودة اختبار R5 ممنوع إرسالها أو طباعتها'))
+        if review is not None:
+            if (not isinstance(review, dict) or review.get('version') != 1
+                    or review.get('status') != 'draft_only'
+                    or review.get('transmission_allowed') is not False
+                    or review.get('synthetic_fixture') is not True or mode != 'draft'):
+                errors.append(_issue('r5_manifest', 'manifest.json', 'حزمة R5 لازم تكون مسودة اختبار محجوبة'))
+            else:
+                for k in ('source', 'evidence', 'document'):
+                    desc = review.get(k)
+                    rel = desc.get('path') if isinstance(desc, dict) else None
+                    expected_digest = desc.get('sha256') if isinstance(desc, dict) else None
+                    if (not isinstance(rel, str) or not rel
+                            or not isinstance(expected_digest, str)
+                            or not re.fullmatch(r'[0-9a-f]{64}', expected_digest)):
+                        errors.append(_issue('r5_integrity', 'manifest.json', f'بصمة أو مسار {k} ناقص'))
+                        continue
+                    target = folder / rel
+                    try:
+                        if (target.is_symlink() or not target.is_file() or not target.resolve().is_relative_to(folder.resolve())
+                                or target.stat().st_size > 10 * 1024 * 1024):
+                            raise ValueError('unsafe_path')
+                        digest = hashlib.sha256(target.read_bytes()).hexdigest()
+                        if digest != expected_digest:
+                            raise ValueError('sha256_mismatch')
+                    except (OSError, ValueError):
+                        errors.append(_issue('r5_integrity', rel, f'ملف R5 {k} ناقص أو تغيّر بعد التوليد'))
+                if not isinstance(review.get('blockers'), list) or not review['blockers']:
+                    errors.append(_issue('r5_manifest', 'manifest.json', 'أسباب الحجب غير موثقة'))
+                else:
+                    for code in review['blockers']:
+                        if not isinstance(code, str) or not code.startswith('r5_'):
+                            errors.append(_issue('r5_manifest', 'manifest.json', 'رمز سبب حجب غير صالح'))
+                            continue
+                        errors.append(_issue(code, '', 'مسودة R5 تحتاج تحقق وموافقة بشرية؛ محجوبة عن التسليم'))
+            errors.append(_issue('r5_approval', '', 'مسودة اختبار R5 غير معتمدة؛ ممنوع إرسالها أو طباعتها أو تقديمها'))
 
     return {'ok': not errors, 'mode': mode, 'checked_files': len(texts), 'errors': errors,
             'warnings': warnings, 'expect': {k: v for k, v in exp.items() if k != 'outgoing'}}

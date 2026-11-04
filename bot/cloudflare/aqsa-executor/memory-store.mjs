@@ -84,6 +84,23 @@ export class MemoryStore {
    this.log('job_claimed',job.jobId,deviceId,now,{attempt:job.attempts});
    return copy(job);
  }
+ async cancelJob(jobId,userId,now){
+   const j=this.jobs.get(jobId);
+   if(!j||j.userId!==userId)throw new ApiError('NOT_FOUND',404);
+   if(j.error==='CANCELLED_BEFORE_START')return copy(j);
+   if(j.state==='running'&&j.ackAt!==null)throw new ApiError('CANCELLATION_REQUIRES_RECONCILIATION',409);
+   if(!['approval_required','queued','offline'].includes(j.state)&&!(j.state==='running'&&j.ackAt===null))
+     throw new ApiError('JOB_NOT_CANCELLABLE',409);
+   j.state='failed';j.error='CANCELLED_BEFORE_START';j.updatedAt=now;
+   j.leaseToken=null;j.leaseDevice=null;j.leaseUntil=null;
+   const a=j.approvalId?this.approvals.get(j.approvalId):null;
+   if(a?.state==='pending'){
+     a.state='rejected';a.decidedBy=userId;a.decidedAt=now;
+     this.log('approval_decided',a.approvalId,userId,now,{decision:'rejected',reason:'cancelled'});
+   }
+   this.log('job_cancelled',jobId,userId,now);
+   return copy(j);
+ }
  async ack(jobId,deviceId,leaseToken,now) {
    const j=this.jobs.get(jobId);
    if(!j||j.state!=='running'||j.leaseToken!==leaseToken||j.leaseDevice!==deviceId||j.leaseUntil<=now)throw new ApiError('INVALID_LEASE',409);

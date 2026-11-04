@@ -128,6 +128,29 @@ export class D1Store {
       token,deviceId,now+LAPTOP_LEASE_SECONDS,now+leaseSeconds,now,...enabledOperations,target==='factory'?'factory':'office');
    return jobRow(r);
  }
+ // Cancel only before ACK: after acknowledgement a laptop action may already be in flight.
+ // Existing D1 schema has no 'cancelled' state, so record an explicit terminal error.
+ async cancelJob(jobId,userId,now){
+   const changed=await first(this.db,`UPDATE aqex_jobs
+     SET state='failed',error='CANCELLED_BEFORE_START',updated_at=?,
+         lease_token=NULL,lease_device=NULL,lease_until=NULL
+     WHERE job_id=? AND user_id=?
+       AND (state IN ('approval_required','queued','offline') OR (state='running' AND ack_at IS NULL))
+     RETURNING *`,now,jobId,userId);
+   if(changed){
+     if(changed.approval_id)await run(this.db,`UPDATE aqex_approvals
+       SET state='rejected',decided_by=?,decided_at=?
+       WHERE approval_id=? AND state='pending'`,userId,now,changed.approval_id);
+     await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code)
+       VALUES('job_cancelled',?,?,?,'CANCELLED_BEFORE_START')`,jobId,userId,now);
+     return jobRow(changed);
+   }
+   const previous=await this.readJob(jobId);
+   if(!previous||previous.userId!==userId)throw new ApiError('NOT_FOUND',404);
+   if(previous.error==='CANCELLED_BEFORE_START')return previous;
+   if(previous.state==='running'&&previous.ackAt!==null)throw new ApiError('CANCELLATION_REQUIRES_RECONCILIATION',409);
+   throw new ApiError('JOB_NOT_CANCELLABLE',409);
+ }
  async ack(jobId,deviceId,leaseToken,now){
    const r=await first(this.db,`UPDATE aqex_jobs SET ack_at=? WHERE job_id=? AND state='running'
      AND lease_token=? AND lease_device=? AND lease_until>? AND ack_at IS NULL RETURNING *`,

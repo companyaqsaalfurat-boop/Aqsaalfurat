@@ -12,6 +12,7 @@
     "live:dev": "npm run build && node scripts/aqsa-live-dev.mjs",
     "test:ps": "node --test tests/aqsa-adapter-ps.test.mjs",
     "test:browser": "node --test tests/aqsa-live-browser.test.mjs",
+    "check:r0": "node scripts/claude_r0_probe.mjs",
     "check:wrangler": "node scripts/wrangler_local_check.mjs",
     "check:staging": "node scripts/aqsa_live_staging_check.mjs",
     "one:dev": "npm run build && node scripts/aqsa-one-dev.mjs",

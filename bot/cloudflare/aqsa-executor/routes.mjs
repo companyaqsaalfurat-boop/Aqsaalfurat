@@ -28,7 +28,7 @@ async function readBody(req,max=32768){
  if(!isRecord(data))throw new ApiError('BAD_JSON');
  return {raw,data};
 }
-export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null,blobs=null,outgoing=null,outgoingCompanyId=null,factoryDeviceIds=[]}){
+export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null,blobs=null,outgoing=null,outgoingCompanyId=null,factoryDeviceIds=[],allowCancellation=false}){
  if(!executor||!store)throw new Error('DEPENDENCIES_REQUIRED');
  async function human(req,mutation=false){
    if(typeof verifyHumanRequest!=='function')throw new ApiError('AUTH_NOT_CONFIGURED',503);
@@ -95,7 +95,17 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
        const identity=await human(request);
        return json(await executor.job(id(jobPath[1]),identity));
      }
-     const approval=/^\/api\/aqsa\/v1\/approvals\/([^/]+)\/decision$/.exec(path);
+     // Additive owner/initiator action: cancel only if no device ACK has taken place.
+   const cancellation=/^\/api\/aqsa\/v1\/jobs\/([^/]+)\/cancel$/.exec(path);
+   if(cancellation&&request.method==='POST'){
+     if(allowCancellation!==true)throw new ApiError('CANCELLATION_DISABLED',503);
+     const identity=await human(request,true);
+     const {data}=await readBody(request);
+     strictKeys(data,[]);
+     if(typeof executor.cancel!=='function')throw new ApiError('CANCELLATION_UNAVAILABLE',503);
+     return json(await executor.cancel(id(cancellation[1]),identity));
+   }
+   const approval=/^\/api\/aqsa\/v1\/approvals\/([^/]+)\/decision$/.exec(path);
      if(approval&&request.method==='POST'){
        const identity=await human(request,true);
        const {data}=await readBody(request);

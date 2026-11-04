@@ -9,11 +9,11 @@ import {interpretDeterministic} from '../suhail-brain/interpret.mjs';
 const CANONICAL_TURNS=new Set(['prepare_tender_package','search_suppliers','search_documents',
  'create_authorization_letter_draft','create_extension_request_draft','voice_approval',
  'enter_tender','request_print','get_laptop_status','check_laptop_connection','device_report']);
-export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null}){
+export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false}){
  const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
  const executor=createExecutor({store,ports:{runBusinessTool,businessPorts,...executorPorts},enabledOperations:ops,deviceRoles,...(now?{now}:{})});
- const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,blobs,outgoing,outgoingCompanyId,factoryDeviceIds:Object.keys(deviceRoles).filter(k=>deviceRoles[k]==='factory'),...(now?{now}:{})});
+ const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,blobs,outgoing,outgoingCompanyId,factoryDeviceIds:Object.keys(deviceRoles).filter(k=>deviceRoles[k]==='factory'),allowCancellation:r2CancelPilot===true,...(now?{now}:{})});
  const addons=typeof addonFactory==='function'?addonFactory({auth,store,businessPorts,executor}):null;
  const r19=typeof r19Factory==='function'?r19Factory({auth,store}):null;
  return {executor,auth,async fetch(req){

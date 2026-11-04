@@ -86,6 +86,59 @@ test('read-only MCP handshake and tool discovery with secret',async()=>{
   assert.deepEqual(tools,['nexus_status','nexus_tenders_search','nexus_ai_task_statuses']);
   assert.equal(tools.some(t=>t.includes('pc')||t.includes('shutdown')),false);
 });
+test('R0 Claude probe is isolated, feature gated, read-only and uses separate credentials',async()=>{
+  const {env}=setup();
+  const r0='/mcp/claude-r0', legacy='/mcp';
+  const secret='r0-stage-strong-secret-minimum-32-characters';
+  const r0Headers={Authorization:'Bearer '+secret};
+  const rpc=(path,id,method,params,headers=r0Headers)=>req(path,{
+    method:'POST',headers,body:{jsonrpc:'2.0',id,method,...(params?{params}:{})}
+  });
+  const disabled=await worker.fetch(await rpc(r0,1,'tools/list'),env,context());
+  assert.equal(disabled.status,503);
+  env.SUHAIL_CLAUDE_R0_ENABLED='1';
+  assert.equal((await worker.fetch(await rpc(r0,2,'tools/list'),env,context())).status,503);
+  env.MCP_R0_TOKEN='weak-stage-token';
+  assert.equal((await worker.fetch(await rpc(r0,3,'tools/list'),env,context())).status,503);
+  env.MCP_R0_TOKEN=secret;
+  assert.equal((await worker.fetch(await rpc(r0,3,'tools/list',null,{}),env,context())).status,401);
+  const init=await worker.fetch(await rpc(r0,4,'initialize'),env,context());
+  assert.equal((await init.json()).result.protocolVersion,'2025-11-25');
+  const listed=await worker.fetch(await rpc(r0,5,'tools/list'),env,context());
+  assert.deepEqual((await listed.json()).result.tools.map(t=>t.name),['suhail_health']);
+  const oldUnauthorized=await worker.fetch(await rpc(legacy,6,'tools/list'),env,context());
+  assert.equal(oldUnauthorized.status,503); // R0's token never enables the legacy endpoint.
+  env.MCP_READ_TOKEN='legacy-read-secret';
+  const oldWithR0Token=await worker.fetch(await rpc(legacy,7,'tools/list'),env,context());
+  assert.equal(oldWithR0Token.status,401);
+  const oldList=await worker.fetch(await rpc(legacy,8,'tools/list',null,
+    {Authorization:'Bearer legacy-read-secret'}),env,context());
+  assert.deepEqual((await oldList.json()).result.tools.map(t=>t.name),
+    ['nexus_status','nexus_tenders_search','nexus_ai_task_statuses']);
+  const dataTool=await worker.fetch(await rpc(r0,9,'tools/call',
+    {name:'nexus_tenders_search',arguments:{}}),env,context());
+  assert.equal((await dataTool.json()).error.code,-32602);
+  const good=await worker.fetch(await rpc(r0,10,'tools/call',
+    {name:'suhail_health',arguments:{}}),{...env,OFFICE_KV:undefined},context());
+  const result=JSON.parse((await good.json()).result.content[0].text);
+  assert.deepEqual(result,{
+    service:'suhail',probe:'R0',mcp_endpoint_reachable:true,mobile_claude_verified:false,
+    tender_study_enabled:false,official_actions_enabled:false
+  });
+  const excess=await worker.fetch(await rpc(r0,11,'tools/call',
+    {name:'suhail_health',arguments:{approve:true}}),env,context());
+  assert.equal((await excess.json()).error.code,-32602);
+  const badOrigin=await worker.fetch(await rpc(r0,12,'tools/list',null,
+    {...r0Headers,Origin:'https://unauthorized.invalid'}),env,context());
+  assert.equal(badOrigin.status,403);
+  env.MCP_R0_ALLOWED_ORIGINS='https://staging-client.example';
+  const allowedOrigin=await worker.fetch(await rpc(r0,13,'tools/list',null,
+    {...r0Headers,Origin:'https://staging-client.example'}),env,context());
+  assert.equal(allowedOrigin.status,200);
+  assert.equal((await worker.fetch(await req(r0,{headers:r0Headers}),env,context())).status,405);
+  env.SUHAIL_CLAUDE_R0_ENABLED='0';
+  assert.equal((await worker.fetch(await rpc(r0,14,'tools/list'),env,context())).status,503);
+});
 test('MCP searches only cached, non-sensitive tender metadata',async()=>{
   const {env}=setup();env.MCP_READ_TOKEN='mcp-dedicated-secret';
   const headers={Authorization:'Bearer mcp-dedicated-secret'};

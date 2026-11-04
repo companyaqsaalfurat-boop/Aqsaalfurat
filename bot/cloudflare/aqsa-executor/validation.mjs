@@ -61,6 +61,8 @@ export const LAPTOP_FILE_OPS = new Set(['put','tender','printfile','voice']);
 export const FACTORY_COMMANDS = Object.freeze({
  status:{},roots:{},ls:{path:PATH},get:{path:PATH},put:{path:PATH,file:FILE,size:NUM},mkdir:{path:PATH},office:'office',
  tender_study:{path:PATH0,file:FILE0,name:T0(160),size:NUM},
+  // Card H: local summary; output written only inside the approved factory root.
+  tender_condense:{path:PATH0,file:FILE0,name:T0(160),size:NUM,out:PATH0,kind:T0(40),ocr:T0(10),ocr_dir:PATH0},
  tender_build:{source:PATH,config:'json',templates:PATH,out:PATH,pdf:BOOL},
  part4:{path:PATH0,file:FILE0,name:T0(160),size:NUM},
  // card G: the package checker (read-only) before anything goes to the manager
@@ -70,7 +72,7 @@ export const FACTORY_COMMANDS = Object.freeze({
  install:{name:T(40)},sync_code:{}
 });
 export const FACTORY_SENSITIVE = new Set(['tender_official','install','sync_code']);
-export const FACTORY_FILE_OPS = new Set(['put','tender_study','part4']);
+export const FACTORY_FILE_OPS = new Set(['put','tender_study','tender_condense','part4']);
 export const LAPTOP_TARGETS = new Set(['office','factory']);
 export const commandSpec = target => target==='factory'?FACTORY_COMMANDS:LAPTOP_COMMANDS;
 export const sensitiveOps = target => target==='factory'?FACTORY_SENSITIVE:LAPTOP_SENSITIVE;

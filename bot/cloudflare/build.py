@@ -48,7 +48,21 @@ bot_names = 'botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRec
 bot_import = "import {" + bot_names + "} from './aqsa-bot/index.mjs';"
 assert src.count(bot_import) == 1
 src = src.replace(bot_import, 'const {' + bot_names + '} = ' + bot_module + ';')
-src = bundled + '\n' + bot_bundled + '\n' + src + '\nexport const SuhailDecisionGate = ' + module_name + '.SuhailDecisionGate;\n'
+# Cloudflare single-worker build must inline all named imports from worker.js.
+# Otherwise local module tests work while the deployed file fails to load.
+extra=[]
+for exported, file_name, tag in (
+ ('recordCronTick,healthAlerts','aqsa-integration/health.mjs','health_'),
+ ('rateTender,ratingConfig','itp-rating/rate.mjs','rating_'),
+ ('RATING_FACTS','itp-rating/facts.mjs','facts_'),
+ ('createTenderRegister','aqsa-executor/tender-register.mjs','tregister_'),
+):
+    statement="import {"+exported+"} from './"+file_name+"';"
+    assert src.count(statement)==1, 'worker import missing: '+statement
+    addition, handle=bundle_named(here/file_name,prefix='__aqsa_'+tag)
+    src=src.replace(statement,'const {'+exported+'} = '+handle+';')
+    extra.append(addition)
+src = bundled + '\n' + bot_bundled + '\n' + '\n'.join(extra) + '\n' + src + '\nexport const SuhailDecisionGate = ' + module_name + '.SuhailDecisionGate;\n'
 out = here.parent / 'single' / 'worker.js'
 out.write_text(src, encoding='utf-8')
 print('wrote', out, out.stat().st_size, 'bytes')

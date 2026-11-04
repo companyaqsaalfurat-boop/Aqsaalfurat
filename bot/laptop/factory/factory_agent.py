@@ -45,7 +45,7 @@ OFFICE_OPS = {'xlsx_sheets', 'xlsx_read', 'xlsx_find', 'xlsx_set', 'xlsx_append'
               'pptx_read', 'pptx_replace', 'pptx_new', 'pptx_add',
               'pdf_info', 'pdf_text', 'pdf_merge', 'pdf_split', 'pdf_rotate', 'pdf_delete_pages', 'pdf_crop',
               'doc_paras', 'doc_edit', 'doc_revert', 'doc_versions', 'doc_preview'}
-SIDE_EFFECTS = {'put', 'mkdir', 'office', 'tender_build', 'tender_official', 'part4', 'install', 'sync_code'}
+SIDE_EFFECTS = {'put', 'mkdir', 'office', 'tender_build', 'tender_official', 'tender_condense', 'part4', 'install', 'sync_code'}
 INSTALLABLE = {'sumatra': 'SumatraPDF.SumatraPDF', 'libreoffice': 'TheDocumentFoundation.LibreOffice',
                'python': 'Python.Python.3.12', 'gdrive': 'Google.GoogleDrive', '7zip': '7zip.7zip',
                'chrome': 'Google.Chrome', 'acrobat': 'Adobe.Acrobat.Reader.64-bit', 'git': 'Git.Git',
@@ -190,10 +190,11 @@ class Factory:
                 req['paths'] = [self.path(p) for p in req['paths']]
             import office
             return dict(office.OPS[req['op']](req), ok=True)
-        if op in ('tender_study', 'part4'):
+        if op in ('tender_study', 'tender_condense', 'part4'):
             with tempfile.TemporaryDirectory() as tmp:
                 if a.get('file'):
-                    ext = '.pdf' if op == 'tender_study' else Path(a.get('name') or 'x.xlsx').suffix or '.xlsx'
+                    ext = Path(a.get('name') or 'source.pdf').suffix.lower() if op == 'tender_condense' else (
+                        '.pdf' if op == 'tender_study' else Path(a.get('name') or 'x.xlsx').suffix or '.xlsx')
                     src = Path(tmp) / ('source' + ext)
                     src.write_bytes(blob())
                     if a.get('size') is not None and src.stat().st_size != int(a['size']):
@@ -203,6 +204,40 @@ class Factory:
                 if op == 'tender_study':
                     import tender_engine
                     return tender_engine.study(src)
+                if op == 'tender_condense':
+                    import condense
+                    if a.get('out'):
+                        out = Path(self.path(a['out']))
+                    else:
+                        if not self.data_dir:
+                            raise Refused('حدد AQSA_FACTORY_DATA أو مسار out')
+                        folder = Path(self.path(str(Path(self.data_dir) / 'ملخصات المناقصات')))
+                        folder.mkdir(parents=True, exist_ok=True)
+                        out = Path(self.path(str(folder / ('condense-' + uuid.uuid4().hex + '.md'))))
+                    fields = Path(self.path(str(out.with_suffix('.json'))))
+                    if out.suffix.lower() != '.md' or out.exists() or fields.exists() or not out.parent.is_dir():
+                        raise Refused('مسار الملخص لازم ينتهي بـ .md ويكون جديد بمجلد مسموح')
+                    kind = str(a.get('kind') or 'general')
+                    ocr = str(a.get('ocr') or 'none')
+                    ocr_dir = self.path(a['ocr_dir']) if a.get('ocr_dir') else None
+                    summary, report = condense.condense(src, kind=kind, ocr=ocr, ocr_dir=ocr_dir)
+                    # Only new outputs: no user document is overwritten.
+                    try:
+                        with out.open('x', encoding='utf-8') as f:
+                            f.write(summary)
+                        with fields.open('x', encoding='utf-8') as f:
+                            json.dump(report, f, ensure_ascii=False, indent=2)
+                    except OSError:
+                        raise Refused('تعذر حفظ الملخص؛ راجع وجود الملفات وصلاحيات المجلد')
+                    payload = {key: report[key] for key in ('schema_version', 'source', 'complete',
+                              'pages', 'missing_ocr_pages', 'fields', 'stats', 'text')}
+                    small = len(json.dumps(payload, ensure_ascii=False)) <= 35000
+                    return {'summary': str(out), 'fields_file': str(fields),
+                            'complete': report['complete'], 'missing_ocr_pages': report['missing_ocr_pages'],
+                            'stats': report['stats'], 'source': report['source'],
+                            'summary_preview': summary[:8000], 'preview_truncated': len(summary) > 8000,
+                            'condensed': payload if small else None,
+                            'warning': 'المراجعة على أصل الوثيقة لازمة قبل قرار المدير'}
                 import tools
                 if not self.data_dir:
                     raise Refused('AQSA_FACTORY_DATA مو مضبوط بهذا اللابتوب')

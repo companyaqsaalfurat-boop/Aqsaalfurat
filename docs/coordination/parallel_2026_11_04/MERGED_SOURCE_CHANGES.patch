@@ -1,0 +1,1992 @@
+--- a/bot/cloudflare/aqsa-bot/backup.mjs
++++ b/bot/cloudflare/aqsa-bot/backup.mjs
+@@ -1,6 +1,7 @@
+ // بطاقة D 8: نسخة احتياط أسبوعية لجداول D1 المهمة → JSON بالدرايف (99_قديم_ومكرر/نسخ D1) عبر باب الدرايف.
+ // قائمة ثابتة: ماكو جداول جلسات ولا nonces ولا مفاتيح. الجدول اللي مو موجود (بطاقة بعدها ما اندمجت) ينترك.
+ import { todayText, nowText } from './util.mjs';
++import { sealD1Backup } from '../r1-backup-integrity.mjs';
+ 
+ export const BACKUP_TABLES = ['aqsa_bot_requests', 'aqsa_bot_request_files', 'aqsa_decisions', 'aqsa_tender_costs', 'aqex_budget', 'aqex_usage',
+   'aqsa_outgoing_counter', 'aqsa_outgoing_log', 'aqsa_tender_register', 'aqsa_tender_events', 'aqsa_expiries'];
+@@ -36,12 +37,12 @@
+ export async function weeklyBackup(env, drive, ms) {
+   const day = todayText(ms);
+   if (await env.OFFICE_KV.get('bot:backup_day') === day) return null;
+-  const data = await exportD1(env);
++  const data = await sealD1Backup(await exportD1(env), BACKUP_TABLES);
+   const res = await drive.call('backup', { name: 'نسخة D1 ' + day + '.json', json: JSON.stringify(data) });
+   if (!res?.id) throw new Error('BACKUP_UNCONFIRMED');
+   // Set the day marker only after Drive confirms a stored file, so a failed job can retry.
+   // KV cannot provide cross-request exactly-once semantics: concurrent cron invocations
+   // can create duplicate dated backups, but never silently suppress a failed upload.
+   await env.OFFICE_KV.put('bot:backup_day', day, { expirationTtl: 8 * 86400 });
+-  return { id: res.id, rows: Object.keys(data.tables).reduce((n, k) => n + data.tables[k].length, 0), missing: data.missing };
++  return { id: res.id, rows: data.integrity.total_rows, missing: data.missing, sha256: data.integrity.sha256 };
+ }
+--- a/bot/cloudflare/aqsa-executor/d1-store.mjs
++++ b/bot/cloudflare/aqsa-executor/d1-store.mjs
+@@ -128,6 +128,29 @@
+       token,deviceId,now+LAPTOP_LEASE_SECONDS,now+leaseSeconds,now,...enabledOperations,target==='factory'?'factory':'office');
+    return jobRow(r);
+  }
++ // Cancel only before ACK: after acknowledgement a laptop action may already be in flight.
++ // Existing D1 schema has no 'cancelled' state, so record an explicit terminal error.
++ async cancelJob(jobId,userId,now){
++   const changed=await first(this.db,`UPDATE aqex_jobs
++     SET state='failed',error='CANCELLED_BEFORE_START',updated_at=?,
++         lease_token=NULL,lease_device=NULL,lease_until=NULL
++     WHERE job_id=? AND user_id=?
++       AND (state IN ('approval_required','queued','offline') OR (state='running' AND ack_at IS NULL))
++     RETURNING *`,now,jobId,userId);
++   if(changed){
++     if(changed.approval_id)await run(this.db,`UPDATE aqex_approvals
++       SET state='rejected',decided_by=?,decided_at=?
++       WHERE approval_id=? AND state='pending'`,userId,now,changed.approval_id);
++     await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code)
++       VALUES('job_cancelled',?,?,?,'CANCELLED_BEFORE_START')`,jobId,userId,now);
++     return jobRow(changed);
++   }
++   const previous=await this.readJob(jobId);
++   if(!previous||previous.userId!==userId)throw new ApiError('NOT_FOUND',404);
++   if(previous.error==='CANCELLED_BEFORE_START')return previous;
++   if(previous.state==='running'&&previous.ackAt!==null)throw new ApiError('CANCELLATION_REQUIRES_RECONCILIATION',409);
++   throw new ApiError('JOB_NOT_CANCELLABLE',409);
++ }
+  async ack(jobId,deviceId,leaseToken,now){
+    const r=await first(this.db,`UPDATE aqex_jobs SET ack_at=? WHERE job_id=? AND state='running'
+      AND lease_token=? AND lease_device=? AND lease_until>? AND ack_at IS NULL RETURNING *`,
+--- a/bot/cloudflare/aqsa-executor/executor.mjs
++++ b/bot/cloudflare/aqsa-executor/executor.mjs
+@@ -227,6 +227,16 @@
+    if(!row || (row.userId!==identity.userId && identity.role!=='owner'))throw new ApiError('NOT_FOUND',404);
+    return {job_id:row.jobId,state:row.state,title:row.title,type:row.type,result:row.result,error:row.error,uncertain:row.uncertain===true,reconciled:!!row.reconciledAt,attempts:row.attempts};
+  }
++ /** Best-effort stop before execution. Acknowledged side effects require manual reconciliation. */
++ async function cancel(jobId,identity){
++   requireUser(identity);
++   if(typeof store.cancelJob!=='function')throw new ApiError('CANCELLATION_UNAVAILABLE',503);
++   const j=await store.readJob(jobId);
++   if(!j||(j.userId!==identity.userId&&identity.role!=='owner'))
++     throw new ApiError('NOT_FOUND',404);
++   const stopped=await store.cancelJob(jobId,j.userId,now());
++   return {job_id:stopped.jobId,state:stopped.state,cancelled:stopped.error==='CANCELLED_BEFORE_START',error:stopped.error};
++ }
+  async function decision(approvalId,choice,identity){
+    requireUser(identity);
+    await store.expireApprovals(now());
+@@ -262,5 +272,5 @@
+      source:'existing_business_tool',requires_human_review:out.requires_human_review
+    };
+  }
+- return {turn,job,decision,tenders,store,claimForDevice,ackForDevice,startForDevice};
++ return {turn,job,decision,cancel,tenders,store,claimForDevice,ackForDevice,startForDevice};
+ }
+--- a/bot/cloudflare/aqsa-executor/memory-store.mjs
++++ b/bot/cloudflare/aqsa-executor/memory-store.mjs
+@@ -84,6 +84,23 @@
+    this.log('job_claimed',job.jobId,deviceId,now,{attempt:job.attempts});
+    return copy(job);
+  }
++ async cancelJob(jobId,userId,now){
++   const j=this.jobs.get(jobId);
++   if(!j||j.userId!==userId)throw new ApiError('NOT_FOUND',404);
++   if(j.error==='CANCELLED_BEFORE_START')return copy(j);
++   if(j.state==='running'&&j.ackAt!==null)throw new ApiError('CANCELLATION_REQUIRES_RECONCILIATION',409);
++   if(!['approval_required','queued','offline'].includes(j.state)&&!(j.state==='running'&&j.ackAt===null))
++     throw new ApiError('JOB_NOT_CANCELLABLE',409);
++   j.state='failed';j.error='CANCELLED_BEFORE_START';j.updatedAt=now;
++   j.leaseToken=null;j.leaseDevice=null;j.leaseUntil=null;
++   const a=j.approvalId?this.approvals.get(j.approvalId):null;
++   if(a?.state==='pending'){
++     a.state='rejected';a.decidedBy=userId;a.decidedAt=now;
++     this.log('approval_decided',a.approvalId,userId,now,{decision:'rejected',reason:'cancelled'});
++   }
++   this.log('job_cancelled',jobId,userId,now);
++   return copy(j);
++ }
+  async ack(jobId,deviceId,leaseToken,now) {
+    const j=this.jobs.get(jobId);
+    if(!j||j.state!=='running'||j.leaseToken!==leaseToken||j.leaseDevice!==deviceId||j.leaseUntil<=now)throw new ApiError('INVALID_LEASE',409);
+--- a/bot/cloudflare/aqsa-executor/routes.mjs
++++ b/bot/cloudflare/aqsa-executor/routes.mjs
+@@ -28,7 +28,7 @@
+  if(!isRecord(data))throw new ApiError('BAD_JSON');
+  return {raw,data};
+ }
+-export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null,blobs=null,outgoing=null,outgoingCompanyId=null,factoryDeviceIds=[]}){
++export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null,blobs=null,outgoing=null,outgoingCompanyId=null,factoryDeviceIds=[],allowCancellation=false}){
+  if(!executor||!store)throw new Error('DEPENDENCIES_REQUIRED');
+  async function human(req,mutation=false){
+    if(typeof verifyHumanRequest!=='function')throw new ApiError('AUTH_NOT_CONFIGURED',503);
+@@ -95,7 +95,17 @@
+        const identity=await human(request);
+        return json(await executor.job(id(jobPath[1]),identity));
+      }
+-     const approval=/^\/api\/aqsa\/v1\/approvals\/([^/]+)\/decision$/.exec(path);
++     // Additive owner/initiator action: cancel only if no device ACK has taken place.
++   const cancellation=/^\/api\/aqsa\/v1\/jobs\/([^/]+)\/cancel$/.exec(path);
++   if(cancellation&&request.method==='POST'){
++     if(allowCancellation!==true)throw new ApiError('CANCELLATION_DISABLED',503);
++     const identity=await human(request,true);
++     const {data}=await readBody(request);
++     strictKeys(data,[]);
++     if(typeof executor.cancel!=='function')throw new ApiError('CANCELLATION_UNAVAILABLE',503);
++     return json(await executor.cancel(id(cancellation[1]),identity));
++   }
++   const approval=/^\/api\/aqsa\/v1\/approvals\/([^/]+)\/decision$/.exec(path);
+      if(approval&&request.method==='POST'){
+        const identity=await human(request,true);
+        const {data}=await readBody(request);
+--- a/bot/cloudflare/aqsa-integration/service.mjs
++++ b/bot/cloudflare/aqsa-integration/service.mjs
+@@ -9,11 +9,11 @@
+ const CANONICAL_TURNS=new Set(['prepare_tender_package','search_suppliers','search_documents',
+  'create_authorization_letter_draft','create_extension_request_draft','voice_approval',
+  'enter_tender','request_print','get_laptop_status','check_laptop_connection','device_report']);
+-export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null}){
++export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false}){
+  const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,...(now?{now}:{})});
+  const ops=enabledOperations??(development?['mock_noop']:[]);
+  const executor=createExecutor({store,ports:{runBusinessTool,businessPorts,...executorPorts},enabledOperations:ops,deviceRoles,...(now?{now}:{})});
+- const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,blobs,outgoing,outgoingCompanyId,factoryDeviceIds:Object.keys(deviceRoles).filter(k=>deviceRoles[k]==='factory'),...(now?{now}:{})});
++ const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,blobs,outgoing,outgoingCompanyId,factoryDeviceIds:Object.keys(deviceRoles).filter(k=>deviceRoles[k]==='factory'),allowCancellation:r2CancelPilot===true,...(now?{now}:{})});
+  const addons=typeof addonFactory==='function'?addonFactory({auth,store,businessPorts,executor}):null;
+  const r19=typeof r19Factory==='function'?r19Factory({auth,store}):null;
+  return {executor,auth,async fetch(req){
+--- a/bot/cloudflare/aqsa-integration/worker.mjs
++++ b/bot/cloudflare/aqsa-integration/worker.mjs
+@@ -324,7 +324,7 @@
+     return createR19Routes({store:new R19D1Store(db),auth:auth.verify,bucket:env.SUHAIL_R19_BUCKET,devices,
+       reviewWorkflow:env.SUHAIL_REMOTE_REVIEW_PILOT==='1'?new ReviewWorkflow({store:new ReviewStore(db),bucket:env.SUHAIL_R19_BUCKET,now,devices}):null,now});
+    }:null;
+- const service=createLiveService({r19Factory,store,businessPorts:{...cachedTenderPorts(kv,reference),
++ const service=createLiveService({r19Factory,r2CancelPilot:env.SUHAIL_R2_CANCEL_PILOT==='1',store,businessPorts:{...cachedTenderPorts(kv,reference),
+    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
+   secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:allDevices(env),deviceRoles:deviceRoles(env),enabledOperations:deviceOps(env),onJobTransition,
+   outgoing:env.AQSA_OUTGOING_COUNTER_ENABLED==='1'?createOutgoing(db):null,outgoingCompanyId:env.AQSA_COMPANY_ID,
+--- /dev/null
++++ b/bot/cloudflare/r1-backup-integrity.mjs
+@@ -0,0 +1,98 @@
++/**
++ * R1: independently verifiable D1 JSON backup envelope (no DB / Drive side effects).
++ * The digest detects accidental corruption, NOT malicious edits by an actor who
++ * can replace both the data and its unsigned SHA-256 metadata.
++ * ES module is compatible with both Node 22 and Cloudflare Workers WebCrypto.
++ */
++const VERSION = 'suhail.d1-backup.v1';
++const ROW_LIMIT = 20000;
++const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
++const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value)
++  && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
++
++function invalid(message) { throw new Error('BACKUP_INVALID: ' + message); }
++
++function examine(data, expectedTables) {
++  if (!plain(data) || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(data.at || ''))
++    invalid('timestamp or payload');
++  if (!plain(data.tables) || !Array.isArray(data.missing)) invalid('table layout');
++  const allow = new Set(expectedTables);
++  if (!allow.size || allow.size !== expectedTables.length) invalid('expected tables');
++  const names = Object.keys(data.tables);
++  const missing = data.missing;
++  if (new Set(missing).size !== missing.length) invalid('duplicate missing table');
++  for (const name of [...names, ...missing]) {
++    if (typeof name !== 'string' || !allow.has(name)) invalid('unknown table');
++  }
++  if (new Set([...names, ...missing]).size !== allow.size)
++    invalid('a table is neither exported nor listed as missing');
++  let total = 0;
++  const counts = {};
++  for (const name of names) {
++    if (!Array.isArray(data.tables[name]) || data.tables[name].length > ROW_LIMIT)
++      invalid('invalid table row count');
++    for (const row of data.tables[name]) {
++      if (!plain(row)) invalid('invalid row');
++    }
++    counts[name] = data.tables[name].length;
++    total += counts[name];
++  }
++  return {counts, total};
++}
++
++async function sha256(text) {
++  const bytes = new TextEncoder().encode(text);
++  const digest = await crypto.subtle.digest('SHA-256', bytes);
++  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
++}
++
++function payloadFrom(artifact) {
++  return {at: artifact.at, tables: artifact.tables, missing: artifact.missing};
++}
++
++/** Add a checksum and row counts to the existing backup layout. */
++export async function sealD1Backup(payload, expectedTables) {
++  const {counts, total} = examine(payload, expectedTables);
++  // Serialize as JSON first so this hash represents the bytes of persisted JSON values.
++  const persisted = JSON.parse(JSON.stringify(payloadFrom(payload)));
++  const digest = await sha256(JSON.stringify(persisted));
++  return {
++    ...persisted,
++    integrity: {
++      schema_version: VERSION, algorithm: 'SHA-256', sha256: digest,
++      table_row_counts: counts, total_rows: total
++    }
++  };
++}
++
++/** Verify the serialized Drive payload before any restore planning; never writes. */
++export async function verifyD1Backup(artifact, expectedTables) {
++  if (!plain(artifact) || !plain(artifact.integrity)) invalid('missing integrity envelope');
++  if (Object.keys(artifact).some(k => !['at','tables','missing','integrity'].includes(k)))
++    invalid('unexpected root field');
++  const info = artifact.integrity;
++  if (info.schema_version !== VERSION || info.algorithm !== 'SHA-256' ||
++      typeof info.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(info.sha256) ||
++      !plain(info.table_row_counts) || !Number.isSafeInteger(info.total_rows))
++    invalid('integrity metadata');
++  const payload = payloadFrom(artifact);
++  const {counts, total} = examine(payload, expectedTables);
++  if (info.total_rows !== total || JSON.stringify(info.table_row_counts) !== JSON.stringify(counts))
++    invalid('incorrect row counts');
++  if (await sha256(JSON.stringify(payload)) !== info.sha256) invalid('SHA-256 mismatch');
++  return {schema_version: VERSION, sha256: info.sha256, total_rows: total,
++    table_row_counts: {...counts}, missing: [...payload.missing]};
++}
++
++/**
++ * Prepare a read-only recovery drill: validate, simulate rehydrating rows into
++ * a new isolated in-memory data set, and verify the snapshot once more.
++ * This is NOT an actual D1 restore or proof of consistency at export time.
++ */
++export async function dryRunD1Restore(artifact, expectedTables) {
++  const evidence = await verifyD1Backup(artifact, expectedTables);
++  const simulated = JSON.parse(JSON.stringify(payloadFrom(artifact)));
++  const sealed = await sealD1Backup(simulated, expectedTables);
++  if (sealed.integrity.sha256 !== evidence.sha256) invalid('restore rehydration changed payload');
++  return { ...evidence, simulated_tables: Object.keys(simulated.tables).length, writes: 0 };
++}
+--- a/bot/cloudflare/worker.js
++++ b/bot/cloudflare/worker.js
+@@ -1550,7 +1550,9 @@
+   const requiredToken = r0Only
+     ? (env.SUHAIL_CLAUDE_R0_ENABLED === '1' ? env.MCP_R0_TOKEN : null)
+     : env.MCP_READ_TOKEN;
+-  if (!requiredToken) return json({ error: 'MCP not configured' }, 503);
++  if (!requiredToken || (r0Only && (typeof requiredToken !== 'string' ||
++      requiredToken.length < 32 || /^(?:test|demo|password|secret|changeme|12345)/i.test(requiredToken))))
++    return json({ error: 'MCP not configured' }, 503);
+   const token = request.headers.get('Authorization') || '';
+   if (token !== 'Bearer ' + requiredToken) return new Response('Unauthorized', {
+     status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="Aqsa Nexus MCP"', 'Cache-Control': 'no-store' }
+--- a/bot/laptop/factory/engine/checker.py
++++ b/bot/laptop/factory/engine/checker.py
+@@ -17,6 +17,7 @@
+   consistency   التاريخ والجهة ورقم الدعوة نفسهن بكل الكتب
+ """
+ from __future__ import annotations
++import hashlib
+ import json
+ import os
+ import re
+@@ -383,6 +384,55 @@
+         if not any(_norm(w).replace('_', ' ') in n for n in names for w in words):
+             errors.append(_issue('part3', '', f'وثيقة الجزء الثالث ناقصة: {key} ({words[0]})'))
+ 
++    # R5 opt-in drafts are intentionally NOT eligible for delivery.
++    # Integrity is checked independently of the generator's self-reported audit.
++    manifest_path = folder / 'manifest.json'
++    if manifest_path.is_file():
++        try:
++            package_manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
++        except (ValueError, OSError):
++            errors.append(_issue('r5_manifest', 'manifest.json', 'الـ manifest غير قابل للقراءة'))
++            package_manifest = {}
++        review = package_manifest.get('r5_review') if isinstance(package_manifest, dict) else None
++        if review is None and any('مسودة اختبار R5' in t for t in docx_files.values()):
++            errors.append(_issue('r5_manifest', 'manifest.json', 'مسودة R5 فقدت بيانات التدقيق'))
++            errors.append(_issue('r5_approval', '', 'مسودة اختبار R5 ممنوع إرسالها أو طباعتها'))
++        if review is not None:
++            if (not isinstance(review, dict) or review.get('version') != 1
++                    or review.get('status') != 'draft_only'
++                    or review.get('transmission_allowed') is not False
++                    or review.get('synthetic_fixture') is not True or mode != 'draft'):
++                errors.append(_issue('r5_manifest', 'manifest.json', 'حزمة R5 لازم تكون مسودة اختبار محجوبة'))
++            else:
++                for k in ('source', 'evidence', 'document'):
++                    desc = review.get(k)
++                    rel = desc.get('path') if isinstance(desc, dict) else None
++                    expected_digest = desc.get('sha256') if isinstance(desc, dict) else None
++                    if (not isinstance(rel, str) or not rel
++                            or not isinstance(expected_digest, str)
++                            or not re.fullmatch(r'[0-9a-f]{64}', expected_digest)):
++                        errors.append(_issue('r5_integrity', 'manifest.json', f'بصمة أو مسار {k} ناقص'))
++                        continue
++                    target = folder / rel
++                    try:
++                        if (target.is_symlink() or not target.is_file() or not target.resolve().is_relative_to(folder.resolve())
++                                or target.stat().st_size > 10 * 1024 * 1024):
++                            raise ValueError('unsafe_path')
++                        digest = hashlib.sha256(target.read_bytes()).hexdigest()
++                        if digest != expected_digest:
++                            raise ValueError('sha256_mismatch')
++                    except (OSError, ValueError):
++                        errors.append(_issue('r5_integrity', rel, f'ملف R5 {k} ناقص أو تغيّر بعد التوليد'))
++                if not isinstance(review.get('blockers'), list) or not review['blockers']:
++                    errors.append(_issue('r5_manifest', 'manifest.json', 'أسباب الحجب غير موثقة'))
++                else:
++                    for code in review['blockers']:
++                        if not isinstance(code, str) or not code.startswith('r5_'):
++                            errors.append(_issue('r5_manifest', 'manifest.json', 'رمز سبب حجب غير صالح'))
++                            continue
++                        errors.append(_issue(code, '', 'مسودة R5 تحتاج تحقق وموافقة بشرية؛ محجوبة عن التسليم'))
++            errors.append(_issue('r5_approval', '', 'مسودة اختبار R5 غير معتمدة؛ ممنوع إرسالها أو طباعتها أو تقديمها'))
++
+     return {'ok': not errors, 'mode': mode, 'checked_files': len(texts), 'errors': errors,
+             'warnings': warnings, 'expect': {k: v for k, v in exp.items() if k != 'outgoing'}}
+ 
+--- a/bot/laptop/factory/engine/part4.py
++++ b/bot/laptop/factory/engine/part4.py
+@@ -123,3 +123,222 @@
+                 seen.add(id(c._tc))
+                 out.append(c.text)
+     return '\n'.join(out)
++
++
++
++# R5 pilot is intentionally disconnected from official submission. The independent
++# checker must block its outputs until the integration owner adds authenticated approvals.
++def _r5_sha256(path):
++    import hashlib
++    h = hashlib.sha256()
++    with Path(path).open('rb') as handle:
++        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
++            h.update(chunk)
++    return h.hexdigest()
++
++
++def _r5_source_pages(source):
++    source = Path(source)
++    if source.is_symlink() or not source.is_file() or source.suffix.lower() not in ('.txt', '.pdf'):
++        raise Part4Refused('r5_source_not_supported')
++    if source.stat().st_size > 10 * 1024 * 1024:
++        raise Part4Refused('r5_source_too_large')
++    if source.suffix.lower() == '.txt':
++        try:
++            return [source.read_text(encoding='utf-8')]
++        except UnicodeError as exc:
++            raise Part4Refused('r5_source_unreadable') from exc
++    try:
++        import fitz
++        with fitz.open(source) as pdf:
++            if pdf.needs_pass or not pdf.page_count or pdf.page_count > 200:
++                raise Part4Refused('r5_source_pdf_not_readable')
++            pages = [page.get_text('text') for page in pdf]
++    except (ImportError, OSError, ValueError) as exc:
++        raise Part4Refused('r5_source_pdf_not_readable') from exc
++    if not any(p.strip() for p in pages):
++        raise Part4Refused('r5_source_requires_manual_ocr')
++    return pages
++
++
++def _r5_field_value_matches(key, expected, received):
++    if key == 'items':
++        if not isinstance(expected, list) or not isinstance(received, list) or len(expected) != len(received):
++            return False
++        for given, cited in zip(expected, received):
++            if not isinstance(given, dict) or not isinstance(cited, dict):
++                return False
++            if set(cited) != {'no', 'desc', 'unit', 'qty'}:
++                return False
++            for name in ('no', 'desc', 'unit', 'qty'):
++                if str(given.get(name, '')).strip() != str(cited.get(name, '')).strip():
++                    return False
++        return True
++    return str(expected).strip() == str(received).strip()
++
++
++def _r5_validate_evidence(cfg, evidence, source, pages):
++    """Validate local test evidence against actual source bytes, not just asserted JSON."""
++    import re
++    if not isinstance(evidence, dict) or evidence.get('schema_version') != 'suhail.tender-evidence.v1':
++        raise Part4Refused('r5_evidence_schema_invalid')
++    src = evidence.get('source')
++    if not isinstance(src, dict) or src.get('file_ref') != Path(source).name or src.get('sha256') != _r5_sha256(source):
++        raise Part4Refused('r5_evidence_source_hash_mismatch')
++    if not isinstance(evidence.get('tender_ref'), str) or not evidence['tender_ref'].lower().startswith('synthetic-'):
++        raise Part4Refused('r5_synthetic_only')
++    if not Path(source).name.lower().startswith('synthetic_'):
++        raise Part4Refused('r5_synthetic_only')
++    fields = evidence.get('fields')
++    if not isinstance(fields, list) or len(fields) > 80:
++        raise Part4Refused('r5_evidence_fields_invalid')
++    indexed = {}
++    for field in fields:
++        if not isinstance(field, dict) or not isinstance(field.get('key'), str) or field['key'] in indexed:
++            raise Part4Refused('r5_evidence_duplicate_or_invalid_field')
++        indexed[field['key']] = field
++    for key in ('tender_number', 'entity', 'project', 'date', 'validity_days', 'validity_source', 'items'):
++        f = indexed.get(key)
++        if not isinstance(f, dict) or f.get('status') != 'extracted' or not _r5_field_value_matches(key, cfg.get(key), f.get('value')):
++            raise Part4Refused('r5_evidence_missing_or_conflicting:' + key)
++        citations = f.get('evidence')
++        if not isinstance(citations, list) or not citations:
++            raise Part4Refused('r5_evidence_quote_missing:' + key)
++        matched = False
++        for citation in citations:
++            if not isinstance(citation, dict) or type(citation.get('page')) is not int:
++                continue
++            page = citation['page']
++            quote = citation.get('quote')
++            if (1 <= page <= len(pages) and citation.get('source_ref') == Path(source).name
++                    and isinstance(quote, str) and quote.strip() and len(quote) <= 1000
++                    and re.sub(r'\s+', ' ', quote.strip()) in re.sub(r'\s+', ' ', pages[page - 1])):
++                if key == 'items':
++                    tied = all(str(item['desc']).strip() in quote and str(item['qty']).strip() in quote
++                               for item in cfg['items'])
++                else:
++                    tied = str(f['value']).strip() in quote
++                if tied:
++                    matched = True
++        if not matched:
++            raise Part4Refused('r5_evidence_quote_not_in_source:' + key)
++    # A cited list is not sufficient when an actual BOQ description or quantity
++    # cannot be found in the source. Never infer missing rows.
++    all_text = '\n'.join(pages)
++    for i, item in enumerate(cfg['items'], 1):
++        if str(item['desc']).strip() not in all_text or str(item['qty']).strip() not in all_text:
++            raise Part4Refused(f'r5_boq_row_unverified:{i}')
++
++
++def reviewed_draft(cfg, evidence, source, out, template=None):
++    """Opt-in, local-only R5: validated evidence -> real DOCX -> independent block audit.
++
++    Always drafts. Never reserves outgoing numbers, sends, prints or archives.
++    On any failure the destination remains untouched and temporary output is removed.
++    """
++    import os
++    import shutil
++    import tempfile
++    from docx import Document
++    from engine import checker
++
++    if os.environ.get('SUHAIL_R5_DRAFT_PILOT') != '1':
++        raise Part4Refused('r5_pilot_disabled')
++    if isinstance(cfg, (str, Path)):
++        cfg = json.loads(Path(cfg).read_text(encoding='utf-8'))
++    if isinstance(evidence, (str, Path)):
++        evidence = json.loads(Path(evidence).read_text(encoding='utf-8'))
++    recipe = load_recipe()
++    # Validate inputs and evidence before creating any files.
++    to_request(cfg, recipe)
++    if not cfg.get('blank_prices'):
++        raise Part4Refused('r5_priced_build_requires_authenticated_pricing_approval')
++    source = Path(source)
++    pages = _r5_source_pages(source)
++    _r5_validate_evidence(cfg, evidence, source, pages)
++    out = Path(out)
++    if out.exists() or out.is_symlink():
++        raise Part4Refused('r5_output_must_not_exist')
++    if not out.parent.is_dir():
++        raise Part4Refused('r5_output_parent_not_found')
++    if out.parent.is_symlink():
++        raise Part4Refused('r5_output_parent_symlink')
++    stage = Path(tempfile.mkdtemp(prefix='.r5-stage-', dir=out.parent))
++    committed = False
++    try:
++        result = build(cfg, stage, template=template, recipe=recipe)
++        docx_path = Path(result['docx'])
++        doc = Document(docx_path)
++        notice = 'مسودة اختبار R5 — غير معتمدة — ممنوع الإرسال أو الطباعة'
++        h = doc.sections[0].header.paragraphs[0]
++        h.text = notice
++        banner = doc.paragraphs[0].insert_paragraph_before(notice)
++        from docx.shared import Pt, RGBColor
++        for run in banner.runs:
++            run.bold = True
++            run.font.size = Pt(16)
++            run.font.color.rgb = RGBColor(160, 20, 20)
++        doc.save(docx_path)
++        # Reopen the generated Word to assert it is not just a file with a .docx suffix.
++        if not Document(docx_path).tables:
++            raise Part4Refused('r5_generated_document_missing_tables')
++        source_dir = stage / 'evidence'
++        source_dir.mkdir()
++        source_copy = source_dir / ('source' + source.suffix.lower())
++        shutil.copyfile(source, source_copy)
++        if _r5_sha256(source_copy) != _r5_sha256(source):
++            raise Part4Refused('r5_source_changed_during_copy')
++        evidence_path = source_dir / 'r3_fixture.json'
++        evidence_path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding='utf-8')
++        blockers = ['r5_human_review_and_manager_decision_required',
++                    'r5_prices_missing',
++                    'r5_qualification_not_verified']
++        manifest_file = stage / 'manifest.json'
++        manifest = json.loads(manifest_file.read_text(encoding='utf-8'))
++        manifest['r5_review'] = {
++            'version': 1, 'status': 'draft_only', 'transmission_allowed': False,
++            'synthetic_fixture': True,  # Caller must not use this path for actual tenders.
++            'source': {'path': str(source_copy.relative_to(stage)), 'sha256': _r5_sha256(source_copy)},
++            'evidence': {'path': str(evidence_path.relative_to(stage)), 'sha256': _r5_sha256(evidence_path)},
++            'document': {'path': str(docx_path.relative_to(stage)), 'sha256': _r5_sha256(docx_path)},
++            'blockers': blockers,
++        }
++        manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
++        review = checker.check(stage)
++        if review['ok'] or not any(issue['code'] == 'r5_approval' for issue in review['errors']):
++            raise Part4Refused('r5_checker_failed_to_block_submission')
++        (stage / 'R5_AUDIT.json').write_text(json.dumps(review, ensure_ascii=False, indent=2), encoding='utf-8')
++        # Atomic rename into an absent destination, never touches another package/archive.
++        stage.rename(out)
++        committed = True
++        return {
++            'status': 'draft_requires_human_review', 'send_blocked': True,
++            'docx': str(out / docx_path.name), 'audit': str(out / 'R5_AUDIT.json'),
++            'manifest': str(out / 'manifest.json'),
++            'blockers': blockers, 'check_errors': len(review['errors']),
++        }
++    finally:
++        if not committed:
++            shutil.rmtree(stage, ignore_errors=True)
++
++
++def _r5_cli():
++    import argparse
++    parser = argparse.ArgumentParser(description='R5 local-only synthetic DOCX draft and independent audit')
++    parser.add_argument('--config', required=True)
++    parser.add_argument('--evidence', required=True)
++    parser.add_argument('--source', required=True)
++    parser.add_argument('--out', required=True)
++    parser.add_argument('--template')
++    args = parser.parse_args()
++    try:
++        result = reviewed_draft(args.config, args.evidence, args.source, args.out, args.template)
++        print(json.dumps(result, ensure_ascii=False))
++        return 0
++    except (OSError, ValueError) as exc:
++        print(json.dumps({'status': 'refused', 'send_blocked': True, 'reason': str(exc)}, ensure_ascii=False))
++        return 3
++
++
++if __name__ == '__main__':
++    raise SystemExit(_r5_cli())
+--- /dev/null
++++ b/bot/laptop/factory/r3_tender_evidence.py
+@@ -0,0 +1,369 @@
++#!/usr/bin/env python3
++"""R3: deterministic, local-only tender field evidence for human review.
++
++The result follows the proposed `suhail.tender-evidence.v1` handoff to R5.
++No OCR, model, network, tender approval, pricing, submission, or printing.
++"""
++from __future__ import annotations
++
++import argparse
++import datetime
++import hashlib
++import json
++import os
++from pathlib import Path
++import re
++import sys
++import unicodedata
++import zipfile
++
++MAX_BYTES = 25 * 1024 * 1024
++MAX_PAGES = 500
++MAX_LINES = 300
++MAX_LINE_CHARS = 2000
++MAX_OFFICE_UNPACKED = 120 * 1024 * 1024
++REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$")
++DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
++DIACRITICS = re.compile(r"[\u064b-\u065f\u0670\u0640]")
++DATE = re.compile(
++    r"(?<!\d)(?:20\d{2}[/.\-]\d{1,2}[/.\-]\d{1,2}"
++    r"|\d{1,2}[/.\-]\d{1,2}[/.\-]20\d{2})(?!\d)"
++)
++TIME = re.compile(r"(?<!\d)(?:[01]?\d|2[0-3]):[0-5]\d(?!\d)")
++AMOUNT = re.compile(r"(?<![\d/])\d{1,15}(?:[.,٬،]\d{1,3})*(?![\d/])")
++DURATION = re.compile(r"(?<!\d)\d{1,5}\s*(?:يوم|ايام|شهر|اشهر|سنه|سنوات|day|days|month|months)\b", re.I)
++UNITS = re.compile(r"(?:دينار|د\.ع|iqd|usd|دولار|%|٪)", re.I)
++CONTROL = re.compile(r"[\uFFFD\u0000-\u0008\u000E-\u001F]")
++
++# All patterns apply to normalized text, never to the quoted original bytes.
++# Patterns identify potential clauses, not an independent legal interpretation.
++RULES = {
++    "entity": (r"(?:الجهه\s+(?:المستفيده|المتعاقده|المعلنه)|اسم\s+الجهه|(?:issuing|contracting)\s+entity)", "text"),
++    "tender_number": (r"(?:رقم\s+(?:المناقصه|الدعوه|العطاء)|tender\s+(?:number|no))", "text"),
++    "title": (r"(?:اسم\s+(?:المشروع|المناقصه)|عنوان\s+(?:المناقصه|المشروع)|project\s+title)", "text"),
++    "closing_date": (r"(?:موعد\s+(?:الغلق|الاغلاق|التقديم)|تاريخ\s+(?:الغلق|الاغلاق|التقديم)|اخر\s+موعد|closing\s+date|submission\s+deadline)", "date"),
++    "closing_time": (r"(?:وقت\s+(?:الغلق|الاغلاق|التقديم)|ساعه\s+(?:الغلق|التقديم)|closing\s+time)", "time"),
++    "estimated_cost": (r"(?:الكلفه\s+التخمينيه|القيمه\s+التخمينيه|السعر\s+التخميني|estimated\s+(?:cost|value))", "amount"),
++    "bid_security": (r"(?:التامينات\s+الاولي[هة]|ضمان\s+العطاء|bid\s+security|bid\s+bond)", "amount"),
++    "performance_security": (r"(?:حسن\s+التنفيذ|الضمان\s+النهائي|performance\s+(?:security|bond))", "text"),
++    "execution_duration": (r"(?:مده\s+(?:التنفيذ|التجهيز|العقد)|فتره\s+(?:التنفيذ|التوريد)|execution\s+period|delivery\s+period)", "duration"),
++    "offer_validity": (r"(?:نفاذ\s+العطاء|سريان\s+العطاء|bid\s+validity|offer\s+validity)", "duration"),
++    "payment_terms": (r"(?:شروط\s+الدفع|اليه\s+الدفع|طريقه\s+الدفع|payment\s+terms)", "text"),
++    "penalties": (r"(?:غرامات?\s+(?:التاخير|التاخيريه)|الغرامات|liquidated\s+damages|delay\s+penalt)", "text"),
++    "similar_work": (r"(?:الاعمال?\s+المماثل[هة]?|خبره\s+مماثل[هة]?|similar\s+(?:work|experience))", "text"),
++    "financial_capacity": (r"(?:السيوله\s+الماليه|الملاءه\s+الماليه|القدره\s+الماليه|financial\s+capacity)", "text"),
++    "manufacturer_authorization": (r"(?:تخويل\s+(?:المصنع|الشركه\s+المصنعه)|manufacturer\s+authorization)", "text"),
++    "technical_spec": (r"(?:المواصفات\s+الفنيه|المتطلبات\s+الفنيه|technical\s+specifications?)", "text"),
++}
++MATCHERS = {k: (re.compile(pattern, re.I), mode) for k, (pattern, mode) in RULES.items()}
++
++
++def normalized(text: str) -> str:
++    value = DIACRITICS.sub("", unicodedata.normalize("NFKC", text))
++    value = value.translate(DIGITS)
++    for before, after in (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ٱ", "ا"),
++                          ("ى", "ي"), ("ة", "ه")):
++        value = value.replace(before, after)
++    return re.sub(r"\s+", " ", value).strip().casefold()
++
++
++def sha256_file(path: Path) -> str:
++    digest = hashlib.sha256()
++    with path.open("rb") as handle:
++        for block in iter(lambda: handle.read(1024 * 1024), b""):
++            digest.update(block)
++    return digest.hexdigest()
++
++
++def guard_source(path: Path) -> tuple[Path, str]:
++    if path.is_symlink() or not path.is_file():
++        raise ValueError("source_not_regular_file")
++    resolved = path.resolve(strict=True)
++    size = resolved.stat().st_size
++    if not 0 < size <= MAX_BYTES:
++        raise ValueError("source_size_out_of_range")
++    if resolved.suffix.lower() not in (".pdf", ".docx", ".xlsx", ".txt"):
++        raise ValueError("unsupported_source_format")
++    if resolved.suffix.lower() == ".pdf":
++        with resolved.open("rb") as stream:
++            if stream.read(5) != b"%PDF-":
++                raise ValueError("invalid_pdf_signature")
++    if resolved.suffix.lower() in (".docx", ".xlsx"):
++        try:
++            with zipfile.ZipFile(resolved) as archive:
++                entries = archive.infolist()
++                if len(entries) > 2000 or sum(e.file_size for e in entries) > MAX_OFFICE_UNPACKED:
++                    raise ValueError("office_archive_limits_exceeded")
++                if any(e.flag_bits & 1 for e in entries):
++                    raise ValueError("encrypted_office_file")
++                if any(e.filename.lower().endswith(("vbaproject.bin", ".exe", ".js", ".vbs"))
++                       for e in entries):
++                    raise ValueError("unsafe_office_attachment")
++        except zipfile.BadZipFile as exc:
++            raise ValueError("invalid_office_archive") from exc
++    return resolved, sha256_file(resolved)
++
++
++def _reliability(text: str) -> bool:
++    text = text.strip()
++    return len(normalized(text)) >= 20 and len(CONTROL.findall(text)) <= max(1, len(text) // 100)
++
++
++def read_segments(path: Path):
++    """Produce (page|None, exact raw line, locator) and conservative warnings."""
++    segments, warnings, unreadable = [], [], set()
++    fmt = path.suffix.lower()
++    pages = None
++    if fmt == ".pdf":
++        try:
++            import fitz
++        except ImportError as exc:
++            raise ValueError("pymupdf_required") from exc
++        try:
++            doc = fitz.open(str(path))
++        except (RuntimeError, ValueError) as exc:
++            raise ValueError("invalid_pdf_structure") from exc
++        try:
++            if doc.needs_pass:
++                raise ValueError("encrypted_pdf_not_supported")
++            pages = len(doc)
++            if not 0 < pages <= MAX_PAGES:
++                raise ValueError("pdf_page_limit_or_empty")
++            fingerprints = {}
++            for page_no, page in enumerate(doc, 1):
++                try:
++                    raw = page.get_text("text", sort=True)
++                except Exception as exc:
++                    raise ValueError(f"pdf_page_read_failed_{page_no}") from exc
++                if not _reliability(raw):
++                    unreadable.add(page_no)
++                    warnings.append(f"needs_ocr_or_manual_review_page_{page_no}")
++                    continue
++                n = normalized(raw)
++                fp = hashlib.sha256(n.encode("utf-8")).hexdigest()
++                if fp in fingerprints:
++                    warnings.append(f"repeated_text_page_{page_no}_matches_{fingerprints[fp]}")
++                else:
++                    fingerprints[fp] = page_no
++                lines = raw.splitlines()
++                if len(lines) > MAX_LINES:
++                    warnings.append(f"line_limit_page_{page_no}")
++                    unreadable.add(page_no)
++                for idx, line in enumerate(lines[:MAX_LINES], 1):
++                    line = " ".join(line.strip().split())
++                    if line:
++                        if len(line) > MAX_LINE_CHARS:
++                            warnings.append(f"overlong_line_page_{page_no}_line_{idx}")
++                            unreadable.add(page_no)
++                            continue
++                        segments.append((page_no, line, f"pdf:page:{page_no}:line:{idx}"))
++        finally:
++            doc.close()
++    elif fmt == ".txt":  # Synthetic fixtures and operator-provided plain text; no page claim.
++        raw = path.read_text(encoding="utf-8")
++        lines = raw.splitlines()
++        if len(lines) > 5000:
++            warnings.append("text_line_limit")
++            unreadable.add(0)
++        if not _reliability(raw):
++            warnings.append("unreliable_plain_text")
++            unreadable.add(0)
++        for idx, line in enumerate(lines[:5000], 1):
++            line = " ".join(line.strip().split())
++            if line and len(line) <= MAX_LINE_CHARS:
++                segments.append((None, line, f"txt:line:{idx}"))
++            elif line:
++                warnings.append(f"overlong_txt_line_{idx}")
++                unreadable.add(0)
++    elif fmt == ".docx":
++        from docx import Document
++        document = Document(str(path))
++        if len(document.paragraphs) > 3000 or len(document.tables) > 100:
++            warnings.append("docx_scan_limit")
++            unreadable.add(0)
++        for idx, paragraph in enumerate(document.paragraphs[:3000], 1):
++            line = " ".join(paragraph.text.split())
++            if line and len(line) <= MAX_LINE_CHARS:
++                segments.append((None, line, f"docx:paragraph:{idx}"))
++            elif line:
++                warnings.append(f"overlong_docx_paragraph_{idx}")
++                unreadable.add(0)
++        for table_no, table in enumerate(document.tables[:100], 1):
++            if len(table.rows) > 400:
++                warnings.append(f"docx_table_limit_{table_no}")
++                unreadable.add(0)
++            for row_no, row in enumerate(table.rows[:400], 1):
++                line = " | ".join(c.text.strip()[:300] for c in row.cells[:20])
++                if line.strip(" |"):
++                    if len(line) > MAX_LINE_CHARS:
++                        warnings.append(f"overlong_docx_table_row_{table_no}_{row_no}")
++                        unreadable.add(0)
++                    else:
++                        segments.append((None, line, f"docx:table:{table_no}:row:{row_no}"))
++    else:  # .xlsx
++        from openpyxl import load_workbook
++        book = load_workbook(str(path), read_only=True, data_only=False, keep_links=False)
++        try:
++            if len(book.worksheets) > 20:
++                warnings.append("xlsx_sheet_limit")
++                unreadable.add(0)
++            for sheet in book.worksheets[:20]:
++                if sheet.max_row > 2500 or sheet.max_column > 30:
++                    warnings.append("xlsx_cell_limit")
++                    unreadable.add(0)
++                for row_no, row in enumerate(sheet.iter_rows(max_row=2500, max_col=30, values_only=True), 1):
++                    safe = [str(value)[:300] for value in row if
++                            value is not None and not (isinstance(value, str) and value.startswith("="))]
++                    if safe:
++                        line = " | ".join(safe)
++                        if len(line) > MAX_LINE_CHARS:
++                            warnings.append(f"overlong_xlsx_row_{row_no}")
++                            unreadable.add(0)
++                        else:
++                            segments.append((None, line,
++                                             f"xlsx:sheet:{sheet.title[:60]}:row:{row_no}"))
++        finally:
++            book.close()
++    if fmt != ".pdf":
++        warnings.append("non_pdf_page_numbers_unavailable")
++    else:
++        warnings.append("pdf_visual_layout_not_verified")
++    return segments, list(dict.fromkeys(warnings)), sorted(unreadable), pages
++
++
++def _candidate(raw: str, mode: str, label_end: int) -> str | None:
++    """Only literal substrings of the source clause. No numerical interpretation."""
++    text = raw.translate(DIGITS)
++    rest = text.split(":", 1)[1].strip() if ":" in text else text
++    original_rest = raw.split(":", 1)[1].strip() if ":" in raw else raw
++    if not rest or len(rest) > MAX_LINE_CHARS:
++        return None
++    if mode == "date":
++        matches = list(DATE.finditer(rest))
++        if len({m.group(0) for m in matches}) != 1 or not matches:
++            return None
++        date_str = matches[0].group(0)
++        numbers = [int(x) for x in re.split(r"[/.-]", date_str)]
++        year, month, day = (numbers if numbers[0] > 1900 else numbers[::-1])
++        try:
++            datetime.date(year, month, day)
++        except ValueError:
++            return None
++        m = matches[0]
++        return original_rest[m.start():m.end()]
++    if mode == "time":
++        matches = list(TIME.finditer(rest))
++        return original_rest[matches[0].start():matches[0].end()] if (
++            matches and len({m.group(0) for m in matches}) == 1) else None
++    if mode == "duration":
++        matches = list(DURATION.finditer(rest))
++        return original_rest[matches[0].start():matches[0].end()] if (
++            matches and len({m.group(0) for m in matches}) == 1) else None
++    if mode == "amount":
++        # Preserve the full literal clause instead of guessing which number is the amount.
++        amounts = AMOUNT.findall(rest)
++        if len(amounts) != 1 or not UNITS.search(rest):
++            return None
++        return raw.strip()[:450]
++    # Avoid treating bare labels as values. Never fill with adjacent line by inference.
++    if ":" in raw:
++        if len(rest) < 2:
++            return None
++        return raw.split(":", 1)[1].strip()[:450]
++    if len(normalized(raw)) > len(normalized(raw[:label_end])) + 3:
++        return raw.strip()[:450]
++    return None
++
++
++def build(path: Path, tender_ref: str, file_ref: str) -> dict:
++    if not REF.fullmatch(tender_ref) or not REF.fullmatch(file_ref):
++        raise ValueError("invalid_tender_or_file_ref")
++    source, before_sha = guard_source(Path(path))
++    segments, warnings, unreadable, pages = read_segments(source)
++    if sha256_file(source) != before_sha:
++        raise ValueError("source_changed_while_reading")
++    matches = {key: [] for key in MATCHERS}
++    for page, line, locator in segments:
++        if CONTROL.search(line):
++            warnings.append(f"unreliable_line_{locator}")
++            if page is not None and page not in unreadable:
++                unreadable.append(page)
++            continue
++        norm = normalized(line)
++        for key, (rx, mode) in MATCHERS.items():
++            found = rx.search(norm)
++            if not found:
++                continue
++            value = _candidate(line, mode, found.end())
++            evidence = {"page": page, "quote": line, "source_ref": file_ref,
++                        "locator": locator}
++            matches[key].append((value, evidence))
++    warnings = list(dict.fromkeys(warnings))
++    uncertain_source = bool(unreadable)
++    if uncertain_source:
++        warnings.append("incomplete_source_coverage")
++    fields = []
++    for key, entries in matches.items():
++        values = {v for v, _ in entries if v is not None}
++        evidence = [e for _, e in entries[:8]]
++        if not entries:
++            status, value = ("needs_review", None) if uncertain_source else ("missing", None)
++        elif len(values) == 1 and all(v is not None for v, _ in entries):
++            status, value = "extracted", next(iter(values))
++        else:
++            status, value = "needs_review", None
++            if len(values) > 1:
++                warnings.append("conflicting_values_for_" + key)
++            elif any(v is None for v, _ in entries):
++                warnings.append("label_without_verifiable_value_for_" + key)
++        fields.append({"key": key, "value": value, "status": status, "evidence": evidence})
++    if not segments:
++        warnings.append("no_readable_source_segments")
++    warnings = list(dict.fromkeys(warnings))
++    return {
++        "schema_version": "suhail.tender-evidence.v1",
++        "tender_ref": tender_ref,
++        "source": {"file_ref": file_ref, "sha256": before_sha,
++                   "format": source.suffix.lower()[1:], "pages": pages},
++        "fields": fields,
++        "warnings": warnings,
++        "pages_needing_ocr_or_manual_review": sorted(p for p in set(unreadable) if p > 0),
++        "review_required": True,
++        "source_authenticity_verified": False,
++        "ocr_performed": False,
++        "ai_calls": 0,
++        "approved": False,
++        "may_submit": False,
++    }
++
++
++def main(argv=None):
++    parser = argparse.ArgumentParser(description="Local-only R3 tender field evidence")
++    parser.add_argument("source")
++    parser.add_argument("--tender-ref", required=True)
++    parser.add_argument("--file-ref", required=True)
++    parser.add_argument("--out", required=True)
++    opts = parser.parse_args(argv)
++    try:
++        source = Path(opts.source)
++        output = Path(opts.out)
++        if output.resolve() == source.resolve() or output.is_symlink():
++            raise ValueError("output_collides_with_source")
++        payload = build(source, opts.tender_ref, opts.file_ref)
++        # Refuse overwrite; owner-only permissions on local evidence.
++        fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
++        with os.fdopen(fd, "w", encoding="utf-8") as stream:
++            json.dump(payload, stream, ensure_ascii=False, indent=2)
++            stream.write("\n")
++        print(json.dumps({"status": "review_required", "fields": len(payload["fields"]),
++                          "extracted": sum(x["status"] == "extracted" for x in payload["fields"]),
++                          "warnings": len(payload["warnings"])}, ensure_ascii=False))
++        return 0
++    except (OSError, ValueError, RuntimeError, ImportError, zipfile.BadZipFile) as exc:
++        # Errors use bounded reason codes, not document text.
++        print("r3_evidence_refused: " + str(exc)[:160], file=sys.stderr)
++        return 2
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+--- a/bot/laptop/factory/tender_engine.py
++++ b/bot/laptop/factory/tender_engine.py
+@@ -459,6 +459,12 @@
+     p4.add_argument('--data',default=os.environ.get('AQSA_FACTORY_DATA',''))
+     p4.add_argument('--out',default='')
+     p4.add_argument('--template',default='',help='قالب الجزء الرابع (افتراضي: bot/laptop/templates)')
++    r5=sub.add_parser('r5-draft',help='مسودة اختبار R5 اصطناعية فقط؛ مطفأة افتراضياً، بلا إرسال أو طباعة')
++    r5.add_argument('--config',required=True)
++    r5.add_argument('--evidence',required=True)
++    r5.add_argument('--source',required=True)
++    r5.add_argument('--out',required=True)
++    r5.add_argument('--template',default='')
+     args=parser.parse_args(argv)
+     try:
+         if args.action=='recipes':
+@@ -468,6 +474,9 @@
+             result['summary']=checker.summary_ar(result)
+             print(json.dumps(result,ensure_ascii=False))
+             return 0 if result['ok'] else 3
++        elif args.action=='r5-draft':
++            from engine import part4
++            result=part4.reviewed_draft(args.config,args.evidence,args.source,args.out,args.template or None)
+         elif args.action=='requirements':
+             result=requirements(args.sources,args.tender_id)
+             if args.json:
+--- /dev/null
++++ b/docs/R0_AGENT01_PROBE_HARDENING_AR.md
+@@ -0,0 +1,13 @@
++# R0 — وكيل 01: أمان فاحص Claude التجريبي
++**التاريخ:** 2026-11-04
++
++- `scripts/claude_r0_probe.mjs` يمنع استعمال رمز اختبار ضعيف (أقل من 32 حرفاً، أو يبدأ بقيم افتراضية مثل `test`/`demo`/`password`) قبل إجراء أي طلب.
++- تم تعطيل تتبّع HTTP redirect في `fetch` حتى ما يرسل Bearer إلى عنوان آخر عقب 302/307؛ الفشل يطلع برسالة عامة ما تطبع الرمز.
++- بقي فحص `SUHAIL_R0_URL` مقصوراً على HTTPS، باستثناء loopback HTTP لأغراض التطوير، ويتطلب `--staging` للهدف الخارجي؛ لا URLs فيها Query أو بيانات اعتماد.
++- **ما تغير المسار `/mcp/claude-r0` أو صلاحيات Worker** (ملف محفوظ لمسؤول الدمج). حد طول الرمز في الفاحص فقط، مو سياسة enforced من الـendpoint نفسه.
++- للموافقة النهائية لازم تحقق بأداة Claude الرسمية على هاتف المالك وسجل متطلبات OAuth/SSE؛ أي نجاح Node محلي أو staging لا يثبت هالشي.
++- يظل `SUHAIL_CLAUDE_R0_ENABLED` مطفأ افتراضياً؛ لا نقل بيانات مناقصات ولا تصاريح إضافية.
++
++فحوص محلية: `node --test tests/agent1-r0-r1-backup-integrity.test.mjs`، وفحوص العزل السابقة `node --test tests/worker.test.mjs`.
++
++**مطلوب من مسؤول الدمج:** مراجعة حد قوة `MCP_R0_TOKEN` لدى الخادم نفسه وتطبيق سياسة موحدة عند التفعيل في Staging، مع عدم كسر الربط القديم.
+--- /dev/null
++++ b/docs/R1_AGENT01_BACKUP_RESTORE_INTEGRITY_AR.md
+@@ -0,0 +1,35 @@
++# R1 — وكيل 01: بصمة النسخ واستعادة اصطناعية آمنة
++**التاريخ:** 2026-11-04  
++**المرحلة:** R0/R1 فقط — التحقق المحلي، **لا نشر ولا استعادة حية**.
++
++## التحسين المنفذ
++- صار النسخ الأسبوعي عبر `aqsa-bot/backup.mjs` يحافظ على العقد السابق `at / tables / missing` ويضيف حقل `integrity` اختياري جديد مستقبلاً: `schema_version = suhail.d1-backup.v1`، و`SHA-256`، وأعداد الصفوف لكل جدول ومجموع الصفوف.
++- `bot/cloudflare/r1-backup-integrity.mjs` ينشئ النسخة المختومة، ويعيد فحص JSON بعد تنزيله/نقله افتراضياً، ويرفض نقص صف أو جدول، وتبديل محتوى، وعدّاد غير مطابق، وأسماء جداول مجهولة، وتلف البصمة.
++- `dryRunD1Restore` يعيد تمثيل الصفوف في الذاكرة بعد تحقق البصمة؛ **لا يفتح قاعدة بيانات ولا ينفذ SQL ولا يكتب إلى D1/Drive/KV**. النتيجة دليل محلي على سلامة هيكل JSON، مو إثبات لاستعادة D1 حقيقية.
++- عند فشل Drive لا يتغير `bot:backup_day`، والمجدول يستطيع يعيد المحاولة داخل النافذة. رفض الاستجابة بلا معرّف ملف مستمر.
++- البصمة داخل **نفس الملف**؛ هي تفيد بكشف التلف العرضي، **مو توقيع رقمي مستقل**. أي شخص يملك كتابة الملف يگدر يغيّر المحتوى والبصمة معاً؛ لازم فصل الصلاحيات/توقيع خارجي إذا تريد مقاومة التلاعب المتعمد.
++- الملفات القديمة التي لا تتضمن `integrity` تبقى ممكنة الفتح **من الأنظمة السابقة**، لكن دالة التحقق الجديدة ترفض إعلانها سليمة أو جاهزة للاسترجاع بدون تدقيق يدوي. ماكو تغيير بصيغة جداول D1 أو API العائد للبوابة.
++
++## اختبارات الوكيل داخل البيئة المحلية
++```bash
++node --test tests/agent1-r0-r1-backup-integrity.test.mjs tests/suhail-r1-backup-reliability.test.mjs tests/bot-backup.test.mjs
++```
++الاختبار يشمل نسخة ناجحة، فشل Drive ثم إعادة نجاح، تأكيد بصمة وتعداد صفوف بعد JSON round-trip، خطأ تلاعب بعدة أنواع، رفض نسخة قديمة بلا إثبات، وجرد الجداول الاختيارية، وفحص R0 المقيّد. توجد أيضاً اختبارات الرفع ورفض PIN المدير بالاختبارات السابقة في `tests/suhail-office-files.test.mjs` و`tests/worker.test.mjs`. **بيانات الاختبار مصطنعة فقط**.
++
++## كيف تختبر الاستعادة فعلياً في Staging (بعد موافقة صريحة)
++1. احصل على Cloudflare Staging وDrive Staging منفصلين تماماً عن الإنتاج، وراجع IAM لقراءة/كتابة نسخ D1؛ استخدم بيانات اصطناعية لا بيانات شركة.
++2. تأكد من الجداول والتراخيص والـmigrations الموجودة فعلاً، وافحص أن كل جدول ضمن `BACKUP_TABLES` موجود أو مذكور بوضوح ضمن `missing`.
++3. شغّل cron داخل staging ثم نزّل **نفس ملف Drive الذي رجع معرّفه** عبر حساب مفوض. هذا يتطلب تطوير/تصريح لممر قراءة مجلد النسخ؛ بوابة Drive الحالية لا تعتبر `backup` نطاق قراءة مسموحاً في واجهة `get` الاعتيادية.
++4. شغّل `verifyD1Backup(parsedJson, BACKUP_TABLES)` و`dryRunD1Restore(parsedJson, BACKUP_TABLES)` على JSON المنزّل. قارن SHA-256، عدد الملفات، الجداول والصفوف. الفحص لا يتصل بقواعد حيّة.
++5. للاستعادة الحقيقية، انسخ إلى D1 معزول **جديد** ذي schema ومُرحلات مراجَعة، باستخدام أداة استعادة منفصلة تُراجع وتُعتمد من مسؤول الدمج. قارن الصفوف والقيود والفهارس قبل أي قرار go/no-go. **لا تعمل restore على المصدر ولا على قواعد الإنتاج**.
++6. اختبر صلاحيات المالك والمدير والعامل/العميل على البوابة وأسرارها، مع سجلات محجوبة الأسرار، وفشل Drive، وإعادة المحاولة، والتزامن، والتقارير.
++7. ثبت سياسة الاحتفاظ والاسترجاع ومصادقة النسخ، وتحقق من ثبات الملفات بعد انتهاء عمليات رفع Drive؛ تحقق تحميل فعلي، لا تكتفي بحقل `{id}`.
++
++## مخاطر لم تنحل بمجرد نجاح الاختبارات المحلية
++- `OFFICE_KV` **eventual consistency**: علامة يوم النسخ ليست قفل/معاملة ذرّية؛ ممكن نسخ مكررة إذا تزامن cron. الفشل بعد نجاح Drive وقبل كتابة العلامة يسبب نسخة مكررة؛ المقصود تفضيل عدم فقدان النسخة على إخفاء الفشل.
++- `exportD1` يسحب الجداول بالتتابع، مو snapshot واحد ذرّي: تغييرات تحدث بين جدول وآخر ممكن تسوي نسخة غير متسقة، حتى لو SHA-256 صحيح.
++- فحص `no such table` يعتبر جداول لاحقة غير موجودة اختيارية. لازم توافق مسؤول الدمج على الجداول **الإلزامية** لكل مرحلة قبل قبول نسخة للنشر أو الاستعادة.
++- مصادقة وقراءة تنزيل النسخة من Drive مو مغطّاة بهذا التعديل؛ تحقق checksum داخل الملف لا يعوّض فحص الأذونات.
++- `R0` حالياً اختبار HTTP محلي مع Bearer، ماكو دليل OAuth/SSE ولا نجاح أداة Claude على الموبايل. لا تفعّل R0 بالإنتاج.
++
++**القرار:** الكود والاختبارات المحلية قابلان للدمج بعد مراجعة مسؤول الدمج وإعادة البناء، **مو تصريح نشر**.
+--- /dev/null
++++ b/docs/R2_SAFE_CANCELLATION_AR.md
+@@ -0,0 +1,41 @@
++# سُهيل — R2: إلغاء آمن قبل بدء تنفيذ مهمة الجهاز (محلي فقط)
++
++**النطاق:** AQSA LIVE / D1 + MemoryStore + Executor، بلا طابور KV جديد وبلا تشغيل جهاز حقيقي.
++**الحالة:** إضافة معطّلة افتراضياً، تحتاج مراجعة مسؤول الدمج وStaging قبل أي تفعيل.
++
++## شنو تغيّر؟
++- صار مسار اختياري `POST /api/aqsa/v1/jobs/{job_id}/cancel` مع جسم `{}`، يحتاج جلسة إنسان موثّقة، Origin/CSRF متحققين بالنظام القائم.
++- صاحب المهمة أو مالك الشركة فقط يقدر يلغيها. المستخدم الآخر يحصل `404` حتى ما يعرف معرفات مهام غيره.
++- الإلغاء مسموح بحالات `approval_required`, `queued`, `offline`، أو `running` **إذا ما انكتب ACK بعد**.
++- إلغاء الطلب يصير ذري قدر الإمكان على صف المهمة في D1، ويمنع ACK القادم من قبول نفس lease. الموافقة المعلّقة تُرفض وتسجّل بالسجل.
++- إذا الجهاز أقرّ بالعمل (`ack_at` موجود): **يرفض الإلغاء بـ `409 CANCELLATION_REQUIRES_RECONCILIATION`**؛ ما نعرف إذا الإجراء أثّر بالفعل، ولا يوجد إرسال أمر وقف خطر أو إعادة تنفيذ.
++- الإلغاء المتكرر يرجع نفس النتيجة بدون تغيير جديد.
++- وضع `allowCancellation=false` هو الافتراضي؛ لا توجد واجهة أو جهاز حقيقي فعّال تلقائياً.
++
++## التوافق وعقد الرد
++مخطط D1 الحالي يقبل حالات `received|approval_required|queued|running|completed|failed|offline` فقط.
++ما غيّرنا migrations المحجوزة لمسؤول الدمج. لحد إصدار عقد جديد، الإلغاء **يُمثّل كالتالي**:
++```json
++{"job_id":"job-synthetic-id","state":"failed","cancelled":true,"error":"CANCELLED_BEFORE_START"}
++```
++هذا **ليس** فشل تنفيذ: `error` هو السبب الدقيق. عرض حالة `cancelled` مستقلة يحتاج اعتماد migration وعقود لاحقاً.
++المسار يؤثّر فقط على المهمة المحلية المصرّح بها، مو على الطباعة أو ملف سبق تنفيذها.
++
++## اختبارات نفذت محلياً
++- `node --test tests/agent2-r2-execution.test.mjs`
++- `node --test tests/agent2-r2-execution.test.mjs tests/factory-device.test.mjs bot/cloudflare/aqsa-executor/test/executor.test.mjs bot/cloudflare/aqsa-executor/test/security.test.mjs bot/cloudflare/aqsa-executor/test/suhail.test.mjs`
++- `node --test tests/aqsa-adapter-ps.test.mjs` — على Linux يتجاوز اختبارات Windows لأن `pwsh` غير مثبت.
++
++تختبر: طلب اصطناعي موقّع، claim/ACK/result، رفض التوقيع الفاسد وnonce المعاد، رفض تنفيذ غير allowlisted، منع الإلغاء بعد ACK، عدم إعادة محاولة side effects، وتسوية نتيجة جهاز متأخرة من حالة uncertain. D1 يجري على Node SQLite محلي بمعامل متوافق؛ ليس قاعدة Cloudflare حقيقية.
++
++## قبول الدمج (لا تنفذ على الإنتاج)
++1. مسؤول الدمج يضيف وسيط `r2CancelPilot=false` في `createLiveService` بـ `bot/cloudflare/aqsa-integration/service.mjs`، ويمرره إلى `createRoutes` كـ `allowCancellation:r2CancelPilot`.
++2. في إنشاء خدمة AQSA LIVE من Worker الحالي، ربط `r2CancelPilot` بـ flag staging مستقل (`SUHAIL_R2_CANCEL_PILOT === '1'`) يبقى **صفر** افتراضياً.
++3. اختبار CSRF, Origin, owner/user isolation، وتوجيه المسار على Worker بعد البناء، في Staging مع D1 معزولة.
++4. اختبار حدّ السباق بين claim/ACK/cancel على staging وعلى ويندوز حقيقي، ومراجعة إيصالات PowerShell؛ منع الطباعة أو تثبيت الوكيل بلا إذن.
++5. اتخاذ قرار منفصل إن كان مطلوباً state `cancelled` ضمن schema وعقود الأجهزة؛ لا تطبق migrations من وكيل R2.
++
++## حدود التحقق
++- ماكو تشغيل لابتوب Windows فعلي، طباعة، نقل ملفات تجارية، نشر Cloudflare أو Staging.
++- اختبارات PowerShell المتكاملة متجاوزة بسبب عدم توفر `pwsh`؛ لا تنحسب تحقق أجهزة.
++- `agent.ps1` الحالي يستخدم إيصالاته المسبقة ومهلات D1 القائمة، ولم يتم تغييره.
+--- /dev/null
++++ b/docs/R3_TENDER_EVIDENCE_AR.md
+@@ -0,0 +1,46 @@
++# R3 — قارئ أدلة المناقصات المحلي (Agent 03)
++
++**الحالة:** تنفيذ محلي مع اختبارات اصطناعية. **غير مدمج بالإنتاج وغير معتمد لتحليل مناقصات الشركة.**
++
++## الموجود أصلاً قبل شغل R3
++- `condense.py`: مكثّف بطاقة H يقرأ PDF النصي وملفات Office، بيه `missing_ocr_pages` وتقدير توفير تقريبي؛ ما يثبت دقة OCR الفعلي.
++- `tender_evidence_extract.py`: يسحب صفوف BOQ محتملة من DOCX/XLSX، ومقتطفات صفحات PDF للتصفح البشري. ما يعدّل بوابة R5.
++- `tender_requirements_v2.py` و`engine/evidence.py`: يكشفون نصوص بنود ممكن تكون مهمة ويحافظون على بصمة المصدر، بس التصنيف **مو إثبات أهلية**.
++- `document-lane.mjs`: مسار مدفوع منضبط بمفتاح تفعيل `SUHAIL_DOC_CONDENSED`. الميزة ما تنفعل بهذي المرحلة.
++
++## الجديد داخل ملكية Agent 03
++`bot/laptop/factory/r3_tender_evidence.py`: قارئ محلي deterministic، بدون شبكة وبدون OCR أو نموذج. يفحص PDF وDOCX وXLSX وTXT للاختبار، ويطلع JSON من عقد `suhail.tender-evidence.v1` المقترح للوصول إلى R5.
++
++```bash
++python bot/laptop/factory/r3_tender_evidence.py sample.pdf \
++  --tender-ref SYN-001 --file-ref DOC-01 --out evidence.json
++```
++
++- `source.file_ref` و`source.sha256` مرتبطان بالملف المحلي؛ ماكو إرسال أو نشر.
++- `fields[].key`, `value`, `status` و`evidence[]`: `page` رقم صفحة PDF الحقيقي (يبدأ 1)، `quote` نص مقروء من المصدر، `source_ref`, `locator`. بغير PDF تكون `page: null` لأن رقم الصفحة الورقية مو مضمون.
++- `status = extracted`: نص ظاهر بالدليل، مو مصادقة على صحة المستند أو تفسيره القانوني. تواريخ الغلق تتحقق من صلاحية التقويم؛ التاريخ يبقى بالنص الأصلي. المبالغ تُحفظ كعبارة أصلية فقط، ما تتحول إلى رقم مالي معتمد.
++- `status = missing`: ما نلقينا نص مطابق بمصدر قابل للفحص؛ **مو إثبات إن الشرط غير موجود**.
++- `status = needs_review`: تعارض قيم، عنوان بدون قيمة متحققة، أو صفحات ناقصة القراءة وماكو دليل للحقل. بهالحالة `value: null`.
++- الصفحات الفارغة، النص القصير/المشوّه، تكرار صفحات النص، تجاوز حدود الفحص، الجداول وعرض PDF غير المؤكد تظهر بتحذيرات، وما ينزعم إن OCR اشتغل.
++- `review_required=true`, `approved=false`, `may_submit=false`, `ocr_performed=false`, `ai_calls=0` دائماً.
++
++## الحماية والحدود
++- سقف الملف 25 MiB، PDF حتى 500 صفحة، الفحص يرفض PDF غير صالح/مشفّر، الروابط الرمزية، ملحقات Office الخطرة وملفات Office المضغوطة الكبيرة.
++- إخراج JSON محلي جديد فقط مع رفض الكتابة فوق ملف موجود، وصلاحيات المالك `0600` على بيئات POSIX.
++- لا يوجد استخراج صور أو استعمال OCR. PDF المصوّر يحتاج فحصاً يدوياً أو تجربة OCR مستقلة **بتفويض**. ترتيب نص PDF والجداول العربية بصرياً يحتاج تدقيق إنسان.
++- إذا تعارض دليل أو صار غموض في تاريخ/مبلغ/مدة، لا يختار قيمة مختلقة. القيم المستخرجة **مرشّحات مراجعة** وليست قرارات تأهيل أو أسعاراً.
++- ملفات TXT للاختبار؛ لا تعتبر مصدر صفحات PDF حقيقيّة. المستندات الأصلية تحتاج تفويض وتجربة مع عينات موثقة.
++- لا تغيير على `tender_engine.py`, `factory_agent.py`, `worker.js`, `package.json`, `bot/single/**` أو ملف إعداد تشغيل.
++
++## التحقق المحلي
++```bash
++python -m unittest -v tests.test_agent3_r3_evidence
++python -m unittest -v tests.test_tender_condense tests.test_tender_evidence_stage2
++python -m py_compile bot/laptop/factory/r3_tender_evidence.py
++```
++الاختبارات الاصطناعية تغطي العربي/RTL، أرقام عربية، جداول DOCX/XLSX، صيغ XLSX غير منفّذة، PDF صفحة مصورة أو فارغة، تكرار الصفحات، قيم متضاربة، صفحة ثقة منخفضة، ملف PDF معطوب، الروابط الرمزية ومنع الكتابة فوق المخرج.
++
++## ما يحتاجه مسؤول الدمج
++1. اعتماد `suhail.tender-evidence.v1` مبدئياً وربط قراءة JSON كمدخل **للمراجعة فقط** في R5، مع التحقق من SHA-256 وأن `quote` ما ينسب لصفحة وهمية.
++2. إذا يريد زر واجهة أو استدعاء مصنع، يسوّي الربط بمساراته المحجوزة خلف مفتاح مطفأ افتراضياً، مع التحقق من هوية المستخدم والجذر المسموح، ولا يسمح بتقديم أو تسعير تلقائي.
++3. تجربة 3 ملفات PDF مصوّرة مخوّلة ومقارنة حقولها بعينات بشرية؛ هذه مو منفذة بهذي الجلسة، لذلك **لا تفعّل** `SUHAIL_DOC_CONDENSED`.
+--- /dev/null
++++ b/docs/R5_AGENT04_LOCAL_DRAFT_AR.md
+@@ -0,0 +1,36 @@
++# سُهيل R5 — الوكيل 04 | مسودة تجريبية محلية فقط
++**التاريخ:** 2026-11-04
++**الحالة:** VERIFIED_LOCAL لمسار DOCX الاصطناعي، **BLOCKED** لأي تسليم أو تشغيل حقيقي.
++
++## المنجز
++- `engine.part4.reviewed_draft()` موصول حصراً بمفتاح `SUHAIL_R5_DRAFT_PILOT=1` (افتراضياً مطفي).
++- يأخذ إعدادات الجزء الرابع + fixture متوافق مع `suhail.tender-evidence.v1` + ملف مصدر **اصطناعي** محلي `.txt` أو PDF قابل للاستخراج.
++- يرفض بيانات بلا SHA-256 مطابق، مصدر تغيّر، قيمة لا تطابق الإعدادات، اقتباس غير موجود بالصفحة المحددة، أو سطر BOQ ما ينطابق بالنص.
++- يولّد Word حقيقي من قالب الجزء الرابع المضمّن. عنوان وترويسة تحذيرية واضحة «مسودة اختبار R5»؛ بلا رقم صادر أو طباعة أو إرسال.
++- يُبقي الأسعار فارغة ويعلن الحجب حتى تتوفر مراجعة الأسعار/الأهلية والقرار. **الأسعار المُدخلة ممنوعة في وضع R5 التجريبي** إلى أن تعتمد آلية الموافقة البشرية الموثقة.
++- يولّد `manifest.json` وبصمات المصدر والمراجعة والمستند، و`R5_AUDIT.json` من المدقق المستقل.
++- التوليد يتم بمجلد مؤقت ثم نقل للمخرج بعد الفحص. فشل التوليد ينظّف المؤقت ولا يغيّر أرشيفاً أو ملفاً موجوداً.
++- `checker.check()` يتحقق من بصمات R5، ويمنع تسليم كل مسودة R5 حتى لو بقية الفحوص سليمة؛ ويكشف حذف وسم المراجعة من manifest إذا بقى وسم المسودة بالمستند.
++
++## تجربة محلية (ممنوع ملفات مناقصات فعلية)
++1. حضّر `synthetic_source.txt` بعبارات اصطناعية تثبت كل حقل والكمية، وإعدادات JSON للجزء الرابع بـ `blank_prices: true`.
++2. حضّر `evidence.json` بالعقد `suhail.tender-evidence.v1`: المصدر `file_ref` و`sha256` من البايتات الفعلية، `tender_ref` يبدأ بـ `synthetic-`، و`fields` فيها `status: extracted` واقتباسات حقيقية مع `page` و`source_ref`. حقل `items` يصف `no,desc,unit,qty` فقط.
++3. نفّذ من جذر المستودع:
++```bash
++SUHAIL_R5_DRAFT_PILOT=1 python bot/laptop/factory/engine/part4.py \
++  --config synthetic_cfg.json --evidence evidence.json \
++  --source synthetic_source.txt --out /tmp/new_r5_draft
++```
++4. افتح ملف `.docx` الناتج وقارن الاقتباسات والمصدر و`R5_AUDIT.json`. راجع الحجب عبر:
++```bash
++python bot/laptop/factory/tender_engine.py check /tmp/new_r5_draft
++```
++**مهم:** خروج المدقق 3 (`ok:false`) متوقع ومطلوب لمسودة R5، ولا يعتبر فشل التوليد. لا يمكن اعتماد «جاهز للإرسال» من هذا الاختبار.
++
++## الحدود ومهام مسؤول الدمج
++- المسار التجريبي غير موصول بأمر `tender_engine.py part4` المحجوز لمدير الدمج. عند الموافقة على الدمج، تضاف راية اختيارية منفصلة دون تغيير سلوك `part4` القديم.
++- ماكو نظام توثيق موافقة أسعار أو تأهيل مُتحقق من طرف خارجي ضمن R5؛ يلزم قرار حارث/المدير وعقود R3 الموثقة قبل إطلاق حقيقي.
++- PDF المستخرج من Word ممكن فقط بأداة تحويل خارجية، مو مطلوب لمسار R5 الحالي، وتمت معاينة DOCX بعرض محلي.
++- ماكو تجربة على لابتوب Windows الحقيقي أو Word الأصلي أو قوالب مناقصة مرخّصة.
++- الاعتماد المبدئي على وجود `python-docx`، وقالب `bot/laptop/templates/الجزء الرابع - مقاولات.docx`؛ PDF source يحتاج PyMuPDF.
++- من غير التحقق من الأهلية والأسعار ولا قرار المشاركة، كل مسودة R5 تبقى محجوبة، ولا تُسجّل نجاحاً رسمياً.
+--- a/scripts/claude_r0_probe.mjs
++++ b/scripts/claude_r0_probe.mjs
+@@ -9,6 +9,8 @@
+ function fail(message){throw new Error(message);}
+ try{
+   if(!target || !secret)fail('Set SUHAIL_R0_URL and SUHAIL_R0_TOKEN in a private environment');
++  if(secret.length < 32 || /^(?:test|demo|password|secret|changeme|12345)/i.test(secret))
++    fail('R0 probe requires a non-default token with at least 32 characters');
+   let endpoint;
+   try{endpoint=new URL(target);}catch{fail('SUHAIL_R0_URL must be an absolute URL');}
+   const local=endpoint.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(endpoint.hostname);
+@@ -21,6 +23,7 @@
+     try{
+       response=await fetch(endpoint,{
+         method:'POST',
++        redirect:'error', // A redirect must never forward bearer credentials to another host.
+         headers:{
+           'Authorization':'Bearer '+secret,
+           'Content-Type':'application/json',
+--- /dev/null
++++ b/tests/agent1-r0-r1-backup-integrity.test.mjs
+@@ -0,0 +1,174 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {spawn, spawnSync} from 'node:child_process';
++import {createServer} from 'node:http';
++import {fileURLToPath} from 'node:url';
++import {sealD1Backup, verifyD1Backup, dryRunD1Restore} from '../bot/cloudflare/r1-backup-integrity.mjs';
++import {weeklyBackup, BACKUP_TABLES} from '../bot/cloudflare/aqsa-bot/backup.mjs';
++
++const copy = x => JSON.parse(JSON.stringify(x));
++const make = () => ({
++  at: '2026-11-06 03:10',
++  tables: Object.fromEntries(BACKUP_TABLES.map(table => [table, table === 'aqsa_bot_requests'
++    ? [{id: 'synthetic-1', notes: 'اختبار', amount: 0}, {id: 'synthetic-2', notes: 'demo'}] : []])),
++  missing: []
++});
++
++test('Agent1 R1: sealed backup round-trips JSON with independently verified counts/digest and dry-run restore', async () => {
++  const sealed = await sealD1Backup(make(), BACKUP_TABLES);
++  const fromDrive = JSON.parse(JSON.stringify(sealed));
++  const verified = await verifyD1Backup(fromDrive, BACKUP_TABLES);
++  assert.equal(verified.total_rows, 2);
++  assert.equal(verified.table_row_counts.aqsa_bot_requests, 2);
++  assert.match(verified.sha256, /^[a-f0-9]{64}$/);
++  const drill = await dryRunD1Restore(fromDrive, BACKUP_TABLES);
++  assert.equal(drill.writes, 0);
++  assert.equal(drill.simulated_tables, BACKUP_TABLES.length);
++  assert.equal(drill.sha256, verified.sha256);
++});
++
++test('Agent1 R1: corrupted contents, changed counts, stripped checksums or missing rows fail closed', async () => {
++  const sealed = await sealD1Backup(make(), BACKUP_TABLES);
++  for (const tamper of [
++    x => { x.tables.aqsa_bot_requests[0].notes = 'changed'; },
++    x => { x.integrity.total_rows += 1; },
++    x => { x.integrity.table_row_counts.aqsa_bot_requests += 1; },
++    x => { delete x.integrity; },
++    x => { x.tables.aqsa_bot_requests.pop(); },
++    x => { delete x.tables.aqsa_outgoing_log; },
++    x => { x.missing.push('aqsa_bot_requests'); },
++    x => { x.tables.unapproved = []; },
++    x => { x.integrity.sha256 = 'bogus'; },
++    x => { x.debug = 'unknown root'; }
++  ]) {
++    const bad = copy(sealed);
++    tamper(bad);
++    await assert.rejects(verifyD1Backup(bad, BACKUP_TABLES), /BACKUP_INVALID/);
++    await assert.rejects(dryRunD1Restore(bad, BACKUP_TABLES), /BACKUP_INVALID/);
++  }
++});
++
++test('Agent1 R1: legacy backups are explicitly unverified and never silently treated as safe to restore', async () => {
++  await assert.rejects(verifyD1Backup(make(), BACKUP_TABLES), /missing integrity envelope/);
++  await assert.rejects(dryRunD1Restore(make(), BACKUP_TABLES), /missing integrity envelope/);
++});
++
++test('Agent1 R1: optional migration tables may be missing but their absence is recorded', async () => {
++  const source = make();
++  delete source.tables.aqsa_outgoing_log;
++  source.missing.push('aqsa_outgoing_log');
++  const artifact = await sealD1Backup(source, BACKUP_TABLES);
++  const report = await dryRunD1Restore(JSON.parse(JSON.stringify(artifact)), BACKUP_TABLES);
++  assert.deepEqual(report.missing, ['aqsa_outgoing_log']);
++});
++
++test('Agent1 R1: backup failure then retry keeps KV unmarked; persisted Drive JSON passes restore drill', async () => {
++  const kv = new Map();
++  let calls = 0;
++  let uploaded = null;
++  const env = {
++    OFFICE_KV: {
++      get: async key => kv.get(key) ?? null,
++      put: async (key, val) => kv.set(key, val)
++    },
++    AQSA_LIVE_DB: {
++      prepare: _sql => ({all: async () => ({results: [{id:'synthetic'}]})})
++    }
++  };
++  const drive = {call: async (action, req) => {
++    assert.equal(action, 'backup');
++    calls++;
++    if (calls === 1) throw Error('synthetic Drive failure');
++    uploaded = req.json;
++    return {id:'synthetic-drive-id'};
++  }};
++  const ms = Date.parse('2026-11-06T00:10:00Z');
++  await assert.rejects(weeklyBackup(env, drive, ms), /synthetic Drive failure/);
++  assert.equal(kv.get('bot:backup_day'), undefined);
++  const result = await weeklyBackup(env, drive, ms);
++  assert.equal(result.rows, BACKUP_TABLES.length);
++  assert.equal(result.sha256.length, 64);
++  assert.equal((await dryRunD1Restore(JSON.parse(uploaded), BACKUP_TABLES)).writes, 0);
++  assert.equal(kv.get('bot:backup_day'), '2026-11-06');
++  assert.equal(await weeklyBackup(env, drive, ms), null);
++  assert.equal(calls, 2);
++});
++
++test('Agent1 R0: staging probe refuses short credentials, non-loopback HTTP and unsafe URLs without sending requests', () => {
++  const script = fileURLToPath(new URL('../scripts/claude_r0_probe.mjs', import.meta.url));
++  const run = (url, token, args=[]) => spawnSync(process.execPath, [script, ...args], {
++    encoding: 'utf8', timeout: 3000,
++    env: {...process.env, SUHAIL_R0_URL:url, SUHAIL_R0_TOKEN:token}
++  });
++  const strong = 'S' + '7a8b3f94aa526e9b9b8d4f962d978cb09';
++  for (const [url, token, args] of [
++    ['http://127.0.0.1:9/mcp/claude-r0','weak',[]],
++    ['http://not-local.example/mcp/claude-r0',strong,[]],
++    ['https://staging.example/mcp/claude-r0?key=hidden',strong,['--staging']],
++    ['https://staging.example/mcp/claude-r0',strong,[]]
++  ]) {
++    const result = run(url, token, args);
++    assert.equal(result.status, 1, result.stderr);
++    assert.match(result.stderr, /FAIL:/);
++    assert.doesNotMatch(result.stderr, /S7a8b3f94|weak/);
++  }
++});
++
++test('Agent1 R0: redirect cannot forward a bearer token to an unexpected loopback origin', async t => {
++  let leaked = 0;
++  const destination = createServer((_req, res) => { leaked++; res.end('unexpected'); });
++  const origin = createServer((_req, res) => {
++    res.writeHead(307, {Location: `http://127.0.0.1:${destination.address().port}/mcp/claude-r0`});
++    res.end();
++  });
++  const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
++  await listen(destination);
++  await listen(origin);
++  t.after(async () => {
++    await Promise.all([origin, destination].map(server => new Promise(resolve => server.close(resolve))));
++  });
++  const script = fileURLToPath(new URL('../scripts/claude_r0_probe.mjs', import.meta.url));
++  const result = await new Promise((resolve, reject) => {
++    const child = spawn(process.execPath, [script], {
++      env: {...process.env,
++        SUHAIL_R0_URL: `http://127.0.0.1:${origin.address().port}/mcp/claude-r0`,
++        SUHAIL_R0_TOKEN: 'f'.repeat(40)}
++    });
++    let out = '';
++    child.stderr.on('data', data => out += data.toString());
++    child.on('error', reject);
++    child.on('exit', code => resolve({code, out}));
++  });
++  assert.equal(result.code, 1);
++  assert.match(result.out, /FAIL:/);
++  assert.equal(leaked, 0);
++});
++
++test('Agent1 R1: manager PIN cannot upload a chunk or commit a file to KV (isolated Worker fixture)', async () => {
++  const worker = (await import('../bot/single/worker.js')).default;
++  const writes = [];
++  const env = {
++    OFFICE_PIN: 'synthetic-owner-access',
++    MANAGER_PIN: 'synthetic-manager-access',
++    LEGACY_KV_QUEUE_ENABLED: 'true',
++    OFFICE_KV: {
++      get: async () => null,
++      put: async (...args) => writes.push(args),
++      list: async () => ({keys: []})
++    }
++  };
++  const fetchAsManager = (path, body, type) =>
++    worker.fetch(new Request('https://isolated.example' + path, {
++      method: 'POST',
++      headers: {'X-Office-Pin':'synthetic-manager-access', 'Content-Type':type},
++      body
++    }), env, {waitUntil() {}});
++  const part = await fetchAsManager('/office/part?id=fagent1safe123&n=0',
++    new Uint8Array([1, 2, 3]), 'application/octet-stream');
++  const commit = await fetchAsManager('/office/commit',
++    JSON.stringify({id:'fagent1safe123',parts:1,size:3,cmd:'inboxfile',name:'demo.pdf'}),
++    'application/json');
++  assert.equal(part.status, 403);
++  assert.equal(commit.status, 403);
++  assert.deepEqual(writes, []);
++});
+--- /dev/null
++++ b/tests/agent2-r2-execution.test.mjs
+@@ -0,0 +1,159 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {DatabaseSync} from 'node:sqlite';
++import {readFileSync} from 'node:fs';
++import {MemoryStore} from '../bot/cloudflare/aqsa-executor/memory-store.mjs';
++import {D1Store} from '../bot/cloudflare/aqsa-executor/d1-store.mjs';
++import {createExecutor} from '../bot/cloudflare/aqsa-executor/executor.mjs';
++import {createRoutes} from '../bot/cloudflare/aqsa-executor/routes.mjs';
++import {signDevice} from '../bot/cloudflare/aqsa-executor/crypto.mjs';
++import {validateOperation} from '../bot/cloudflare/aqsa-executor/validation.mjs';
++
++// Synthetic, isolated tests: no network, Windows device, printer, or production secrets.
++const secret='synthetic-R2-only-12345678901234567890';
++const identity=(userId='alice',role='owner',csrfVerified=true)=>({verified:true,userId,role,csrfVerified});
++const uuid=()=>crypto.randomUUID();
++
++function d1(){
++  const db=new DatabaseSync(':memory:');
++  const base=new URL('../bot/cloudflare/aqsa-executor/',import.meta.url);
++  for(const name of ['aqsa_executor_001_REVIEW_ONLY.sql','aqsa_executor_002_REVIEW_ONLY.sql'])
++    db.exec(readFileSync(new URL(name,base),'utf8'));
++  const adapter={
++    prepare(sql){let args=[];return {
++      bind(...params){args=params;return this;},
++      async first(){return db.prepare(sql).get(...args)??null;},
++      async run(){return {meta:{changes:db.prepare(sql).run(...args).changes}};},
++      async all(){return {results:db.prepare(sql).all(...args)};}
++    };},
++    async batch(stmts){
++      db.exec('BEGIN');try{const result=[];for(const stmt of stmts)result.push(await stmt.run());db.exec('COMMIT');return result;}
++      catch(error){db.exec('ROLLBACK');throw error;}
++    }
++  };
++  return {store:new D1Store(adapter),close:()=>db.close()};
++}
++function kit(mode='memory',{who=identity()}={}){
++  const created=mode==='memory'?{store:new MemoryStore(),close:()=>{}}:d1();
++  const clock={time:1000};
++  let actor=who;
++  const executor=createExecutor({store:created.store,now:()=>clock.time,enabledOperations:['mock_noop']});
++  const routes=createRoutes({executor,store:created.store,now:()=>clock.time,enabledOperations:['mock_noop'],
++    verifyHumanRequest:async()=>actor,deviceSecrets:{office_laptop:secret},allowCancellation:true});
++  const human=(path,body={})=>routes.fetch(new Request(`https://synthetic.invalid${path}`,{
++    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}));
++  const signed=async(path,body={},nonce=uuid().replace(/-/g,''),deviceId='office_laptop',wrongSecret=null)=>{
++    const raw=JSON.stringify(body),timestamp=String(clock.time);
++    const signature=await signDevice({secret:wrongSecret??secret,method:'POST',path,body:raw,timestamp,nonce});
++    return routes.fetch(new Request(`https://synthetic.invalid${path}`,{method:'POST',
++      headers:{'x-aqsa-device-id':deviceId,'x-aqsa-nonce':nonce,'x-aqsa-timestamp':timestamp,'x-aqsa-signature':signature},body:raw}));
++  };
++  return {...created,clock,executor,routes,human,signed,setActor:a=>{actor=a;}};
++}
++const read=async response=>({status:response.status,data:await response.json()});
++const request=()=>({request_id:uuid(),conversation_id:'r2-synthetic',text:'افحص اتصال اللابتوب',client:'aqsa-live'});
++const job=async k=>(await k.executor.turn(request(),identity())).job.job_id;
++
++for(const mode of ['memory','d1']){
++  test(`R2 ${mode}: signed synthetic task, ACK, receipt, replay and tampering`,async()=>{
++    const k=kit(mode);
++    try{
++      const j=await job(k);
++      const claimPath='/api/aqsa/v1/agent/claim';
++      assert.equal((await read(await k.human(claimPath,{}))).status,401,'human session cannot impersonate a device');
++      assert.equal((await read(await k.signed(claimPath,{},undefined,'office_laptop','wrong'.repeat(12)))).status,401);
++      const nonce=uuid().replace(/-/g,'');
++      const first=await read(await k.signed(claimPath,{},nonce));
++      assert.equal(first.status,200);
++      assert.equal(first.data.job.job_id,j);
++      assert.equal((await read(await k.signed(claimPath,{},nonce))).data.error,'DEVICE_REPLAY');
++      const lease=first.data.job.lease_token;
++      const ack=await read(await k.signed('/api/aqsa/v1/agent/ack',{job_id:j,lease_token:lease}));
++      assert.equal(ack.status,200);
++      assert.equal((await read(await k.signed('/api/aqsa/v1/agent/ack',{job_id:j,lease_token:'lease-not-ours'}))).status,409);
++      const result={code:'MOCK_NOOP_ONLY'};
++      const finish=await read(await k.signed('/api/aqsa/v1/agent/result',{job_id:j,lease_token:lease,state:'completed',result}));
++      assert.equal(finish.status,200);assert.equal(finish.data.state,'completed');
++      assert.equal((await read(await k.signed('/api/aqsa/v1/agent/result',{job_id:j,lease_token:lease,state:'completed',result}))).status,200,'lost response is idempotent');
++      assert.equal((await k.executor.job(j,identity())).state,'completed');
++      assert.equal((await read(await k.signed(claimPath))).data.job,null,'no duplicate dispatch');
++    }finally{k.close();}
++  });
++
++  test(`R2 ${mode}: owner cancels queued and unacknowledged claims; CSRF enforced`,async()=>{
++    const k=kit(mode);
++    try{
++      const first=await job(k);
++      const cancel=`/api/aqsa/v1/jobs/${first}/cancel`;
++      k.setActor(identity('other','staff'));
++      assert.equal((await read(await k.human(cancel))).status,404,'another user cannot cancel');
++      k.setActor(identity('alice','owner',false));
++      assert.equal((await read(await k.human(cancel))).data.error,'CSRF_VERIFICATION_REQUIRED');
++      k.setActor(identity());
++      const stopped=await read(await k.human(cancel));
++      assert.equal(stopped.status,200);assert.equal(stopped.data.cancelled,true);
++      assert.equal(stopped.data.error,'CANCELLED_BEFORE_START');
++      assert.equal((await read(await k.human(cancel))).status,200,'cancel replay is harmless');
++      assert.equal((await read(await k.signed('/api/aqsa/v1/agent/claim'))).data.job,null);
++      const second=await job(k);
++      const claim=(await read(await k.signed('/api/aqsa/v1/agent/claim'))).data.job;
++      assert.equal(claim.job_id,second);
++      assert.equal((await read(await k.human(`/api/aqsa/v1/jobs/${second}/cancel`))).status,200);
++      assert.equal((await read(await k.signed('/api/aqsa/v1/agent/ack',{job_id:second,lease_token:claim.lease_token}))).status,409);
++      assert.equal((await read(await k.signed('/api/aqsa/v1/agent/result',{
++        job_id:second,lease_token:claim.lease_token,state:'completed',result:{code:'MOCK_NOOP_ONLY'}}))).status,409);
++    }finally{k.close();}
++  });
++
++  test(`R2 ${mode}: no false cancel after ACK; timeout goes uncertain and late receipt reconciles`,async()=>{
++    const k=kit(mode);
++    try{
++      const j=await (async()=>{
++        const row=await k.store.newJob({userId:'alice',requestId:uuid(),action:'laptop',type:'laptop_command',params:{op:'status',args:{}},title:'Synthetic status-only laptop',now:1000});
++        return row.job.jobId;
++      })();
++      const claim=await k.store.claim('office_laptop',1000,['laptop_command']);
++      assert.equal(claim.jobId,j);
++      await k.store.ack(j,'office_laptop',claim.leaseToken,1001);
++      k.clock.time=1002;
++      const refused=await read(await k.human(`/api/aqsa/v1/jobs/${j}/cancel`));
++      assert.equal(refused.status,409);assert.equal(refused.data.error,'CANCELLATION_REQUIRES_RECONCILIATION');
++      await k.store.sweepLeases(1901);
++      assert.equal((await k.store.readJob(j)).uncertain,true);
++      assert.equal(await k.store.claim('office_laptop',1901,['laptop_command']),null,'side effect cannot automatically repeat');
++      const reconciled=await k.store.complete(j,'office_laptop',claim.leaseToken,
++        {state:'completed',result:{op:'status',data:{synthetic:true}}},1902);
++      assert.equal(reconciled.state,'completed');assert.equal(reconciled.uncertain,false);
++      assert.equal(reconciled.reconciledAt,1902);
++    }finally{k.close();}
++  });
++
++  test(`R2 ${mode}: cancelling a pending approval prevents later authorization`,async()=>{
++    const k=kit(mode);
++    try{
++      const made=await k.store.newJob({userId:'alice',requestId:uuid(),action:'print_request',type:'print_document',
++        params:{document_ref:'synthetic_file',content_sha256:'b'.repeat(64),printer_id:'printer_demo'},
++        title:'Never printed',approvalRequired:true,summary:'Synthetic approval',now:1000});
++      const j=made.job.jobId;
++      const outcome=await read(await k.human(`/api/aqsa/v1/jobs/${j}/cancel`));
++      assert.equal(outcome.status,200);assert.equal(outcome.data.cancelled,true);
++      assert.equal((await k.store.readApproval(made.approval.approvalId)).state,'rejected');
++      await assert.rejects(()=>k.store.decideApproval(made.approval.approvalId,'approve','alice',1001,['print_document']));
++    }finally{k.close();}
++  });
++}
++
++test('R2 operation boundary: only allowlisted commands accepted, no shell from AI',()=>{
++  assert.throws(()=>validateOperation('laptop_command',{op:'powershell',args:{command:'whoami'}}),{code:'OPERATION_NOT_SUPPORTED'});
++  assert.throws(()=>validateOperation('laptop_command',{op:'print',target:'factory',args:{path:'somewhere'}}),{code:'OPERATION_NOT_SUPPORTED'});
++  assert.deepEqual(validateOperation('laptop_command',{op:'status',args:{}}),{type:'laptop_command',params:{op:'status',args:{}}});
++});
++
++test('R2 new cancellation endpoint stays disabled unless explicitly enabled',async()=>{
++  const store=new MemoryStore(),executor=createExecutor({store});
++  const routes=createRoutes({executor,store,verifyHumanRequest:async()=>identity()});
++  const response=await routes.fetch(new Request('https://synthetic.invalid/api/aqsa/v1/jobs/job-test/cancel',
++    {method:'POST',body:'{}',headers:{'content-type':'application/json'}}));
++  assert.equal(response.status,503);
++  assert.deepEqual(await response.json(),{error:'CANCELLATION_DISABLED'});
++});
+--- a/tests/suhail-v2-integration.test.mjs
++++ b/tests/suhail-v2-integration.test.mjs
+@@ -141,3 +141,34 @@
+  assert.equal(response.status,503);
+  assert.equal((await response.json()).error,'SUHAIL_MEMORY_NOT_ENABLED');
+ });
++
++
++test('Merge R2: live-service cancellation is opt-in and still requires session plus CSRF',async()=>{
++ const {createLiveService}=await import('../bot/cloudflare/aqsa-integration/service.mjs');
++ const common={store:new MemoryStore(),businessPorts:createMemoryPorts(data),
++  secret:'s'.repeat(64),origin:'https://local.invalid',secure:false,development:false,
++  companies:['DEMO_CO_A'],
++  resolvePin:async()=>({userId:'demo_owner',role:'owner',companyId:'DEMO_CO_A',secretFp:'abc'}),
++  currentFp:async()=> 'abc'};
++ const path='https://local.invalid/api/aqsa/v1/jobs/r2-synthetic-missing/cancel';
++ const req=(headers={})=>new Request(path,{method:'POST',headers:{'content-type':'application/json',
++  origin:'https://local.invalid',...headers},body:'{}'});
++ const defaultOff=createLiveService(common);
++ const disabled=await defaultOff.fetch(req());
++ assert.equal(disabled.status,503);
++ assert.equal((await disabled.json()).error,'CANCELLATION_DISABLED');
++ const pilot=createLiveService({...common,r2CancelPilot:true});
++ const unauthorized=await pilot.fetch(req());
++ assert.equal(unauthorized.status,401);
++ const login=await pilot.fetch(new Request('https://local.invalid/api/aqsa/v1/session/login',{
++  method:'POST',headers:{origin:'https://local.invalid','content-type':'application/json'},
++  body:JSON.stringify({pin:'DEV'})}));
++ assert.equal(login.status,200);
++ const cookie=login.headers.get('set-cookie')?.split(';')[0];
++ const {csrf_token}=await login.json();
++ const withoutCsrf=await pilot.fetch(req({cookie}));
++ assert.notEqual(withoutCsrf.status,200);
++ const withCsrf=await pilot.fetch(req({cookie,'x-aqsa-csrf':csrf_token}));
++ assert.notEqual(withCsrf.status,503);
++ assert.notEqual(withCsrf.status,200); // No matching job; never report an invented cancellation.
++});
+--- /dev/null
++++ b/tests/test_agent3_r3_evidence.py
+@@ -0,0 +1,192 @@
++"""Agent 03 R3 contract tests with synthetic local documents only."""
++from __future__ import annotations
++import hashlib
++import json
++import subprocess
++import sys
++import tempfile
++import unittest
++from pathlib import Path
++
++FACTORY = Path(__file__).resolve().parents[1] / "bot" / "laptop" / "factory"
++sys.path.insert(0, str(FACTORY))
++import r3_tender_evidence as r3
++
++
++class R3TenderEvidenceTests(unittest.TestCase):
++    def setUp(self):
++        self.work = tempfile.TemporaryDirectory()
++        self.addCleanup(self.work.cleanup)
++        self.folder = Path(self.work.name)
++
++    def source(self, content, name="fixture.txt"):
++        path = self.folder / name
++        path.write_text(content, encoding="utf-8")
++        return path
++
++    def pdf(self, pages, name="fixture.pdf"):
++        import fitz
++        target = self.folder / name
++        with fitz.open() as document:
++            for text in pages:
++                page = document.new_page()
++                if text:
++                    page.insert_text((50, 60), text, fontsize=11)
++            document.save(target)
++        return target
++
++    def fields(self, data):
++        return {f["key"]: f for f in data["fields"]}
++
++    def test_arabic_rtl_source_and_evidence_no_fabrication(self):
++        path = self.source("الجهة المستفيدة: هيئة اختبار افتراضية\n"
++                           "موعد الغلق: ٢٠٢٦/١١/٢٢\n"
++                           "الكلفة التخمينية: 75000000 دينار\n"
++                           "مدة التنفيذ: 75 يوم\n"
++                           "شروط الدفع: عند استلام العمل\n")
++        data = r3.build(path, "SYN-001", "D1")
++        fields = self.fields(data)
++        self.assertEqual(data["schema_version"], "suhail.tender-evidence.v1")
++        self.assertEqual(data["source"]["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
++        self.assertEqual(fields["closing_date"]["value"], "٢٠٢٦/١١/٢٢")
++        self.assertEqual(fields["entity"]["value"], "هيئة اختبار افتراضية")
++        self.assertEqual(fields["closing_date"]["evidence"][0]["page"], None)
++        self.assertIn("موعد الغلق", fields["closing_date"]["evidence"][0]["quote"])
++        self.assertEqual(fields["estimated_cost"]["status"], "extracted")
++        self.assertEqual(fields["bid_security"]["value"], None)
++        self.assertEqual(fields["bid_security"]["status"], "missing")
++        self.assertEqual(data["ai_calls"], 0)
++        self.assertFalse(data["ocr_performed"])
++        self.assertFalse(data["may_submit"])
++        self.assertFalse(data["source_authenticity_verified"])
++
++    def test_invalid_or_ambiguous_date_needs_review(self):
++        path = self.source("موعد الغلق: 2026/13/42\nموعد الغلق: 2026/11/22\n")
++        field = self.fields(r3.build(path, "SYN-001", "D1"))["closing_date"]
++        self.assertEqual(field["status"], "needs_review")
++        self.assertIsNone(field["value"])
++        self.assertEqual(len(field["evidence"]), 2)
++
++    def test_conflicting_values_do_not_pick_first(self):
++        path = self.source("موعد الغلق: 2026/11/22\nموعد الغلق: 2026/11/24\n")
++        data = r3.build(path, "SYN-001", "D1")
++        self.assertEqual(self.fields(data)["closing_date"]["status"], "needs_review")
++        self.assertIn("conflicting_values_for_closing_date", data["warnings"])
++
++    def test_label_without_numeric_value_needs_review(self):
++        path = self.source("التأمينات الأولية: تحدد لاحقاً\n")
++        field = self.fields(r3.build(path, "SYN-001", "D1"))["bid_security"]
++        self.assertIsNone(field["value"])
++        self.assertEqual(field["status"], "needs_review")
++        self.assertTrue(field["evidence"])
++
++    def test_scanned_page_retains_good_page_evidence_with_coverage_warning(self):
++        pdf = self.pdf(["closing date: 2026/11/22. Contracting entity: Synthetic Agency for Testing.",
++                        None])
++        data = r3.build(pdf, "SYN-002", "DOC-PDF")
++        fields = self.fields(data)
++        self.assertEqual(data["source"]["pages"], 2)
++        self.assertEqual(data["pages_needing_ocr_or_manual_review"], [2])
++        self.assertEqual(fields["closing_date"]["status"], "extracted")
++        self.assertEqual(fields["closing_date"]["evidence"][0]["page"], 1)
++        self.assertEqual(fields["payment_terms"]["status"], "needs_review")
++        self.assertIn("incomplete_source_coverage", data["warnings"])
++        self.assertFalse(data["ocr_performed"])
++
++    def test_pdf_short_page_is_low_confidence(self):
++        pdf = self.pdf(["X"])
++        data = r3.build(pdf, "SYN-003", "DOC-PDF")
++        self.assertEqual(data["pages_needing_ocr_or_manual_review"], [1])
++        self.assertIn("no_readable_source_segments", data["warnings"])
++
++    def test_duplicate_pdf_pages_reported_without_fake_missing_page(self):
++        statement = "closing date: 2026/11/23. Issuing entity: Synthetic Laboratory."
++        pdf = self.pdf([statement, statement])
++        data = r3.build(pdf, "SYN-004", "DOC-PDF")
++        self.assertEqual(data["pages_needing_ocr_or_manual_review"], [])
++        self.assertTrue(any(x.startswith("repeated_text_page_2") for x in data["warnings"]))
++        self.assertEqual(self.fields(data)["closing_date"]["status"], "extracted")
++
++    def test_pdf_corrupted_header_rejected(self):
++        p = self.folder / "malformed.pdf"
++        p.write_bytes(b"This is not a PDF")
++        with self.assertRaisesRegex(ValueError, "invalid_pdf_signature"):
++            r3.build(p, "SYN-005", "DOC-PDF")
++
++    def test_pdf_header_only_with_bad_structure_rejected(self):
++        p = self.folder / "fake.pdf"
++        p.write_bytes(b"%PDF-1.7\nnot really a PDF")
++        with self.assertRaises(ValueError):
++            r3.build(p, "SYN-006", "DOC-PDF")
++
++    def test_office_docx_table_locations_are_not_pdf_pages(self):
++        from docx import Document
++        doc = Document()
++        table = doc.add_table(rows=1, cols=2)
++        table.cell(0, 0).text = "الجهة المستفيدة: دائرة اختبار"
++        table.cell(0, 1).text = "شرط تجريبي"
++        file = self.folder / "tender.docx"
++        doc.save(file)
++        data = r3.build(file, "SYN-007", "DOC-DOCX")
++        field = self.fields(data)["entity"]
++        self.assertEqual(field["status"], "extracted")
++        self.assertEqual(field["evidence"][0]["page"], None)
++        self.assertEqual(field["evidence"][0]["locator"], "docx:table:1:row:1")
++        self.assertIn("non_pdf_page_numbers_unavailable", data["warnings"])
++
++    def test_xlsx_does_not_evaluate_formulas(self):
++        from openpyxl import Workbook
++        workbook = Workbook()
++        sheet = workbook.active
++        sheet.title = "دعوة"
++        sheet.append(["موعد الغلق: 2026/11/29", "=HYPERLINK(\"https://example.org/\", \"link\")"])
++        target = self.folder / "schedule.xlsx"
++        workbook.save(target)
++        data = r3.build(target, "SYN-008", "DOC-XLSX")
++        field = self.fields(data)["closing_date"]
++        self.assertEqual(field["value"], "2026/11/29")
++        self.assertNotIn("HYPERLINK", field["evidence"][0]["quote"])
++        self.assertEqual(field["evidence"][0]["page"], None)
++
++    def test_cli_output_is_valid_json_and_never_overwritten(self):
++        p = self.source("الجهة المستفيدة: هيئة اختبار افتراضية\nموعد الغلق: 2026/11/22\n")
++        target = self.folder / "out.json"
++        cmd = [sys.executable, str(FACTORY / "r3_tender_evidence.py"), str(p),
++               "--tender-ref", "SYN-009", "--file-ref", "DOC1", "--out", str(target)]
++        first = subprocess.run(cmd, capture_output=True, text=True)
++        self.assertEqual(first.returncode, 0, first.stderr)
++        self.assertEqual(json.loads(target.read_text(encoding="utf-8"))["source"]["file_ref"], "DOC1")
++        old = target.read_bytes()
++        second = subprocess.run(cmd, capture_output=True, text=True)
++        self.assertEqual(second.returncode, 2)
++        self.assertEqual(old, target.read_bytes())
++
++    def test_cli_rejects_fake_pdf_without_output(self):
++        p = self.folder / "bad.pdf"
++        p.write_bytes(b"bad")
++        target = self.folder / "out.json"
++        response = subprocess.run(
++            [sys.executable, str(FACTORY / "r3_tender_evidence.py"), str(p),
++             "--tender-ref", "SYN-009", "--file-ref", "DOC1", "--out", str(target)],
++            capture_output=True, text=True)
++        self.assertNotEqual(response.returncode, 0)
++        self.assertFalse(target.exists())
++
++    def test_symlink_input_refused(self):
++        p = self.source("الجهة المستفيدة: دائرة الاختبار\n")
++        link = self.folder / "linked.txt"
++        try:
++            link.symlink_to(p)
++        except (OSError, NotImplementedError):
++            self.skipTest("symlinks unsupported")
++        with self.assertRaisesRegex(ValueError, "source_not_regular_file"):
++            r3.build(link, "SYN-010", "DOC1")
++
++    def test_identifier_validation(self):
++        p = self.source("الجهة المستفيدة: دائرة الاختبار\n")
++        with self.assertRaisesRegex(ValueError, "invalid_tender_or_file_ref"):
++            r3.build(p, "../other", "DOC1")
++
++
++if __name__ == "__main__":
++    unittest.main()
+--- /dev/null
++++ b/tests/test_agent4_r5_drafts.py
+@@ -0,0 +1,166 @@
++"""Agent 04 / R5: isolated synthetic-only draft, evidence and rollback checks."""
++import copy
++import hashlib
++import json
++import os
++from pathlib import Path
++import sys
++import tempfile
++import unittest
++from unittest import mock
++
++from docx import Document
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT / 'bot/laptop/factory'))
++from engine import part4, checker
++
++
++class R5DraftTests(unittest.TestCase):
++    def setUp(self):
++        self.tmp = tempfile.TemporaryDirectory(prefix='agent4-r5-')
++        self.addCleanup(self.tmp.cleanup)
++        self.work = Path(self.tmp.name)
++        self.out = self.work / 'draft_package'
++        self.cfg = {
++            'tender_number': 'TEST-R5-1',
++            'entity': 'جهة اختبار محلية',
++            'project': 'مشروع تجريبي',
++            'date': '1/11/2026',
++            'validity_days': 30,
++            'validity_source': 'ورقة البيانات - بند 19',
++            'blank_prices': True,
++            'items': [{'no': '1', 'desc': 'مادة افتراضية', 'unit': 'متر', 'qty': 2, 'price': None}],
++        }
++        self.quotes = {
++            'tender_number': 'رقم: TEST-R5-1',
++            'entity': 'الجهة: جهة اختبار محلية',
++            'project': 'المشروع: مشروع تجريبي',
++            'date': 'التاريخ: 1/11/2026',
++            'validity_days': 'النفاذ: 30 يوم',
++            'validity_source': 'المصدر: ورقة البيانات - بند 19',
++            'items': 'جدول الكميات: مادة افتراضية 2 متر',
++        }
++        self.source = self.work / 'synthetic_source.txt'
++        self.source.write_text('\n'.join(self.quotes.values()), encoding='utf-8')
++        self.evidence = {
++            'schema_version': 'suhail.tender-evidence.v1',
++            'tender_ref': 'SYNTHETIC-R5',
++            'source': {
++                'file_ref': self.source.name,
++                'sha256': hashlib.sha256(self.source.read_bytes()).hexdigest(),
++            },
++            'fields': [
++                {'key': key, 'value': (
++                    [{k: it[k] for k in ('no', 'desc', 'unit', 'qty')} for it in self.cfg['items']]
++                    if key == 'items' else self.cfg[key]),
++                 'status': 'extracted',
++                 'evidence': [{'page': 1, 'quote': quote, 'source_ref': self.source.name}]}
++                for key, quote in self.quotes.items()
++            ],
++            'warnings': [],
++        }
++        self.enabled = mock.patch.dict(os.environ, {'SUHAIL_R5_DRAFT_PILOT': '1'})
++        self.enabled.start()
++        self.addCleanup(self.enabled.stop)
++
++    def produce(self):
++        return part4.reviewed_draft(self.cfg, self.evidence, self.source, self.out)
++
++    def test_real_docx_and_independent_submission_block(self):
++        result = self.produce()
++        self.assertEqual(result['status'], 'draft_requires_human_review')
++        self.assertTrue(result['send_blocked'])
++        document = Document(result['docx'])
++        self.assertTrue(document.tables)
++        self.assertIn('مادة افتراضية', part4.docx_text(result['docx']))
++        self.assertIn('مسودة اختبار R5', document.sections[0].header.paragraphs[0].text)
++        self.assertIn('مسودة اختبار R5', document.paragraphs[0].text)
++        audit = checker.check(self.out)
++        self.assertFalse(audit['ok'])
++        codes = {issue['code'] for issue in audit['errors']}
++        self.assertTrue({'r5_approval', 'r5_prices_missing', 'r5_qualification_not_verified'}.issubset(codes))
++        self.assertFalse((self.out / 'R5_AUDIT.json').is_dir())
++        self.assertEqual(len(list(self.work.glob('.r5-stage-*'))), 0)
++
++    def test_feature_flag_defaults_disabled(self):
++        with mock.patch.dict(os.environ, {'SUHAIL_R5_DRAFT_PILOT': '0'}):
++            with self.assertRaisesRegex(part4.Part4Refused, 'r5_pilot_disabled'):
++                self.produce()
++        self.assertFalse(self.out.exists())
++
++    def test_missing_or_conflicting_source_never_generates(self):
++        for key in ('validity_days', 'entity', 'items'):
++            bad = copy.deepcopy(self.evidence)
++            next(f for f in bad['fields'] if f['key'] == key)['status'] = 'missing'
++            with self.assertRaisesRegex(part4.Part4Refused, 'r5_evidence_missing_or_conflicting'):
++                part4.reviewed_draft(self.cfg, bad, self.source, self.out)
++        bad = copy.deepcopy(self.evidence)
++        next(f for f in bad['fields'] if f['key'] == 'entity')['value'] = 'جهة ثانية'
++        with self.assertRaisesRegex(part4.Part4Refused, 'r5_evidence_missing_or_conflicting'):
++            part4.reviewed_draft(self.cfg, bad, self.source, self.out)
++        bad = copy.deepcopy(self.evidence)
++        next(f for f in bad['fields'] if f['key'] == 'project')['evidence'][0]['quote'] = 'نص غير موجود'
++        with self.assertRaisesRegex(part4.Part4Refused, 'r5_evidence_quote_not_in_source'):
++            part4.reviewed_draft(self.cfg, bad, self.source, self.out)
++        self.source.write_text('تم تعديل المصدر بعد المراجعة', encoding='utf-8')
++        with self.assertRaisesRegex(part4.Part4Refused, 'r5_evidence_source_hash_mismatch'):
++            self.produce()
++        self.assertFalse(self.out.exists())
++
++    def test_pricing_is_never_fabricated_or_silently_authorized(self):
++        cfg = copy.deepcopy(self.cfg)
++        cfg['blank_prices'] = False
++        cfg['items'][0]['price'] = 1000
++        with self.assertRaisesRegex(part4.Part4Refused, 'authenticated_pricing_approval'):
++            part4.reviewed_draft(cfg, self.evidence, self.source, self.out)
++        self.assertFalse(self.out.exists())
++
++    def test_tampering_with_document_and_source_is_detected(self):
++        result = self.produce()
++        doc = Document(result['docx'])
++        doc.add_paragraph('معلومة عدّلت بعد التوليد')
++        doc.save(result['docx'])
++        self.assertIn('r5_integrity', [e['code'] for e in checker.check(self.out)['errors']])
++        (self.out / 'evidence/source.txt').write_text('بيانات مختلفة', encoding='utf-8')
++        integrity = [e['code'] for e in checker.check(self.out)['errors']]
++        self.assertGreaterEqual(integrity.count('r5_integrity'), 2)
++
++    def test_missing_r5_manifest_cannot_be_passed_as_normal_draft(self):
++        self.produce()
++        manifest_file = self.out / 'manifest.json'
++        manifest = json.loads(manifest_file.read_text(encoding='utf-8'))
++        manifest.pop('r5_review')
++        manifest_file.write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
++        codes = {e['code'] for e in checker.check(self.out)['errors']}
++        self.assertIn('r5_manifest', codes)
++        self.assertIn('r5_approval', codes)
++
++    def test_exception_rolls_back_without_touching_other_archive(self):
++        other = self.work / 'old_archive'
++        other.mkdir()
++        (other / 'unchanged').write_bytes(b'archived data')
++        untouched = hashlib.sha256((other / 'unchanged').read_bytes()).hexdigest()
++        real_build = part4.build
++
++        def broken_build(*args, **kwargs):
++            result = real_build(*args, **kwargs)
++            raise OSError('simulated_disk_failure_after_docx')
++
++        with mock.patch.object(part4, 'build', side_effect=broken_build):
++            with self.assertRaisesRegex(OSError, 'simulated_disk_failure'):
++                self.produce()
++        self.assertFalse(self.out.exists())
++        self.assertEqual(list(self.work.glob('.r5-stage-*')), [])
++        self.assertEqual(hashlib.sha256((other / 'unchanged').read_bytes()).hexdigest(), untouched)
++
++    def test_never_overwrite_existing_destination(self):
++        self.out.mkdir()
++        (self.out / 'keep.txt').write_text('keep')
++        with self.assertRaisesRegex(part4.Part4Refused, 'r5_output_must_not_exist'):
++            self.produce()
++        self.assertEqual((self.out / 'keep.txt').read_text(), 'keep')
++
++
++if __name__ == '__main__':
++    unittest.main(verbosity=2)
+--- /dev/null
++++ b/tests/test_merge_coordinator_gates.py
+@@ -0,0 +1,56 @@
++"""Coordinator gates for R3/R5 safety and factory entrypoint: synthetic-only."""
++from __future__ import annotations
++
++import json
++import os
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++
++ROOT = Path(__file__).resolve().parents[1]
++FACTORY = ROOT / "bot/laptop/factory"
++sys.path.insert(0, str(FACTORY))
++from r3_tender_evidence import build as r3_build
++from engine.part4 import Part4Refused, _r5_source_pages, _r5_validate_evidence
++
++
++class MergeGateTests(unittest.TestCase):
++    def test_r5_entrypoint_refuses_without_explicit_flag(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            cmd = [sys.executable, str(FACTORY / "tender_engine.py"), "r5-draft",
++                "--config", str(Path(tmp) / "not-present.json"),
++                "--evidence", str(Path(tmp) / "none.json"),
++                "--source", str(Path(tmp) / "synthetic_case.txt"),
++                "--out", str(Path(tmp) / "draft")]
++            env = dict(os.environ)
++            env.pop("SUHAIL_R5_DRAFT_PILOT", None)
++            result = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
++            self.assertEqual(result.returncode, 2, result.stderr)
++            body = json.loads(result.stdout)
++            self.assertEqual(body["status"], "failed")
++            self.assertEqual(body["error"], "r5_pilot_disabled")
++            self.assertFalse((Path(tmp) / "draft").exists())
++
++    def test_r3_candidate_cannot_be_silently_promoted_into_r5_approved_draft(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            source = Path(tmp) / "synthetic_offer.txt"
++            source.write_text("رقم المناقصة: 21/2026\\nاسم الجهة: الاختبار\\n", encoding="utf-8")
++            evidence = r3_build(source, "synthetic-r3", source.name)
++            fields = {x["key"] for x in evidence["fields"]}
++            self.assertNotIn("items", fields)
++            self.assertFalse(evidence["approved"])
++            self.assertFalse(evidence["may_submit"])
++            cfg = {
++                "tender_number": "21/2026", "entity": "الاختبار", "project": "غير موثق",
++                "date": "1/1/2026", "validity_days": 90,
++                "validity_source": "ورقة البيانات",
++                "items": [{"desc": "غير موثق", "qty": 1}]
++            }
++            with self.assertRaisesRegex(Part4Refused, "r5_evidence_missing_or_conflicting"):
++                _r5_validate_evidence(cfg, evidence, source, _r5_source_pages(source))
++
++
++if __name__ == "__main__":
++    unittest.main()
+--- a/tests/worker.test.mjs
++++ b/tests/worker.test.mjs
+@@ -89,7 +89,7 @@
+ test('R0 Claude probe is isolated, feature gated, read-only and uses separate credentials',async()=>{
+   const {env}=setup();
+   const r0='/mcp/claude-r0', legacy='/mcp';
+-  const secret='r0-stage-only-secret';
++  const secret='r0-stage-strong-secret-minimum-32-characters';
+   const r0Headers={Authorization:'Bearer '+secret};
+   const rpc=(path,id,method,params,headers=r0Headers)=>req(path,{
+     method:'POST',headers,body:{jsonrpc:'2.0',id,method,...(params?{params}:{})}
+@@ -98,6 +98,8 @@
+   assert.equal(disabled.status,503);
+   env.SUHAIL_CLAUDE_R0_ENABLED='1';
+   assert.equal((await worker.fetch(await rpc(r0,2,'tools/list'),env,context())).status,503);
++  env.MCP_R0_TOKEN='weak-stage-token';
++  assert.equal((await worker.fetch(await rpc(r0,3,'tools/list'),env,context())).status,503);
+   env.MCP_R0_TOKEN=secret;
+   assert.equal((await worker.fetch(await rpc(r0,3,'tools/list',null,{}),env,context())).status,401);
+   const init=await worker.fetch(await rpc(r0,4,'initialize'),env,context());

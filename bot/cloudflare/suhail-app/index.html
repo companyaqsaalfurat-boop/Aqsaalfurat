@@ -23,6 +23,8 @@
       <nav class="main-nav" aria-label="الأقسام">
         <button type="button" class="nav-item active" data-action="home" aria-current="page" disabled><span class="nav-ico" aria-hidden="true">⌂</span> المساعد الذكي</button>
         <button type="button" class="nav-item" data-action="board" disabled><span class="nav-ico" aria-hidden="true">▤</span> مرصد المناقصات <span class="nav-arrow" aria-hidden="true">↗</span></button>
+<a href="/suhail-app/health.html" class="nav-item" id="ownerHealth" hidden>فحص المنظومة (المالك) ↗</a>
+<a href="/suhail-app/register.html" class="nav-item" id="ownerRegister" hidden>سجل المناقصات والكفالات ↗</a>
 <a href="/suhail-app/ai-providers.html" class="nav-item">الذكاء والصياغة ↗</a>
 <a href="/suhail-app/files.html" class="nav-item" aria-label="مركز ملفات المناقصات والطباعة"><span class="nav-ico" aria-hidden="true">⇧</span> الملفات والطباعة <span class="nav-arrow" aria-hidden="true">↗</span></a>
                 <button type="button" class="nav-item" data-action="notifications" disabled><span class="nav-ico" aria-hidden="true">◉</span> الإشعارات</button>
@@ -151,6 +153,7 @@
         <div class="board-toolbar">
           <label class="b-search"><span class="visually-hidden">بحث بالمناقصات</span><span aria-hidden="true">⌕</span><input id="bSearch" type="search" placeholder="ابحث بعنوان المناقصة أو الجهة" autocomplete="off"></label>
           <label class="b-sort-label"><span class="visually-hidden">ترتيب المناقصات</span><select id="bSort" aria-label="ترتيب المناقصات"><option value="deadline">الأقرب إغلاقاً</option><option value="title">حسب العنوان</option><option value="governorate">حسب المحافظة</option></select></label>
+          <label class="b-sort-label"><span class="visually-hidden">تقييم الفرصة</span><select id="bColor" aria-label="فلتر التقييم"><option value="">كل الألوان</option><option value="green">🟢 مناسب للفتح</option><option value="yellow">🟡 يحتاج معلومة</option><option value="red">🔴 غير مناسب</option></select></label>
           <button type="button" id="bRefresh" class="b-tool-btn" aria-label="تحديث المناقصات من المصدر">↻ تحديث</button>
         </div>
       </div>

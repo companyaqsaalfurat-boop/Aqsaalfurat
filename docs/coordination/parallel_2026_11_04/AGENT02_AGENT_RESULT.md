@@ -1,0 +1,22 @@
+# AGENT_RESULT — سُهيل Agent 02 / R2
+
+- **Agent:** AGENT_02
+- **Stage:** R2 — AQSA LIVE / طابور الجهاز / التعافي
+- **Baseline SHA-256:** `b3a7b9bf150729a24bc4f4d52393879fc39a69adfdaafee8c66af2c262a4548b`
+- **Status:** `VERIFIED_LOCAL` لمسار الإلغاء والتوقيع الوهمي فقط؛ **BLOCKED** لقبول Windows/Staging/الإنتاج.
+- **Summary:** فحصت D1 وMemoryStore وAQSA LIVE وPowerShell وتأكدت أن مسار HMAC والـlease/ACK والـuncertain موجود أصلاً؛ ما بنيت KV قديم. أضفت إلغاء محافظ للمهمة قبل ACK مع CAS على D1، رفض الإلغاء بعد ACK، منع تكرار الإلغاء، حماية جلسة/CSRF/هوية، إغلاق موافقة معلّقة، وسجل audit باسم المنفذ. المسار مطفأ افتراضياً ويحتاج طلب دمج تفعيل.
+- **Changed files:**
+  - `bot/cloudflare/aqsa-executor/d1-store.mjs`: cancelJob + D1 audit.
+  - `bot/cloudflare/aqsa-executor/memory-store.mjs`: cancelJob مماثل + audit محلي.
+  - `bot/cloudflare/aqsa-executor/executor.mjs`: تحقق المالك/صاحب المهمة قبل الإلغاء.
+  - `bot/cloudflare/aqsa-executor/routes.mjs`: route آمن، مطفأ افتراضياً.
+  - `tests/agent2-r2-execution.test.mjs`: 10 اختبارات صناعية Memory/D1.
+  - `docs/R2_SAFE_CANCELLATION_AR.md`: عقد الإلغاء والحدود وخطوات الدمج.
+- **Interfaces:** `POST /api/aqsa/v1/jobs/{job_id}/cancel` مع body `{}`؛ 200 يحمل `state:failed`, `cancelled:true`, `error:CANCELLED_BEFORE_START`. قبل التفعيل يُرجع 503. بعد ACK يُرجع 409 `CANCELLATION_REQUIRES_RECONCILIATION`. لا migration جديدة.
+- **Executed tests:** `node --test tests/agent2-r2-execution.test.mjs` — 10/10 نجاح، 0 فشل، 0 تجاوز؛ Node 22.16/Linux. `node --test tests/agent2-r2-execution.test.mjs tests/factory-device.test.mjs bot/cloudflare/aqsa-executor/test/executor.test.mjs bot/cloudflare/aqsa-executor/test/security.test.mjs bot/cloudflare/aqsa-executor/test/suhail.test.mjs` — 66 نجاح، 0 فشل، 0 تجاوز. `node --test tests/aqsa-adapter-ps.test.mjs` — 0 نجاح، 0 فشل، 4 تجاوز لعدم تثبيت pwsh. `node --check` على الملفات الأربعة المعدلة — نجاح. محاولة تجميع أوسع علقت وانقطعت بمهلة البيئة: لا تُعتبر اختباراً ناجحاً.
+- **Security findings:** التوقيع وحماية nonce والـallowlist موجودة بالفعل؛ الاختبارات الجديدة ترفض التزوير وإعادة الطلب. الإلغاء بعد ACK مقصود أن يبقى لقرار بشري، وليس إلغاءً للجهاز. مرجع DOC/R2 يوضح أن إلغاء المتطلبات المعتمدة لا يعكس أي أثر خارجي تم فعلاً.
+- **Known blockers:** عدم وجود جهاز Windows، `pwsh`، بيئة Staging معزولة، اختبار شبكي فعلي، واعتماد مسؤول الدمج لتفعيل الـflag. لا تعرض مسار الإلغاء على الإنتاج تلقائياً.
+- **Backward compatibility:** لم يتغير endpoint قائم، ولا HMAC أو payload الجهاز، ولا D1 schema أو Worker. `cancelled` ليس حالة schema حالياً؛ نستعمل `failed` مع رمز دقيق.
+- **Integration verification steps:** راجع `INTEGRATION_REQUESTS.md` و`docs/R2_SAFE_CANCELLATION_AR.md`؛ فعّل flag في Staging فقط بعد المصادقة، نفذ الاختبارات على D1 حقيقية، ثم التجربة المصرح بها على Windows.
+- **Remaining:** مراجعة وعمل ربط الخدمة في ملفات الدمج المحجوزة؛ اختبار Windows وحالات سباق وقياس التأثير على التطبيقات؛ عدم النشر حتى الموافقة.
+- **Attachments:** `UPDATED_SOURCE.zip`, `CHANGES.patch`, `INTEGRATION_REQUESTS.md`.

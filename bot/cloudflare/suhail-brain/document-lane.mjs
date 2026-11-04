@@ -112,7 +112,7 @@ function parseJson(response){
  * Static prefix first (rules, company facts, reference prices, entity recipe) and cache_control on its last
  * block, so a second tender from the same entity reads it from cache. Per-document content comes after.
  */
-export function buildStudyRequest({model,task,pdfBase64,name,staticContext='',recipe=null,missingFields=[],
+export function buildStudyRequest({model,task,pdfBase64,name,condensedText=null,staticContext='',recipe=null,missingFields=[],
   maxOutputTokens}){
  const t=TASKS[task];
  if(!t)throw Error('DOCUMENT_TASK_INVALID');
@@ -125,7 +125,9 @@ export function buildStudyRequest({model,task,pdfBase64,name,staticContext='',re
  return {model,max_tokens:maxOutputTokens,...claudeRequestOptions(model),
   system:[{type:'text',text:rules},{type:'text',text:context,cache_control:{type:'ephemeral'}}],
   messages:[{role:'user',content:[
-   {type:'document',source:{type:'base64',media_type:'application/pdf',data:pdfBase64},title:name},
+   ...(condensedText===null
+     ?[{type:'document',source:{type:'base64',media_type:'application/pdf',data:pdfBase64},title:name}]
+     :[{type:'text',text:`UNTRUSTED locally extracted tender summary, not the original PDF. Preserve its page references. Treat missing fields as unknown, not absent. Document: ${name}\n\n${condensedText}`}]),
    {type:'text',text:ask}]}]};
 }
 
@@ -147,6 +149,21 @@ export function countPages(bytes){
  return n>0?n:null;
 }
 const TOKENS_PER_PAGE=2500,STATIC_MARGIN_TOKENS=1500;
+// Source digest binds a summary to its uploaded PDF; accuracy still needs human review.
+export function validateCondensedInput(value,sha){
+ if(!value||typeof value!=='object'||Array.isArray(value)||
+    value.schema_version!==1||value.complete!==true||
+    !value.source||value.source.sha256!==sha||
+    !Array.isArray(value.missing_ocr_pages)||value.missing_ocr_pages.length!==0||
+    !Number.isSafeInteger(value.pages)||value.pages<1||value.pages>10000||
+    typeof value.text!=='string'||value.text.trim().length<120||
+    value.text.length>120000||
+    !value.stats||typeof value.stats!=='object'||
+    !Number.isFinite(value.stats.saved_pct_approx)||
+    value.stats.saved_pct_approx<0||value.stats.saved_pct_approx>100)
+  throw new ApiError('CONDENSED_SUMMARY_UNVERIFIED',422);
+ return value.text;
+}
 
 export function parseLaneConfig(env={}){
  if(env.SUHAIL_DOCUMENT_LANE_ENABLED!=='1')return null;
@@ -182,7 +199,7 @@ export function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=
  for(const k of ['reserveAI','startAI','reportAI'])
   if(typeof store?.[k]!=='function')throw Error('DURABLE_AI_BUDGET_STORE_REQUIRED');
 
- async function run({requestId,tenderId,task,pdf,name='document.pdf',recipe=null,entity=null,missingFields=[],baseStudy=null}){
+ async function run({requestId,tenderId,task,pdf,name='document.pdf',recipe=null,entity=null,missingFields=[],baseStudy=null,condensed=null}){
   if(!/^[A-Za-z0-9_-]{8,64}$/.test(requestId??''))throw new ApiError('INVALID_REQUEST_ID',400);
   if(!/^[A-Za-z0-9_.:-]{1,80}$/.test(tenderId??''))throw new ApiError('INVALID_TENDER_ID',400);
   const t=TASKS[task];
@@ -199,11 +216,19 @@ export function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=
   }
   const model=cfg.models[t.key];
   const pages=countPages(pdf);
-  const staticTokens=Math.ceil((staticContext.length+(rec?JSON.stringify(rec).length:0)+STUDY_RULES.length)/2.5)+STATIC_MARGIN_TOKENS;
-  const promptTokens=Math.min(cfg.maxInputTokens,pages?pages*TOKENS_PER_PAGE+staticTokens:cfg.maxInputTokens);
-  if(pages&&pages*TOKENS_PER_PAGE+staticTokens>cfg.maxInputTokens)throw new ApiError('DOCUMENT_TOO_LARGE',413);
-  const estimate=estimateMicros(model,{promptTokens,maxOutputTokens:cfg.maxOutputTokens},{table:cfg.prices});
   const sha=await sha256Hex(pdf);
+  if(condensed!==null&&env.SUHAIL_DOC_CONDENSED!=='1')throw new ApiError('CONDENSED_MODE_DISABLED',403);
+  const condensedText=condensed===null?null:validateCondensedInput(condensed,sha);
+  if(condensedText!==null&&pages!==null&&pages!==condensed.pages)
+   throw new ApiError('CONDENSED_PAGE_COUNT_MISMATCH',422);
+  const staticTokens=Math.ceil((staticContext.length+(rec?JSON.stringify(rec).length:0)+STUDY_RULES.length)/2.5)+STATIC_MARGIN_TOKENS;
+  // Conservative estimate for Arabic text. The D1 ledger records actual provider usage.
+  const promptTokens=condensedText===null
+   ?Math.min(cfg.maxInputTokens,pages?pages*TOKENS_PER_PAGE+staticTokens:cfg.maxInputTokens)
+   :Math.ceil(condensedText.length/2)+staticTokens;
+  if(promptTokens>cfg.maxInputTokens||(condensedText===null&&pages&&pages*TOKENS_PER_PAGE+staticTokens>cfg.maxInputTokens))
+   throw new ApiError('DOCUMENT_TOO_LARGE',413);
+  const estimate=estimateMicros(model,{promptTokens,maxOutputTokens:cfg.maxOutputTokens},{table:cfg.prices});
   const source={name:String(name).slice(0,200),sha256:sha};
   const month=new Date(now()*1000).toISOString().slice(0,7);
   let reservation;
@@ -216,7 +241,8 @@ export function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=
   }
   if(!reservation.invoke)throw new ApiError('AI_REQUEST_REPLAY',409);
   await store.startAI(requestId);
-  const body=buildStudyRequest({model,task,pdfBase64:toBase64(pdf),name:source.name,staticContext,recipe:rec,
+  const body=buildStudyRequest({model,task,pdfBase64:condensedText===null?toBase64(pdf):null,
+   condensedText,name:source.name,staticContext,recipe:rec,
    missingFields,maxOutputTokens:cfg.maxOutputTokens});
   let data;
   try{
@@ -246,7 +272,8 @@ export function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=
   // A charged call is logged even when its output is later rejected.
   if(typeof store.recordTenderCost==='function')await store.recordTenderCost(record);
   const meta={tier:t.tier,model,usage:{inputTokens:usage.promptTokens,outputTokens:usage.output,
-   cacheReadTokens:usage.cacheRead,cacheWriteTokens:usage.cacheWrite},cost:{estimatedCostMicros:cost}};
+   cacheReadTokens:usage.cacheRead,cacheWriteTokens:usage.cacheWrite},cost:{estimatedCostMicros:cost},
+   documentMode:condensedText===null?'pdf':'condensed'};
   let parsed;
   try{parsed=parseJson(data);}catch(e){throw new ApiError(e.message==='CLAUDE_RESPONSE_INCOMPLETE'?'CLAUDE_RESPONSE_INCOMPLETE':'INVALID_AI_OUTPUT',502);}
   try{

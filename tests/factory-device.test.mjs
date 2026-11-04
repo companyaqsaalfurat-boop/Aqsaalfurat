@@ -127,3 +127,24 @@ test('the manager PIN cannot drive Harith\'s laptop from the site',async t=>{
  assert.equal((await post('manager-pin-test')).status,403);
  assert.equal((await post('owner-pin-test')).status,200);
 });
+
+test('card H: local condenser file jobs are factory-only, signed, and never print or require owner-paid AI',async t=>{
+ const k=setup();t.after(()=>k.done());
+ const pdf=new TextEncoder().encode('%PDF-1.4 synthetic');
+ const sent=await k.pc('tender_condense',{name:'synthetic.pdf',b64:Buffer.from(pdf).toString('base64'),
+  kind:'general',ocr:'none'},'factory');
+ assert.equal(sent.ok,true,JSON.stringify(sent));
+ assert.notEqual(sent.awaiting_approval,true);
+ assert.equal((await k.device('claim')).body.job,null,'office device cannot claim the condenser');
+ const {job,lease}=await k.claimAck(F);
+ assert.equal(job.params.op,'tender_condense');
+ assert.equal(job.params.target,'factory');
+ assert.equal(job.params.args.ocr,'none');
+ const blob=await k.device('blob',lease,F);
+ assert.deepEqual([...blob.body],[...pdf]);
+ const out={complete:false,missing_ocr_pages:[1],stats:{saved_pct_approx:0},summary:'/drive/summary.md'};
+ assert.equal((await k.device('result',{...lease,state:'completed',result:{op:'tender_condense',data:out}},F)).status,200);
+ assert.deepEqual((await k.result(sent.id)).data,out);
+ assert.equal((await k.pc('tender_condense',{path:'H:/x.pdf'},'office')).ok,false);
+ assert.equal((await k.pc('tender_condense',{name:'bad.pdf',b64:Buffer.from(pdf).toString('base64'),evil:1},'factory')).ok,false);
+});

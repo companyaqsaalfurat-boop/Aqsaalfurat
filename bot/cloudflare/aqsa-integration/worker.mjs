@@ -14,6 +14,8 @@ import {gateStub,readGateState} from './decision-gate.mjs';
 import {createSuhailV2Routes} from './suhail-v2.mjs';
 import {createApprovedSuhailAI} from '../suhail-brain/approved-ai.mjs';
 import {createDocumentLane} from '../suhail-brain/document-lane.mjs';
+import {healthSnapshot} from './health.mjs';
+import {createTenderRegister} from '../aqsa-executor/tender-register.mjs';
 // إعداد مسار الوثائق الغلط (مفتاح ناقص أو إعداد خربان) يطفي المسار بس، ما يوكّف بقية سُهيل
 function safeDocumentLane(env,store){
  try{return createDocumentLane({env,store,staticContext:env.SUHAIL_DOCUMENT_LANE_CONTEXT??''});}
@@ -43,6 +45,7 @@ export function cachedTenderPorts(kv,corePorts={}){
     sub:String(x.sub||'').slice(0,80)||null,governorate:GOV[x.gov]??(String(x.gov||'').slice(0,80)||'غير محددة'),sector:String(x.category||x.type||'').slice(0,80)||'غير محدد',
     deadline:String(x.close).slice(0,10),number:String(x.number||'').slice(0,100),subject:String(x.subject||'').slice(0,300),
     estimated_cost:String(x.cost??'').trim()||null,currency:String(x.cur||'').slice(0,3)||null,
+    rating:x.rating&&['green','yellow','red'].includes(x.rating.color)?{color:x.rating.color,reasons:Array.isArray(x.rating.reasons)?x.rating.reasons.slice(0,8):[]}:null,
     requirements:[],eligibility:[],amendments:[],provenance:p};
   });
  };
@@ -321,7 +324,7 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
     return createR19Routes({store:new R19D1Store(db),auth:auth.verify,bucket:env.SUHAIL_R19_BUCKET,devices,
       reviewWorkflow:env.SUHAIL_REMOTE_REVIEW_PILOT==='1'?new ReviewWorkflow({store:new ReviewStore(db),bucket:env.SUHAIL_R19_BUCKET,now,devices}):null,now});
    }:null;
- const service=createLiveService({r19Factory,store,businessPorts:{...cachedTenderPorts(kv,reference),
+ const service=createLiveService({r19Factory,r2CancelPilot:env.SUHAIL_R2_CANCEL_PILOT==='1',store,businessPorts:{...cachedTenderPorts(kv,reference),
    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
   secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:allDevices(env),deviceRoles:deviceRoles(env),enabledOperations:deviceOps(env),onJobTransition,
   outgoing:env.AQSA_OUTGOING_COUNTER_ENABLED==='1'?createOutgoing(db):null,outgoingCompanyId:env.AQSA_COMPANY_ID,
@@ -380,6 +383,8 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    const paid=env.SUHAIL_BRAIN_V2_ENABLED==='1'?createApprovedSuhailAI({env,store}):{provider:null,reasoner:null};
    return createSuhailV2Routes({
    verifySession:auth.verify,store,businessPorts,
+    healthProvider:()=>healthSnapshot({env,db,kv}),
+    registerProvider:env.TENDER_REGISTER_ENABLED==='1'?createTenderRegister(db):null,
    enabledBrain:env.SUHAIL_BRAIN_V2_ENABLED==='1',provider:paid.provider,reasoner:paid.reasoner,
    wording:paid.wording,
    // Phase 2 document lane: OFF unless SUHAIL_DOCUMENT_LANE_ENABLED=1 plus its Secret and approved config.

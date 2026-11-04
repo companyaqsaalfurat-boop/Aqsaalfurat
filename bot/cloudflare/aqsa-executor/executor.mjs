@@ -227,6 +227,16 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],d
    if(!row || (row.userId!==identity.userId && identity.role!=='owner'))throw new ApiError('NOT_FOUND',404);
    return {job_id:row.jobId,state:row.state,title:row.title,type:row.type,result:row.result,error:row.error,uncertain:row.uncertain===true,reconciled:!!row.reconciledAt,attempts:row.attempts};
  }
+ /** Best-effort stop before execution. Acknowledged side effects require manual reconciliation. */
+ async function cancel(jobId,identity){
+   requireUser(identity);
+   if(typeof store.cancelJob!=='function')throw new ApiError('CANCELLATION_UNAVAILABLE',503);
+   const j=await store.readJob(jobId);
+   if(!j||(j.userId!==identity.userId&&identity.role!=='owner'))
+     throw new ApiError('NOT_FOUND',404);
+   const stopped=await store.cancelJob(jobId,j.userId,now());
+   return {job_id:stopped.jobId,state:stopped.state,cancelled:stopped.error==='CANCELLED_BEFORE_START',error:stopped.error};
+ }
  async function decision(approvalId,choice,identity){
    requireUser(identity);
    await store.expireApprovals(now());
@@ -262,5 +272,5 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],d
      source:'existing_business_tool',requires_human_review:out.requires_human_review
    };
  }
- return {turn,job,decision,tenders,store,claimForDevice,ackForDevice,startForDevice};
+ return {turn,job,decision,cancel,tenders,store,claimForDevice,ackForDevice,startForDevice};
 }

@@ -51,7 +51,7 @@ test('upload a PDF → study on Harith\'s laptop → the study shows on a phone 
  await page.click('#studyGo');
  await page.waitForSelector('#resultCard:not([hidden])',{timeout:30000});
  assert.match(await page.textContent('#resultMeta'),/غير معروف/);
- assert.match(await page.textContent('#status'),/الدراسة جاهزة/);
+ assert.match(await page.textContent('#status'),/الدراسة (بالقواعد )?جاهزة/);
  assert.deepEqual(seen,[{target:'factory',op:'tender_study',name:'invite.pdf'}]);
  assert.deepEqual(errors,[]);
 });

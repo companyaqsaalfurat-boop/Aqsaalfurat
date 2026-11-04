@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-04",
+  "baseline_sha256": "b3a7b9bf150729a24bc4f4d52393879fc39a69adfdaafee8c66af2c262a4548b",
+  "build": {
+    "command": "npm run build",
+    "exit": 0
+  },
+  "node": {
+    "via": "npm run check, JavaScript group",
+    "passed": 692,
+    "skipped": 30,
+    "failed": 0
+  },
+  "studio": {
+    "via": "npm run check, studio group",
+    "passed": 12,
+    "skipped": 0,
+    "failed": 0
+  },
+  "python_initial": {
+    "via": "npm run check, kernel-inherited startup",
+    "passed": 242,
+    "failed": 4,
+    "exit": 1,
+    "note": "R21 subprocess timeouts caused by unrelated spreadsheet runtime warmup during Python interpreter startup"
+  },
+  "python_clean": {
+    "command": "python -m unittest discover -s tests -p test_*.py",
+    "env_override": {
+      "OAI_IS_JUPYTER_KERNEL": "0"
+    },
+    "passed": 246,
+    "failed": 0,
+    "exit": 0
+  },
+  "checks": {
+    "python_compile": "PASS",
+    "safety_scan": "PASS",
+    "generated_worker_syntax": "PASS"
+  },
+  "not_verified": [
+    "Claude mobile",
+    "Cloudflare staging",
+    "Real D1 restore",
+    "Windows/PowerShell device",
+    "real tenders",
+    "production deployment",
+    "R3-R5 adapter"
+  ]
+}

@@ -74,6 +74,34 @@ class Checker(unittest.TestCase):
         self.assertTrue(r['ok'],r['errors'])
         self.assertIn('سليمة',checker.summary_ar(r))
 
+
+    def test_official_manifest_cannot_be_downgraded_by_expect_override(self):
+        result=self.run_check(expect={'mode':'draft', 'outgoing':{}})
+        self.assertEqual(result['mode'],'official')
+        m=json.loads((self.d/'manifest.json').read_text())
+        m.pop('reservation')
+        (self.d/'manifest.json').write_text(json.dumps(m,ensure_ascii=False))
+        self.assertStops('number_unreserved')
+
+    def test_official_without_reservation_fails_closed(self):
+        m=json.loads((self.d/'manifest.json').read_text(encoding='utf-8'))
+        m.pop('reservation')
+        (self.d/'manifest.json').write_text(json.dumps(m,ensure_ascii=False),encoding='utf-8')
+        self.assertStops('number_unreserved')
+
+    def test_official_without_number_fails_closed(self):
+        for p in self.d.glob('*.docx'):
+            p.unlink()
+        letter(self.d/'without_number.docx','', ['كتاب رسمي بدون عدد'])
+        self.assertStops('number_draft')
+        self.assertStops('number_missing','without_number')
+
+    def test_unreadable_pdf_stops_official(self):
+        with patch.object(checker,'pdf_text',return_value=None):
+            result=checker.check(self.d)
+        self.assertFalse(result['ok'])
+        self.assertIn('pdf_unread',{e['code'] for e in result['errors']})
+
     def test_numbers_not_sequential(self):
         letter(self.d/'6_عرض_تجاري.docx',247,[f'مجموع العطاء ({TOTAL:,}) دينار عراقي فقط {tafqit(TOTAL)}.'])
         self.assertStops('number_sequence')

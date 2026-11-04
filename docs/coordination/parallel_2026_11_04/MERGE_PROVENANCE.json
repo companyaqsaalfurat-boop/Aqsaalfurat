@@ -1,0 +1,173 @@
+{
+  "version": "suhail.four-agents-merge.v1",
+  "created_on": "2026-11-04",
+  "baseline_zip_sha256": "b3a7b9bf150729a24bc4f4d52393879fc39a69adfdaafee8c66af2c262a4548b",
+  "source_archives": [
+    {
+      "agent": "2",
+      "file": "Agent2(1).zip",
+      "changed_existing": 4,
+      "added": 2,
+      "deleted": 0
+    },
+    {
+      "agent": "4",
+      "file": "AGENT04_R5_HANDOFF(1).zip",
+      "changed_existing": 2,
+      "added": 2,
+      "deleted": 0
+    },
+    {
+      "agent": "3",
+      "file": "Agent_03_R3_UPDATED_SOURCE(1).zip",
+      "changed_existing": 0,
+      "added": 3,
+      "deleted": 0
+    },
+    {
+      "agent": "1",
+      "file": "AGENT01_R0_R1_HANDOFF(1).zip",
+      "changed_existing": 2,
+      "added": 4,
+      "deleted": 0
+    }
+  ],
+  "overlapping_agent_file_changes": 0,
+  "files": [
+    {
+      "path": "bot/cloudflare/aqsa-bot/backup.mjs",
+      "owner": "AGENT01",
+      "sha256": "1c22466b779bd34ee79c8ae53186631ecff095cadc64444fe304dffe71198a23"
+    },
+    {
+      "path": "bot/cloudflare/aqsa-executor/d1-store.mjs",
+      "owner": "AGENT02",
+      "sha256": "00f45b92baa001dc9715a4b292073fff1f9bfc7c620b580c75fcc50267cb62e6"
+    },
+    {
+      "path": "bot/cloudflare/aqsa-executor/executor.mjs",
+      "owner": "AGENT02",
+      "sha256": "ff1c085ca09bfcf41aca68e520bd9923e2d2ad5225d3ccec171e56125407cb61"
+    },
+    {
+      "path": "bot/cloudflare/aqsa-executor/memory-store.mjs",
+      "owner": "AGENT02",
+      "sha256": "7c159ef32d50ac0d5835499cad1983e55b2813b59b8de24d7b82e15e91242079"
+    },
+    {
+      "path": "bot/cloudflare/aqsa-executor/routes.mjs",
+      "owner": "AGENT02",
+      "sha256": "350169bc7775cbfa33141156da8113a1a486c9b7ca1432c36fda08bebfaa9ada"
+    },
+    {
+      "path": "bot/cloudflare/aqsa-integration/service.mjs",
+      "owner": "COORDINATOR",
+      "sha256": "3cee38dc880100425b761df016499686f9c719859b8740bbf28d203ac46d0c55"
+    },
+    {
+      "path": "bot/cloudflare/aqsa-integration/worker.mjs",
+      "owner": "COORDINATOR",
+      "sha256": "0f4c82a70d99e6ee7f8b7bdfdf68ac7ba68ee51817af7881d18fac7af47646cc"
+    },
+    {
+      "path": "bot/cloudflare/r1-backup-integrity.mjs",
+      "owner": "AGENT01",
+      "sha256": "a7da6bb4c7c70748a4b1c934562cb679ead7219d92abb49369182bb8b8fab46b"
+    },
+    {
+      "path": "bot/cloudflare/worker.js",
+      "owner": "COORDINATOR",
+      "sha256": "55f018cfb5c5584b3c4951f50c528367e1b1116f14683305c6b541784498e948"
+    },
+    {
+      "path": "bot/laptop/factory/engine/checker.py",
+      "owner": "AGENT04",
+      "sha256": "de55d39aebb944e6493ec86bf6c0925c6ba42bb1c7f575634e6b66a79bdf2116"
+    },
+    {
+      "path": "bot/laptop/factory/engine/part4.py",
+      "owner": "AGENT04",
+      "sha256": "0eae97af29891adc85068ee67b2ed62d3b0ea11bd9c66b0371c71db62a717fa2"
+    },
+    {
+      "path": "bot/laptop/factory/r3_tender_evidence.py",
+      "owner": "AGENT03",
+      "sha256": "54aa167d5bdb6099a69aa12a535249b15061a343dd2c0a128d578c2191479702"
+    },
+    {
+      "path": "bot/laptop/factory/tender_engine.py",
+      "owner": "COORDINATOR",
+      "sha256": "ba700bbfedb9a7f6581ec93e235c453b17cd1eab863defc573727a0d6701ed5a"
+    },
+    {
+      "path": "bot/single/worker.js",
+      "owner": "GENERATED_FROM_SOURCE",
+      "sha256": "e214158a2550326770c3b8fe94e0380d8d699c2ae58f44ce746fefff4c12c195"
+    },
+    {
+      "path": "docs/R0_AGENT01_PROBE_HARDENING_AR.md",
+      "owner": "AGENT01",
+      "sha256": "fa2a4a4378200458ef7e9b0efc2e102aeda5c6674f1fe9c39cec14042de82ea7"
+    },
+    {
+      "path": "docs/R1_AGENT01_BACKUP_RESTORE_INTEGRITY_AR.md",
+      "owner": "AGENT01",
+      "sha256": "a935d78f3a3e2558973ca22a03d9f738ba61311e8ffac42a05f7fc045d080fb7"
+    },
+    {
+      "path": "docs/R2_SAFE_CANCELLATION_AR.md",
+      "owner": "AGENT02",
+      "sha256": "8ae1c2fb63e62577d0ba4728e951ee8d26eec074d36d44eaba87b382a72a72d6"
+    },
+    {
+      "path": "docs/R3_TENDER_EVIDENCE_AR.md",
+      "owner": "AGENT03",
+      "sha256": "d7c50dafb81f3e75f8a57820018209f1c2199db82f7683acdc7a718ecba8ee96"
+    },
+    {
+      "path": "docs/R5_AGENT04_LOCAL_DRAFT_AR.md",
+      "owner": "AGENT04",
+      "sha256": "5f7285721e5601c0f93ec4d87fa0a9f3a42d1b4ec92734579be8cf632d3f068d"
+    },
+    {
+      "path": "scripts/claude_r0_probe.mjs",
+      "owner": "AGENT01",
+      "sha256": "681962bd799ecef1c758b2aee5d5435f9c39496d0ebd2638dbbf76f608a1f221"
+    },
+    {
+      "path": "tests/agent1-r0-r1-backup-integrity.test.mjs",
+      "owner": "AGENT01",
+      "sha256": "5bef52c20a5724b827bd236c72c64287d6d46b844c5824a34ec6a3bde2f9adb2"
+    },
+    {
+      "path": "tests/agent2-r2-execution.test.mjs",
+      "owner": "AGENT02",
+      "sha256": "df51b8a240e7e472bc51aed90f72bfaa013074a4775d43f1ae802c76a7074e5d"
+    },
+    {
+      "path": "tests/suhail-v2-integration.test.mjs",
+      "owner": "COORDINATOR",
+      "sha256": "5024dd387cf9732d4a70f680cec015a3971742f679bef04e09d06cad90746c0e"
+    },
+    {
+      "path": "tests/test_agent3_r3_evidence.py",
+      "owner": "AGENT03",
+      "sha256": "716b21d35ed63c4d69ccd477ec39f6d4f542a1692bf740f3a8e5c3db90884607"
+    },
+    {
+      "path": "tests/test_agent4_r5_drafts.py",
+      "owner": "AGENT04",
+      "sha256": "a15b1e321dd0d27f1b76540961a3823480845658f8dcf0f222f5867cfc1dc821"
+    },
+    {
+      "path": "tests/test_merge_coordinator_gates.py",
+      "owner": "COORDINATOR",
+      "sha256": "921ea065054818af091f105e4299ab349161a8488ecd5a110956c6c12ad35a35"
+    },
+    {
+      "path": "tests/worker.test.mjs",
+      "owner": "COORDINATOR",
+      "sha256": "b6c9fd0585ee8ae1358d0a17ae2790fe982bf1e644937769a92d8654a7bebe85"
+    }
+  ]
+}
