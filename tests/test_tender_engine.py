@@ -152,6 +152,56 @@ class Numbers(unittest.TestCase):
    with self.assertRaises(engine.Refused):
     engine.reserve_numbers(Path(temp),1,'x')
 
+class FakeCounter:
+ def __init__(self,status=200,numbers=None,error=None,raises=None):
+  self.status,self.numbers,self.error,self.raises,self.calls=status,numbers,error,raises,[]
+ def send(self,path,body,ctype='application/json',timeout=60):
+  import json
+  self.calls.append((path,json.loads(body)))
+  if self.raises: raise self.raises
+  if self.status!=200: return self.status,json.dumps({'error':self.error}).encode()
+  return 200,json.dumps({'numbers':self.numbers}).encode()
+
+class CounterNumbers(unittest.TestCase):
+ def setUp(self):
+  import os
+  self.temp=tempfile.TemporaryDirectory()
+  self.root=_company_data(Path(self.temp.name),243)
+  self.before=(self.root/'الشركات.json').read_bytes()
+  p=patch.dict(os.environ,{'AQSA_OUTGOING_COUNTER_ENABLED':'1'});p.start();self.addCleanup(p.stop)
+  self.addCleanup(self.temp.cleanup)
+ def test_reserves_from_worker_not_from_file_and_still_logs_xlsx(self):
+  from openpyxl import load_workbook
+  c=FakeCounter(numbers=[300,301])
+  self.assertEqual(engine.reserve_numbers(self.root,2,'حزمة X','جهة','DI/X',client=c,ref='r1'),[300,301])
+  self.assertEqual(c.calls[0][0],'/api/aqsa/v1/agent/outgoing/reserve')
+  self.assertEqual(c.calls[0][1],{'count':2,'subject':'حزمة X','entity':'جهة','tender_number':'DI/X','ref':'r1'})
+  self.assertEqual((self.root/'الشركات.json').read_bytes(),self.before)
+  rows=list(load_workbook(self.root/'سجل الصادر.xlsx').worksheets[0].values)
+  self.assertEqual([r[1] for r in rows[1:]],[300,301])
+ def test_worker_down_refuses_and_never_falls_back_to_file(self):
+  import urllib.error
+  for c in (FakeCounter(raises=urllib.error.URLError('down')),FakeCounter(status=503,error='COUNTER_BUSY'),
+            FakeCounter(status=409,error='counter_not_seeded'),FakeCounter(numbers=[1])):
+   with self.assertRaises(engine.Refused):
+    engine.reserve_numbers(self.root,2,'x',client=c)
+  self.assertEqual((self.root/'الشركات.json').read_bytes(),self.before)
+  self.assertFalse((self.root/'سجل الصادر.xlsx').exists())
+ def test_official_build_refuses_when_worker_down_but_draft_works_offline(self):
+  import urllib.error
+  root=Path(self.temp.name)
+  source=root/'docs.pdf';source.write_bytes(b'%PDF-1.4\nx')
+  tpl=root/'tpl';tpl.mkdir()
+  for name in engine.RECIPES['lmd']['templates']:(tpl/name).write_bytes(b'')
+  def run(out,**kw):
+   with patch.object(engine.lmd,'read_text',return_value=SAMPLE),patch.object(engine.lmd,'build',side_effect=_fake_lmd_build):
+    return engine.build(source,{'date':'28/10/2026'},tpl,out,data=self.root,**kw)
+  self.assertEqual(run(root/'d')['mode'],'draft')
+  with patch.object(engine,'_counter_client',return_value=FakeCounter(raises=urllib.error.URLError('down'))):
+   with self.assertRaises(engine.Refused):
+    run(root/'o',official=True,decision='R1 ندخل')
+  self.assertEqual((self.root/'الشركات.json').read_bytes(),self.before)
+
 class BuildGate(unittest.TestCase):
  def setUp(self):
   self.temp=tempfile.TemporaryDirectory();root=Path(self.temp.name)
