@@ -4,6 +4,8 @@ import { handleApi } from './api.mjs';
 import { dailyTenderBrief } from './tenders.mjs';
 import { kvStore, requestStore } from './store.mjs';
 import { todayText } from './util.mjs';
+import { backupDue, weeklyBackup } from './backup.mjs';
+import { driveGate } from './drive.mjs';
 
 export function botInWorker(env) { return env.BOT_IN_WORKER === '1'; }
 
@@ -39,10 +41,14 @@ export async function botApiRoute(request, env, deps) {
   }
 }
 
-/** cron كل 5 دقايق: النشرة الصباحية مرة وحدة باليوم بين 7:50 و8:20 بغداد. */
+/** cron كل 5 دقايق: النشرة الصباحية مرة وحدة باليوم بين 7:50 و8:20 بغداد، ونسخة D1 الجمعة 3 الصبح. */
 export async function botCron(env, deps, now) {
   if (!botInWorker(env) || !env.OFFICE_KV) return null;
   const ms = now || Date.now();
+  if (backupDue(ms)) {
+    try { return { backup: await weeklyBackup(env, driveGate(env), ms) }; }
+    catch (e) { console.log('d1 backup failed', e && e.message); if (env.TG_TOKEN && env.OWNER_ID) await notifyOwner(env, '⚠️ نسخة D1 الأسبوعية فشلت: ' + (e && e.message)); return null; }
+  }
   const bg = new Date(ms + 3 * 3600 * 1000);
   const mins = bg.getUTCHours() * 60 + bg.getUTCMinutes();
   if (mins < 7 * 60 + 50 || mins > 8 * 60 + 20) return null;
@@ -58,3 +64,10 @@ export async function botManagerId(env) { return (await kvStore(env).cfg()).mana
 
 /** آخر الطلبات لصفحة المكتب (/office/data?what=requests) من D1. */
 export async function botRecentRequests(env, limit) { return requestStore(env).latest(limit || 60); }
+
+async function notifyOwner(env, text) {
+  try {
+    await fetch('https://api.telegram.org/bot' + env.TG_TOKEN + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: String(env.OWNER_ID), text: String(text).slice(0, 4000) }) });
+  } catch (e) { /* تجاهل */ }
+}
