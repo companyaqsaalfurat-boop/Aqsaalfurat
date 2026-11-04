@@ -15,6 +15,9 @@
   bridge.py sendfile <manager|owner> <file>... [--msg النص]   ملف مباشرة بدون طلب (دراسة، تقرير)
   bridge.py tenders <file.json> [--push manager|all]   يحدّث مناقصات اليوم (JSON فيه tenders وbrief)
   bridge.py tenders-list
+  bridge.py number next|log [عدد]             الرقم الصادر التالي / آخر الأرقام المحجوزة (من عداد D1)
+  bridge.py number reserve <عدد> [--subject ..] [--entity ..] [--tender ..] [--ref ..]
+  bridge.py number seed <الرقم_التالي> [--skip 241,242]    يبذر العداد مرة وحدة (الثاني مرفوض؛ بعد تأكيد حارث بس)
 
 الملفات ترتفع من هنا مباشرة كـ base64، فما تمر على المحادثة.
 
@@ -194,6 +197,37 @@ def pc_call(op, args, wait=600, target=None):
             sys.exit("اللابتوب: " + str(body.get("error")))
         return body.get("data")
     sys.exit("ما وصلت نتيجة خلال %d ثانية (الأمر %s بالطابور)" % (wait, sent["id"]))
+
+
+def number_call(payload):
+    req = urllib.request.Request(office_base() + "/pc/number", data=json.dumps(payload).encode("utf-8"),
+                                 headers=pc_headers(), method="POST")
+    with urllib.request.urlopen(req, timeout=60) as res:
+        return json.loads(res.read().decode("utf-8"))
+
+
+def number_main(args):
+    """عداد الرقم الصادر بالوسيط (D1). مفتاح PC_KEY بس؛ ما يرجع للملف إذا الوسيط وكف."""
+    if not args or args[0] not in ("next", "reserve", "log", "seed"):
+        sys.exit("number next | reserve <عدد> | log [عدد] | seed <الرقم_التالي>")
+    op, rest = args[0], list(args[1:])
+    if op == "next":
+        return number_call({"action": "next"})
+    if op == "log":
+        return number_call({"action": "log", "limit": int(rest[0]) if rest else 50})
+    if op == "reserve":
+        payload = {"action": "reserve", "count": int(rest[0]) if rest else 1}
+        rest = rest[1:]
+        for opt, key in (("--subject", "subject"), ("--entity", "entity"), ("--tender", "tender_number"), ("--ref", "ref")):
+            v = option(rest, opt)
+            if v:
+                payload[key] = v
+        return number_call(payload)
+    skip = option(rest, "--skip")
+    if not rest:
+        sys.exit("number seed <الرقم_التالي> [--skip 241,242]")
+    return number_call({"action": "seed", "next_number": int(rest[0]),
+                        "skipped": [int(x) for x in skip.split(",") if x.strip()] if skip else []})
 
 
 def fx_main(args):
@@ -385,6 +419,8 @@ def main(argv):
         out = pc_main(args)
     elif cmd == "fx":
         out = fx_main(args)
+    elif cmd == "number":
+        out = number_main(args)
     elif cmd == "ai":
         out = ai_main(args)
     elif cmd == "tenders-list":
