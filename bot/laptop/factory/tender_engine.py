@@ -168,35 +168,77 @@ def _lock(root: Path):
             time.sleep(0.2)
     raise Refused('ملف الأرقام مقفول من بناء ثاني؛ انتظر وعيد.')
 
-def reserve_numbers(data, count, subject, entity='', number='', company=COMPANY):
-    """يحجز «count» رقم صادر من الشركات.json بالترتيب (يتخطى أرقام_متخطاة) ويسجلهن بسجل الصادر."""
+def counter_enabled():
+    """عداد الرقم الصادر بالوسيط (D1). يتفعّل بلابتوب المصنع بمتغير AQSA_OUTGOING_COUNTER_ENABLED=1 (بعد ما حارث يفعّله بالوسيط)."""
+    return os.environ.get('AQSA_OUTGOING_COUNTER_ENABLED','')=='1'
+
+def _counter_client():
+    """نفس Client ومفتاح DPAPI مال factory_agent (جهاز المصنع الموقّع)."""
+    import factory_agent as fa
+    try:
+        cfg,secret=fa.load_config()
+    except (OSError,ValueError,KeyError) as exc:
+        raise Refused('مفتاح جهاز المصنع مو موجود؛ شغّل factory_agent setup.') from exc
+    return fa.Client(cfg['origin'],cfg['device_id'],secret)
+
+def _reserve_remote(count, subject, entity, number, ref, client=None):
+    """يحجز من الوسيط. إذا الوسيط ما رد أو رفض: يرفض البناء الرسمي ولا يرجع للملف."""
+    client=client or _counter_client()
+    body={'count':count,'subject':subject,'entity':entity,'tender_number':number}
+    if ref:
+        body['ref']=ref
+    try:
+        status,raw=client.send('/api/aqsa/v1/agent/outgoing/reserve',json.dumps(body,ensure_ascii=False).encode())
+        data=json.loads(raw or b'{}')
+    except (OSError,ValueError) as exc:
+        raise Refused('عداد الأرقام بالوسيط ما رد؛ البناء الرسمي وكف (المسودة تشتغل بلا إنترنت). ما نرجع للملف حتى ما يتكرر رقم.') from exc
+    if status!=200:
+        code=data.get('error','?') if isinstance(data,dict) else '?'
+        if code=='counter_not_seeded':
+            raise Refused('العداد مو مبذور بعد؛ حارث يأكد الرقم التالي ويبذره (bridge.py number seed).')
+        raise Refused(f'الوسيط رفض حجز الأرقام ({status}: {code}).')
+    nums=data.get('numbers') if isinstance(data,dict) else None
+    if not isinstance(nums,list) or len(nums)!=count or not all(isinstance(n,int) for n in nums):
+        raise Refused('جواب العداد غير صالح؛ البناء الرسمي وكف.')
+    return nums
+
+def reserve_numbers(data, count, subject, entity='', number='', company=COMPANY, ref='', client=None):
+    """يحجز «count» رقم صادر. العداد مفعّل = من الوسيط (D1)، وإلا من الشركات.json بالترتيب (يتخطى أرقام_متخطاة). يسجلهن بسجل الصادر."""
     if count<1:
         return []
     root=_data_dir(data)
-    lock=_lock(root)
-    try:
-        path=root/'الشركات.json'
-        companies=json.loads(path.read_text(encoding='utf-8'))
-        if company not in companies:
-            raise Refused(f'الشركة «{company}» مو موجودة بالشركات.json')
-        c=companies[company]
-        n=int(c.get('الرقم_التالي',1))
-        skip={int(x) for x in c.get('أرقام_متخطاة',[])}
-        nums=[]
-        while len(nums)<count:
-            if n not in skip:
-                nums.append(n)
-            n+=1
-        c['الرقم_التالي']=nums[-1]+1
-        tmp=path.with_suffix('.json.tmp')
-        tmp.write_text(json.dumps(companies,ensure_ascii=False,indent=2),encoding='utf-8')
-        os.replace(tmp,path)
-    finally:
-        lock.unlink(missing_ok=True)
+    if counter_enabled():
+        nums=_reserve_remote(count,subject,entity,number,ref,client)
+    else:
+        lock=_lock(root)
+        try:
+            path=root/'الشركات.json'
+            companies=json.loads(path.read_text(encoding='utf-8'))
+            if company not in companies:
+                raise Refused(f'الشركة «{company}» مو موجودة بالشركات.json')
+            c=companies[company]
+            n=int(c.get('الرقم_التالي',1))
+            skip={int(x) for x in c.get('أرقام_متخطاة',[])}
+            nums=[]
+            while len(nums)<count:
+                if n not in skip:
+                    nums.append(n)
+                n+=1
+            c['الرقم_التالي']=nums[-1]+1
+            tmp=path.with_suffix('.json.tmp')
+            tmp.write_text(json.dumps(companies,ensure_ascii=False,indent=2),encoding='utf-8')
+            os.replace(tmp,path)
+        finally:
+            lock.unlink(missing_ok=True)
     import factory
     today=dt.date.today().isoformat()
-    factory.append_xlsx(str(root/'سجل الصادر.xlsx'),['التاريخ','الرقم','الشركة','الموضوع','الجهة','رقم الدعوة'],
-                        [[today,k,company,subject,entity,number] for k in nums])
+    try:
+        factory.append_xlsx(str(root/'سجل الصادر.xlsx'),['التاريخ','الرقم','الشركة','الموضوع','الجهة','رقم الدعوة'],
+                            [[today,k,company,subject,entity,number] for k in nums])
+    except OSError as exc:
+        if not counter_enabled():
+            raise
+        print(f'تنبيه: الأرقام {nums} انحجزت بالعداد بس سجل الصادر.xlsx ما انكتب ({exc}).',file=sys.stderr)
     return nums
 
 def _apply_numbers(path: Path, number):
@@ -255,7 +297,8 @@ def build(source, cfg, templates, out, *, official=False, decision=None, data=No
     own=[n for n in numbered if not n.startswith('2_')]
     outgoing={}
     if official:
-        nums=reserve_numbers(data,len(own),'حزمة '+facts['number'],facts.get('entity',''),facts['number'],company)
+        nums=reserve_numbers(data,len(own),'حزمة '+facts['number'],facts.get('entity',''),facts['number'],company,
+                             ref=f"{facts['number']}|{decision.strip()}|{digest[:16]}")
         outgoing=dict(zip(own,nums))
         if '2_جدول_مطابقة_المواصفات' in numbered:
             outgoing['2_جدول_مطابقة_المواصفات']=outgoing['1_عرض_فني']

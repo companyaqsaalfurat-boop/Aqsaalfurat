@@ -57,6 +57,22 @@ class DraftRequest(unittest.TestCase):
 
 
 class UnnumberedLetters(unittest.TestCase):
+    def test_counter_enabled_refuses_numbering_here_but_not_drafts(self):
+        import os, types
+        from unittest import mock
+        with mock.patch.dict(os.environ, {'AQSA_OUTGOING_COUNTER_ENABLED': '1'}):
+            res = factory.cmd_build(types.SimpleNamespace(data='', job='x', dry=False, draft=False))
+            self.assertFalse(res['ok'])
+            self.assertEqual(res['errors'], ['الأرقام صارت من العداد؛ ابني من لابتوب حارث'])
+            b = factory.Builder(data=None, job={}, draft=True)
+            b.company = {'الرقم_التالي': 5}
+            with self.assertRaises(factory.JobError):
+                b.next_number()
+        with mock.patch.dict(os.environ, {'AQSA_OUTGOING_COUNTER_ENABLED': ''}):
+            b = factory.Builder(data=None, job={})
+            b.company = {'الرقم_التالي': 5}
+            self.assertEqual(b.next_number(), 5)
+
     def test_draft_and_dry_letters_never_take_a_number(self):
         calls = []
         stub = type('T', (), {'proto': {'to': 0, 'subject': 0, 'body': 0, 'closing': 0}})()
