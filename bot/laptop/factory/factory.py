@@ -401,6 +401,7 @@ class Builder:
         return options[choice].format(**self.ctx)
 
     def next_number(self):
+        counter_guard()
         c = self.company
         n = int(c.get('الرقم_التالي', 1))
         skip = set(int(x) for x in c.get('أرقام_متخطاة', []))
@@ -813,7 +814,21 @@ def append_xlsx(path, head, rows):
 
 # --------------------------------------------------------------------- الأوامر
 
+COUNTER_REFUSAL = 'الأرقام صارت من العداد؛ ابني من لابتوب حارث'
+
+
+def counter_guard():
+    """بطاقة A: إذا عداد الوسيط مفعّل، هذا المسار القديم (يقرا الشركات.json) ما يرقّم أبداً."""
+    if os.environ.get('AQSA_OUTGOING_COUNTER_ENABLED', '') == '1':
+        raise JobError(COUNTER_REFUSAL)
+
+
 def cmd_build(args, check_only=False):
+    if not check_only and not args.dry and not getattr(args, 'draft', False):
+        try:
+            counter_guard()
+        except JobError as e:
+            return {'ok': False, 'errors': [str(e)]}
     data = Data(args.data)
     job = read_job(args.job)
     draft = bool(getattr(args, 'draft', False))
