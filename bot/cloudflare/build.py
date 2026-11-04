@@ -9,6 +9,9 @@ here = Path(__file__).resolve().parent
 # بيانات CORE الحقيقية (الشركات وأسعار حارث) تتولّد من مصادرها قبل التجميع
 subprocess.run([sys.executable, str(here.parents[1] / 'scripts' / 'build_core_reference.py')], check=True)
 src = (here / 'worker.js').read_text(encoding='utf-8')
+facts = json.loads((here.parents[0] / 'laptop' / 'factory' / 'data' / 'aqsa_facts.json').read_text(encoding='utf-8'))
+assert src.count("'/*ITP_FACTS*/'") == 1
+src = src.replace("'/*ITP_FACTS*/'", json.dumps({'similar_works': [{'status': w.get('status', '')} for w in facts.get('similar_works', [])]}, ensure_ascii=False))
 for name, marker in (('office.html', "'/*OFFICE_HTML*/'"), ('nexus.html', "'/*NEXUS_HTML*/'"), ('hq.html', "'/*HQ_HTML*/'")):
     html = (here / name).read_text(encoding='utf-8')
     assert src.count(marker) == 1, 'marker missing: ' + marker

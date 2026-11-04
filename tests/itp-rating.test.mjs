@@ -11,3 +11,9 @@ test('rates eligible, incomplete and excluded tenders', () => {
   assert.equal(rateTender({ id: '5', gov: 'بغداد', title: 'تجهيز أدوية', cost: 500 }, {}, cfg).color, 'red');
   assert.equal(rateTender({ id: '6', gov: 'بغداد', cost: 500 }, {}, {}).color, 'yellow');
 });
+
+test('green warns when there is no completed similar work', () => {
+  const r = rateTender({ gov: 'كركوك', cost: 500 }, { similar_works: [{ note: 'قيد التنفيذ' }] }, cfg);
+  assert.equal(r.color, 'green');
+  assert.ok(r.reasons.includes('ماكو عمل مماثل منجز مسجّل'));
+});

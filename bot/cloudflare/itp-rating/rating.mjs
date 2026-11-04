@@ -17,5 +17,6 @@ export function rateTender(t, facts = {}, cfg = {}) {
   if (!gov) reasons.push('المحافظة غير معروفة');
   if (!validCost) reasons.push('الكلفة غير متوفرة');
   if (!validCap) reasons.push('سقف الدرجة الخامسة غير مضبوط');
-  return { color: reasons.length ? 'yellow' : 'green', reasons };
+  if (!reasons.length && !(facts.similar_works || []).some(w => w.status === 'completed')) reasons.push('ماكو عمل مماثل منجز مسجّل');
+  return { color: (!validCost || !validCap || !gov) ? 'yellow' : 'green', reasons };
 }

@@ -843,6 +843,7 @@ async function officeCommit(request, env) {
 
 // ---------------------------------------------------------------- منصة المناقصات (itp.iq)
 
+const ITP_FACTS = '/*ITP_FACTS*/';
 const ITP_API = 'https://api.itp.iq/api/bus/tenders/get';
 const ITP_EVERY = 30 * 60 * 1000;
 const ITP_GOVS = ['كركوك', 'نينوى', 'صلاح الدين', 'بغداد'];
