@@ -3,6 +3,7 @@
 
 يحتاج متغيرين بالبيئة:
   BOT_URL  رابط الـ Web app (ينتهي بـ /exec)
+           بعد نقل البوت للوسيط (بطاقة D): BOT_VIA=worker بالبيئة (أو BOT_URL=<الوسيط>/bot/api)، ونفس BOT_KEY
   BOT_KEY  مفتاح API من showConfig()
 
 الأوامر:
@@ -85,12 +86,22 @@ MIME = {
 }
 
 
+def bot_url():
+    """بطاقة D: BOT_VIA=worker (أو BOT_URL ينتهي بـ /bot/api) = الأوامر تروح للوسيط، وإلا Apps Script مثل قبل."""
+    url = os.environ.get("BOT_URL", "")
+    if os.environ.get("BOT_VIA") == "worker":
+        return office_base() + "/bot/api"
+    return url
+
+
 def call(payload):
-    url = os.environ.get("BOT_URL")
+    url = bot_url()
     key = os.environ.get("BOT_KEY")
     if not url or not key:
         sys.exit("BOT_URL و BOT_KEY لازم يكونون بالبيئة")
     payload["api_key"] = key
+    if url.rstrip("/").endswith("/bot/api"):
+        return worker_call(url, payload)
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -115,6 +126,34 @@ def call(payload):
 
 
 OFFICE_URL = "https://aqsa-bot.companyaqsaalfurat.workers.dev"
+
+
+def worker_call(url, payload):
+    """نفس عقد Apps Script بس من الوسيط (/bot/api): رد JSON مباشر بدون تحويل."""
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": "aqsa-bridge"})
+    body = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=300) as res:
+                body = json.loads(res.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as e:
+            try:
+                body = json.loads(e.read().decode("utf-8"))
+            except ValueError:
+                body = {"ok": False, "error": "HTTP %s" % e.code}
+            break
+        except (ValueError, OSError):
+            time.sleep(2 * (attempt + 1))
+    if body is None:
+        sys.exit("الوسيط ما رد بعد 3 محاولات. جرّب بعد دقيقة.")
+    if not body.get("ok"):
+        why = str(body.get("error"))
+        if why == "BOT_IN_WORKER_OFF":
+            why += " (البوت بعده بـ Apps Script: شيل BOT_VIA=worker من البيئة، أو فعّل BOT_IN_WORKER=1 بالوسيط)"
+        sys.exit("خطأ من البوت: " + why)
+    return body
 
 
 def pc_headers():
