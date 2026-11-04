@@ -399,3 +399,5 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
   });}});
  return service.fetch(request);
 }
+
+export {rateTender} from '../itp-rating/rating.mjs';

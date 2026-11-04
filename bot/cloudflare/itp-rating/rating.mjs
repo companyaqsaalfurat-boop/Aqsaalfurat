@@ -1,0 +1,21 @@
+const ALLOWED = ['كركوك', 'نينوى', 'صلاح الدين', 'بغداد'];
+const normalize = value => String(value ?? '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+
+export function rateTender(t, facts = {}, cfg = {}) {
+  const reasons = [];
+  const gov = t.gov || '';
+  if (gov && !ALLOWED.includes(gov)) reasons.push('المحافظة خارج نطاق الاهتمام');
+  const skip = Array.isArray(cfg.skip) ? cfg.skip : [];
+  const words = Array.isArray(cfg.skipWords) ? cfg.skipWords : [];
+  const subject = normalize([t.title, t.type, t.subject, ...(t.tags || [])].join(' '));
+  if (skip.some(id => String(id) === String(t.id)) || words.some(w => w && subject.includes(normalize(w)))) reasons.push('الصنف أو المناقصة خارج الاهتمام');
+  const cap = Number(cfg.cap), cost = Number(String(t.cost ?? '').replace(/[,،\s]/g, ''));
+  const validCap = Number.isFinite(cap) && cap > 0;
+  const validCost = Number.isFinite(cost) && cost > 0;
+  if (validCap && validCost && cost > cap) reasons.push('الكلفة فوق سقف الدرجة الخامسة');
+  if (reasons.length) return { color: 'red', reasons };
+  if (!gov) reasons.push('المحافظة غير معروفة');
+  if (!validCost) reasons.push('الكلفة غير متوفرة');
+  if (!validCap) reasons.push('سقف الدرجة الخامسة غير مضبوط');
+  return { color: reasons.length ? 'yellow' : 'green', reasons };
+}
