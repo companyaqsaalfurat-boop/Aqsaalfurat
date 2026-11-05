@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
 from reportlab.pdfgen import canvas
@@ -66,7 +67,9 @@ class Converter:
         # نسخة بإسم لاتيني حتى ما يتلخبط LibreOffice بالأسماء العربية
         tmp_src = os.path.join(out, 'in' + ext)
         shutil.copyfile(src, tmp_src)
-        subprocess.run([self.soffice, '--headless', '--convert-to', 'pdf', '--outdir', out, tmp_src],
+        profile = Path(out, 'profile').as_uri()
+        subprocess.run([self.soffice, '-env:UserInstallation='+profile, '--headless',
+                        '--norestore', '--convert-to', 'pdf', '--outdir', out, tmp_src],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
         shutil.move(os.path.join(out, 'in.pdf'), dst)
         shutil.rmtree(out, ignore_errors=True)

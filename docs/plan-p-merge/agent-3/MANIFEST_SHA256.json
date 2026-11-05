@@ -1,0 +1,18 @@
+{
+  "base_source_zip_sha256": "b96e3e8ec8618853e714b8e75f56fab7c8a8a8a9155a08015565756a0d65b89f",
+  "new_files_sha256": {
+    "bot/aqsa-core/src/pricing/estimate/README.md": "ac63d89563ec15698bd6756d0949ccb94f0ef0966ebd7ac88d4a0c61bf257025",
+    "bot/aqsa-core/src/pricing/estimate/construction.mjs": "91888fa18bc5429006385d01f07658fa863fd73a175a9bf5960abece9a6f27b0",
+    "bot/aqsa-core/src/pricing/estimate/engine.mjs": "f6d2a235d7aea0bf2187d6ae03d341df707f152e2e244f48e22254d955a6b170",
+    "bot/aqsa-core/src/pricing/estimate/landed.mjs": "0804a3f42951ed2948fa0d58e73b19aa0902a2ac054b7f4163c7df15ff0d8806",
+    "bot/aqsa-core/src/pricing/estimate/match.mjs": "c1d69f76f30f397a7881bc3fa1d05c449d2e2c6f7c7e7ef85acc700d0f307f59",
+    "bot/aqsa-core/src/pricing/review/README.md": "eb3b7311cb176a482b67d282f92412bf3b5f53c4abf9139fef0a848a6baaf4a6",
+    "bot/aqsa-core/src/pricing/review/history.mjs": "de012bbc98be4120c1937042ca9e29bf533eac01be662577743f4d37ba5b0a41",
+    "bot/aqsa-core/src/pricing/review/rules.mjs": "73cac8e9de875e8000c2fe65221e0fe8466dbf97cf59342282f85e7ac7b2ba7a",
+    "bot/aqsa-core/test/pricing-estimate.test.mjs": "16ae6bdec4a8d367907656d2cb66c5fbb7de7fdef39d015d0401782f1edeebf1",
+    "bot/aqsa-core/test/pricing-review.test.mjs": "eeb92452fa6a8b697f46278326f0e98a7b0648b2e54e21552ff649c8fabeccd3"
+  },
+  "base_commit": "UNVERIFIED (reference ZIP contains no .git)",
+  "source_members_modified": [],
+  "source_members_deleted": []
+}

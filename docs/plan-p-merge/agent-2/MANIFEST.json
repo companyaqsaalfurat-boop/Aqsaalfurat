@@ -1,0 +1,28 @@
+{
+  "agent": 2,
+  "phase": [
+    "P2",
+    "P3"
+  ],
+  "baseline_zip": "SHARED/SUHAIL_REFERENCE_SOURCE_2026-11-04.zip",
+  "baseline_sha256": "b96e3e8ec8618853e714b8e75f56fab7c8a8a8a9155a08015565756a0d65b89f",
+  "commit": "unavailable",
+  "pricing_enabled": false,
+  "live_market_queried": false,
+  "changed_files": {
+    "bot/aqsa-core/src/pricing/boq/index.mjs": "291a088c7a9f676e2d1df4acc16b0f21ab577977f2d598b8f1e0ec0df674c985",
+    "bot/aqsa-core/src/pricing/boq/conversions.mjs": "884c2e11559b568255cc1cacbc4ab105b0f7b9de05de39a19f983430facc2c8f",
+    "bot/aqsa-core/src/pricing/search/index.mjs": "e66e93b4941007a933c23959ff3b952100f79eaaef92901b1f2d22d012d2ad81",
+    "bot/aqsa-core/src/pricing/search/adapters.mjs": "33397fa5d63094a9f270f451d8a3636d52376068e328b93a7e06761470e60424",
+    "bot/aqsa-core/test/pricing-boq.test.mjs": "583492367a3ea40dabe8fc897f182e2a07a078578f1c0876e109ea1cb22d20b3",
+    "bot/aqsa-core/test/pricing-search.test.mjs": "c91ca1c8c5f826cddebebfc8bad0c889a516e55d1c772aae5469f7fb6ff1d79b"
+  },
+  "tests": {
+    "agent2": "26 PASS",
+    "aqsa_core_all": "71 PASS",
+    "core_check": "PASS",
+    "root_build": "PASS",
+    "root_check": "BLOCKED_INTERRUPTED"
+  },
+  "origin": "source-archive-reference-not-verified-latest-commit"
+}

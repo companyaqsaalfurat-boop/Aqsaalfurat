@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-05",
+  "baseline_archive": "Aqsaalfurat-main (15)(1).zip",
+  "baseline_sha256": "483510dee2d2cc5c28dc51460ca2f5883e07a9fb8ccebe8d8afa1d1c1df6be96",
+  "agents": {
+    "1": "P0-P1",
+    "2": "P2-P3",
+    "3": "P4-P5",
+    "4": "P6-P7"
+  },
+  "tests": {
+    "aqsa_core_pre_bridge": {
+      "passed": 129,
+      "failed": 0
+    },
+    "integration_bridge": {
+      "passed": 7,
+      "failed": 0
+    },
+    "root_node": {
+      "passed": 783,
+      "skipped": 30,
+      "failed": 0
+    },
+    "studio": {
+      "passed": 12,
+      "failed": 0
+    },
+    "python_original_startup": {
+      "passed": 247,
+      "failed": 4,
+      "root_check_exit": 1
+    },
+    "python_clean_startup": {
+      "passed": 251,
+      "failed": 0,
+      "exit": 0
+    },
+    "npm_build": {
+      "exit": 0
+    },
+    "high_confidence_secret_scan": {
+      "exit": 0
+    }
+  },
+  "operations": {
+    "production_deploy": false,
+    "real_vendor_prices_verified": false,
+    "staging_verified": false,
+    "market_accuracy_verified": false
+  }
+}
