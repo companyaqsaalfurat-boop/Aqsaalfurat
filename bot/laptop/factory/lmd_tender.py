@@ -350,7 +350,12 @@ def _require_plan_p_for_new_tender(f, cfg):
 
 
 def build(f, cfg, templates, out):
-    _require_plan_p_for_new_tender(f, cfg)
+    plan_p = None
+    if cfg.get('pricing_engine') == 'plan_p':
+        from plan_p_factory import compute
+        plan_p = compute(f, cfg)
+    else:
+        _require_plan_p_for_new_tender(f, cfg)
     import docx
     templates, out = Path(templates), Path(out)
     facts = load_facts()
@@ -358,19 +363,28 @@ def build(f, cfg, templates, out):
 
     est_mode = cfg.get('estimate', 'stated')
     contradictions, _ = checks(f)
-    if contradictions and 'estimate' not in cfg:
+    if contradictions and 'estimate' not in cfg and plan_p is None:
         raise ValueError('تناقض بالكلفة: حدد "estimate" بالإعدادات.\n' + '\n'.join(contradictions))
     out.mkdir(parents=True, exist_ok=True)
     est = (cfg['estimate'] if isinstance(est_mode, int) else
            f['estimate_from_liquidity'] if est_mode == 'liquidity' else f['estimate_stated'])
-    exact = round(est * (100 + cfg.get('markup_pct', 0)) / 100)
-    g = math.gcd(*[i['qty'] for i in f['items']])
-    total = round(exact / g) * g          # مجموع تكدر توصله أسعار مفردة صحيحة
-    prices = json.loads(REF_PRICES.read_text(encoding='utf-8')) if REF_PRICES.exists() else {}
-    prices.update(cfg.get('unit_prices', {}))
     items = f['items']
-    unit = distribute(items, total, prices)
-    words = tafqit(total)
+    if plan_p is not None:
+        unit, total = plan_p['unit_prices'], plan_p['total']
+        exact = total
+    else:
+        exact = round(est * (100 + cfg.get('markup_pct', 0)) / 100)
+        g = math.gcd(*[i['qty'] for i in items])
+        total = round(exact / g) * g
+        prices = json.loads(REF_PRICES.read_text(encoding='utf-8')) if REF_PRICES.exists() else {}
+        prices.update(cfg.get('unit_prices', {}))
+        unit = distribute(items, total, prices)
+    amount = lambda value: 'غير مسعّر' if value is None else f'{value:,}'
+    line_total = lambda it, value: None if value is None else it['qty'] * value
+    words = 'المجموع غير محتسب بسبب نقص الأسعار' if total is None else tafqit(total)
+    pricing_notice = ('مسودة Plan P داخلية للتجربة والمراجعة — القيم تقديرات كلفة من الأدلة المتاحة وليست عرض بيع معتمداً. '
+                      'الأسعار الناقصة غير مسعّرة، وشروط المطابقة والتخويل تحتاج إثباتاً مستقلاً.' if plan_p is not None else
+                      'legacy_not_verified — أسعار موزعة من مجموع مستهدف وليست أسعار سوق موثقة.')
 
     no, no4, date = f['number'], f['number'].replace('/', '\\'), cfg['date']
     days = cfg.get('delivery_days', f['max_days'] or 60)
@@ -459,15 +473,13 @@ def build(f, cfg, templates, out):
     _set_cell(t.rows[0].cells[1], 'الكمية والوحدة')
     _set_cell(t.rows[0].cells[2], 'سعر المفرد (دينار)')
     for r, it, u in zip(_fit_rows(t, len(items), tail=1), items, unit):
-        for c, v in zip(r.cells, (it['name'], f'{it["qty"]:,} {it["unit"]}', f'{u:,}', f'{it["qty"] * u:,}')):
+        for c, v in zip(r.cells, (it['name'], f'{it["qty"]:,} {it["unit"]}', amount(u), amount(line_total(it,u)))):
             _set_cell(c, v)
-    _set_cell(t.rows[-1].cells[-1], f'{total:,}')
+    _set_cell(t.rows[-1].cells[-1], amount(total))
     _set_text(_para(d, 'مجموع العطاء'),
               f'مجموع العطاء (فقط {words}). السعر بالدينار العراقي ولا يقبل التعديل، واصل إلى المخازن المركزية '
               f'(DDP)، ويغطي النقل والتأمين والتحميل والتفريغ. منشأ المواد: {origin}.')
-    d.add_paragraph(
-        'legacy_not_verified — أسعار الوحدات موزّعة رياضياً لتطابق مبلغ العطاء، '
-        'وليست أسعار سوق موثقة. مسودة داخلية، تتطلب تسعيراً ومراجعة مستقلة قبل الإرسال.')
+    d.add_paragraph(pricing_notice)
     _compact(d, 11)
     d.save(out / '6_عرض_تجاري.docx')
 
@@ -478,7 +490,7 @@ def build(f, cfg, templates, out):
               'ب- نحن نعرض أن نزود السلع والخدمات المتصلة بها التالية بما يتوافق مع وثائق العطاء وجدول '
               f'التسليم المحدد في قائمة المتطلبات [{title} – ({len(items)}) بنود حسب جدول الكميات]؛')
     _set_text(_para(d, 'ج- السعر الإجمالي'),
-              f'ج- السعر الإجمالي لعطائنا، باستثناء الحسومات المقدمة في الفقرة (د) أدناه هو: [{total:,} {words}]؛')
+              f'ج- السعر الإجمالي لعطائنا، باستثناء الحسومات المقدمة في الفقرة (د) أدناه هو: [{amount(total)} {words}]؛')
     dd, mm, yy = date.split('/')
     for p in d.paragraphs:
         s = p.text.strip()
@@ -488,16 +500,15 @@ def build(f, cfg, templates, out):
             _set_text(p, re.sub(r'\d+/\d+/\d{4}', date, p.text))
     t = [x for x in d.tables if x.rows[0].cells[0].text.strip() == 'رقم البند'][0]
     for r, (i, it), u in zip(_fit_rows(t, len(items), tail=1), enumerate(items, 1), unit):
-        vals = (str(i), it['name'], delivery, f'{it["qty"]:,} {it["unit"]}', f'{u:,}',
-                f'{it["qty"] * u:,} {tafqit(it["qty"] * u)}', origin)
+        value = line_total(it,u)
+        vals = (str(i), it['name'], delivery, f'{it["qty"]:,} {it["unit"]}', amount(u),
+                amount(value) + (' ' + tafqit(value) if value is not None else ''), origin)
         for c, v in zip(r.cells, vals):
             _set_cell(c, v)
     for c in t.rows[-1].cells[4:7]:
-        _set_cell(c, f'{total:,} {words}')
+        _set_cell(c, f'{amount(total)} {words}')
     _replace_all(d, [(x, y) for x, y in cfg.get('section4_replace', [])])
-    d.add_paragraph(
-        'legacy_not_verified — أسعار هذا الجدول مشتقة من توزيع مجموع مستهدف، '
-        'ولا تصلح كأدلة سوق أو كاعتماد مالي دون مراجعة مستقلة.')
+    d.add_paragraph(pricing_notice)
     d.save(out / '7_القسم_الرابع.docx')
 
     # 8) العمل المماثل (من ثوابت الشركة)
@@ -534,7 +545,21 @@ def build(f, cfg, templates, out):
         nums = dict.fromkeys(order, DRAFT_NUMBER)
     xml_common += [('[07716428069]', f'[{co["rep_phones"]}]')]
     for p in sorted(out.glob('*.docx')):
+        if plan_p is not None:
+            draft_doc = docx.Document(p)
+            stamp = draft_doc.paragraphs[0].insert_paragraph_before('مسودة Plan P للتجربة والمراجعة فقط')
+            stamp.alignment = 1
+            stamp.runs[0].bold = True
+            if not any(pricing_notice in para.text for para in draft_doc.paragraphs):
+                draft_doc.add_paragraph(pricing_notice)
+            draft_doc.save(p)
         _xml_numbers(p, xml_common, nums.get(p.stem))
+    if plan_p is not None:
+        (out / 'plan_p_snapshot.json').write_text(json.dumps(plan_p,ensure_ascii=False,indent=2),encoding='utf-8')
+        return {'total':total,'unit_prices':unit,'delivery_days':days,'over_max_days':over,
+                'pricing_status':'plan_p_internal_draft','can_submit':False,
+                'official_document_allowed':False,'price_method':plan_p['price_method'],
+                'outgoing':nums,'snapshot':'plan_p_snapshot.json'}
     return {'total': total, 'total_before_rounding': exact, 'words': words, 'unit_prices': unit, 'estimate': est,
             'outgoing': nums, 'delivery_days': days, 'over_max_days': over,
             'pricing_status': LEGACY_PRICING_STATUS, 'market_price_eligible': False,

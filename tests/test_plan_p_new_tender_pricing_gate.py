@@ -21,7 +21,7 @@ class NewTenderPricingGate(unittest.TestCase):
 
     def test_claiming_plan_p_without_real_adapter_is_not_a_bypass(self):
         config = {**self.config, 'pricing_engine': 'plan_p'}
-        with self.assertRaisesRegex(ValueError, 'plan_p_build_adapter_not_connected'):
+        with self.assertRaisesRegex(ValueError, 'pricing_as_of_required'):
             lmd.build(self.fact, config, '/missing', '/missing')
 
     def test_synthetic_override_cannot_enable_real_tender(self):
