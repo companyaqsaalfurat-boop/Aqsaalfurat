@@ -1,4 +1,6 @@
 import {createVoiceApi} from '../suhail-voice/voice-api.mjs';
+import {createPricingApi} from '../suhail-pricing/api.mjs';
+import {createIraqiCatalogueSearch} from '../suhail-pricing/sources.mjs';
 import {D1Store} from '../aqsa-executor/d1-store.mjs';
 import {createOptInOpenAIClassifier} from '../aqsa-executor/openai-classifier.mjs';
 import {sha256} from '../aqsa-executor/crypto.mjs';
@@ -379,6 +381,8 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    return {tender_id:String(tenderId),company_id:company.id,company_key:company.factory_key,decision_id:authorization.decision_id,binding_hash:authorization.binding_hash,
     title:s(item.title,300)||'—',number:s(item.number,100),entity:s(item.entity,300),closing:s(item.close,40)};
   }},
+  pricingFactory:({auth})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,
+   searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null}),
   addonFactory:({auth,store,businessPorts})=>{
    const paid=env.SUHAIL_BRAIN_V2_ENABLED==='1'?createApprovedSuhailAI({env,store}):{provider:null,reasoner:null};
    return createSuhailV2Routes({

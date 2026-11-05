@@ -2,6 +2,22 @@
 // This module never trusts a browser role for authorization; every mutation is a
 // server callback that MUST re-authorize company + tender + expected version.
 const say=x=>x===null||x===undefined?'غير محسوم':String(x);
+const labels={missing:'غير مسعّر',piece:'قطعة',set:'سيت',low_confidence:'منخفضة',
+ insufficient_evidence:'الأدلة غير مكتملة',priced_pending_review:'بانتظار المراجعة',approved_for_internal_use:'معتمد داخلياً',
+ draft:'مسودة',indicative_only:'تقدير إرشادي',optimistic:'متفائل',likely:'مرجّح',conservative:'متحفّظ',
+ transport:'النقل',taxes:'الضرائب',other_obligations:'الالتزامات الأخرى',
+ boq_traceability_fields_missing:'بيانات البند أو موقع التنفيذ تحتاج إكمالاً',missing_price_decision:'لا يوجد سعر بند مدعوم بالأدلة',
+ missing_required_cost_category:'كلفة إضافية لازمة غير متوفرة',margin_not_authorized:'هامش الربح لم يُحدد للمراجعة',
+ synthetic_dataset_not_approvable:'المعاينة التجريبية لا تعتمد تلقائياً',
+ specification_mismatch_or_missing:'المواصفة مختلفة أو غير مكتملة',project_governorate_missing:'موقع التنفيذ غير محدد',
+ geography_mismatch:'موقع المصدر يحتاج احتساب النقل',unit_mismatch_or_unproven_conversion:'وحدة السعر لا تطابق وحدة البند',
+ no_matched_priced_evidence:'لا يوجد سعر مطابق للمواصفة',requires_source_review:'مصدر السعر يحتاج مراجعة',
+ incomplete_unknown_costs:'التقدير غير مكتمل بسبب كلف مجهولة',indicative_requires_human_review:'تقدير إرشادي يحتاج مراجعة',
+ queried:'تمت القراءة',fresh_cache:'قراءة محفوظة حديثة',timeout:'انتهت مهلة المصدر',source_unavailable:'المصدر غير متاح',
+ available:'متاح حسب المصدر',unknown:'التوفر غير مؤكد',unavailable:'غير متاح حسب المصدر',
+ source_unreviewed:'المصدر غير مراجع',different_spec:'المواصفة تحتاج مطابقة',single_source:'مصدر واحد',
+ source_not_authorized:'المصدر غير مفعّل',rate_limited:'توقف مؤقت لعدد الطلبات'};
+const label=x=>labels[x]??say(x);
 const UI_CSS=`
 .suhail-pricing{font-family:system-ui,sans-serif;direction:rtl;color:#182a38;background:#f6f9fc;padding:20px;border-radius:18px}
 .suhail-pricing h2{color:#15334c;margin:8px 0}.suhail-pricing .p6-hint{border-inline-start:4px solid #c69231;padding:10px;background:#fff7e4}
@@ -59,7 +75,7 @@ export function pricingViewModel(result){
  * - download({tender_id,format,expected_version}) -> {blob,filename}
  * Server validates session, owner permissions, source and immutable version.
  */
-export function mountPricingFeasibility({container,tenderId,enabled=false,api={},ownerView=false}={}){
+export function mountPricingFeasibility({container,tenderId,enabled=false,api={},ownerView=false,sourceSearchEnabled=false}={}){
   if(!container?.ownerDocument)throw Error('pricing_container_required');
   const doc=container.ownerDocument,frame=node(doc,'section',null,{className:'suhail-pricing'});
   const style=node(doc,'style',UI_CSS);
@@ -89,22 +105,46 @@ export function mountPricingFeasibility({container,tenderId,enabled=false,api={}
     const r=payload?.result;if(!r||r.tender_id!==tenderId)throw Error('invalid_tender_scope_response');
     version=r.version;const view=pricingViewModel(r);
     const summary=node(doc,'div',null,{className:'p6-grid'});
-    for(const [label,v] of [['المناقصة',r.tender_id],['النسخة',r.version],['حالة المراجعة',r.release_status],
+    for(const [label,v] of [['المناقصة',r.tender_id],['النسخة',payload.revision??r.version],['حالة المراجعة',labels[r.release_status]??r.release_status],
       ['التغطية',`${r.coverage.priced_lines}/${r.coverage.total_lines}`],
-      ['التكلفة المعلومة IQD',say(view.known_cost_iqd)],['النتيجة',view.completeness]]){
+      ['التكلفة المعلومة IQD',r.coverage.priced_lines===0?'لا توجد أسعار مقبولة':say(view.known_cost_iqd)],['النتيجة',view.completeness]]){
       add(summary,node(doc,'div',`${label}: ${v}`,{className:'p6-stat'}));
     }
     content.replaceChildren(summary);
-    if(view.synthetic)add(content,node(doc,'p','بيانات تجريبية فقط؛ لا تمثل أسعار السوق العراقي.',{className:'p6-bad'}));
+    if(view.synthetic)add(content,node(doc,'p','معاينة داخلية تجريبية؛ وجود بنود أو أسعار مرشحة لا يثبت اكتمال التسعير.',{className:'p6-bad'}));
+    const discoveryPanel=panel(doc,content,'البحث عن مصادر الأسعار');
+    add(discoveryPanel,node(doc,'p','المصدر المتاح حالياً يقرأ كتالوج متجر عراقي لبعض الترامل. السعر المنشور يحتاج مطابقة المواصفة والكمية والنقل، ولا يتحول تلقائياً إلى عرض مجهّز.'));
+    button(discoveryPanel,'ابحث عن أسعار بالمصادر المتاحة',async()=>{
+      await api.searchSources({tender_id:tenderId,expected_version:version});await refresh();
+    },!ownerView||!sourceSearchEnabled||typeof api.searchSources!=='function');
+    for(const [boq,search] of Object.entries(r.market_results_by_boq??{})){
+      const offers=search.observations??[];
+      if(!offers.length){add(discoveryPanel,node(doc,'p',boq+' — لا يوجد مرشح سعري من المصدر المتاح.'));continue;}
+      for(const offer of offers){
+        const card=node(doc,'div',null,{className:'p6-panel'});
+        add(card,node(doc,'strong',boq+' — '+say(offer.description)),node(doc,'p',
+          `${offer.amount} ${offer.currency} / ${label(offer.price_unit)} — ${label(offer.availability)}`));
+        add(card,node(doc,'p','وقت قراءة السعر: '+say(offer.observed_at)+'؛ تاريخ إصدار السعر غير مثبت.'));
+        add(card,node(doc,'p',offer.specification_match==='exact'?'وصف المصدر متطابق نصياً ويحتاج مراجعة مستقلة.':'المواصفة غير متطابقة أو غير مكتملة؛ السعر مرشح للمراجعة فقط.'));
+        if(offer.source_url){const a=node(doc,'a','افتح المصدر');a.href=offer.source_url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
+        discoveryPanel.append(card);
+      }
+    }
+    if(r.indicative_preview){
+      const hint=panel(doc,content,'نتيجة التقدير الإرشادي من البحث');
+      add(hint,node(doc,'p',label(r.indicative_preview.summary.status)));
+      table(doc,hint,[{key:'boq_id',label:'البند'},{key:'point_iqd',label:'تقدير سعر الوحدة IQD'},{key:'review_status',label:'الحالة'}],
+        Object.values(r.indicative_preview.item_estimates).map(x=>({...x,review_status:x.point_iqd===null?'لا يوجد سعر مطابق':'تقدير منخفض الثقة يحتاج مراجعة'})));
+    }
     const riskPanel=panel(doc,content,'التنبيهات والأدلة الناقصة');
     if(!r.risks?.length)add(riskPanel,node(doc,'p','لا توجد تنبيهات مسجلة في هذا الإصدار.'));
-    else for(const risk of r.risks)add(riskPanel,node(doc,'p',`${risk.code} · ${risk.boq_id??risk.category??''}`,{className:'p6-bad'}));
+    else for(const risk of r.risks)add(riskPanel,node(doc,'p',`${label(risk.code)} · ${label(risk.boq_id??risk.category??'')}`,{className:'p6-bad'}));
     const linePanel=panel(doc,content,'بنود جدول الكميات');
     table(doc,linePanel,[{key:'boq_id',label:'البند'},{key:'original_description',label:'الوصف'},
       {key:'quantity',label:'الكمية'},{key:'unit',label:'الوحدة'},
       {key:'confidence_level',label:'الثقة'},{key:'selected_evidence_ids',label:'الأدلة المختارة'},
       {key:'line_point_iqd',label:'الكلفة المرجحة IQD'},{key:'status',label:'الحالة'}],
-      r.lines.map(x=>({...x,selected_evidence_ids:x.selected_evidence_ids.join('، ')})));
+      r.lines.map(x=>({...x,unit:label(x.unit),confidence_level:label(x.confidence_level),status:label(x.status),selected_evidence_ids:x.selected_evidence_ids.join('، ')})));
     const evidencePanel=panel(doc,content,'المصادر والمطابقة (تعديل يتطلب صلاحية المالك على الخادم)');
     const candidates=payload.candidates_by_boq??{};
     for(const line of r.lines){
@@ -123,7 +163,7 @@ export function mountPricingFeasibility({container,tenderId,enabled=false,api={}
         await api.selectEvidence({tender_id:tenderId,boq_id:line.boq_id,
           evidence_ids:[select.value],expected_version:version});
         await refresh();
-      },!ownerView||!enabled);
+      },!ownerView||!enabled||!(candidates[line.boq_id]?.length));
       evidencePanel.append(wrap);
     }
     const scenarioPanel=panel(doc,content,'السيناريوهات الثلاثة (حسابات لا تمثل عرضاً رسمياً)');
@@ -131,7 +171,7 @@ export function mountPricingFeasibility({container,tenderId,enabled=false,api={}
       {key:'cost_iqd',label:'التكلفة IQD'},{key:'bid_iqd',label:'سعر البيع الحسابي IQD'},
       {key:'profit_iqd',label:'الربح الحسابي IQD'},
       {key:'actual_margin_on_sale_percent',label:'الهامش على البيع %'},
-      {key:'actual_markup_on_cost_percent',label:'الزيادة على التكلفة %'}],r.bid_scenarios);
+      {key:'actual_markup_on_cost_percent',label:'الزيادة على التكلفة %'}],r.bid_scenarios.map(s=>({...s,scenario:label(s.scenario),status:label(s.status)})));
     const control=panel(doc,content,'المراجعة والتصدير الداخلي');
     const reason=node(doc,'input');reason.type='text';reason.placeholder='سبب الموافقة/الإرجاع';
     reason.maxLength=800;reason.setAttribute('aria-label','سبب قرار المالك');

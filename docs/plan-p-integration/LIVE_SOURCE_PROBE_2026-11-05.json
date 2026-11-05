@@ -1,0 +1,1224 @@
+{
+  "summary": {
+    "test": "actual public source API + nine actual BOQ rows + server computation + local D1-compatible storage",
+    "production_data_used": false,
+    "revision": 3,
+    "source_candidates": [
+      {
+        "boq_id": "LMD-6",
+        "amount": "8000",
+        "currency": "IQD",
+        "price_unit": "piece",
+        "source_url": "https://almadarelectric.com/shop/0200760/",
+        "vendor_description": "تيرمنل اصلي 150 ملم  رقبة طويلة شكلين",
+        "specification_match": "mismatch",
+        "observed_at": "2026-11-05T11:09:27.391Z"
+      },
+      {
+        "boq_id": "LMD-7",
+        "amount": "1500",
+        "currency": "IQD",
+        "price_unit": "piece",
+        "source_url": "https://almadarelectric.com/shop/021093/",
+        "vendor_description": "تيرمنل عادي 95 ملم",
+        "specification_match": "mismatch",
+        "observed_at": "2026-11-05T11:09:27.391Z"
+      }
+    ],
+    "indicative_coverage": {
+      "priced_lines": 0,
+      "total_lines": 9,
+      "missing": [
+        "LMD-1",
+        "LMD-2",
+        "LMD-3",
+        "LMD-4",
+        "LMD-5",
+        "LMD-6",
+        "LMD-7",
+        "LMD-8",
+        "LMD-9",
+        "cost:transport",
+        "cost:taxes",
+        "cost:other_obligations"
+      ]
+    },
+    "can_submit": false,
+    "official_document_allowed": false
+  },
+  "result": {
+    "tender_id": "LMD17-2026",
+    "version": "P-355328e0-5d6d-465a-8980-3e81fddb08a6",
+    "as_of": "2026-11-05",
+    "currency": "IQD",
+    "lines": [
+      {
+        "boq_id": "LMD-1",
+        "original_description": "معدات ربط ألمنيوم - ألمنيوم",
+        "normalized_description": "معدات ربط ألمنيوم - ألمنيوم",
+        "spec": "معدات ربط ألمنيوم - ألمنيوم",
+        "brand": null,
+        "model": null,
+        "size": null,
+        "unit": "piece",
+        "quantity": "166000",
+        "evidence_page": 37,
+        "governorate": null,
+        "scope_type": "supply",
+        "class": "electrical",
+        "selected_evidence_ids": [],
+        "confidence_level": "missing",
+        "unit_price_low_iqd": null,
+        "unit_price_point_iqd": null,
+        "unit_price_high_iqd": null,
+        "quantity_in_price_unit": null,
+        "line_low_iqd": null,
+        "line_point_iqd": null,
+        "line_high_iqd": null,
+        "status": "missing"
+      },
+      {
+        "boq_id": "LMD-2",
+        "original_description": "معدات ربط ألمنيوم - نحاس",
+        "normalized_description": "معدات ربط ألمنيوم - نحاس",
+        "spec": "معدات ربط ألمنيوم - نحاس",
+        "brand": null,
+        "model": null,
+        "size": null,
+        "unit": "piece",
+        "quantity": "109000",
+        "evidence_page": 37,
+        "governorate": null,
+        "scope_type": "supply",
+        "class": "electrical",
+        "selected_evidence_ids": [],
+        "confidence_level": "missing",
+        "unit_price_low_iqd": null,
+        "unit_price_point_iqd": null,
+        "unit_price_high_iqd": null,
+        "quantity_in_price_unit": null,
+        "line_low_iqd": null,
+        "line_point_iqd": null,
+        "line_high_iqd": null,
+        "status": "missing"
+      },
+      {
+        "boq_id": "LMD-3",
+        "original_description": "المنت فيوز 40 أمبير",
+        "normalized_description": "المنت فيوز 40 أمبير",
+        "spec": "المنت فيوز 40 أمبير",
+        "brand": null,
+        "model": null,
+        "size": null,
+        "unit": "set",
+        "quantity": "40000",
+        "evidence_page": 37,
+        "governorate": null,
+        "scope_type": "supply",
+        "class": "electrical",
+        "selected_evidence_ids": [],
+        "confidence_level": "missing",
+        "unit_price_low_iqd": null,
+        "unit_price_point_iqd": null,
+        "unit_price_high_iqd": null,
+        "quantity_in_price_unit": null,
+        "line_low_iqd": null,
+        "line_point_iqd": null,
+        "line_high_iqd": null,
+        "status": "missing"
+      },
+      {
+        "boq_id": "LMD-4",
+        "original_description": "المنت فيوز 20 أمبير",
+        "normalized_description": "المنت فيوز 20 أمبير",
+        "spec": "المنت فيوز 20 أمبير",
+        "brand": null,
+        "model": null,
+        "size": null,
+        "unit": "set",
+        "quantity": "30000",
+        "evidence_page": 37,
+        "governorate": null,
+        "scope_type": "supply",
+        "class": "electrical",
+        "selected_evidence_ids": [],
+        "confidence_level": "missing",
+        "unit_price_low_iqd": null,
+        "unit_price_point_iqd": null,
+        "unit_price_high_iqd": null,
+        "quantity_in_price_unit": null,
+        "line_low_iqd": null,
+        "line_point_iqd": null,
+        "line_high_iqd": null,
+        "status": "missing"
+      },
+      {
+        "boq_id": "LMD-5",
+        "original_description": "المنت فيوز 15 أمبير",
+        "normalized_description": "المنت فيوز 15 أمبير",
+        "spec": "المنت فيوز 15 أمبير",
+        "brand": null,
+        "model": null,
+        "size": null,
+        "unit": "set",
+        "quantity": "10000",
+        "evidence_page": 37,
+        "governorate": null,
+        "scope_type": "supply",
+        "class": "electrical",
+        "selected_evidence_ids": [],
+        "confidence_level": "missing",
+        "unit_price_low_iqd": null,
+        "unit_price_point_iqd": null,
+        "unit_price_high_iqd": null,
+        "quantity_in_price_unit": null,
+        "line_low_iqd": null,
+        "line_point_iqd": null,
+        "line_high_iqd": null,
+        "status": "missing"
+      },
+      {
+        "boq_id": "LMD-6",
+        "original_description": "ثمبل نهاية نحاسي 150 ملم²",
+        "normalized_description": "ثمبل نهاية نحاسي 150 ملم2",
+        "spec": "ثمبل نهاية نحاسي 150 ملم²",
+        "brand": null,
+        "model": null,
+        "size": null,
+        "unit": "piece",
+        "quantity": "156500",
+        "evidence_page": 37,
+        "governorate": null,
+        "scope_type": "supply",
+        "class": "electrical",
+        "selected_evidence_ids": [],
+        "confidence_level": "missing",
+        "unit_price_low_iqd": null,
+        "unit_price_point_iqd": null,
+        "unit_price_high_iqd": null,
+        "quantity_in_price_unit": null,
+        "line_low_iqd": null,
+        "line_point_iqd": null,
+        "line_high_iqd": null,
+        "status": "missing"
+      },
+      {
+        "boq_id": "LMD-7",
+        "original_description": "ثمبل نهاية نحاسي 95 ملم²",
+        "normalized_description": "ثمبل نهاية نحاسي 95 ملم2",
+        "spec": "ثمبل نهاية نحاسي 95 ملم²",
+        "brand": null,
+        "model": null,
+        "size": null,
+        "unit": "piece",
+        "quantity": "179750",
+        "evidence_page": 37,
+        "governorate": null,
+        "scope_type": "supply",
+        "class": "electrical",
+        "selected_evidence_ids": [],
+        "confidence_level": "missing",
+        "unit_price_low_iqd": null,
+        "unit_price_point_iqd": null,
+        "unit_price_high_iqd": null,
+        "quantity_in_price_unit": null,
+        "line_low_iqd": null,
+        "line_point_iqd": null,
+        "line_high_iqd": null,
+        "status": "missing"
+      },
+      {
+        "boq_id": "LMD-8",
+        "original_description": "معدات ربط MK",
+        "normalized_description": "معدات ربط MK",
+        "spec": "معدات ربط MK",
+        "brand": null,
+        "model": null,
+        "size": null,
+        "unit": "piece",
+        "quantity": "24600",
+        "evidence_page": 37,
+        "governorate": null,
+        "scope_type": "supply",
+        "class": "electrical",
+        "selected_evidence_ids": [],
+        "confidence_level": "missing",
+        "unit_price_low_iqd": null,
+        "unit_price_point_iqd": null,
+        "unit_price_high_iqd": null,
+        "quantity_in_price_unit": null,
+        "line_low_iqd": null,
+        "line_point_iqd": null,
+        "line_high_iqd": null,
+        "status": "missing"
+      },
+      {
+        "boq_id": "LMD-9",
+        "original_description": "كف محولة 400 K.V.A.",
+        "normalized_description": "كف محولة 400 K.V.A.",
+        "spec": "كف محولة 400 K.V.A.",
+        "brand": null,
+        "model": null,
+        "size": null,
+        "unit": "piece",
+        "quantity": "2700",
+        "evidence_page": 37,
+        "governorate": null,
+        "scope_type": "supply",
+        "class": "electrical",
+        "selected_evidence_ids": [],
+        "confidence_level": "missing",
+        "unit_price_low_iqd": null,
+        "unit_price_point_iqd": null,
+        "unit_price_high_iqd": null,
+        "quantity_in_price_unit": null,
+        "line_low_iqd": null,
+        "line_point_iqd": null,
+        "line_high_iqd": null,
+        "status": "missing"
+      }
+    ],
+    "additional_costs": [],
+    "coverage": {
+      "priced_lines": 0,
+      "total_lines": 9,
+      "priced_cost_categories": 0,
+      "required_cost_categories": 3
+    },
+    "known_cost_iqd": "0",
+    "unknown_items": [
+      "LMD-1",
+      "LMD-2",
+      "LMD-3",
+      "LMD-4",
+      "LMD-5",
+      "LMD-6",
+      "LMD-7",
+      "LMD-8",
+      "LMD-9",
+      "transport",
+      "taxes",
+      "other_obligations"
+    ],
+    "total_low_iqd": null,
+    "total_point_iqd": null,
+    "total_high_iqd": null,
+    "margin_assumption": null,
+    "bid_scenarios": [
+      {
+        "scenario": "optimistic",
+        "status": "insufficient_evidence",
+        "cost_iqd": null,
+        "bid_iqd": null,
+        "profit_iqd": null,
+        "actual_margin_on_sale_percent": null,
+        "actual_markup_on_cost_percent": null
+      },
+      {
+        "scenario": "likely",
+        "status": "insufficient_evidence",
+        "cost_iqd": null,
+        "bid_iqd": null,
+        "profit_iqd": null,
+        "actual_margin_on_sale_percent": null,
+        "actual_markup_on_cost_percent": null
+      },
+      {
+        "scenario": "conservative",
+        "status": "insufficient_evidence",
+        "cost_iqd": null,
+        "bid_iqd": null,
+        "profit_iqd": null,
+        "actual_margin_on_sale_percent": null,
+        "actual_markup_on_cost_percent": null
+      }
+    ],
+    "risks": [
+      {
+        "code": "boq_traceability_fields_missing",
+        "boq_id": "LMD-1",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_price_decision",
+        "boq_id": "LMD-1",
+        "severity": "blocking"
+      },
+      {
+        "code": "boq_traceability_fields_missing",
+        "boq_id": "LMD-2",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_price_decision",
+        "boq_id": "LMD-2",
+        "severity": "blocking"
+      },
+      {
+        "code": "boq_traceability_fields_missing",
+        "boq_id": "LMD-3",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_price_decision",
+        "boq_id": "LMD-3",
+        "severity": "blocking"
+      },
+      {
+        "code": "boq_traceability_fields_missing",
+        "boq_id": "LMD-4",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_price_decision",
+        "boq_id": "LMD-4",
+        "severity": "blocking"
+      },
+      {
+        "code": "boq_traceability_fields_missing",
+        "boq_id": "LMD-5",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_price_decision",
+        "boq_id": "LMD-5",
+        "severity": "blocking"
+      },
+      {
+        "code": "boq_traceability_fields_missing",
+        "boq_id": "LMD-6",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_price_decision",
+        "boq_id": "LMD-6",
+        "severity": "blocking"
+      },
+      {
+        "code": "boq_traceability_fields_missing",
+        "boq_id": "LMD-7",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_price_decision",
+        "boq_id": "LMD-7",
+        "severity": "blocking"
+      },
+      {
+        "code": "boq_traceability_fields_missing",
+        "boq_id": "LMD-8",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_price_decision",
+        "boq_id": "LMD-8",
+        "severity": "blocking"
+      },
+      {
+        "code": "boq_traceability_fields_missing",
+        "boq_id": "LMD-9",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_price_decision",
+        "boq_id": "LMD-9",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_required_cost_category",
+        "category": "transport",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_required_cost_category",
+        "category": "taxes",
+        "severity": "blocking"
+      },
+      {
+        "code": "missing_required_cost_category",
+        "category": "other_obligations",
+        "severity": "blocking"
+      },
+      {
+        "code": "margin_not_authorized",
+        "severity": "blocking"
+      },
+      {
+        "code": "synthetic_dataset_not_approvable",
+        "severity": "blocking"
+      }
+    ],
+    "audit": [
+      {
+        "step": "boq_line",
+        "boq_id": "LMD-1",
+        "price_evidence_ids": [],
+        "quantity": "166000",
+        "quantity_in_price_unit": null,
+        "computed_iqd": null
+      },
+      {
+        "step": "boq_line",
+        "boq_id": "LMD-2",
+        "price_evidence_ids": [],
+        "quantity": "109000",
+        "quantity_in_price_unit": null,
+        "computed_iqd": null
+      },
+      {
+        "step": "boq_line",
+        "boq_id": "LMD-3",
+        "price_evidence_ids": [],
+        "quantity": "40000",
+        "quantity_in_price_unit": null,
+        "computed_iqd": null
+      },
+      {
+        "step": "boq_line",
+        "boq_id": "LMD-4",
+        "price_evidence_ids": [],
+        "quantity": "30000",
+        "quantity_in_price_unit": null,
+        "computed_iqd": null
+      },
+      {
+        "step": "boq_line",
+        "boq_id": "LMD-5",
+        "price_evidence_ids": [],
+        "quantity": "10000",
+        "quantity_in_price_unit": null,
+        "computed_iqd": null
+      },
+      {
+        "step": "boq_line",
+        "boq_id": "LMD-6",
+        "price_evidence_ids": [],
+        "quantity": "156500",
+        "quantity_in_price_unit": null,
+        "computed_iqd": null
+      },
+      {
+        "step": "boq_line",
+        "boq_id": "LMD-7",
+        "price_evidence_ids": [],
+        "quantity": "179750",
+        "quantity_in_price_unit": null,
+        "computed_iqd": null
+      },
+      {
+        "step": "boq_line",
+        "boq_id": "LMD-8",
+        "price_evidence_ids": [],
+        "quantity": "24600",
+        "quantity_in_price_unit": null,
+        "computed_iqd": null
+      },
+      {
+        "step": "boq_line",
+        "boq_id": "LMD-9",
+        "price_evidence_ids": [],
+        "quantity": "2700",
+        "quantity_in_price_unit": null,
+        "computed_iqd": null
+      },
+      {
+        "step": "policy",
+        "version": "WEB-v1",
+        "source_id": "INTERNAL-DEFAULT",
+        "margin_authority_id": null
+      }
+    ],
+    "synthetic": true,
+    "release_status": "insufficient_evidence",
+    "can_submit": false,
+    "official_document_allowed": false,
+    "review_history": [],
+    "indicative_preview": {
+      "kind": "suhail_indicative_tender_draft",
+      "status": "incomplete_unknown_costs",
+      "source_summary": [
+        {
+          "boq_id": "LMD-1",
+          "source_calls": [
+            {
+              "source_id": "ALMADAR-PUBLIC-STORE",
+              "region": "iraq",
+              "call_status": "not_supported",
+              "observations": 0
+            }
+          ],
+          "matched_evidence": 0,
+          "rejected_evidence": 0
+        },
+        {
+          "boq_id": "LMD-2",
+          "source_calls": [
+            {
+              "source_id": "ALMADAR-PUBLIC-STORE",
+              "region": "iraq",
+              "call_status": "not_supported",
+              "observations": 0
+            }
+          ],
+          "matched_evidence": 0,
+          "rejected_evidence": 0
+        },
+        {
+          "boq_id": "LMD-3",
+          "source_calls": [
+            {
+              "source_id": "ALMADAR-PUBLIC-STORE",
+              "region": "iraq",
+              "call_status": "not_supported",
+              "observations": 0
+            }
+          ],
+          "matched_evidence": 0,
+          "rejected_evidence": 0
+        },
+        {
+          "boq_id": "LMD-4",
+          "source_calls": [
+            {
+              "source_id": "ALMADAR-PUBLIC-STORE",
+              "region": "iraq",
+              "call_status": "not_supported",
+              "observations": 0
+            }
+          ],
+          "matched_evidence": 0,
+          "rejected_evidence": 0
+        },
+        {
+          "boq_id": "LMD-5",
+          "source_calls": [
+            {
+              "source_id": "ALMADAR-PUBLIC-STORE",
+              "region": "iraq",
+              "call_status": "not_supported",
+              "observations": 0
+            }
+          ],
+          "matched_evidence": 0,
+          "rejected_evidence": 0
+        },
+        {
+          "boq_id": "LMD-6",
+          "source_calls": [
+            {
+              "source_id": "ALMADAR-PUBLIC-STORE",
+              "region": "iraq",
+              "call_status": "queried",
+              "observations": 1
+            }
+          ],
+          "matched_evidence": 0,
+          "rejected_evidence": 1
+        },
+        {
+          "boq_id": "LMD-7",
+          "source_calls": [
+            {
+              "source_id": "ALMADAR-PUBLIC-STORE",
+              "region": "iraq",
+              "call_status": "queried",
+              "observations": 1
+            }
+          ],
+          "matched_evidence": 0,
+          "rejected_evidence": 1
+        },
+        {
+          "boq_id": "LMD-8",
+          "source_calls": [
+            {
+              "source_id": "ALMADAR-PUBLIC-STORE",
+              "region": "iraq",
+              "call_status": "not_supported",
+              "observations": 0
+            }
+          ],
+          "matched_evidence": 0,
+          "rejected_evidence": 0
+        },
+        {
+          "boq_id": "LMD-9",
+          "source_calls": [
+            {
+              "source_id": "ALMADAR-PUBLIC-STORE",
+              "region": "iraq",
+              "call_status": "not_supported",
+              "observations": 0
+            }
+          ],
+          "matched_evidence": 0,
+          "rejected_evidence": 0
+        }
+      ],
+      "item_estimates": {
+        "LMD-1": {
+          "kind": "suhail_indicative_unit_price",
+          "boq_id": "LMD-1",
+          "price_unit": "piece",
+          "low_iqd": null,
+          "point_iqd": null,
+          "high_iqd": null,
+          "confidence_level": "missing",
+          "review_status": "insufficient_evidence",
+          "range_basis": "observed_quote_spread_only",
+          "evidence": [],
+          "rejected_observations": [],
+          "reason_codes": [
+            "no_matched_priced_evidence"
+          ],
+          "missing_costs": [],
+          "can_approve": false,
+          "can_submit": false
+        },
+        "LMD-2": {
+          "kind": "suhail_indicative_unit_price",
+          "boq_id": "LMD-2",
+          "price_unit": "piece",
+          "low_iqd": null,
+          "point_iqd": null,
+          "high_iqd": null,
+          "confidence_level": "missing",
+          "review_status": "insufficient_evidence",
+          "range_basis": "observed_quote_spread_only",
+          "evidence": [],
+          "rejected_observations": [],
+          "reason_codes": [
+            "no_matched_priced_evidence"
+          ],
+          "missing_costs": [],
+          "can_approve": false,
+          "can_submit": false
+        },
+        "LMD-3": {
+          "kind": "suhail_indicative_unit_price",
+          "boq_id": "LMD-3",
+          "price_unit": "set",
+          "low_iqd": null,
+          "point_iqd": null,
+          "high_iqd": null,
+          "confidence_level": "missing",
+          "review_status": "insufficient_evidence",
+          "range_basis": "observed_quote_spread_only",
+          "evidence": [],
+          "rejected_observations": [],
+          "reason_codes": [
+            "no_matched_priced_evidence"
+          ],
+          "missing_costs": [],
+          "can_approve": false,
+          "can_submit": false
+        },
+        "LMD-4": {
+          "kind": "suhail_indicative_unit_price",
+          "boq_id": "LMD-4",
+          "price_unit": "set",
+          "low_iqd": null,
+          "point_iqd": null,
+          "high_iqd": null,
+          "confidence_level": "missing",
+          "review_status": "insufficient_evidence",
+          "range_basis": "observed_quote_spread_only",
+          "evidence": [],
+          "rejected_observations": [],
+          "reason_codes": [
+            "no_matched_priced_evidence"
+          ],
+          "missing_costs": [],
+          "can_approve": false,
+          "can_submit": false
+        },
+        "LMD-5": {
+          "kind": "suhail_indicative_unit_price",
+          "boq_id": "LMD-5",
+          "price_unit": "set",
+          "low_iqd": null,
+          "point_iqd": null,
+          "high_iqd": null,
+          "confidence_level": "missing",
+          "review_status": "insufficient_evidence",
+          "range_basis": "observed_quote_spread_only",
+          "evidence": [],
+          "rejected_observations": [],
+          "reason_codes": [
+            "no_matched_priced_evidence"
+          ],
+          "missing_costs": [],
+          "can_approve": false,
+          "can_submit": false
+        },
+        "LMD-6": {
+          "kind": "suhail_indicative_unit_price",
+          "boq_id": "LMD-6",
+          "price_unit": "piece",
+          "low_iqd": null,
+          "point_iqd": null,
+          "high_iqd": null,
+          "confidence_level": "missing",
+          "review_status": "insufficient_evidence",
+          "range_basis": "observed_quote_spread_only",
+          "evidence": [],
+          "rejected_observations": [
+            {
+              "id": "ALMADAR-200760",
+              "reason_codes": [
+                "specification_mismatch_or_missing",
+                "project_governorate_missing"
+              ]
+            }
+          ],
+          "reason_codes": [
+            "no_matched_priced_evidence",
+            "specification_mismatch_or_missing",
+            "project_governorate_missing"
+          ],
+          "missing_costs": [],
+          "can_approve": false,
+          "can_submit": false
+        },
+        "LMD-7": {
+          "kind": "suhail_indicative_unit_price",
+          "boq_id": "LMD-7",
+          "price_unit": "piece",
+          "low_iqd": null,
+          "point_iqd": null,
+          "high_iqd": null,
+          "confidence_level": "missing",
+          "review_status": "insufficient_evidence",
+          "range_basis": "observed_quote_spread_only",
+          "evidence": [],
+          "rejected_observations": [
+            {
+              "id": "ALMADAR-21093",
+              "reason_codes": [
+                "specification_mismatch_or_missing",
+                "project_governorate_missing"
+              ]
+            }
+          ],
+          "reason_codes": [
+            "no_matched_priced_evidence",
+            "specification_mismatch_or_missing",
+            "project_governorate_missing"
+          ],
+          "missing_costs": [],
+          "can_approve": false,
+          "can_submit": false
+        },
+        "LMD-8": {
+          "kind": "suhail_indicative_unit_price",
+          "boq_id": "LMD-8",
+          "price_unit": "piece",
+          "low_iqd": null,
+          "point_iqd": null,
+          "high_iqd": null,
+          "confidence_level": "missing",
+          "review_status": "insufficient_evidence",
+          "range_basis": "observed_quote_spread_only",
+          "evidence": [],
+          "rejected_observations": [],
+          "reason_codes": [
+            "no_matched_priced_evidence"
+          ],
+          "missing_costs": [],
+          "can_approve": false,
+          "can_submit": false
+        },
+        "LMD-9": {
+          "kind": "suhail_indicative_unit_price",
+          "boq_id": "LMD-9",
+          "price_unit": "piece",
+          "low_iqd": null,
+          "point_iqd": null,
+          "high_iqd": null,
+          "confidence_level": "missing",
+          "review_status": "insufficient_evidence",
+          "range_basis": "observed_quote_spread_only",
+          "evidence": [],
+          "rejected_observations": [],
+          "reason_codes": [
+            "no_matched_priced_evidence"
+          ],
+          "missing_costs": [],
+          "can_approve": false,
+          "can_submit": false
+        }
+      },
+      "summary": {
+        "kind": "suhail_indicative_tender_preview",
+        "status": "incomplete_unknown_costs",
+        "currency": "IQD",
+        "can_approve": false,
+        "can_submit": false,
+        "official_document_allowed": false,
+        "coverage": {
+          "priced_lines": 0,
+          "total_lines": 9,
+          "missing": [
+            "LMD-1",
+            "LMD-2",
+            "LMD-3",
+            "LMD-4",
+            "LMD-5",
+            "LMD-6",
+            "LMD-7",
+            "LMD-8",
+            "LMD-9",
+            "cost:transport",
+            "cost:taxes",
+            "cost:other_obligations"
+          ]
+        },
+        "rows": [
+          {
+            "boq_id": "LMD-1",
+            "status": "missing",
+            "cost_iqd": null
+          },
+          {
+            "boq_id": "LMD-2",
+            "status": "missing",
+            "cost_iqd": null
+          },
+          {
+            "boq_id": "LMD-3",
+            "status": "missing",
+            "cost_iqd": null
+          },
+          {
+            "boq_id": "LMD-4",
+            "status": "missing",
+            "cost_iqd": null
+          },
+          {
+            "boq_id": "LMD-5",
+            "status": "missing",
+            "cost_iqd": null
+          },
+          {
+            "boq_id": "LMD-6",
+            "status": "missing",
+            "cost_iqd": null
+          },
+          {
+            "boq_id": "LMD-7",
+            "status": "missing",
+            "cost_iqd": null
+          },
+          {
+            "boq_id": "LMD-8",
+            "status": "missing",
+            "cost_iqd": null
+          },
+          {
+            "boq_id": "LMD-9",
+            "status": "missing",
+            "cost_iqd": null
+          }
+        ],
+        "reason_codes": [
+          "incomplete_tender_costs",
+          "margin_assumption_missing"
+        ],
+        "scenarios": [
+          {
+            "scenario": "optimistic",
+            "cost_iqd": null,
+            "bid_iqd": null,
+            "profit_iqd": null
+          },
+          {
+            "scenario": "likely",
+            "cost_iqd": null,
+            "bid_iqd": null,
+            "profit_iqd": null
+          },
+          {
+            "scenario": "conservative",
+            "cost_iqd": null,
+            "bid_iqd": null,
+            "profit_iqd": null
+          }
+        ],
+        "known_subtotal_iqd": "0",
+        "observed_spread_is_not_uncertainty_band": true
+      },
+      "approval_status": "never_automatically_approved",
+      "can_submit": false
+    },
+    "market_results_by_boq": {
+      "LMD-1": {
+        "kind": "suhail_price_search_result",
+        "boq_id": "LMD-1",
+        "tender_id": "LMD17-2026",
+        "generated_at": "2026-11-05T11:09:27.391Z",
+        "status": "draft",
+        "observations": [],
+        "sources": [
+          {
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "region": "iraq",
+            "call_status": "not_supported",
+            "observations": 0
+          }
+        ],
+        "evidence_status": "insufficient_evidence",
+        "real_market_verified": false,
+        "live_network_connectors_queried": 0,
+        "price_decision": null
+      },
+      "LMD-2": {
+        "kind": "suhail_price_search_result",
+        "boq_id": "LMD-2",
+        "tender_id": "LMD17-2026",
+        "generated_at": "2026-11-05T11:09:27.391Z",
+        "status": "draft",
+        "observations": [],
+        "sources": [
+          {
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "region": "iraq",
+            "call_status": "not_supported",
+            "observations": 0
+          }
+        ],
+        "evidence_status": "insufficient_evidence",
+        "real_market_verified": false,
+        "live_network_connectors_queried": 0,
+        "price_decision": null
+      },
+      "LMD-3": {
+        "kind": "suhail_price_search_result",
+        "boq_id": "LMD-3",
+        "tender_id": "LMD17-2026",
+        "generated_at": "2026-11-05T11:09:27.391Z",
+        "status": "draft",
+        "observations": [],
+        "sources": [
+          {
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "region": "iraq",
+            "call_status": "not_supported",
+            "observations": 0
+          }
+        ],
+        "evidence_status": "insufficient_evidence",
+        "real_market_verified": false,
+        "live_network_connectors_queried": 0,
+        "price_decision": null
+      },
+      "LMD-4": {
+        "kind": "suhail_price_search_result",
+        "boq_id": "LMD-4",
+        "tender_id": "LMD17-2026",
+        "generated_at": "2026-11-05T11:09:27.391Z",
+        "status": "draft",
+        "observations": [],
+        "sources": [
+          {
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "region": "iraq",
+            "call_status": "not_supported",
+            "observations": 0
+          }
+        ],
+        "evidence_status": "insufficient_evidence",
+        "real_market_verified": false,
+        "live_network_connectors_queried": 0,
+        "price_decision": null
+      },
+      "LMD-5": {
+        "kind": "suhail_price_search_result",
+        "boq_id": "LMD-5",
+        "tender_id": "LMD17-2026",
+        "generated_at": "2026-11-05T11:09:27.391Z",
+        "status": "draft",
+        "observations": [],
+        "sources": [
+          {
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "region": "iraq",
+            "call_status": "not_supported",
+            "observations": 0
+          }
+        ],
+        "evidence_status": "insufficient_evidence",
+        "real_market_verified": false,
+        "live_network_connectors_queried": 0,
+        "price_decision": null
+      },
+      "LMD-6": {
+        "kind": "suhail_price_search_result",
+        "boq_id": "LMD-6",
+        "tender_id": "LMD17-2026",
+        "generated_at": "2026-11-05T11:09:27.391Z",
+        "status": "draft",
+        "order": "iraq_then_international",
+        "observations": [
+          {
+            "id": "ALMADAR-200760",
+            "boq_id_or_catalog_id": "LMD-6",
+            "amount": "8000",
+            "currency": "IQD",
+            "price_unit": "piece",
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "price_kind": "supply",
+            "geography": "كربلاء",
+            "observed_at": "2026-11-05T11:09:27.391Z",
+            "reviewed_at": null,
+            "specification_match": "mismatch",
+            "condition_flags": [
+              "source_unreviewed",
+              "different_spec",
+              "governorate_unknown"
+            ],
+            "is_estimate": false,
+            "status": "draft",
+            "version": "2026-11-05T11:09:27.391Z",
+            "match_details": {
+              "match": "mismatch",
+              "differences": [
+                "spec"
+              ],
+              "unknown": []
+            },
+            "source_url": "https://almadarelectric.com/shop/0200760/",
+            "description": "تيرمنل اصلي 150 ملم  رقبة طويلة شكلين",
+            "source_class": "electrical",
+            "source_scope_type": "supply",
+            "source_spec": "تيرمنل اصلي 150 ملم  رقبة طويلة شكلين",
+            "source_brand": null,
+            "source_model": null,
+            "source_size": null,
+            "quote_basis": null,
+            "offer_type": "catalog_price",
+            "availability": "available",
+            "source_region": "iraq",
+            "source_synthetic": false,
+            "comparable_for_review": false
+          }
+        ],
+        "sources": [
+          {
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "region": "iraq",
+            "call_status": "queried",
+            "observations": 1
+          }
+        ],
+        "evidence_status": "insufficient_evidence",
+        "real_market_verified": false,
+        "live_network_connectors_queried": 1,
+        "price_decision": null
+      },
+      "LMD-7": {
+        "kind": "suhail_price_search_result",
+        "boq_id": "LMD-7",
+        "tender_id": "LMD17-2026",
+        "generated_at": "2026-11-05T11:09:27.391Z",
+        "status": "draft",
+        "order": "iraq_then_international",
+        "observations": [
+          {
+            "id": "ALMADAR-21093",
+            "boq_id_or_catalog_id": "LMD-7",
+            "amount": "1500",
+            "currency": "IQD",
+            "price_unit": "piece",
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "price_kind": "supply",
+            "geography": "كربلاء",
+            "observed_at": "2026-11-05T11:09:27.391Z",
+            "reviewed_at": null,
+            "specification_match": "mismatch",
+            "condition_flags": [
+              "source_unreviewed",
+              "different_spec",
+              "governorate_unknown"
+            ],
+            "is_estimate": false,
+            "status": "draft",
+            "version": "2026-11-05T11:09:27.391Z",
+            "match_details": {
+              "match": "mismatch",
+              "differences": [
+                "spec"
+              ],
+              "unknown": []
+            },
+            "source_url": "https://almadarelectric.com/shop/021093/",
+            "description": "تيرمنل عادي 95 ملم",
+            "source_class": "electrical",
+            "source_scope_type": "supply",
+            "source_spec": "تيرمنل عادي 95 ملم",
+            "source_brand": null,
+            "source_model": null,
+            "source_size": null,
+            "quote_basis": null,
+            "offer_type": "catalog_price",
+            "availability": "available",
+            "source_region": "iraq",
+            "source_synthetic": false,
+            "comparable_for_review": false
+          }
+        ],
+        "sources": [
+          {
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "region": "iraq",
+            "call_status": "queried",
+            "observations": 1
+          }
+        ],
+        "evidence_status": "insufficient_evidence",
+        "real_market_verified": false,
+        "live_network_connectors_queried": 1,
+        "price_decision": null
+      },
+      "LMD-8": {
+        "kind": "suhail_price_search_result",
+        "boq_id": "LMD-8",
+        "tender_id": "LMD17-2026",
+        "generated_at": "2026-11-05T11:09:27.391Z",
+        "status": "draft",
+        "observations": [],
+        "sources": [
+          {
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "region": "iraq",
+            "call_status": "not_supported",
+            "observations": 0
+          }
+        ],
+        "evidence_status": "insufficient_evidence",
+        "real_market_verified": false,
+        "live_network_connectors_queried": 0,
+        "price_decision": null
+      },
+      "LMD-9": {
+        "kind": "suhail_price_search_result",
+        "boq_id": "LMD-9",
+        "tender_id": "LMD17-2026",
+        "generated_at": "2026-11-05T11:09:27.391Z",
+        "status": "draft",
+        "observations": [],
+        "sources": [
+          {
+            "source_id": "ALMADAR-PUBLIC-STORE",
+            "region": "iraq",
+            "call_status": "not_supported",
+            "observations": 0
+          }
+        ],
+        "evidence_status": "insufficient_evidence",
+        "real_market_verified": false,
+        "live_network_connectors_queried": 0,
+        "price_decision": null
+      }
+    }
+  }
+}

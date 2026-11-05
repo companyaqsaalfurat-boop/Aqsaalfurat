@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>سُهيل | التسعير والجدوى</title>
+<link rel="stylesheet" href="/suhail-app/files.css"><link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
+<script type="module" src="/suhail-app/src/pricing-page.mjs"></script></head>
+<body><header class="topbar"><strong>سُهيل</strong><a class="back" href="/suhail-app/">الرجوع إلى سُهيل</a></header>
+<main><section class="panel" aria-labelledby="pricingTitle">
+<h1 id="pricingTitle">التسعير والجدوى</h1>
+<p>راجع بنود الدعوة وأدلة أسعارها، واحفظ كل تعديل بنسخة مستقلة. الأسعار الناقصة تبقى معلّقة حتى تتوفر بيانات مناسبة.</p>
+<p id="pricingStatus" role="status" aria-live="polite">جاري التحقق من جلسة الشركة…</p>
+<form id="pricingImport"><label>ملف بنود الدعوة وأدلة التسعير JSON <input id="pricingFile" type="file" accept=".json,application/json" required></label>
+<p>استخدم ملف مراجعة البنود الناتج من أدوات سُهيل. لا ترفع PDF أو ملف أسعار منفرداً هنا.</p>
+<button id="pricingCompute" type="submit" disabled>احسب واحفظ مسودة جديدة</button></form>
+<label>المناقصة المحفوظة <select id="pricingTender" aria-label="المناقصة المحفوظة"><option value="">اختر مناقصة</option></select></label>
+<button id="pricingRefresh" type="button" disabled>تحديث القائمة</button>
+<p><a href="/suhail-app/login.html">تسجيل الدخول</a></p></section>
+<div id="pricingView"></div></main></body></html>
