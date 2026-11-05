@@ -24,6 +24,17 @@ FACTS = HERE / 'data' / 'aqsa_facts.json'
 REF_PRICES = HERE / 'data' / 'lmd_reference_prices.json'
 BIDI = dict.fromkeys(map(ord, '‎‏‪‫‬‭‮⁦⁧⁨⁩'))
 DRAFT_NUMBER = 'مسودة'
+# Plan P safety gate: proportional legacy bid allocation is not market evidence.
+LEGACY_PRICING_STATUS = 'legacy_not_verified'
+
+
+class LegacyDistributedPrices(list):
+    """Backward-compatible list: values are target-derived, never Iraqi market quotes."""
+
+    pricing_status = LEGACY_PRICING_STATUS
+    market_price_eligible = False
+    price_method = 'proportional_bid_total_allocation'
+
 NUMBERED = ['1_عرض_فني', '2_جدول_مطابقة_المواصفات', '3_تعهد', '4_تعهد_هوية_الشركة', '5_معلومات_الشركة',
             '6_عرض_تجاري', '8_العمل_المماثل']
 
@@ -233,7 +244,7 @@ def distribute(items, total, prices):
         if not done:
             raise ValueError(f'ما ينضبط المجموع بأسعار صحيحة (باقي {rest})')
     assert sum(i['qty'] * u for i, u in zip(items, unit)) == total
-    return unit
+    return LegacyDistributedPrices(unit)
 
 
 # ------------------------------------------------------------------ البناء
@@ -309,7 +320,37 @@ def _old_number(d):
     return None
 
 
+def _require_plan_p_for_new_tender(f, cfg):
+    """Fail closed: legacy target allocation must never generate a new priced tender.
+
+    Existing Plan P currently has only an internal synthetic preview. Until a
+    production-authorized Plan P export is integrated and validated, refuse
+    document generation instead of silently back-solving unit prices.
+    Only a named synthetic fixture can exercise legacy document layouts.
+    """
+    is_fixture = (
+        cfg.get('legacy_fixture_only') is True
+        and cfg.get('draft') is True
+        and str(f.get('number', '')).startswith('TEST-ONLY-')
+        and bool(f.get('items'))
+        and all('اختبار' in str(item.get('name', '')) for item in f['items'])
+    )
+    if is_fixture:
+        return
+    if cfg.get('pricing_engine') == 'plan_p':
+        raise ValueError(
+            'plan_p_build_adapter_not_connected: Plan P is an internal preview only; '
+            'cannot use it to generate a priced tender until reviewed pricing '
+            'and server authorization are integrated.'
+        )
+    raise ValueError(
+        'plan_p_required_for_new_tenders: legacy proportional allocation '
+        'is not a market price and may not generate priced tender documents.'
+    )
+
+
 def build(f, cfg, templates, out):
+    _require_plan_p_for_new_tender(f, cfg)
     import docx
     templates, out = Path(templates), Path(out)
     facts = load_facts()
@@ -424,6 +465,9 @@ def build(f, cfg, templates, out):
     _set_text(_para(d, 'مجموع العطاء'),
               f'مجموع العطاء (فقط {words}). السعر بالدينار العراقي ولا يقبل التعديل، واصل إلى المخازن المركزية '
               f'(DDP)، ويغطي النقل والتأمين والتحميل والتفريغ. منشأ المواد: {origin}.')
+    d.add_paragraph(
+        'legacy_not_verified — أسعار الوحدات موزّعة رياضياً لتطابق مبلغ العطاء، '
+        'وليست أسعار سوق موثقة. مسودة داخلية، تتطلب تسعيراً ومراجعة مستقلة قبل الإرسال.')
     _compact(d, 11)
     d.save(out / '6_عرض_تجاري.docx')
 
@@ -451,6 +495,9 @@ def build(f, cfg, templates, out):
     for c in t.rows[-1].cells[4:7]:
         _set_cell(c, f'{total:,} {words}')
     _replace_all(d, [(x, y) for x, y in cfg.get('section4_replace', [])])
+    d.add_paragraph(
+        'legacy_not_verified — أسعار هذا الجدول مشتقة من توزيع مجموع مستهدف، '
+        'ولا تصلح كأدلة سوق أو كاعتماد مالي دون مراجعة مستقلة.')
     d.save(out / '7_القسم_الرابع.docx')
 
     # 8) العمل المماثل (من ثوابت الشركة)
@@ -489,7 +536,14 @@ def build(f, cfg, templates, out):
     for p in sorted(out.glob('*.docx')):
         _xml_numbers(p, xml_common, nums.get(p.stem))
     return {'total': total, 'total_before_rounding': exact, 'words': words, 'unit_prices': unit, 'estimate': est,
-            'outgoing': nums, 'delivery_days': days, 'over_max_days': over}
+            'outgoing': nums, 'delivery_days': days, 'over_max_days': over,
+            'pricing_status': LEGACY_PRICING_STATUS, 'market_price_eligible': False,
+            'price_method': 'proportional_bid_total_allocation',
+            'requires_independent_price_review': True,
+            'unit_price_observations': [
+                {'item_name': it['name'], 'amount_iqd': str(price), 'price_unit': it.get('unit'),
+                 'pricing_status': LEGACY_PRICING_STATUS, 'market_price_eligible': False}
+                for it, price in zip(items, unit)]}
 
 
 def _footer_email(x):

@@ -1,0 +1,76 @@
+{
+  "agent": 1,
+  "phase": [
+    "P0",
+    "P1"
+  ],
+  "date": "2026-11-05",
+  "base_archive": "SUHAIL_REFERENCE_SOURCE_2026-11-04.zip",
+  "base_archive_sha256": "b96e3e8ec8618853e714b8e75f56fab7c8a8a8a9155a08015565756a0d65b89f",
+  "base_git_sha": "UNVERIFIED_NOT_PRESENT",
+  "original_plan_p_raw": "NOT_IN_UPLOADED_ARCHIVE",
+  "files": [
+    {
+      "path": "bot/laptop/factory/lmd_tender.py",
+      "sha256": "03766495c8a01d3c66e681102c021eca0bae2bdb04c11726fbcd4a9194e36336",
+      "change_type": "modified"
+    },
+    {
+      "path": "bot/aqsa-core/src/pricing/legacy/guard.mjs",
+      "sha256": "85d1ab47b663405a72b9ff3d0c121970a580dd6f89f62eee81638a7c4b0fab41",
+      "change_type": "added"
+    },
+    {
+      "path": "bot/aqsa-core/src/pricing/legacy/README.md",
+      "sha256": "974077d4e2446e4dbe94c0b5d57fbbd87bae86d416a64aaa1a2926c6d0866c76",
+      "change_type": "added"
+    },
+    {
+      "path": "bot/aqsa-core/src/pricing/ledger/schema.mjs",
+      "sha256": "129b09770b505e94b1d75378e3cffec03828656994c00f2da88686b09e9e818e",
+      "change_type": "added"
+    },
+    {
+      "path": "bot/aqsa-core/src/pricing/ledger/store.mjs",
+      "sha256": "976f909a1da2c9a7773e3227d9884cd6ae711c63c037be0b499fd4d99d325065",
+      "change_type": "added"
+    },
+    {
+      "path": "bot/aqsa-core/src/pricing/ledger/engine.mjs",
+      "sha256": "397e398aee74dcd2a17192c15d9c8f7848340baa6a1630799381b5b9efb4b4f1",
+      "change_type": "added"
+    },
+    {
+      "path": "bot/aqsa-core/src/pricing/ledger/index.mjs",
+      "sha256": "28bfb67268935d04cf5f8b064646b0742eb6aed66456757e9c63cc2aa31cebdc",
+      "change_type": "added"
+    },
+    {
+      "path": "bot/aqsa-core/src/pricing/ledger/README.md",
+      "sha256": "cb61b2864cb75b15478dfe150dba2f633d19fc8ca8bba341275a2b815281ddb4",
+      "change_type": "added"
+    },
+    {
+      "path": "bot/aqsa-core/test/pricing-ledger.test.mjs",
+      "sha256": "c6b1bfc102fa0881821036943a418165a22e6fb4973a07e2af9be2e5ce3c6291",
+      "change_type": "added"
+    },
+    {
+      "path": "tests/test_plan_p_legacy_gate.py",
+      "sha256": "947b8517d4611bdd7a3d2584fb4a4e0d26723cc4abd25a9efa3ae069df628619",
+      "change_type": "added"
+    }
+  ],
+  "included_reports": [
+    "HANDOFF_AR.md",
+    "INTEGRATION_REQUESTS.md",
+    "P0_GATE_REPORT_AR.md"
+  ],
+  "limitations": [
+    "NO_PRODUCTION_DEPLOY",
+    "NO_PRICE_VERIFICATION",
+    "NO_D1_MIGRATION",
+    "ROOT_CHECK_TIMED_OUT",
+    "PYTHON_ALL_TESTS_TIMED_OUT"
+  ]
+}

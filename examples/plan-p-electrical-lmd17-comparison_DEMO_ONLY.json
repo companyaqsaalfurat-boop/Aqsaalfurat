@@ -1,0 +1,72 @@
+{
+  "kind": "reproducible_offline_demo",
+  "test_fixture": "tests/test_lmd_tender.py SAMPLE",
+  "is_real_tender": false,
+  "real_supplier_quotes_supplied": false,
+  "new_system_test_result": "blocked_incomplete_evidence",
+  "old_estimate_stated_iqd": 4419912500,
+  "alternate_estimate_from_liquidity_iqd": 2441500000,
+  "legacy_total_if_stated_iqd": 4419912500,
+  "user_indicative_transformer_lug_iqd": 23000,
+  "user_price_verified_spec": false,
+  "user_price_requires_product_spec_confirmation": true,
+  "single_reference_line_total_if_spec_matches_iqd": 62100000,
+  "no_final_bid_or_profit": true,
+  "items": [
+    {
+      "id": "LMD17-1",
+      "description": "معدات ربط ألمنيوم - ألمنيوم",
+      "quantity": 166000,
+      "unit": "عدد",
+      "legacy_reference_iqd": 2800,
+      "legacy_distributed_if_stated_estimate_iqd": 7429,
+      "legacy_distributed_if_liquidity_estimate_iqd": 4104,
+      "legacy_line_total_if_stated_iqd": 1233214000,
+      "plan_p_verified_unit_iqd": null
+    },
+    {
+      "id": "LMD17-2",
+      "description": "المنت فيوز 40 أمبير",
+      "quantity": 40000,
+      "unit": "سيت",
+      "legacy_reference_iqd": 3000,
+      "legacy_distributed_if_stated_estimate_iqd": 7961,
+      "legacy_distributed_if_liquidity_estimate_iqd": 4395,
+      "legacy_line_total_if_stated_iqd": 318440000,
+      "plan_p_verified_unit_iqd": null
+    },
+    {
+      "id": "LMD17-3",
+      "description": "ثمبل نهاية نحاسي 150 ملم²",
+      "quantity": 156500,
+      "unit": "عدد",
+      "legacy_reference_iqd": 3500,
+      "legacy_distributed_if_stated_estimate_iqd": 9286,
+      "legacy_distributed_if_liquidity_estimate_iqd": 5129,
+      "legacy_line_total_if_stated_iqd": 1453259000,
+      "plan_p_verified_unit_iqd": null
+    },
+    {
+      "id": "LMD17-4",
+      "description": "معدات ربط MK",
+      "quantity": 24600,
+      "unit": "عدد",
+      "legacy_reference_iqd": 6000,
+      "legacy_distributed_if_stated_estimate_iqd": 15920,
+      "legacy_distributed_if_liquidity_estimate_iqd": 8794,
+      "legacy_line_total_if_stated_iqd": 391632000,
+      "plan_p_verified_unit_iqd": null
+    },
+    {
+      "id": "LMD17-5",
+      "description": "كف محولة 400 K.V.A.",
+      "quantity": 2700,
+      "unit": "عدد",
+      "legacy_reference_iqd": 142850,
+      "legacy_distributed_if_stated_estimate_iqd": 379025,
+      "legacy_distributed_if_liquidity_estimate_iqd": 209413,
+      "legacy_line_total_if_stated_iqd": 1023367500,
+      "plan_p_verified_unit_iqd": null
+    }
+  ]
+}
