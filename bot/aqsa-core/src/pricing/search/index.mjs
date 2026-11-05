@@ -14,7 +14,7 @@ const flags=new Set(['source_unreviewed','stale_cache','source_old','synthetic_f
   'different_model','different_brand','different_size','different_spec','spec_unconfirmed',
   'unit_mismatch','geography_not_local','foreign_landing_unverified',
   'geography_needs_localization','governorate_unknown','scope_mismatch','fx_required',
-  'conflicting_source_version']);
+  'conflicting_source_version','price_unavailable','source_url_missing']);
 const safeString=(v,max=160)=>{
   ensure(typeof v==='string' && v.trim().length>0 && v.length<=max &&
     !/[\u0000-\u001f]/u.test(v),'invalid_search_field');
@@ -23,6 +23,19 @@ const safeString=(v,max=160)=>{
 const textOpt=(v,max=400)=>v===null||v===undefined||v===''?null:safeString(v,max);
 const normal=s=>String(s??'').normalize('NFKC').replace(/\s+/gu,' ').trim().toLocaleLowerCase('en');
 const unique=a=>[...new Set(a)];
+function safeSourceUrl(value) {
+  const sourceUrl=safeString(value,500);
+  let url;
+  try {url=new URL(sourceUrl);} catch {throw new Error('invalid_price_source_url');}
+  ensure(url.protocol==='https:' && url.hostname.includes('.') &&
+    !url.username && !url.password && !url.hash &&
+    !['localhost','127.0.0.1','0.0.0.0'].includes(url.hostname) &&
+    !url.hostname.endsWith('.local') &&
+    [...url.searchParams.keys()].every(k=>
+      !/(?:api[_-]?key|secret|token|auth|signature|sig|password|credential)/i.test(k)),
+    'invalid_price_source_url');
+  return sourceUrl;
+}
 
 function compareSpec(item,row) {
   const differences=[],unknown=[];
@@ -45,7 +58,8 @@ function approvedConnector(c) {
 }
 const allowedRecordFields=['id','boq_id_or_catalog_id','amount','currency','price_unit',
   'source_id','price_kind','geography','observed_at','reviewed_at','version',
-  'spec','brand','model','size','is_estimate'];
+  'spec','brand','model','size','is_estimate','source_url','description',
+  'class','scope_type','offer_type','availability','quote_basis'];
 function scrubRecord(raw) {
   ensure(plain(raw),'invalid_price_observation');
   const clean={};
@@ -55,7 +69,8 @@ function scrubRecord(raw) {
     ensure(value===null || typeof value==='boolean' ||
       (typeof value==='string' && value.length<=500),
       'invalid_observation_field_type');
-    clean[field]=value;
+    clean[field]=field==='source_url' && value!==null?
+      safeSourceUrl(value):value;
   }
   return clean;
 }
@@ -78,6 +93,18 @@ function normalizeObservation(raw,item,c,now) {
   const version=safeString(raw.version,80);
   const geography=safeString(raw.geography,120);
   const kind=safeString(raw.price_kind,80);
+  const availability=raw.availability===undefined?'unknown':
+    safeString(raw.availability,24);
+  ensure(['available','unknown','unavailable'].includes(availability),
+    'invalid_price_availability');
+  const sourceUrl=raw.source_url===undefined||raw.source_url===null?null:
+    safeSourceUrl(raw.source_url);
+  // A live network connector must provide a traceable record link.
+  if(c.uses_network)ensure(sourceUrl!==null,'source_url_required');
+  const offerType=raw.offer_type===undefined?'unspecified':
+    safeString(raw.offer_type,40);
+  ensure(['unspecified','catalog_price','supplier_quote','documented_invoice',
+    'owner_reference','market_reference'].includes(offerType),'invalid_offer_type');
   const spec=compareSpec(item,raw);
   const issues=['source_unreviewed'];
   for(const f of spec.differences) issues.push('different_'+f);
@@ -91,11 +118,13 @@ function normalizeObservation(raw,item,c,now) {
   const ageDays=(now.getTime()-Date.parse(observed))/86400000;
   if(ageDays>90) issues.push('source_old');
   if(c.synthetic) issues.push('synthetic_fixture');
+  if(availability==='unavailable')issues.push('price_unavailable');
   const conditions=unique(issues).filter(f=>flags.has(f));
   const comparable=spec.match==='exact' && item.unit===unit &&
     c.region==='iraq' && normal(item.governorate)===normal(geography) &&
     item.scope_type===kind && currency==='IQD' &&
-    !c.synthetic && raw.is_estimate!==true && ageDays<=90;
+    !c.synthetic && raw.is_estimate!==true && ageDays<=90 &&
+    availability!=='unavailable';
   return {
     id:raw.id, boq_id_or_catalog_id:item.boq_id, amount, currency,
     price_unit:unit, source_id:c.id, price_kind:kind,
@@ -104,6 +133,12 @@ function normalizeObservation(raw,item,c,now) {
     is_estimate:c.synthetic || raw.is_estimate === true,
     status:'draft', // Never accept an adapter's claimed verified/approved status.
     version, match_details:spec,
+    source_url:sourceUrl,description:textOpt(raw.description,400),
+    source_class:textOpt(raw.class,40),source_scope_type:textOpt(raw.scope_type,60),
+    source_spec:textOpt(raw.spec,400),source_brand:textOpt(raw.brand,120),
+    source_model:textOpt(raw.model,120),source_size:textOpt(raw.size,120),
+    quote_basis:textOpt(raw.quote_basis,24),offer_type:offerType,
+    availability,source_region:c.region,source_synthetic:c.synthetic,
     comparable_for_review:comparable,
   };
 }

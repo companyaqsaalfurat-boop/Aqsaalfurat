@@ -1,0 +1,125 @@
+{
+  "review": {
+    "kind": "suhail_tender_compiler_evidence_review",
+    "schema_version": 2,
+    "tender_id": "LMD17-2026",
+    "status": "draft_requires_human_review",
+    "part_four": {
+      "rows": [
+        {
+          "boq_id": "LMD-1",
+          "description": "معدات ربط ألمنيوم - ألمنيوم",
+          "quantity": "166000",
+          "unit": "عدد",
+          "document_page_ref": "invitation17.pdf#page:37",
+          "source_match_status": "exact_candidate_needs_human_review"
+        },
+        {
+          "boq_id": "LMD-2",
+          "description": "معدات ربط ألمنيوم - نحاس",
+          "quantity": "109000",
+          "unit": "عدد",
+          "document_page_ref": "invitation17.pdf#page:37",
+          "source_match_status": "exact_candidate_needs_human_review"
+        },
+        {
+          "boq_id": "LMD-3",
+          "description": "المنت فيوز 40 أمبير",
+          "quantity": "40000",
+          "unit": "سيت",
+          "document_page_ref": "invitation17.pdf#page:37",
+          "source_match_status": "exact_candidate_needs_human_review"
+        },
+        {
+          "boq_id": "LMD-4",
+          "description": "المنت فيوز 20 أمبير",
+          "quantity": "30000",
+          "unit": "سيت",
+          "document_page_ref": "invitation17.pdf#page:37",
+          "source_match_status": "exact_candidate_needs_human_review"
+        },
+        {
+          "boq_id": "LMD-5",
+          "description": "المنت فيوز 15 أمبير",
+          "quantity": "10000",
+          "unit": "سيت",
+          "document_page_ref": "invitation17.pdf#page:37",
+          "source_match_status": "exact_candidate_needs_human_review"
+        },
+        {
+          "boq_id": "LMD-6",
+          "description": "ثمبل نهاية نحاسي 150 ملم²",
+          "quantity": "156500",
+          "unit": "عدد",
+          "document_page_ref": "invitation17.pdf#page:37",
+          "source_match_status": "exact_candidate_needs_human_review"
+        },
+        {
+          "boq_id": "LMD-7",
+          "description": "ثمبل نهاية نحاسي 95 ملم²",
+          "quantity": "179750",
+          "unit": "عدد",
+          "document_page_ref": "invitation17.pdf#page:37",
+          "source_match_status": "exact_candidate_needs_human_review"
+        },
+        {
+          "boq_id": "LMD-8",
+          "description": "معدات ربط MK",
+          "quantity": "24600",
+          "unit": "عدد",
+          "document_page_ref": "invitation17.pdf#page:37",
+          "source_match_status": "exact_candidate_needs_human_review"
+        },
+        {
+          "boq_id": "LMD-9",
+          "description": "كف محولة 400 K.V.A.",
+          "quantity": "2700",
+          "unit": "عدد",
+          "document_page_ref": "invitation17.pdf#page:37",
+          "source_match_status": "exact_candidate_needs_human_review"
+        }
+      ]
+    }
+  },
+  "metadata_by_boq_id": {
+    "LMD-1": {
+      "class": "electrical",
+      "scope_type": "supply"
+    },
+    "LMD-2": {
+      "class": "electrical",
+      "scope_type": "supply"
+    },
+    "LMD-3": {
+      "class": "electrical",
+      "scope_type": "supply"
+    },
+    "LMD-4": {
+      "class": "electrical",
+      "scope_type": "supply"
+    },
+    "LMD-5": {
+      "class": "electrical",
+      "scope_type": "supply"
+    },
+    "LMD-6": {
+      "class": "electrical",
+      "scope_type": "supply"
+    },
+    "LMD-7": {
+      "class": "electrical",
+      "scope_type": "supply"
+    },
+    "LMD-8": {
+      "class": "electrical",
+      "scope_type": "supply"
+    },
+    "LMD-9": {
+      "class": "electrical",
+      "scope_type": "supply"
+    }
+  },
+  "reviewed_boq_ids": [],
+  "evidence": [],
+  "as_of": "2026-11-05"
+}
