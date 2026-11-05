@@ -7,7 +7,7 @@ import {createPricingApi} from '../bot/cloudflare/suhail-pricing/api.mjs';
 import {createIraqiCatalogueSearch} from '../bot/cloudflare/suhail-pricing/sources.mjs';
 import {D1Store} from '../bot/cloudflare/aqsa-executor/d1-store.mjs';
 import {sqliteD1} from '../tests/helpers/d1.mjs';
-export async function startPricingPreview({port=0,liveSources=false,seedRecordedProbe=false}={}){
+export async function startPricingPreview({port=0,liveSources=false,seedRecordedProbe=false,webPriceFinder=null}={}){
  const {db,adapter}=sqliteD1();
  db.exec(readFileSync(new URL('../bot/cloudflare/suhail-pricing/001_pricing_versions.sql',import.meta.url),'utf8'));
  const assets=JSON.parse(readFileSync(new URL('../bot/cloudflare/aqsa-integration/dev-assets.json',import.meta.url),'utf8'));
@@ -31,7 +31,7 @@ export async function startPricingPreview({port=0,liveSources=false,seedRecorded
  service=createLiveService({store:new D1Store(adapter),businessPorts:{},secret:crypto.randomUUID()+crypto.randomUUID(),origin,
   secure:false,development:true,companies:['TEST_COMPANY'],resolvePin:async pin=>pin==='DEV-ONLY'?{userId:'test-owner',role:'owner',companyId:'TEST_COMPANY',secretFp:'test-only'}:null,
   currentFp:async()=> 'test-only',pricingFactory:({auth})=>createPricingApi({db:adapter,enabled:true,verifySession:auth.verify,
-   searchPricesFactory:liveSources?()=>createIraqiCatalogueSearch():null})});
+   searchPricesFactory:liveSources?()=>createIraqiCatalogueSearch():null,webPriceFinder})});
  if(seedRecordedProbe){
   const probe=JSON.parse(readFileSync(new URL('../docs/plan-p-integration/LIVE_SOURCE_PROBE_2026-11-05.json',import.meta.url),'utf8'));
   const input=JSON.parse(readFileSync(new URL('../examples/plan-p-web-LMD17-review.json',import.meta.url),'utf8'));

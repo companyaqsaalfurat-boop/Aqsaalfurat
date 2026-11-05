@@ -3,15 +3,24 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>سُهيل | التسعير والجدوى</title>
 <link rel="stylesheet" href="/suhail-app/files.css"><link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
+<style>#pricingNew,#pricingImport{display:grid;gap:10px;margin-block:10px}#pricingNew label,#pricingImport label{display:flex;flex-direction:column;gap:4px}#pricingNew input,#pricingNew select,#pricingNew textarea{padding:9px;box-sizing:border-box;width:100%}summary{cursor:pointer;font-weight:600;margin-block:8px}</style>
 <script type="module" src="/suhail-app/src/pricing-page.mjs"></script></head>
 <body><header class="topbar"><strong>سُهيل</strong><a class="back" href="/suhail-app/">الرجوع إلى سُهيل</a></header>
 <main><section class="panel" aria-labelledby="pricingTitle">
 <h1 id="pricingTitle">التسعير والجدوى</h1>
-<p>راجع بنود الدعوة وأدلة أسعارها، واحفظ كل تعديل بنسخة مستقلة. الأسعار الناقصة تبقى معلّقة حتى تتوفر بيانات مناسبة.</p>
+<p>سجّل البنود، دوّر الأسعار بالعراق والمنطقة والعالم، اعتمد المطابق، وشوف الكلفة والربح. البند ما يدخل الحساب إلا بعد ما تعتمد سعره.</p>
 <p id="pricingStatus" role="status" aria-live="polite">جاري التحقق من جلسة الشركة…</p>
-<form id="pricingImport"><label>ملف بنود الدعوة وأدلة التسعير JSON <input id="pricingFile" type="file" accept=".json,application/json" required></label>
-<p>استخدم ملف مراجعة البنود الناتج من أدوات سُهيل. لا ترفع PDF أو ملف أسعار منفرداً هنا.</p>
-<button id="pricingCompute" type="submit" disabled>احسب واحفظ مسودة جديدة</button></form>
+<details><summary>مناقصة جديدة</summary>
+<form id="pricingNew"><label>رمز المناقصة (إنكليزي بدون مسافات) <input id="pricingId" required maxlength="60" placeholder="LMD-18"></label>
+<label>محافظة التنفيذ <input id="pricingGov" required value="كركوك"></label>
+<label>النطاق <select id="pricingScope"><option value="supply">تجهيز</option><option value="supply_and_execution">تجهيز وتنفيذ</option><option value="execution">تنفيذ</option></select></label>
+<label>النوع <select id="pricingClass"><option value="electrical">كهرباء</option><option value="construction">إنشائي</option></select></label>
+<label>التخميني IQD (اختياري) <input id="pricingEstimate" type="number" min="1"></label>
+<label>البنود: الصقها من Excel بثلاث أعمدة بالترتيب: الوصف، الوحدة، الكمية <textarea id="pricingRows" rows="8" required></textarea></label>
+<button id="pricingCreate" type="submit" disabled>سجّل المناقصة</button></form></details>
+<details><summary>استيراد ملف مراجعة JSON</summary>
+<form id="pricingImport"><label>ملف بنود الدعوة <input id="pricingFile" type="file" accept=".json,application/json" required></label>
+<button id="pricingCompute" type="submit" disabled>استورد</button></form></details>
 <label>المناقصة المحفوظة <select id="pricingTender" aria-label="المناقصة المحفوظة"><option value="">اختر مناقصة</option></select></label>
 <button id="pricingRefresh" type="button" disabled>تحديث القائمة</button>
 <p><a href="/suhail-app/login.html">تسجيل الدخول</a></p></section>

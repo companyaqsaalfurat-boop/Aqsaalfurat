@@ -16,7 +16,7 @@ export function createLiveService({store,businessPorts,secret,origin,resolvePin,
  const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,blobs,outgoing,outgoingCompanyId,factoryDeviceIds:Object.keys(deviceRoles).filter(k=>deviceRoles[k]==='factory'),allowCancellation:r2CancelPilot===true,...(now?{now}:{})});
  const addons=typeof addonFactory==='function'?addonFactory({auth,store,businessPorts,executor}):null;
  const r19=typeof r19Factory==='function'?r19Factory({auth,store}):null;
- const pricing=typeof pricingFactory==='function'?pricingFactory({auth}):null;
+ const pricing=typeof pricingFactory==='function'?pricingFactory({auth,store}):null;
  return {executor,auth,async fetch(req){
   try{
    const path=new URL(req.url).pathname;

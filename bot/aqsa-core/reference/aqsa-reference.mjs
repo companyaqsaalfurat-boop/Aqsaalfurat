@@ -22,7 +22,7 @@ export const AQSA_REFERENCE = Object.freeze({
  "facts": {
   "source": "repo:أسعار/أسعار مرجعية.md",
   "tax_percent": "2.7",
-  "usd_iqd": "1320"
+  "usd_iqd": "1520"
  },
  "prices": [
   {
@@ -407,8 +407,8 @@ export const AQSA_REFERENCE = Object.freeze({
  "quotes": [],
  "schema_version": 1,
  "sources": {
-  "bot/laptop/factory/seed.py": "6725056a5cab5d8e25b603c20f6c3dc142a5af8ca22cfedc5e074f316165d886",
-  "أسعار/أسعار مرجعية.md": "8096f959e58b53c4c11917c0f3e38944da553f2c11e29db1fcddfb9839b14429"
+  "bot/laptop/factory/seed.py": "4e64e34ab6c1235b3dae0875abccdabb1c3d6074ccef0ff94c2caf5684d9a3a6",
+  "أسعار/أسعار مرجعية.md": "45366f1341c48a19b1078026b2ab3c4924744c67a953c4116bc6bcbd4cc40e31"
  },
  "suppliers": [
   {
