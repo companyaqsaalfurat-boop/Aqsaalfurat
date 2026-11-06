@@ -516,3 +516,5 @@ body:not(.stage-home):has(.topbar)>main{color:#234b4d}.intro p{color:#607e7b}.in
  .welcome-head h1{font-size:21px}
  .stage{padding-top:10px}
 }
+
+.brand-img{object-fit:cover;background:none;border:0;padding:0;border-radius:12px;box-shadow:0 4px 14px #0003}
