@@ -30,14 +30,16 @@ test('Wake gating rejects background talk, STT echo and unsafe mutations',()=>{
  assert.equal(shouldHandleTranscript('سهيل توقف',{wakeRequired:true}),true);
  assert.equal(shouldHandleTranscript('آني سهيل حاضر وياك',{speaking:true,spokenText:'آني سهيل حاضر وياك',wakeRequired:true}),false);
 });
-test('Suhail is a voice-only stage: no menus, wake gating and echo filter kept, printing never claimed',async()=>{
+test('Suhail home keeps the voice stage; menus live in separate views (4 main, secondary inside), wake gating and echo filter kept, printing never claimed',async()=>{
  const {readFile}=await import('node:fs/promises');
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
  const app=await readFile(new URL('../src/app.mjs',import.meta.url),'utf8');
  const css=await readFile(new URL('../styles.css',import.meta.url),'utf8');
  assert.match(html,/id="suhail"/);
  assert.match(html,/id="deviceMicStatus"/);
- assert.doesNotMatch(html,/data-view=|id="navigation"|class="rail/,'no menus or pages around Suhail');
+ assert.doesNotMatch(html,/id="navigation"|class="rail/,'no legacy rail around Suhail');
+ for(const v of ['home','tenders','files','more'])assert.match(html,new RegExp('data-view="'+v+'"'),'main view '+v);
+ assert.equal((html.match(/class="nav-item"/g)||[]).length,4,'exactly 4 main menus in the sidebar');
  assert.match(css,/\.is-speaking \.talk/);
  assert.match(css,/\.is-listening/);
  assert.match(app,/navigator/);

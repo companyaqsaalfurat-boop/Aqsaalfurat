@@ -78,3 +78,22 @@ test('share links for WhatsApp and Telegram carry the file name and Drive link',
  assert.equal(tg.searchParams.get('url'),link);
  assert.equal(tg.searchParams.get('text'),'عرض 1.pdf');
 });
+test('printing a search result works by folder name even when several folders share the name',async()=>{
+ const queued=[],F2='sub-folder-00002',F3='sub-folder-00003';
+ const dup=[...folders,{id:F2,name:'كتب',parent:ROOT},{id:F3,name:'كتب',parent:SUB}];
+ const a=createArchiveApi({verifySession:async()=>({role:'owner'}),
+  drive:{folders:async()=>dup,ls:async id=>id===F3?[{id:FILE,name:'كتاب.docx'}]:[{id:'file-id-0000009',name:'غيره.pdf'}]},
+  queuePrint:async x=>{queued.push(x);return {ok:true,jobId:'job-2',online:true};},readJob:async()=>({})});
+ const ok=await call(a,'print',post({file:FILE,folder_name:'كتب'}));
+ assert.equal(ok.status,200);
+ assert.equal(queued[0].path,'G:\\My Drive\\أرشيف شركة أقصى الفرات\\03_مناقصات\\كتب\\كتاب.docx');
+ assert.equal((await call(a,'print',post({file:'file-id-7777777',folder_name:'كتب'}))).status,404);
+ assert.equal((await call(a,'print',post({file:FILE}))).status,400);
+});
+test('a path over the laptop limit is refused with a clear code',async()=>{
+ const long='x'.repeat(390)+'.pdf';
+ const a=createArchiveApi({verifySession:async()=>({role:'owner'}),
+  drive:{folders:async()=>folders,ls:async()=>[{id:FILE,name:long}]},queuePrint:async()=>({ok:true}),readJob:async()=>({})});
+ const r=await call(a,'print',post({file:FILE,folder:SUB}));
+ assert.equal(r.status,422);assert.equal((await r.json()).error,'PATH_TOO_LONG');
+});

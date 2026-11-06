@@ -56,16 +56,37 @@ export function createArchiveApi({verifySession,drive,queuePrint,readJob,root=AR
   return new Response(got.bytes,{headers:{'content-type':'application/octet-stream','x-archive-name':encodeURIComponent(got.name),
    'x-archive-mime':encodeURIComponent(got.mime||''),'cache-control':'no-store','x-content-type-options':'nosniff'}});
  }
+ /** المجلد اللي بيه الملف: المعرّف إذا انرسل، وإلا بالاسم (نتايج البحث تنطي اسم المجلد بس، وأسماء المجلدات تتكرر). */
+ async function findEntry(folders,fileId,folderId,folderName){
+  const names=new Map(folders.map(f=>[f.id,f.name]));
+  let candidates;
+  if(ID.test(folderId))candidates=[folderId];
+  else if(typeof folderName==='string'&&folderName.length<=200){
+   const top=rootFolder(folders);
+   candidates=folders.filter(f=>f.name===folderName&&f.id!==top?.id).map(f=>f.id).slice(0,12);
+   if(top&&(folderName===''||!candidates.length))candidates.push(top.id);
+  }else candidates=[];
+  for(const id of candidates){
+   if(!names.has(id))continue;
+   const entry=(await drive.ls(id,MAX_FILES)).find(f=>f.id===fileId);
+   if(entry)return {entry,folderId:id};
+  }
+  return null;
+ }
  async function print(request){
   const body=await request.json().catch(()=>null);
   const fileId=String(body?.file||''),folderId=String(body?.folder||'');
-  if(!ID.test(fileId)||!ID.test(folderId))return json({error:'INVALID_FILE'},400);
-  const folders=await drive.folders(),dir=archivePath(folders,folderId,root);
+  if(!ID.test(fileId))return json({error:'INVALID_FILE'},400);
+  if(!ID.test(folderId)&&typeof body?.folder_name!=='string')return json({error:'INVALID_FILE'},400);
+  const folders=await drive.folders();
+  const found=await findEntry(folders,fileId,folderId,body?.folder_name);
+  if(!found)return json({error:ID.test(folderId)&&!folders.some(f=>f.id===folderId)?'FOLDER_NOT_FOUND':'FILE_NOT_IN_FOLDER'},404);
+  const {entry}=found,dir=archivePath(folders,found.folderId,root);
   if(!dir)return json({error:'FOLDER_NOT_FOUND'},404);
-  const entry=(await drive.ls(folderId,MAX_FILES)).find(f=>f.id===fileId);
-  if(!entry)return json({error:'FILE_NOT_IN_FOLDER'},404);
   if(!PRINTABLE.test(entry.name))return json({error:'NOT_PRINTABLE'},422);
-  const queued=await queuePrint({path:dir+'\\'+entry.name,name:entry.name});
+  const full=dir+'\\'+entry.name;
+  if(full.length>400)return json({error:'PATH_TOO_LONG'},422);
+  const queued=await queuePrint({path:full,name:entry.name});
   if(!queued.ok)return json({error:queued.error||'PRINT_NOT_QUEUED'},503);
   return json({ok:true,job:queued.jobId,online:queued.online===true,name:entry.name});
  }

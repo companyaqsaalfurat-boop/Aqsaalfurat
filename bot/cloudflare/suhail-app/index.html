@@ -10,29 +10,29 @@
   <link rel="manifest" href="/suhail-app/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/suhail-app/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="سُهيل">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="/suhail-app/styles.css">
+  <link rel="stylesheet" href="/suhail-app/tabbar.css">
   <script type="module" src="/suhail-app/src/app.mjs"></script>
+  <script type="module" src="/suhail-app/src/nav.mjs"></script>
   <title>سُهيل | مساحة عمل أقصى الفرات</title>
 </head>
-<body class="stage-home">
+<body class="stage-home" data-shell="home">
   <div class="workspace-shell">
     <aside class="sidebar" aria-label="تنقل مساحة العمل">
       <div class="sidebar-brand">
         <span class="brand-symbol" aria-hidden="true">س</span>
         <div><strong>سُهيل</strong><small>مكتب أقصى الفرات</small></div>
       </div>
-      <div class="sidebar-section-label">مساحة العمل</div>
-      <nav class="main-nav" aria-label="الأقسام">
-        <button type="button" class="nav-item active" data-action="home" aria-current="page" disabled><span class="nav-ico" aria-hidden="true">⌂</span> المساعد الذكي</button>
-        <button type="button" class="nav-item" data-action="board" disabled><span class="nav-ico" aria-hidden="true">▤</span> مرصد المناقصات <span class="nav-arrow" aria-hidden="true">↗</span></button>
-<a href="/suhail-app/health.html" class="nav-item" id="ownerHealth" hidden>فحص المنظومة (المالك) ↗</a>
-<a href="/suhail-app/register.html" class="nav-item" id="ownerRegister" hidden>سجل المناقصات والكفالات ↗</a>
-<a href="/suhail-app/ai-providers.html" class="nav-item">الذكاء والصياغة ↗</a>
-<a href="/suhail-app/archive.html" class="nav-item" id="ownerArchive" hidden><span class="nav-ico" aria-hidden="true">🗂</span> الأرشيف <span class="nav-arrow" aria-hidden="true">↗</span></a>
-<a href="/suhail-app/files.html" class="nav-item" aria-label="مركز ملفات المناقصات والطباعة"><span class="nav-ico" aria-hidden="true">⇧</span> الملفات والطباعة <span class="nav-arrow" aria-hidden="true">↗</span></a>
-<a href="/suhail-app/pricing.html" class="nav-item" aria-label="التسعير والجدوى"><span class="nav-ico" aria-hidden="true">▦</span> التسعير والجدوى <span class="nav-arrow" aria-hidden="true">↗</span></a>
-                <button type="button" class="nav-item" data-action="notifications" disabled><span class="nav-ico" aria-hidden="true">◉</span> الإشعارات</button>
+      <div class="sidebar-section-label">القوائم الرئيسية</div>
+      <nav class="main-nav" aria-label="القوائم الرئيسية">
+        <a class="nav-item" href="/suhail-app/" data-view-btn="home"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-home"/></svg></span> الرئيسية</a>
+        <a class="nav-item" href="/suhail-app/#tenders" data-view-btn="tenders"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-tender"/></svg></span> المناقصات</a>
+        <a class="nav-item" href="/suhail-app/#files" data-view-btn="files"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-folder"/></svg></span> الملفات</a>
+        <a class="nav-item" href="/suhail-app/#more" data-view-btn="more"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-more"/></svg></span> المزيد</a>
       </nav>
       <div class="sidebar-bottom">
         <div class="security-note"><span class="security-icon" aria-hidden="true">♢</span><div><strong>بيئة عمل محمية</strong><small>الأوامر الحسّاسة تتطلب موافقة موثّقة.</small></div></div>
@@ -42,7 +42,8 @@
 
     <div class="app-main">
       <header class="site-header">
-        <div class="breadcrumb"><span>منصة العمل</span><span class="crumb-divider">/</span><strong>سُهيل</strong></div>
+        <div class="header-brand" aria-hidden="true"><span class="brand-symbol">س</span><strong>سُهيل</strong></div>
+        <div class="breadcrumb"><span>سُهيل</span><span class="crumb-divider">/</span><strong id="crumbView">الرئيسية</strong></div>
         <div class="header-actions">
           <div class="service-status" id="sessionBadge" role="status"><span class="status-light"></span><span id="sessionText">جاري التحقق من الجلسة</span></div>
           <span class="header-clock" id="homeClock" aria-label="توقيت بغداد">--:--</span>
@@ -51,82 +52,106 @@
       </header>
 
       <main id="stage" class="stage">
-        <div class="welcome-head">
-          <div><div class="eyebrow"><span class="eyebrow-line"></span> YOUR INTELLIGENT WORKSPACE <span class="eyebrow-mark">✦</span></div>
-            <h1>هلا بيك، <em>آني سُهيل.</em></h1>
-            <p>مساعدك بالمكتب. احچي وياي، افتح المناقصات، وتابع شغلك من مكان واحد.</p>
+        <div class="view" data-view="home" id="view-home">
+                <div class="welcome-head">
+                  <div><div class="eyebrow"><span class="eyebrow-line"></span> YOUR INTELLIGENT WORKSPACE <span class="eyebrow-mark">✦</span></div>
+                    <h1>هلا بيك، <em>آني سُهيل.</em></h1>
+                    <p>مساعدك بالمكتب. احچي وياي، افتح المناقصات، وتابع شغلك من مكان واحد.</p>
+                  </div>
+                  <div class="date-stack"><span>توقيت بغداد</span><strong id="todayDate">—</strong></div>
+                </div>
+
+                <div class="dashboard-grid">
+                  <section class="assistant-surface" aria-labelledby="assistantTitle">
+                    <div class="assistant-heading">
+                      <div><span class="section-kicker"><span class="tiny-dot"></span> محادثة مباشرة</span><h2 id="assistantTitle">احچي ويا سُهيل</h2></div>
+                      <span class="feature-chip">صوت + كتابة</span>
+                    </div>
+
+                    <div class="avatar-area">
+                      <div class="avatar-label"><span class="glow-indicator"></span><span id="liveVoiceState">جاهز للمحادثة</span></div>
+                      <div class="avatar-frame">
+                        <div class="orbit orbit-one" aria-hidden="true"></div><div class="orbit orbit-two" aria-hidden="true"></div>
+                        <button type="button" id="suhail" class="suhail is-idle" aria-label="احچي ويا سُهيل — دوس حتى يسمعك" aria-describedby="caption">
+                          <svg viewBox="0 0 240 240" class="face" aria-hidden="true" focusable="false">
+                            <defs>
+                              <radialGradient id="faceFill" cx="42%" cy="32%" r="78%"><stop offset="0" stop-color="#314b62"/><stop offset=".6" stop-color="#162d43"/><stop offset="1" stop-color="#0c1c2d"/></radialGradient>
+                              <linearGradient id="ringGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffedbd"/><stop offset=".5" stop-color="#d5ae67"/><stop offset="1" stop-color="#84612d"/></linearGradient>
+                              <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#d9b46a" stop-opacity="0"/><stop offset=".8" stop-color="#d9b46a" stop-opacity=".18"/><stop offset="1" stop-color="#d9b46a" stop-opacity="0"/></radialGradient>
+                            </defs>
+                            <circle class="halo" cx="120" cy="120" r="118" fill="url(#glow)"/>
+                            <circle class="wave w1" cx="120" cy="120" r="104"/>
+                            <circle class="wave w2" cx="120" cy="120" r="104"/>
+                            <circle class="ring" cx="120" cy="120" r="100" fill="none" stroke="url(#ringGold)" stroke-width="6"/>
+                            <circle class="head" cx="120" cy="120" r="94" fill="url(#faceFill)"/>
+                            <path class="star" d="M120 44 L125 59 L140 64 L125 69 L120 84 L115 69 L100 64 L115 59 Z" fill="url(#ringGold)"/>
+                            <g class="eyes"><ellipse class="eye" cx="88" cy="112" rx="10" ry="13"/><ellipse class="eye" cx="152" cy="112" rx="10" ry="13"/>
+                              <circle class="spark" cx="92" cy="107" r="3"/><circle class="spark" cx="156" cy="107" r="3"/></g>
+                            <g class="mouth"><path class="smile" d="M92 156 Q120 176 148 156" fill="none" stroke-width="6" stroke-linecap="round"/><ellipse class="talk" cx="120" cy="160" rx="18" ry="11"/></g>
+                            <g class="think"><circle cx="120" cy="18" r="5"/><circle cx="222" cy="120" r="5"/><circle cx="120" cy="222" r="5"/><circle cx="18" cy="120" r="5"/></g>
+                          </svg>
+                        </button>
+                      </div>
+                      <p id="caption" class="caption" role="status" aria-live="polite">دوس عليّ وأحچي</p>
+                      <p id="deviceMicStatus" class="mic-status" role="status" aria-live="polite">المايك مطفي</p>
+                    </div>
+
+                    <div id="authWall" class="auth-wall" hidden>
+                      <strong>لازم تسجّل دخول حتى نقدر نشتغل على بيانات المكتب.</strong>
+                      <a href="/suhail-app/login.html" class="btn primary">تسجيل الدخول الآمن <span aria-hidden="true">↗</span></a>
+                    </div>
+                    <div id="controls" class="controls" hidden>
+                      <form id="typeBox" class="type-box">
+                        <label for="typeInput" class="visually-hidden">اكتب لسُهيل</label>
+                        <input id="typeInput" type="text" maxlength="1200" autocomplete="off" enterkeyhint="send" placeholder="اكتب طلبك هنا…">
+                        <button type="submit" class="ctl send" aria-label="إرسال الطلب">إرسال <span aria-hidden="true">↗</span></button>
+                      </form>
+                      <button type="button" id="homeBtn" class="ctl" title="إيقاف الحالة الحالية وبدء محادثة جديدة">↶ <span class="reset-label">بداية جديدة</span></button>
+                    </div>
+                    <div class="assistant-footer"><span>اضغط على وجه سُهيل لتشغيل المايك.</span><span>الأوامر الحساسة لا تُنفّذ بالصوت وحده.</span></div>
+                  </section>
+
+                  <aside class="insights-side" aria-label="القوائم الرئيسية">
+                    <section class="workflow-card">
+                      <div class="side-card-heading"><div><span class="section-kicker">ابدأ من هنا</span><h2>شنو ننجز اليوم؟</h2></div></div>
+                      <p>اختار القائمة، وبداخلها كل شي مرتب.</p>
+                      <div class="tiles">
+                        <button type="button" class="tile" data-view-btn="tenders"><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-tender"/></svg></span><span class="mc-copy"><strong>المناقصات</strong><small>المرصد، كركوك، دراسة، تسعير، السجل</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></button>
+                        <button type="button" class="tile" data-view-btn="files"><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-folder"/></svg></span><span class="mc-copy"><strong>الملفات</strong><small>الأرشيف، الطباعة، تعديل الكتب</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></button>
+                        <button type="button" class="tile" data-view-btn="more"><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-more"/></svg></span><span class="mc-copy"><strong>المزيد</strong><small>الإشعارات، اللابتوب، الذكاء، الفحص</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></button>
+                      </div>
+                    </section>
+                  </aside>
+                </div>
+        </div>
+        <section class="view" data-view="tenders" id="view-tenders" hidden aria-labelledby="t-tenders">
+          <header class="view-head"><h1 id="t-tenders">المناقصات</h1><p>كل شي يخص المناقصات بمكان واحد.</p></header>
+          <div class="menu-grid">
+            <button type="button" class="menu-card" data-command="اعرض المناقصات" disabled><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-board"/></svg></span><span class="mc-copy"><strong>مرصد المناقصات</strong><small>الفرص المفتوحة ومواعيد الإغلاق</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></button>
+            <button type="button" class="menu-card" data-command="اعرض مناقصات كركوك" disabled><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-pin"/></svg></span><span class="mc-copy"><strong>مناقصات كركوك</strong><small>الفرص بمحافظة كركوك بس</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></button>
+            <a class="menu-card" href="/suhail-app/study.html"><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-search"/></svg></span><span class="mc-copy"><strong>ادرس مناقصة</strong><small>حلل المناقصة: ندخل لو لا</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></a>
+            <a class="menu-card" href="/suhail-app/pricing.html"><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-coin"/></svg></span><span class="mc-copy"><strong>التسعير والجدوى</strong><small>أسعار البنود وجدوى العطاء</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></a>
+            <a class="menu-card" href="/suhail-app/register.html" id="ownerRegister" hidden><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-ledger"/></svg></span><span class="mc-copy"><strong>سجل المناقصات والكفالات</strong><small> متابعة المناقصات والكفالات والنتائج</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></a>
           </div>
-          <div class="date-stack"><span>توقيت بغداد</span><strong id="todayDate">—</strong></div>
-        </div>
-
-        <div class="dashboard-grid">
-          <section class="assistant-surface" aria-labelledby="assistantTitle">
-            <div class="assistant-heading">
-              <div><span class="section-kicker"><span class="tiny-dot"></span> محادثة مباشرة</span><h2 id="assistantTitle">احچي ويا سُهيل</h2></div>
-              <span class="feature-chip">صوت + كتابة</span>
-            </div>
-
-            <div class="avatar-area">
-              <div class="avatar-label"><span class="glow-indicator"></span><span id="liveVoiceState">جاهز للمحادثة</span></div>
-              <div class="avatar-frame">
-                <div class="orbit orbit-one" aria-hidden="true"></div><div class="orbit orbit-two" aria-hidden="true"></div>
-                <button type="button" id="suhail" class="suhail is-idle" aria-label="احچي ويا سُهيل — دوس حتى يسمعك" aria-describedby="caption">
-                  <svg viewBox="0 0 240 240" class="face" aria-hidden="true" focusable="false">
-                    <defs>
-                      <radialGradient id="faceFill" cx="42%" cy="32%" r="78%"><stop offset="0" stop-color="#314b62"/><stop offset=".6" stop-color="#162d43"/><stop offset="1" stop-color="#0c1c2d"/></radialGradient>
-                      <linearGradient id="ringGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffedbd"/><stop offset=".5" stop-color="#d5ae67"/><stop offset="1" stop-color="#84612d"/></linearGradient>
-                      <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="#d9b46a" stop-opacity="0"/><stop offset=".8" stop-color="#d9b46a" stop-opacity=".18"/><stop offset="1" stop-color="#d9b46a" stop-opacity="0"/></radialGradient>
-                    </defs>
-                    <circle class="halo" cx="120" cy="120" r="118" fill="url(#glow)"/>
-                    <circle class="wave w1" cx="120" cy="120" r="104"/>
-                    <circle class="wave w2" cx="120" cy="120" r="104"/>
-                    <circle class="ring" cx="120" cy="120" r="100" fill="none" stroke="url(#ringGold)" stroke-width="6"/>
-                    <circle class="head" cx="120" cy="120" r="94" fill="url(#faceFill)"/>
-                    <path class="star" d="M120 44 L125 59 L140 64 L125 69 L120 84 L115 69 L100 64 L115 59 Z" fill="url(#ringGold)"/>
-                    <g class="eyes"><ellipse class="eye" cx="88" cy="112" rx="10" ry="13"/><ellipse class="eye" cx="152" cy="112" rx="10" ry="13"/>
-                      <circle class="spark" cx="92" cy="107" r="3"/><circle class="spark" cx="156" cy="107" r="3"/></g>
-                    <g class="mouth"><path class="smile" d="M92 156 Q120 176 148 156" fill="none" stroke-width="6" stroke-linecap="round"/><ellipse class="talk" cx="120" cy="160" rx="18" ry="11"/></g>
-                    <g class="think"><circle cx="120" cy="18" r="5"/><circle cx="222" cy="120" r="5"/><circle cx="120" cy="222" r="5"/><circle cx="18" cy="120" r="5"/></g>
-                  </svg>
-                </button>
-              </div>
-              <p id="caption" class="caption" role="status" aria-live="polite">دوس عليّ وأحچي</p>
-              <p id="deviceMicStatus" class="mic-status" role="status" aria-live="polite">المايك مطفي</p>
-            </div>
-
-            <div id="authWall" class="auth-wall" hidden>
-              <strong>لازم تسجّل دخول حتى نقدر نشتغل على بيانات المكتب.</strong>
-              <a href="/suhail-app/login.html" class="btn primary">تسجيل الدخول الآمن <span aria-hidden="true">↗</span></a>
-            </div>
-            <div id="controls" class="controls" hidden>
-              <form id="typeBox" class="type-box">
-                <label for="typeInput" class="visually-hidden">اكتب لسُهيل</label>
-                <input id="typeInput" type="text" maxlength="1200" autocomplete="off" enterkeyhint="send" placeholder="اكتب طلبك هنا… مثل: اعرض مناقصات كركوك">
-                <button type="submit" class="ctl send" aria-label="إرسال الطلب">إرسال <span aria-hidden="true">↗</span></button>
-              </form>
-              <button type="button" id="homeBtn" class="ctl" title="إيقاف الحالة الحالية وبدء محادثة جديدة">↶ <span class="reset-label">بداية جديدة</span></button>
-            </div>
-            <div class="assistant-footer"><span>اضغط على وجه سُهيل لتشغيل المايك.</span><span>الأوامر الحساسة لا تُنفّذ بالصوت وحده.</span></div>
-          </section>
-
-          <aside class="insights-side" aria-label="أدوات سريعة">
-            <section class="workflow-card">
-              <div class="side-card-heading"><div><span class="section-kicker">ابدأ من هنا</span><h2>شنو ننجز اليوم؟</h2></div><span class="card-asterisk">✳</span></div>
-              <p>اختار أمر جاهز أو اكتب طلبك بطريقتك.</p>
-              <div class="quick-actions">
-                <a href="/suhail-app/files.html" class="quick-action"><span class="action-icon">⇧</span><span class="action-copy"><strong>رفع الملفات والطباعة</strong><small>رفع حتى 150MB · الطباعة بتأكيد منفصل</small></span><span class="action-arrow">↗</span></a>
-                <button type="button" data-command="اعرض المناقصات" class="quick-action" disabled><span class="action-icon">▤</span><span class="action-copy"><strong>افتح المناقصات</strong><small>الفرص والمواعيد من المصدر</small></span><span class="action-arrow">↗</span></button>
-                <button type="button" data-command="اعرض مناقصات كركوك" class="quick-action" disabled><span class="action-icon">⌖</span><span class="action-copy"><strong>مناقصات كركوك</strong><small>عرض حسب المحافظة</small></span><span class="action-arrow">↗</span></button>
-                <button type="button" data-command="شنو الاشعارات" class="quick-action" disabled><span class="action-icon">◉</span><span class="action-copy"><strong>اقرأ الإشعارات</strong><small>من صندوق الإشعارات الموثّق</small></span><span class="action-arrow">↗</span></button>
-                <button type="button" data-command="تقرير حالة اللابتوب" class="quick-action" disabled><span class="action-icon">⌘</span><span class="action-copy"><strong>حالة اللابتوب</strong><small>طلب تقرير من الخادم</small></span><span class="action-arrow">↗</span></button>
-              </div>
-            </section>
-            <section class="guide-card">
-              <span class="guide-icon">✦</span><div class="guide-body"><span class="section-kicker">تلميحة سريعة</span><strong>تگدر تكمّل المحادثة.</strong><p>من يخلص سُهيل الرد، تكدر تكمل سؤالك بنفس السياق. وإذا الصوت ما يشتغل، الكتابة تبقى متوفرة.</p></div>
-            </section>
-            <section class="source-card"><span class="source-glyph">◇</span><div><strong>الحقيقة قبل الإبهار</strong><p>أي نتيجة تعتمد على بيانات الخادم؛ ما نعرض تنفيذ رسمي بدون تأكيد.</p></div></section>
-          </aside>
-        </div>
+        </section>
+        <section class="view" data-view="files" id="view-files" hidden aria-labelledby="t-files">
+          <header class="view-head"><h1 id="t-files">الملفات</h1><p>الأرشيف والطباعة وتعديل الكتب.</p></header>
+          <div class="menu-grid">
+            <a class="menu-card" href="/suhail-app/archive.html" id="ownerArchive" hidden><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-archive"/></svg></span><span class="mc-copy"><strong>الأرشيف</strong><small>تصفح ملفات الشركة، افتحها، شاركها، اطبعها</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></a>
+            <a class="menu-card" href="/suhail-app/files.html" aria-label="مركز ملفات المناقصات والطباعة"><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-print"/></svg></span><span class="mc-copy"><strong>رفع الملفات والطباعة</strong><small>رفع حتى 150MB · الطباعة بتأكيد منفصل</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></a>
+            <a class="menu-card" href="/suhail-app/edit.html"><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-edit"/></svg></span><span class="mc-copy"><strong>عدّل كتاب</strong><small>فقرة فقرة، بدون Word</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></a>
+            <a class="menu-card" href="/suhail-app/finish.html"><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-sparkle"/></svg></span><span class="mc-copy"><strong>رتّب ملف</strong><small>تنسيق Word وPDF</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></a>
+          </div>
+        </section>
+        <section class="view" data-view="more" id="view-more" hidden aria-labelledby="t-more">
+          <header class="view-head"><h1 id="t-more">المزيد</h1><p>الإشعارات والأجهزة وإعدادات النظام.</p></header>
+          <div class="menu-grid">
+            <button type="button" class="menu-card" data-command="شنو الاشعارات" disabled><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-bell"/></svg></span><span class="mc-copy"><strong>الإشعارات</strong><small>اسمع آخر الإشعارات من صندوقك</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></button>
+            <button type="button" class="menu-card" data-command="تقرير حالة اللابتوب" disabled><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-laptop"/></svg></span><span class="mc-copy"><strong>حالة اللابتوب</strong><small>تقرير من لابتوب المكتب</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></button>
+            <a class="menu-card" href="/suhail-app/ai-providers.html"><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-cpu"/></svg></span><span class="mc-copy"><strong>الذكاء والصياغة</strong><small>اختيار خدمة الذكاء</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></a>
+            <a class="menu-card" href="/suhail-app/health.html" id="ownerHealth" hidden><span class="mc-ico"><svg class="ico" aria-hidden="true"><use href="/suhail-app/icons.svg#i-pulse"/></svg></span><span class="mc-copy"><strong>فحص المنظومة</strong><small>حالة الخدمات (المالك)</small></span><svg class="ico mc-go" aria-hidden="true"><use href="/suhail-app/icons.svg#i-chev"/></svg></a>
+          </div>
+        </section>
       </main>
       <footer class="site-footer"><span>© أقصى الفرات · SUHAIL WORKSPACE</span><span>واجهتك مصممة للوضوح، والقرار يبقى بيدك.</span></footer>
     </div>

@@ -9,7 +9,8 @@ export const imageType=name=>IMAGE_TYPES[extension(name)]||'';
 
 const ERRORS={NOT_AUTHORIZED:'الأرشيف لحارث بس.',FILE_TOO_BIG:'الملف أكبر من 50 ميغا، فما ينفتح هنا. تكدر تطبعه.',
  ARCHIVE_UNAVAILABLE:'باب الدرايف ما رد. جرّب بعد شوية.',FOLDER_NOT_FOUND:'هذا المجلد مو موجود بالأرشيف.',
- FILE_NOT_IN_FOLDER:'الملف مو بهذا المجلد. حدّث الصفحة.',NOT_PRINTABLE:'هذا النوع ما ينطبع.',
+ FILE_NOT_IN_FOLDER:'الملف مو بهذا المجلد. حدّث الصفحة.',NOT_PRINTABLE:'هذا النوع ما ينطبع.',PATH_TOO_LONG:'مسار الملف طويل هواية، ما يندز للطباعة. انقله لمجلد أقصر.',
+ INVALID_PATH:'مسار الملف مو مقبول للطباعة.',INVALID_FILE:'الملف مو معروف. حدّث الصفحة وجرّب.',CSRF_VERIFICATION_REQUIRED:'انتهت الجلسة. حدّث الصفحة.',
  DEVICE_NOT_CONFIGURED:'لابتوب المكتب مو مربوط.',OP_DISABLED:'الطباعة مطفية بالإعدادات.',LIVE_DISABLED:'الخدمة مطفية.'};
 /** رابط الملف بالدرايف (يفتح فقط لمن عنده صلاحية الدرايف). */
 export const driveLink=id=>'https://drive.google.com/file/d/'+encodeURIComponent(id)+'/view';
