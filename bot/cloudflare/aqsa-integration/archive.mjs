@@ -1,0 +1,91 @@
+// أرشيف الدرايف داخل سُهيل: يقرا من باب الدرايف (Apps Script بحساب الشركة)، فالمستخدم ما يحتاج OAuth.
+// الطباعة أمر printpath موقّع للابتوب المكتب، لأن نفس الأرشيف مزامن عنده.
+import {json} from './session.mjs';
+
+export const ARCHIVE_ROOT='G:\\My Drive\\أرشيف شركة أقصى الفرات';
+const PRINTABLE=/\.(pdf|docx?|xlsx?|txt|jpe?g|png)$/i;
+const ID=/^[\w-]{10,120}$/;
+const MAX_VIEW=25*1024*1024,MAX_FILES=200;
+const byName=(a,b)=>String(a.name).localeCompare(String(b.name),'ar',{numeric:true});
+
+/** مسار المجلد على لابتوب المكتب من سلسلة الآباء. null إذا المجلد مو بالأرشيف. */
+export function archivePath(folders,folderId,root=ARCHIVE_ROOT){
+ const byId=new Map(folders.map(f=>[f.id,f])),names=[];
+ let at=byId.get(folderId);
+ for(let hops=0;at&&at.parent&&hops<40;hops++){names.unshift(at.name);at=byId.get(at.parent);}
+ if(!at||at.parent)return null;
+ return [root,...names].join('\\');
+}
+
+export function createArchiveApi({verifySession,drive,queuePrint,readJob,root=ARCHIVE_ROOT}){
+ const owner=async(request,mutation=false)=>{
+  const who=await verifySession(request,{mutation});
+  if(who?.role!=='owner')return null;
+  return who;
+ };
+ const rootFolder=folders=>folders.find(f=>!f.parent);
+ async function list(url){
+  const folders=await drive.folders(),top=rootFolder(folders);
+  const id=url.searchParams.get('folder')||top?.id;
+  const folder=folders.find(f=>f.id===id);
+  if(!folder)return json({error:'FOLDER_NOT_FOUND'},404);
+  const trail=[];
+  for(let at=folder,hops=0;at&&hops<40;at=folders.find(f=>f.id===at.parent),hops++)
+   trail.unshift({id:at.id,name:at.parent?at.name:'الأرشيف'});
+  const files=await drive.ls(id,MAX_FILES);
+  return json({folder:id,trail,folders:folders.filter(f=>f.parent===id).sort(byName).map(f=>({id:f.id,name:f.name})),
+   files:[...files].sort(byName).map(f=>({id:f.id,name:f.name,printable:PRINTABLE.test(f.name)})),truncated:files.length>=MAX_FILES});
+ }
+ async function search(url){
+  const words=String(url.searchParams.get('q')||'').trim().split(/\s+/).filter(Boolean).slice(0,5);
+  if(!words.length)return json({files:[]});
+  const [folders,files]=await Promise.all([drive.folders(),drive.search([words],20)]);
+  return json({files:files.map(f=>{
+   const same=folders.filter(x=>x.name===f.folder);
+   return {id:f.id,name:f.name,folder_name:f.folder,folder:same.length===1?same[0].id:null,printable:PRINTABLE.test(f.name)};
+  })});
+ }
+ async function file(url){
+  const id=String(url.searchParams.get('id')||'');
+  if(!ID.test(id))return json({error:'INVALID_FILE'},400);
+  const got=await drive.get(id,{pdf:true,max:MAX_VIEW});
+  if(got.tooBig)return json({error:'FILE_TOO_BIG'},413);
+  if(!got.bytes)return json({error:'FILE_UNAVAILABLE'},502);
+  // الملف ينقرا بالجافاسكربت ويتحوّل بالصفحة، فنوعه الخام ما ينفذ بالمتصفح.
+  return new Response(got.bytes,{headers:{'content-type':'application/octet-stream','x-archive-name':encodeURIComponent(got.name),
+   'x-archive-mime':encodeURIComponent(got.mime||''),'cache-control':'no-store','x-content-type-options':'nosniff'}});
+ }
+ async function print(request){
+  const body=await request.json().catch(()=>null);
+  const fileId=String(body?.file||''),folderId=String(body?.folder||'');
+  if(!ID.test(fileId)||!ID.test(folderId))return json({error:'INVALID_FILE'},400);
+  const folders=await drive.folders(),dir=archivePath(folders,folderId,root);
+  if(!dir)return json({error:'FOLDER_NOT_FOUND'},404);
+  const entry=(await drive.ls(folderId,MAX_FILES)).find(f=>f.id===fileId);
+  if(!entry)return json({error:'FILE_NOT_IN_FOLDER'},404);
+  if(!PRINTABLE.test(entry.name))return json({error:'NOT_PRINTABLE'},422);
+  const queued=await queuePrint({path:dir+'\\'+entry.name,name:entry.name});
+  if(!queued.ok)return json({error:queued.error||'PRINT_NOT_QUEUED'},503);
+  return json({ok:true,job:queued.jobId,online:queued.online===true,name:entry.name});
+ }
+ async function printStatus(url){
+  const job=String(url.searchParams.get('job')||'');
+  if(!/^[\w-]{6,80}$/.test(job))return json({error:'INVALID_JOB'},400);
+  const view=await readJob(job);
+  return json({pending:view.pending===true,ok:view.ok===true,state:view.state??null,error:view.error??null});
+ }
+ return {async fetch(request){
+  const url=new URL(request.url),path=url.pathname.slice('/api/aqsa/v1/archive/'.length),post=request.method==='POST';
+  const known={list:'GET',search:'GET',file:'GET',print:'POST','print-status':'GET'}[path];
+  if(!known)return json({error:'NOT_FOUND'},404);
+  if(request.method!==known)return json({error:'METHOD_NOT_ALLOWED'},405);
+  if(!await owner(request,post))return json({error:'NOT_AUTHORIZED'},403);
+  try{
+   if(path==='list')return await list(url);
+   if(path==='search')return await search(url);
+   if(path==='file')return await file(url);
+   if(path==='print')return await print(request);
+   return await printStatus(url);
+  }catch(e){return json({error:'ARCHIVE_UNAVAILABLE'},502);}
+ }};
+}

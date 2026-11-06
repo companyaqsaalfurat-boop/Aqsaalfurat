@@ -15,6 +15,8 @@ import {verifyPackageAuthorization,cachedTender} from './decisions.mjs';
 export {SuhailDecisionGate} from './decision-gate.mjs';
 import {gateStub,readGateState} from './decision-gate.mjs';
 import {createSuhailV2Routes} from './suhail-v2.mjs';
+import {createArchiveApi} from './archive.mjs';
+import {driveGate} from '../aqsa-bot/drive.mjs';
 import {createApprovedSuhailAI} from '../suhail-brain/approved-ai.mjs';
 import {createDocumentLane} from '../suhail-brain/document-lane.mjs';
 import {healthSnapshot} from './health.mjs';
@@ -260,8 +262,8 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
  if(path==='/aqsa-live'||path==='/suhail-app')return Response.redirect(new URL(path+'/',request.url),302);
  if(path.startsWith('/aqsa-live/')||path.startsWith('/suhail-app/')){
   const asset=assets[path];if(!asset||request.method!=='GET')return json({error:'NOT_FOUND'},404);
-  return new Response(asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(self), geolocation=()','content-security-policy':path==='/suhail-app/finish.html'?
-   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:*; frame-src blob:; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":path==='/suhail-app/edit.html'?
+  return new Response(asset.encoding==='base64'?Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0)):asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(self), geolocation=()','content-security-policy':path==='/suhail-app/finish.html'?
+   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:*; frame-src blob:; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":path==='/suhail-app/edit.html'||path==='/suhail-app/archive.html'?
    // the edit page shows the laptop's PDF preview in a blob: frame; nothing else is framed and it talks to this origin only
    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src blob:; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":path==='/suhail-app/files.html'?
    "default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; img-src 'self' data: https://accounts.google.com; media-src 'self' blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":
@@ -382,6 +384,9 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    return {tender_id:String(tenderId),company_id:company.id,company_key:company.factory_key,decision_id:authorization.decision_id,binding_hash:authorization.binding_hash,
     title:s(item.title,300)||'—',number:s(item.number,100),entity:s(item.entity,300),closing:s(item.close,40)};
   }},
+  archiveFactory:env.SUHAIL_ARCHIVE_ENABLED==='1'?({auth})=>createArchiveApi({verifySession:auth.verify,drive:driveGate(env),
+   queuePrint:({path,name})=>queueLaptopCommand(env,{op:'printpath',args:{path},source:'site',title:'طباعة: '+name}),
+   readJob:job=>laptopJobView(env,job)}):null,
   pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,
    searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null,
    webPriceFinder:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?createWebPriceFinder({apiKey:env.ANTHROPIC_API_KEY,store}):null}),

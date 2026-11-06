@@ -1,0 +1,47 @@
+// حسابات الأرشيف بدون صفحة، حتى تنفحص لوحدها.
+const KINDS={pdf:'pdf',jpg:'image',jpeg:'image',png:'image',gif:'image',webp:'image',txt:'text',csv:'text',docx:'docx',doc:'office',xls:'office',xlsx:'office',ppt:'office',pptx:'office'};
+const ICONS={pdf:'📕',image:'🖼️',text:'📄',docx:'📘',office:'📗',other:'📎'};
+const IMAGE_TYPES={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp'};
+export const extension=name=>(String(name).match(/\.([^.]+)$/)?.[1]||'').toLowerCase();
+export const fileKind=name=>KINDS[extension(name)]||'other';
+export const fileIcon=name=>ICONS[fileKind(name)];
+export const imageType=name=>IMAGE_TYPES[extension(name)]||'';
+
+const ERRORS={NOT_AUTHORIZED:'الأرشيف لحارث بس.',FILE_TOO_BIG:'الملف أكبر من 25 ميغا، فما ينفتح هنا. تكدر تطبعه.',
+ ARCHIVE_UNAVAILABLE:'باب الدرايف ما رد. جرّب بعد شوية.',FOLDER_NOT_FOUND:'هذا المجلد مو موجود بالأرشيف.',
+ FILE_NOT_IN_FOLDER:'الملف مو بهذا المجلد. حدّث الصفحة.',NOT_PRINTABLE:'هذا النوع ما ينطبع.',
+ DEVICE_NOT_CONFIGURED:'لابتوب المكتب مو مربوط.',OP_DISABLED:'الطباعة مطفية بالإعدادات.',LIVE_DISABLED:'الخدمة مطفية.'};
+export const archiveError=code=>ERRORS[code]||'صار خلل. جرّب مرة ثانية.';
+
+/** نص ملف Word من document.xml، بدون مكتبات. يرجّع فقرات. */
+export function docxParagraphs(xml){
+ const decode=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
+ return [...String(xml).matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)]
+  .map(p=>decode([...p[0].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map(t=>t[1]).join('')).trim())
+  .filter(Boolean);
+}
+
+/** يطلّع ملف واحد من zip (docx) باستعمال فك الضغط المدمج بالمتصفح. */
+export async function zipEntry(bytes,wanted){
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ let end=-1;
+ for(let i=bytes.length-22;i>=0&&i>=bytes.length-65557;i--)if(view.getUint32(i,true)===0x06054b50){end=i;break;}
+ if(end<0)throw new Error('NOT_ZIP');
+ let at=view.getUint32(end+16,true);
+ const count=view.getUint16(end+10,true),decoder=new TextDecoder();
+ for(let n=0;n<count;n++){
+  if(view.getUint32(at,true)!==0x02014b50)break;
+  const method=view.getUint16(at+10,true),size=view.getUint32(at+20,true),nameLength=view.getUint16(at+28,true);
+  const extra=view.getUint16(at+30,true),note=view.getUint16(at+32,true),local=view.getUint32(at+42,true);
+  const name=decoder.decode(bytes.subarray(at+46,at+46+nameLength));
+  if(name===wanted){
+   const start=local+30+view.getUint16(local+26,true)+view.getUint16(local+28,true);
+   const data=bytes.subarray(start,start+size);
+   if(method===0)return decoder.decode(data);
+   const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+   return await new Response(stream).text();
+  }
+  at+=46+nameLength+extra+note;
+ }
+ throw new Error('ENTRY_MISSING');
+}
