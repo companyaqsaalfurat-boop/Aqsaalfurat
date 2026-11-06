@@ -50,3 +50,24 @@ test('tender display has its own full screen control and hides the assistant ove
  assert.match(js,/\$\('bFullscreen'\)\.addEventListener\('click'/);
  assert.match(css,/\.board-open \.workspace-shell\{display:none!important\}/);
 });
+test('navigation: 4 main menus, secondary items only inside their view, shared tab bar on inner pages',async()=>{
+ const {readFileSync:read,readdirSync}=await import('node:fs');
+ const dir=new URL('../bot/cloudflare/suhail-app/',import.meta.url);
+ // each secondary link lives in exactly one view
+ for(const [view,hrefs] of Object.entries({tenders:['study.html','pricing.html','register.html'],files:['archive.html','files.html','edit.html','finish.html'],more:['ai-providers.html','health.html']})){
+  const section=html.match(new RegExp('data-view="'+view+'"[\\s\\S]*?</section>'))[0];
+  for(const h of hrefs)assert.match(section,new RegExp('/suhail-app/'+h.replace('.','\\.')),view+' -> '+h);
+ }
+ // owner-only entries keep the ids app.mjs toggles
+ for(const id of ['ownerHealth','ownerRegister','ownerArchive'])assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(html,/viewport-fit=cover/);
+ assert.match(css,/@media\(max-width:930px\)\{\s*\.sidebar\{display:none\}/);
+ const bar=read(new URL('tabbar.css',dir),'utf8');
+ assert.match(bar,/safe-area-inset-bottom/,'iPhone home indicator');
+ assert.match(bar,/input,select,textarea\{font-size:16px!important\}/,'iOS no zoom on focus');
+ for(const page of ['archive','files','study','edit','finish','pricing','register','health','ai-providers']){
+  const p=read(new URL(page+'.html',dir),'utf8');
+  assert.match(p,/tabbar\.css/,page);assert.match(p,/src\/nav\.mjs/,page);
+ }
+ assert.ok(readdirSync(dir).includes('icons.svg'));
+});

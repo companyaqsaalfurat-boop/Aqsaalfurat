@@ -1,0 +1,22 @@
+/* القائمة السفلية المشتركة: 4 قوائم رئيسية بكل صفحات سُهيل. تشتغل على آيفون وأندرويد (safe-area، أهداف لمس 48px+). */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overscroll-behavior-y:none}
+a,button,summary,select{touch-action:manipulation}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:#fffffff4;border-top:1px solid #d9e0df;box-shadow:0 -8px 24px #10263b14;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);direction:rtl;font-family:"Segoe UI","Noto Sans Arabic","Noto Kufi Arabic",Tahoma,system-ui,sans-serif}
+.tabbar a{flex:1;min-width:0;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:14px;color:#5d6f7d;text-decoration:none;font-size:11.5px;font-weight:700;line-height:1.2;border:0;background:none}
+.tabbar svg{width:25px;height:25px;flex:none}
+.tabbar a[aria-current=page]{color:#0e2030;background:#e4f1ec}
+.tabbar a[aria-current=page] svg{color:#237d71}
+.tabbar a:active{background:#eef3f1}
+body.has-tabbar{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+body.board-open .tabbar{display:none}
+@media(min-width:931px){
+ body[data-shell=home] .tabbar{display:none}
+ body[data-shell=home].has-tabbar{padding-bottom:0}
+ .tabbar{left:50%;right:auto;width:min(520px,100%);transform:translateX(-50%);border:1px solid #d9e0df;border-bottom:0;border-radius:18px 18px 0 0}
+}
+@media(max-width:930px){
+ /* iOS يكبّر الصفحة إذا خط الحقل أصغر من 16px */
+ input,select,textarea{font-size:16px!important}
+}
+@media(prefers-color-scheme:dark){.tabbar{background:#10263bf4;border-color:#2a4358}.tabbar a{color:#a9bac6}.tabbar a[aria-current=page]{background:#1d3a4e;color:#fff}.tabbar a[aria-current=page] svg{color:#7fd1bd}}

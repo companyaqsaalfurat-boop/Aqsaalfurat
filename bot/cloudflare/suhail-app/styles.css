@@ -447,3 +447,72 @@ body:not(.stage-home):has(.topbar)>main{color:#234b4d}.intro p{color:#607e7b}.in
 .board-display-actions{display:flex;align-items:center;gap:8px}
 .board:fullscreen{width:100%;height:100%;max-width:none;max-height:none}
 @media(max-width:700px){.board-display-actions{gap:5px}.board-display-actions .b-close{min-width:40px;padding:7px}.board-display-actions #bFullscreen span{display:none}}
+
+/* ===== القوائم: رئيسية (شريط سفلي/جانبي) وثانوية (بطاقات داخل كل قائمة) ===== */
+.ico{width:1.35em;height:1.35em;flex:none;display:block}
+.nav-ico .ico{width:20px;height:20px}
+.header-brand{display:none;align-items:center;gap:9px}
+.header-brand .brand-symbol{width:34px;height:34px;font-size:19px;border-radius:10px}
+.header-brand strong{font-size:18px}
+.view-head{margin-bottom:22px}
+.view-head h1{font-size:clamp(26px,3vw,38px);line-height:1.3;font-weight:850;letter-spacing:-.8px}
+.view-head p{color:var(--muted);font-size:14px;margin-top:6px}
+.menu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;max-width:980px}
+.menu-card,.tile{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;padding:12px 14px;text-align:right;color:var(--ink);background:var(--paper);border:1px solid var(--border);border-radius:16px;box-shadow:0 8px 24px #11273508;transition:border-color .15s,transform .12s}
+.menu-card:hover,.tile:hover{border-color:var(--gold);transform:translateY(-1px)}
+.menu-card:active,.tile:active{transform:scale(.99)}
+.mc-ico{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:13px;background:var(--mint-soft);color:var(--mint)}
+.mc-ico .ico{width:25px;height:25px}
+.mc-copy{min-width:0;flex:1;display:block}
+.mc-copy strong{display:block;font-size:16px;font-weight:800;line-height:1.4}
+.mc-copy small{display:block;color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:2px}
+.mc-go{width:18px;height:18px;color:var(--faint)}
+.tiles{display:grid;gap:10px;margin-top:6px}
+.insights-side .workflow-card p{margin-bottom:12px}
+
+@media(max-width:930px){
+ .sidebar{display:none}
+ .workspace-shell{display:block}
+ .site-header{height:56px;padding:0 14px;position:sticky;top:0;z-index:20;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+ .header-brand{display:flex}
+ .breadcrumb{display:none}
+ .insights-side,.site-footer,.date-stack,.eyebrow{display:none}
+ .stage{padding:16px 14px 20px}
+ .welcome-head{margin-bottom:14px}
+ .welcome-head h1{font-size:26px;margin-top:0}
+ .welcome-head p{display:none}
+ .dashboard-grid{grid-template-columns:1fr}
+ .assistant-heading{padding:12px 16px}
+ .avatar-area{min-height:0;padding:10px 0 4px}
+ .avatar-frame{width:158px;height:158px;margin-top:0}
+ .suhail{width:132px}
+ .assistant-footer{display:none}
+ .controls{padding:10px 12px 14px}
+ .type-box input,.ctl{min-height:48px;height:48px}
+ .menu-grid{grid-template-columns:1fr}
+ .menu-card,.tile{min-height:72px}
+ .view-head{margin-bottom:14px}
+ .view-head h1{font-size:26px}
+ .service-status{max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+ .icon-text-btn{min-height:40px;padding:0 10px}
+ /* لوحة المناقصات بملء الشاشة: فوق الشريط السفلي */
+ .board{padding-bottom:env(safe-area-inset-bottom)}
+ .board-open .controls{bottom:calc(7px + env(safe-area-inset-bottom))}
+}
+@media(max-width:420px){
+ .welcome-head h1{font-size:23px}
+ .avatar-frame{width:140px;height:140px}
+ .suhail{width:118px}
+ .header-clock{display:none}
+}
+@media(min-width:931px){.menu-grid{gap:14px}}
+@media(max-width:930px) and (max-height:720px){
+ .assistant-heading{display:none}
+ .avatar-frame{width:112px;height:112px}
+ .suhail{width:96px}
+ .avatar-area{min-height:0;padding:4px 0 0}
+ .mic-status,.avatar-label{display:none}
+ .welcome-head{margin-bottom:8px}
+ .welcome-head h1{font-size:21px}
+ .stage{padding-top:10px}
+}
