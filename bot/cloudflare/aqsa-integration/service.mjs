@@ -46,7 +46,7 @@ export function createLiveService({store,businessPorts,secret,origin,resolvePin,
     }
    }
    // Additive, opt-in endpoints. Disabled by default; never replace canonical authorization.
-   if(path.startsWith('/api/aqsa/v1/suhail/')){
+   if(path.startsWith('/api/aqsa/v1/suhail/')||path==='/api/aqsa/v1/owner/health'||path.startsWith('/api/aqsa/v1/owner/tender-register')){
     if(!addons)return json({error:'SUHAIL_V2_NOT_ENABLED'},503);
     const response=await addons.fetch(req);
     if(response)return response;
