@@ -5,7 +5,8 @@ import {json} from './session.mjs';
 export const ARCHIVE_ROOT='G:\\My Drive\\أرشيف شركة أقصى الفرات';
 const PRINTABLE=/\.(pdf|docx?|xlsx?|txt|jpe?g|png)$/i;
 const ID=/^[\w-]{10,120}$/;
-const MAX_VIEW=25*1024*1024,MAX_FILES=200;
+export const MAX_VIEW=50*1024*1024;
+const MAX_FILES=200;
 const byName=(a,b)=>String(a.name).localeCompare(String(b.name),'ar',{numeric:true});
 
 /** مسار المجلد على لابتوب المكتب من سلسلة الآباء. null إذا المجلد مو بالأرشيف. */
