@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#1d4f91">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/suhail-app/manifest.webmanifest">
+<link rel="icon" href="/suhail-app/icon.svg">
+<title>شاشة المناقصات — أقصى الفرات</title>
+<!-- منقولة من young-mode-6822. البيانات من خادم سُهيل وبجلسته، فما تحتاج رمز منفصل. -->
+<style>
+:root{
+  /* فاتح: ورق وحبر، وألوان شعار الشركة (أزرق النهر + برتقالي الشمس) */
+  --bg:#f2efe8; --card:#ffffff; --line:#d8d3c8; --fg:#1f2328; --dim:#5d636b;
+  --blue:#1d4f91; --warm:#b4621b;
+  --head-bg:#1d4f91; --head-fg:#ffffff; --head-dim:#cddcf2; --head-btn:#2c64ac; --head-btn-h:#3873ba;
+  --zebra:#f8f6f1; --hover:#f0e3cf; --chip-bg:#e4ecf7; --chip-fg:#1d4f91;
+  --red:#b3261e; --amber:#8a5a00; --green:#1b7a43;
+  --tick-bg:#1f2328; --tick-fg:#ffffff; --overlay:rgba(0,0,0,.55);
+  --ar:"IBM Plex Sans Arabic",Tahoma,sans-serif; --disp:"Readex Pro",Tahoma,sans-serif;
+  --row:clamp(16px,1.55vw,30px);
+}
+body.dark{
+  --bg:#17191c; --card:#202327; --line:#363a40; --fg:#f1f1ef; --dim:#a2a8af;
+  --blue:#8db8ee; --warm:#e39443;
+  --head-bg:#22344d; --head-fg:#ffffff; --head-dim:#b7c7de; --head-btn:#30476a; --head-btn-h:#3b5680;
+  --zebra:#1c1f23; --hover:#2d2a24; --chip-bg:#2a3a52; --chip-fg:#a9c8f2;
+  --red:#ff8a80; --amber:#f0be5b; --green:#7fdca0;
+  --tick-bg:#0e0f11; --tick-fg:#f1f1ef; --overlay:rgba(0,0,0,.7);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:var(--ar);color:var(--fg);background:var(--bg);overflow:hidden}
+button,input{font:inherit;color:inherit}
+
+/* ---------- الدخول ---------- */
+
+/* ---------- الهيكل ---------- */
+.wrap{display:none;height:100%;flex-direction:column}
+body.on .wrap{display:flex}
+
+header{display:flex;align-items:center;gap:clamp(10px,1.4vw,22px);padding:clamp(8px,1vw,16px) clamp(12px,1.6vw,28px);background:var(--head-bg);color:var(--head-fg);flex:none}
+.logo{width:clamp(38px,3.4vw,62px);height:clamp(38px,3.4vw,62px);border-radius:12px;background:#ffffff;display:grid;place-items:center;flex:none}
+.logo svg{width:76%;height:76%}
+.ttl{min-width:0}
+.ttl b{display:block;font-family:var(--disp);font-size:clamp(17px,1.75vw,34px);color:var(--head-fg);line-height:1.2;white-space:nowrap}
+.ttl span{display:block;color:var(--head-dim);font-size:clamp(11px,.95vw,17px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sp{flex:1}
+.clock{font-family:var(--disp);font-weight:700;font-size:clamp(26px,3.6vw,68px);line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums}
+.date{color:var(--head-dim);font-size:clamp(11px,1vw,18px);text-align:center;margin-top:2px;white-space:nowrap}
+[hidden]{display:none!important}
+.tools{display:flex;gap:6px;flex:none}
+.tools button{width:clamp(36px,2.6vw,46px);height:clamp(36px,2.6vw,46px);border:0;background:var(--head-btn);color:var(--head-fg);border-radius:10px;cursor:pointer;font-size:clamp(15px,1.2vw,20px);display:grid;place-items:center}
+.tools button:hover{background:var(--head-btn-h)}
+.tools button.on{background:#ffffff;color:var(--blue)}
+
+.body{flex:1;display:flex;min-height:0;gap:clamp(8px,.9vw,16px);padding:clamp(8px,.9vw,16px)}
+.side{width:clamp(150px,15vw,290px);flex:none;display:flex;flex-direction:column;gap:clamp(6px,.7vw,12px)}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:clamp(6px,.7vw,12px);flex:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(8px,1vw,18px);text-align:center}
+.card b{display:block;font-family:var(--disp);font-size:clamp(24px,2.6vw,52px);line-height:1;font-variant-numeric:tabular-nums}
+.card span{display:block;color:var(--dim);font-size:clamp(11px,.95vw,17px);margin-top:4px}
+.card.k b{color:var(--warm)} .card.s b{color:var(--amber)} .card.u b{color:var(--red)}
+.govs{flex:1;display:flex;flex-direction:column;gap:4px;overflow:auto;min-height:0}
+.govs button{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:clamp(6px,.65vw,12px) clamp(8px,.8vw,14px);cursor:pointer;font-weight:600;font-size:clamp(12px,1.05vw,19px);text-align:start}
+.govs button i{margin-inline-start:auto;font-style:normal;color:var(--dim);font-size:.85em;font-variant-numeric:tabular-nums}
+.govs button.on{background:var(--blue);color:var(--card);border-color:var(--blue)}
+.govs button.on i{color:var(--card)}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.head{display:flex;align-items:center;gap:10px;padding:clamp(6px,.6vw,12px) clamp(10px,1vw,20px);border-bottom:1px solid var(--line);background:var(--bg);flex:none}
+.head h2{margin:0;font-family:var(--disp);font-size:clamp(14px,1.25vw,24px);color:var(--blue);white-space:nowrap}
+.head .sp{flex:1}
+.head input{height:clamp(32px,2.3vw,42px);width:clamp(120px,16vw,300px);border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-size:clamp(12px,1vw,17px)}
+.head .at{color:var(--dim);font-size:clamp(10px,.85vw,15px);white-space:nowrap}
+
+.list{flex:1;overflow:auto;scrollbar-width:none}
+.list::-webkit-scrollbar{display:none}
+.row{display:grid;grid-template-columns:clamp(42px,3.4vw,64px) 1fr clamp(96px,10vw,190px);align-items:center;gap:clamp(8px,1vw,18px);padding:clamp(7px,.75vw,15px) clamp(10px,1vw,20px);border-bottom:1px solid var(--line);cursor:pointer}
+.row:nth-child(even){background:var(--zebra)}
+.row:hover{background:var(--hover)}
+.n{font-family:var(--disp);font-weight:700;color:var(--dim);font-size:calc(var(--row)*.85);text-align:center;font-variant-numeric:tabular-nums}
+.t{min-width:0}
+.t b{display:flex;align-items:center;gap:8px;min-width:0;font-size:var(--row);font-weight:600;line-height:1.35}
+.t b .tx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t span{display:block;color:var(--dim);font-size:calc(var(--row)*.76);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gv{flex:none;background:var(--chip-bg);color:var(--chip-fg);border-radius:6px;padding:1px 9px;font-size:.88em;font-weight:700;white-space:nowrap}
+.row.k .gv{background:var(--warm);color:#ffffff}
+body.dark .row.k .gv{color:#17191c}
+.d{text-align:center}
+.d b{display:block;font-size:calc(var(--row)*.95);font-weight:700;white-space:nowrap}
+.d span{display:block;color:var(--dim);font-size:calc(var(--row)*.68);font-variant-numeric:tabular-nums}
+.d.r b{color:var(--red)} .d.a b{color:var(--amber)} .d.g b{color:var(--green)}
+.empty{padding:40px;text-align:center;color:var(--dim);font-size:clamp(14px,1.3vw,24px)}
+
+.ticker{flex:none;height:clamp(34px,3.2vw,62px);background:var(--tick-bg);color:var(--tick-fg);display:flex;align-items:center;overflow:hidden;white-space:nowrap}
+.ticker div{display:inline-block;padding-inline-start:100%;font-weight:700;font-size:clamp(13px,1.2vw,24px);animation:crawl 60s linear infinite}
+@keyframes crawl{from{transform:translateX(0)}to{transform:translateX(100%)}}
+
+/* تفاصيل مناقصة */
+.pop{position:fixed;inset:0;z-index:60;background:var(--overlay);display:grid;place-items:center;padding:clamp(12px,2vw,34px)}
+.pop[hidden]{display:none}
+.pop .box{background:var(--card);border:1px solid var(--line);border-radius:16px;width:min(900px,100%);max-height:92vh;overflow:auto;padding:clamp(16px,2vw,32px)}
+.pop h3{margin:0 0 4px;font-family:var(--disp);font-size:clamp(18px,2vw,34px);color:var(--blue);line-height:1.35}
+.pop .sub{color:var(--dim);font-size:clamp(13px,1.2vw,20px);margin-bottom:14px}
+.pop dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0 0 16px;font-size:clamp(13px,1.15vw,20px)}
+.pop dt{color:var(--dim)} .pop dd{margin:0;font-weight:600}
+.pop .btns{display:flex;gap:10px;flex-wrap:wrap}
+.pop a,.pop .close{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:10px 18px;text-decoration:none;font-weight:600;cursor:pointer;font-size:clamp(13px,1.1vw,19px)}
+.pop .close{background:var(--blue);color:var(--card);border-color:var(--blue)}
+
+@media (max-width:760px){
+  :root{--row:15px}
+  /* بالموبايل: المحافظات شريط فوك، والعدادات تنشال (العدد مكتوب بالعنوان) */
+  .body{flex-direction:column;gap:8px;padding:8px}
+  .side{width:auto;flex:none}
+  .nums{display:none}
+  .govs{flex-direction:row;overflow-x:auto;overflow-y:hidden;flex:none;padding-bottom:2px}
+  .govs button{flex:none;font-size:14px;padding:7px 12px}
+  .ttl span{display:none}
+  .ttl b{font-size:16px}
+  /* الترويسة والقائمة لازم يبقن بعرض الموبايل */
+  html,body{overflow-x:hidden}
+  header{gap:8px;padding:8px}
+  .logo,.date,#full,#auto{display:none}
+  .clock{font-size:20px;letter-spacing:0}
+  .tools{gap:4px}
+  .tools button{width:34px;height:34px}
+  .main,.side{min-width:0;width:100%}
+  .head{flex-wrap:wrap}
+  .head input{flex:1;width:auto;min-width:0}
+  .head .sp,.head .at{display:none}
+  .clock{font-size:26px}
+  .head input{width:110px}
+  .head h2{font-size:14px}
+  .row{grid-template-columns:28px 1fr 84px;gap:8px}
+}
+@media (prefers-reduced-motion:reduce){.ticker div{animation:none;padding:0 16px}}
+</style>
+<script type="module" src="/suhail-app/src/tender-screen.mjs"></script>
+</head>
+<body class="on">
+<div class="wrap">
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 40a24 24 0 0 1 48 0z" fill="#e9a23b"/><path d="M38 24h14v16H38z" fill="#c9762f"/><path d="M4 46c14-6 24 4 56-2v7c-32 6-42-4-56 2z" fill="#46b3e6"/></svg>
+    </div>
+    <div class="ttl"><b>مناقصات اليوم</b><span>أقصى الفرات · منصة الإعلانات الموحدة</span></div>
+    <span class="sp"></span>
+    <div>
+      <div class="clock" id="clock">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="tools">
+      <button id="home" type="button" title="رجوع لسُهيل" aria-label="رجوع لسُهيل">↩</button>
+      <button id="theme" type="button" title="فاتح / غامق">🌓</button>
+      <button id="install" type="button" hidden title="نزّل التطبيق على هذا الجهاز">⬇</button>
+      <button id="auto" type="button" class="on" title="التمرير التلقائي">⏯</button>
+      <button id="full" type="button" title="ملء الشاشة">⛶</button>
+      <button id="ref" type="button" title="تحديث">⟳</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <aside class="side">
+      <div class="nums">
+        <div class="card"><b id="c-all">–</b><span>مفتوحة</span></div>
+        <div class="card k"><b id="c-kirkuk">–</b><span>كركوك</span></div>
+        <div class="card s"><b id="c-soon">–</b><span>خلال أسبوع</span></div>
+        <div class="card u"><b id="c-urgent">–</b><span>خلال 3 أيام</span></div>
+      </div>
+      <div class="govs" id="govs"></div>
+    </aside>
+
+    <main class="main">
+      <div class="head">
+        <h2 id="h-title">كل المحافظات</h2>
+        <span class="sp"></span>
+        <input id="q" type="search" placeholder="دوّر بالعنوان أو الجهة" aria-label="بحث">
+        <span class="at" id="at"></span>
+      </div>
+      <div class="list" id="list"><div class="empty">دا يحمّل المناقصات…</div></div>
+      <div class="ticker"><div id="crawl">شركة أقصى الفرات للمقاولات والتجارة العامة — كركوك</div></div>
+    </main>
+  </div>
+</div>
+
+<div class="pop" id="pop" hidden>
+  <div class="box">
+    <h3 id="p-title"></h3>
+    <div class="sub" id="p-sub"></div>
+    <dl id="p-dl"></dl>
+    <div class="btns">
+      <a id="p-link" target="_blank" rel="noopener">صفحة المنصة ↗</a>
+      <a id="p-pdf" target="_blank" rel="noopener">📄 الإعلان PDF</a>
+      <button class="close" id="p-close" type="button">سدّها</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
