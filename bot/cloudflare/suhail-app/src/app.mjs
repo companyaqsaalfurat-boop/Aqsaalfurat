@@ -254,19 +254,20 @@ async function handle(text){
  if(local)return runLocal(local);
  return submit(command);
 }
+// الشاشة صفحة لحالها (منقولة من young-mode)، والأمر ينتقل لها ويه طلبه.
+function openTenderScreen(params={}){
+ const query=new URLSearchParams(params).toString();
+ location.assign('/suhail-app/tenders.html'+(query?'?'+query:''));
+}
 async function runLocal(c){
  switch(c.type){
   case 'stop':stopSpeech();setAuto(false);restingCaption();return;
   case 'pause':setAuto(false);return;
   case 'resume':setAuto(true);return;
   case 'show_home':closeBoard();say('حاضر.');return;
-  case 'show_tenders':filter={governorate:'',query:''};results=null;closeDetail();selected=null;await openBoard();
-   say('حاضر، هاي شاشة المناقصات. '+countPhrase(boardStats(feed).open)+'.');return;
-  case 'filter_governorate':{
-   const name=MEMORY_GOVERNORATES[c.governorate]||c.governorate;
-   filter={governorate:name,query:''};results=null;closeDetail();selected=null;await openBoard();
-   say(`حاضر، هاي مناقصات ${name}. ${countPhrase(rows.length)}.`);return;}
-  case 'open':if(!boardShown())await openBoard();openRow(c.number,{speak:true});return;
+  case 'show_tenders':openTenderScreen();return;
+  case 'filter_governorate':openTenderScreen({gov:MEMORY_GOVERNORATES[c.governorate]||c.governorate});return;
+  case 'open':openTenderScreen({open:c.number});return;
   case 'open_selected':if(selected)openRow(selected.number,{speak:true});else say('حددلي المناقصة برقمها، مثلاً «افتح مناقصة 2».');return;
   case 'read_selected':if(selected)readRow(selected);else say('ماكو مناقصة مفتوحة. گول «افتح مناقصة» ورقمها.');return;
   case 'deadline_selected':say(selected?selected.due.label:'ماكو مناقصة مفتوحة بعد.');return;

@@ -47,7 +47,7 @@ export function cachedTenderPorts(kv,corePorts={}){
    return {id:String(x.id),title:String(x.title).trim().slice(0,400),issuer:String(x.entity||'').trim().slice(0,300)||'الجهة غير مذكورة بالمصدر',
     sub:String(x.sub||'').slice(0,80)||null,governorate:GOV[x.gov]??(String(x.gov||'').slice(0,80)||'غير محددة'),sector:String(x.category||x.type||'').slice(0,80)||'غير محدد',
     deadline:String(x.close).slice(0,10),number:String(x.number||'').slice(0,100),subject:String(x.subject||'').slice(0,300),
-    estimated_cost:String(x.cost??'').trim()||null,currency:String(x.cur||'').slice(0,3)||null,
+    estimated_cost:String(x.cost??'').trim()||null,currency:String(x.cur||'').slice(0,3)||null,ministry:String(x.ministry||'').slice(0,300),place:String(x.place||'').slice(0,200),document_price:String(x.doc??'').trim()||null,publish_date:String(x.publish||'').slice(0,40),pdf_url:/^https:\/\//.test(String(x.pdf||''))?String(x.pdf).slice(0,500):null,
     rating:x.rating&&['green','yellow','red'].includes(x.rating.color)?{color:x.rating.color,reasons:Array.isArray(x.rating.reasons)?x.rating.reasons.slice(0,8):[]}:null,
     requirements:[],eligibility:[],amendments:[],provenance:p};
   });
