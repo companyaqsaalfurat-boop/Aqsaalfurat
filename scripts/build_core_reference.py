@@ -121,7 +121,9 @@ def build():
         'provenance': prov('repo:bot/laptop/factory/factory.py')} for c in companies]
     sources = {}
     for p in (SEED, PRICES):
-        sources[p.relative_to(ROOT).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
+        # Hash LF bytes so Windows (autocrlf) and Linux CI build the same output.
+        data = p.read_bytes().replace(b'\r\n', b'\n')
+        sources[p.relative_to(ROOT).as_posix()] = hashlib.sha256(data).hexdigest()
     ref = {'schema_version': 1, 'sources': sources, 'companies': companies, 'prices': prices,
            'suppliers': suppliers, 'quotes': [], 'templates': templates,
            'facts': {**facts, 'source': 'repo:أسعار/أسعار مرجعية.md'}}

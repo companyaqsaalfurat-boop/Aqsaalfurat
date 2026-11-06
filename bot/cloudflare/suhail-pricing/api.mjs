@@ -6,6 +6,8 @@ import {reviewForInternalUse} from '../../aqsa-core/src/pricing/feasibility/engi
 import {buildPriceExport} from '../../aqsa-core/src/pricing/export/engine.mjs';
 import {importPricingItems} from '../../aqsa-core/src/pricing/boq/index.mjs';
 import {buildIndicativeTenderDraft} from '../../aqsa-core/src/pricing/estimate/indicative.mjs';
+import {buildPricingWorkbook,workbookCsv,OFFER_REGIONS} from '../../aqsa-core/src/pricing/workbook/engine.mjs';
+import {addCandidates,applyWorkbookEdit,defaultSettings,validateSettings} from './workbook.mjs';
 
 const PREFIX='/api/aqsa/v1/pricing';
 const fail=(code,status=400)=>{throw new ApiError(code,status);};
@@ -24,7 +26,15 @@ async function readJson(req){
 }
 function candidates(input){return Object.fromEntries(Object.entries(input.approved_observations_by_boq??{})
  .map(([boq,list])=>[boq,list.map(o=>({id:o.id,source_id:o.source_id,observed_at:o.observed_at,status:o.status}))]));}
-function payload(row){return {result:row.result,candidates_by_boq:candidates(row.input),revision:row.revision};}
+const emptyWorkbook=asOf=>({offers_by_boq:{},settings:defaultSettings(asOf)});
+const workbookOf=input=>input.workbook??emptyWorkbook(input.as_of);
+// Derived on read from the stored input, so every saved revision can be recomputed exactly.
+function workbookView(input){
+ const workbook=workbookOf(input),items=importPricingItems(input).items;
+ return {workbook,workbook_result:buildPricingWorkbook({items,workbook,asOf:input.as_of}),
+  items:items.map(i=>({boq_id:i.boq_id,description:i.original_description,quantity:i.quantity,unit:i.unit}))};
+}
+function payload(row){return {result:row.result,candidates_by_boq:candidates(row.input),revision:row.revision,...workbookView(row.input)};}
 function validateInput(raw){
  if(!object(raw)||!object(raw.review)||!ident(raw.review.tender_id)||
   !Array.isArray(raw.review.part_four?.rows)||raw.review.part_four.rows.length<1||raw.review.part_four.rows.length>500)
@@ -38,7 +48,7 @@ function validateInput(raw){
   if(!ids.has(key)||!Array.isArray(values)||values.length>50||values.some(o=>!object(o)||typeof o.id!=='string'))fail('INVALID_PRICING_EVIDENCE');
  return input;
 }
-export function createPricingApi({db,enabled=false,verifySession,now=()=>new Date().toISOString(),searchPricesFactory=null}={}){
+export function createPricingApi({db,enabled=false,verifySession,now=()=>new Date().toISOString(),searchPricesFactory=null,webPriceFinder=null}={}){
  if(typeof verifySession!=='function')throw Error('CANONICAL_AUTH_REQUIRED');
  const store=createPricingStore(db);
  async function compute(input){
@@ -65,7 +75,7 @@ export function createPricingApi({db,enabled=false,verifySession,now=()=>new Dat
    const mutation=req.method==='POST';
    const who=await verifySession(req,{mutation});
    if(who?.verified!==true||who.role!=='owner'||!who.companyId||!who.userId)fail('NOT_AUTHORIZED',403);
-   if(path==='/status'&&req.method==='GET')return json({enabled:enabled===true,source_search_enabled:typeof searchPricesFactory==='function',mode:'internal_preview',can_submit:false});
+   if(path==='/status'&&req.method==='GET')return json({enabled:enabled===true,source_search_enabled:typeof searchPricesFactory==='function',web_search_enabled:typeof webPriceFinder==='function',mode:'internal_preview',can_submit:false});
    if(!enabled)fail('PRICING_DISABLED',503);
    if(!db)fail('PRICING_STORAGE_UNAVAILABLE',503);
    if(path==='/drafts'&&req.method==='GET')return json({items:await store.list(who.companyId)});
@@ -73,25 +83,54 @@ export function createPricingApi({db,enabled=false,verifySession,now=()=>new Dat
     const body=await readJson(req),input=validateInput(body.input),tender=input.review.tender_id;
     const prev=await store.latest(who.companyId,tender);
     if(body.expected_version!==(prev?.pricing_version??null))fail('STALE_PRICING_VERSION',409);
+    // A new tender starts from the company's last rates and percents, never its estimate.
+    input.workbook=prev?workbookOf(prev.input):emptyWorkbook(input.as_of);
+    if(!prev){
+     const last=(await store.list(who.companyId))[0];
+     const carried=last&&(await store.latest(who.companyId,last.tender_id))?.input.workbook?.settings;
+     if(carried)input.workbook.settings={...carried,estimate_iqd:null};
+     if(body.estimate_iqd!==undefined)input.workbook.settings=validateSettings({...input.workbook.settings,estimate_iqd:body.estimate_iqd});
+    }
     const result=await compute(input);
     await store.append({company:who.companyId,tender,previous:prev,input,result,actor:who.userId,action:'compute',at:now()});
     return json(payload({input,result,revision:(prev?.revision??0)+1}));
    }
-   const match=path.match(/^\/tenders\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})(?:\/(select|review|export|search))?$/);
+   const match=path.match(/^\/tenders\/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})(?:\/(select|review|export|search|workbook|find))?$/);
    if(!match)fail('NOT_FOUND',404);
    const [,tender,action]=match;
    const row=await store.latest(who.companyId,tender);if(!row)fail('NOT_FOUND',404);
    if(!action&&req.method==='GET')return json(payload(row));
    if(action==='export'&&req.method==='GET'){
     if(url.searchParams.get('expected_version')!==row.pricing_version)fail('STALE_PRICING_VERSION',409);
-    const format=url.searchParams.get('format');if(!['csv','xlsx'].includes(format))fail('INVALID_EXPORT_FORMAT');
+    const format=url.searchParams.get('format');if(!['csv','xlsx','workbook'].includes(format))fail('INVALID_EXPORT_FORMAT');
+    if(format==='workbook')return new Response(workbookCsv(workbookView(row.input).workbook_result),{headers:{'content-type':'text/csv;charset=utf-8',
+     'content-disposition':'attachment; filename="SUHAIL_COST_'+tender+'.csv"','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
     const exported=buildPriceExport(row.result)[format];
     return new Response(exported.content??exported.bytes,{headers:{'content-type':exported.mime,
      'content-disposition':'attachment; filename="'+exported.filename+'"','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
    }
-   if(!['select','review','search'].includes(action)||req.method!=='POST')fail('METHOD_NOT_ALLOWED',405);
+   if(!['select','review','search','workbook','find'].includes(action)||req.method!=='POST')fail('METHOD_NOT_ALLOWED',405);
    const body=await readJson(req);if(body.expected_version!==row.pricing_version)fail('STALE_PRICING_VERSION',409);
    let input=structuredClone(row.input),result,reason='';
+   if(action==='workbook'||action==='find'){
+    const at=now(),day=at.slice(0,10),items=importPricingItems(input).items;
+    // Prices dated today must not read as future against the day the tender was imported.
+    input.as_of=day;input.workbook=workbookOf(input);
+    let added=0;
+    if(action==='workbook')applyWorkbookEdit(input.workbook,body,{boqIds:new Set(items.map(i=>i.boq_id)),actor:who.userId,at:day});
+    else{
+     const item=items.find(i=>i.boq_id===body.boq_id);if(!item)fail('INVALID_BOQ_ID');
+     const regions=Array.isArray(body.regions)&&body.regions.length?[...new Set(body.regions)]:[...OFFER_REGIONS];
+     if(regions.some(r=>!OFFER_REGIONS.includes(r)))fail('INVALID_OFFER_REGION');
+     if(typeof webPriceFinder!=='function')fail('PRICING_SOURCES_DISABLED',503);
+     const found=await webPriceFinder({item,regions});
+     added=addCandidates(input.workbook,item.boq_id,found.candidates,day);
+    }
+    const next={...row.result,version:'P-'+crypto.randomUUID()};
+    await store.append({company:who.companyId,tender,previous:row,input,result:next,actor:who.userId,
+     action:action==='find'?'web_search':'workbook_'+body.op,at});
+    return json({...payload({input,result:next,revision:row.revision+1}),added});
+   }
    if(action==='search'){
     if(typeof searchPricesFactory!=='function')fail('PRICING_SOURCES_DISABLED',503);
     const at=now();
