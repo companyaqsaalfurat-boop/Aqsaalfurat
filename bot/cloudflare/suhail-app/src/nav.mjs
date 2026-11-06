@@ -42,7 +42,7 @@ function setView(id){
  }
  const label=MAIN.find(m=>m.id===id)?.label||'';
  const crumb=document.getElementById('crumbView');if(crumb)crumb.textContent=label;
- document.title='سُهيل | '+(id==='home'?'مساحة عمل أقصى الفرات':label);
+ document.title=id==='home'?'أقصى الفرات':'أقصى الفرات | '+label;
  window.scrollTo(0,0);
 }
 
