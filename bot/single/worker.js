@@ -2716,8 +2716,8 @@ const AQSA_REFERENCE = Object.freeze({
  "quotes": [],
  "schema_version": 1,
  "sources": {
-  "bot/laptop/factory/seed.py": "4e64e34ab6c1235b3dae0875abccdabb1c3d6074ccef0ff94c2caf5684d9a3a6",
-  "أسعار/أسعار مرجعية.md": "45366f1341c48a19b1078026b2ab3c4924744c67a953c4116bc6bcbd4cc40e31"
+  "bot/laptop/factory/seed.py": "6725056a5cab5d8e25b603c20f6c3dc142a5af8ca22cfedc5e074f316165d886",
+  "أسعار/أسعار مرجعية.md": "3fe873c957c336f56b26de676ca698d732824e6443b2cfb97b7d79f665d8fa0f"
  },
  "suppliers": [
   {
