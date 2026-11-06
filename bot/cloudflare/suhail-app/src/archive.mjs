@@ -1,9 +1,9 @@
 // صفحة الأرشيف: مجلدات الدرايف بنفس ترتيبها، فتح الملف، والطباعة بعد التأكيد.
-import {fileIcon,fileKind,imageType,archiveError,docxParagraphs,zipEntry} from './archive-core.mjs';
+import {fileIcon,fileKind,imageType,archiveError,docxParagraphs,zipEntry,driveLink,shareText,whatsappUrl,telegramUrl} from './archive-core.mjs';
 
 const $=id=>document.getElementById(id);
 const API='/api/aqsa/v1/archive/';
-let csrf='',current='',shown=null,objectUrl='',seq=0;
+let csrf='',current='',shown=null,objectUrl='',seq=0,sharable=null;
 const node=(tag,className,text)=>{const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e;};
 const status=(text,bad=false)=>{$('status').textContent=text;$('status').classList.toggle('bad',bad);};
 
@@ -55,6 +55,20 @@ async function search(term){
 function clearView(){
  if(objectUrl)URL.revokeObjectURL(objectUrl);
  objectUrl='';$('viewBody').replaceChildren();$('download').hidden=true;$('newTab').hidden=true;
+ $('shareWa').hidden=true;$('shareTg').hidden=true;$('shareFile').hidden=true;sharable=null;
+}
+// واتساب وتلغرام يشاركون رابط الملف بالدرايف (أمان: الملف ما ينرفع لأي مكان)، وزر «شارك الملف» يدز الملف نفسه إذا الجهاز يدعم.
+function paintShare(file,name,blob){
+ const link=driveLink(file.id),text=shareText(name,link);
+ $('shareWa').href=whatsappUrl(text);$('shareWa').hidden=false;
+ $('shareTg').href=telegramUrl(link,name);$('shareTg').hidden=false;
+ const f=new File([blob],name,{type:blob.type||'application/octet-stream'});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){sharable=f;$('shareFile').hidden=false;}
+}
+async function shareFile(){
+ if(!sharable)return;
+ try{await navigator.share({files:[sharable],title:sharable.name});}
+ catch(e){if(e.name!=='AbortError')$('printNote').textContent='ما گدرت أشارك الملف. استعمل زر واتساب أو تلغرام.';}
 }
 function closeView(){clearView();shown=null;$('viewer').hidden=true;}
 const dataUrl=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(blob);});
@@ -73,6 +87,7 @@ async function view(file){
   const blob=new Blob([bytes],{type:kind==='pdf'?'application/pdf':'application/octet-stream'});
   objectUrl=URL.createObjectURL(blob);
   $('download').href=objectUrl;$('download').download=realName;$('download').hidden=false;
+  paintShare(file,realName,blob);
   body.replaceChildren();
   if(kind==='pdf'){
    const frame=node('iframe');frame.src=objectUrl;frame.title=realName;body.append(frame);
@@ -126,5 +141,6 @@ async function start(){
 $('searchForm').addEventListener('submit',e=>{e.preventDefault();const t=$('q').value.trim();if(t)void search(t);else void open(current);});
 $('viewClose').addEventListener('click',closeView);
 $('print').addEventListener('click',()=>void print());
+$('shareFile').addEventListener('click',()=>void shareFile());
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('viewer').hidden)closeView();});
 void start();

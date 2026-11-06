@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createArchiveApi,archivePath} from '../bot/cloudflare/aqsa-integration/archive.mjs';
-import {docxParagraphs,fileKind,zipEntry} from '../bot/cloudflare/suhail-app/src/archive-core.mjs';
+import {createArchiveApi,archivePath,MAX_VIEW} from '../bot/cloudflare/aqsa-integration/archive.mjs';
+import {docxParagraphs,fileKind,zipEntry,driveLink,shareText,whatsappUrl,telegramUrl,archiveError} from '../bot/cloudflare/suhail-app/src/archive-core.mjs';
 import {validateOperation} from '../bot/cloudflare/aqsa-executor/validation.mjs';
 
 const ROOT='root-folder-0001',SUB='sub-folder-00001',FILE='file-id-0000001';
@@ -58,4 +58,23 @@ test('word preview reads paragraphs from a stored zip entry',async()=>{
  const e=c+46+name.length;v.setUint32(e,0x06054b50,true);v.setUint16(e+10,1,true);v.setUint32(e+16,c,true);
  assert.equal(await zipEntry(bytes,'word/document.xml'),xml);
  assert.equal(fileKind('كتاب.DOCX'),'docx');
+});
+test('archive view limit is 50MB and the message says so',async()=>{
+ assert.equal(MAX_VIEW,50*1024*1024);
+ let asked;
+ const a=createArchiveApi({verifySession:async()=>({role:'owner'}),drive:{get:async(id,o)=>{asked=o.max;return {tooBig:true};}},queuePrint:async()=>({}),readJob:async()=>({})});
+ assert.equal((await call(a,'file?id='+FILE)).status,413);
+ assert.equal(asked,50*1024*1024);
+ assert.match(archiveError('FILE_TOO_BIG'),/50/);
+});
+test('share links for WhatsApp and Telegram carry the file name and Drive link',()=>{
+ const link=driveLink(FILE),text=shareText('عرض 1.pdf',link);
+ assert.equal(link,'https://drive.google.com/file/d/file-id-0000001/view');
+ const wa=new URL(whatsappUrl(text));
+ assert.equal(wa.origin+wa.pathname,'https://wa.me/');
+ assert.equal(wa.searchParams.get('text'),text);
+ const tg=new URL(telegramUrl(link,'عرض 1.pdf'));
+ assert.equal(tg.origin+tg.pathname,'https://t.me/share/url');
+ assert.equal(tg.searchParams.get('url'),link);
+ assert.equal(tg.searchParams.get('text'),'عرض 1.pdf');
 });
