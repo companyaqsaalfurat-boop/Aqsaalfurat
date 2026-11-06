@@ -70,11 +70,11 @@ async function shareFile(){
  try{await navigator.share({files:[sharable],title:sharable.name});}
  catch(e){if(e.name!=='AbortError')$('printNote').textContent='ما گدرت أشارك الملف. استعمل زر واتساب أو تلغرام.';}
 }
-function closeView(){clearView();shown=null;$('viewer').hidden=true;}
+function closeView(){clearView();resetPrint();shown=null;$('viewer').hidden=true;}
 const dataUrl=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(blob);});
 async function view(file){
  clearView();shown=file;$('viewer').hidden=false;$('viewName').textContent=file.name;$('printNote').textContent='';
- $('print').hidden=!(file.printable&&file.folder);
+ $('print').hidden=!(file.printable&&(file.folder||typeof file.folder_name==='string'));resetPrint();
  const body=$('viewBody');body.append(node('p','empty','دا يحمّل الملف…'));
  try{
   const r=await fetch(API+'file?id='+encodeURIComponent(file.id),{credentials:'same-origin',cache:'no-store'});
@@ -114,13 +114,21 @@ async function watchPrint(job,name){
  }
  $('printNote').textContent='اللابتوب ما رد بعد. لا تعيد الطباعة قبل ما تتأكد من الطابعة.';
 }
+// تأكيد بضغطتين بدل confirm(): نوافذ confirm تنحجب بكثير متصفحات موبايل والتطبيقات المثبّتة، فيبين الزر «ما يشتغل».
+let armTimer=0;
+function resetPrint(){clearTimeout(armTimer);armTimer=0;$('print').textContent='🖨️ اطبع';$('print').disabled=false;}
+function armPrint(){
+ $('print').textContent='✅ اضغط مرة ثانية للتأكيد';$('printNote').textContent=`تطبع «${shown.name}» على طابعة المكتب؟`;
+ armTimer=setTimeout(()=>{resetPrint();$('printNote').textContent='';},7000);
+}
 async function print(){
- const file=shown;if(!file?.folder)return;
- if(!confirm(`تطبع «${file.name}» على طابعة المكتب؟`))return;
- $('print').disabled=true;$('printNote').textContent='دا يرسل الأمر…';
+ const file=shown;if(!file)return;
+ if(!armTimer){armPrint();return;}
+ resetPrint();$('print').disabled=true;$('printNote').textContent='دا يرسل الأمر…';
  try{
   const r=await fetch(API+'print',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-aqsa-csrf':csrf},
-   body:JSON.stringify({file:file.id,folder:file.folder})});
+   body:JSON.stringify({file:file.id,folder:file.folder||'',folder_name:file.folder_name})});
+  if(r.status===401){location.replace('/suhail-app/login.html');return;}
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(d.error||'x');
   $('printNote').textContent=d.online?'انرسل الأمر للابتوب…':'اللابتوب مو متصل هسة. الأمر ينتظره.';
