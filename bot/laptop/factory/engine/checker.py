@@ -70,9 +70,10 @@ def docx_text(path: Path) -> str:
             if total > MAX_XML_BYTES:
                 raise ValueError('docx_too_large')
             x = z.read(name).decode('utf-8', 'replace')
-            x = re.sub(r'<w:tab/>|<w:br/>', ' ', x)
-            x = re.sub(r'</w:p>', '\n', x)
-            x = re.sub(r'<[^>]+>', '', x)
+            # النص المرئي بس (<w:t>)؛ أرقام مواقع الأشكال (wp:posOffset) كانت تلتصق بالإيميل
+            x = re.sub(r'<w:tab/>|<w:br/>', '<w:t> </w:t>', x)
+            x = re.sub(r'</w:p>', '<w:t>\n</w:t>', x)
+            x = ''.join(re.findall(r'<w:t(?:\s[^>]*)?>([^<]*)</w:t>', x))
             for a, b in (('&amp;', '&'), ('&lt;', '<'), ('&gt;', '>'), ('&quot;', '"'), ('&apos;', "'")):
                 x = x.replace(a, b)
             out.append(x)

@@ -223,3 +223,24 @@ class Wiring(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+
+
+class ShapeOffsetText(unittest.TestCase):
+    def test_pos_offset_digits_not_glued_to_email(self):
+        """أرقام مواقع الأشكال (wp:posOffset) مو نص؛ لازم ما تلتصق بالإيميل."""
+        import zipfile
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'k.docx'
+            letter(p, 243, ['نص'])
+            with zipfile.ZipFile(p) as z:
+                items = {n: z.read(n) for n in z.namelist()}
+            name = next(n for n in items if n.startswith('word/footer'))
+            x = items[name].decode('utf-8')
+            i = x.index('البريد الالكتروني: ')
+            j = x.rindex('<w:t', 0, i)
+            x = x[:j] + '<wp:posOffset>1370965885</wp:posOffset>' + x[j:i] + x[i + len('البريد الالكتروني: '):]
+            items[name] = x.encode('utf-8')
+            with zipfile.ZipFile(p, 'w') as z:
+                for n, b in items.items():
+                    z.writestr(n, b)
+            self.assertEqual(checker._emails(checker.docx_text(p)), {checker.OFFICIAL_EMAIL})
