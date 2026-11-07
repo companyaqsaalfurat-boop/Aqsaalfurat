@@ -4,7 +4,7 @@ import {fileProblem,sendOfficeFile,MAX_FILE_BYTES} from './file-workflow.mjs';
 import {documentProblem,documentFingerprint,makeRoundtripRecord,roundtripComparison,roundtripReceipt} from './document-roundtrip.mjs';
 const $=id=>document.getElementById(id);
 const pin=$('officePin'),state=$('sessionNotice'),feedback=$('feedback');
-let authenticated=false,busy=false;
+let authenticated=false,busy=false,csrf='',ownerSession=false;
 const recent=[];
 const queued={inboxfile:[],printfile:[]};
 function status(msg,error=false){feedback.textContent=msg;feedback.classList.toggle('bad',error);}
@@ -15,7 +15,8 @@ async function sessionCheck(){
   if(!response.ok)throw Error('SESSION_REQUIRED');
   const data=await response.json();
   if(!['owner','director'].includes(data?.role)||!data?.company_id)throw Error('SESSION_REQUIRED');
-  authenticated=true;state.textContent='✓ جلسة الشركة موثقة. إرسال الملفات يحتاج رمز المكتب أيضاً.';
+  authenticated=true;csrf=data.csrf_token||'';state.textContent=data.role==='owner'?'✓ جلسة الشركة موثقة. تگدر ترفع وتطبع بدون رمز.':'✓ جلسة الشركة موثقة. إرسال الملفات يحتاج رمز المكتب.';
+  ownerSession=data.role==='owner';
  }catch{
   authenticated=false;state.replaceChildren();
   const message=document.createElement('span');message.textContent='يلزم تسجيل الدخول لسُهيل قبل إرسال ملفات الشركة. ';
@@ -31,11 +32,16 @@ function render(mode){
   const li=document.createElement('li');
   const text=document.createElement('span');text.textContent=`${f.name} — ${(f.size/1048576).toFixed(1)} MB`;
   const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.title='إزالة';
-  remove.disabled=busy;remove.addEventListener('click',()=>{queued[mode].splice(index,1);if(mode==='printfile')$('printApproval').checked=false;render(mode);});
+  remove.disabled=busy;remove.addEventListener('click',()=>{if(armed)resetPrintSend();queued[mode].splice(index,1);if(mode==='printfile')$('printApproval').checked=false;render(mode);});
   li.append(text,remove);ul.append(li);
  }
  const enabled=!busy&&authenticated&&queued[mode].length>0;
  $(id+'Send').disabled=!(enabled&&(mode==='inboxfile'||$('printApproval').checked));
+ if(mode==='printfile'){
+  if(!armed)$('printSend').textContent='تأكيد إرسال أمر الطباعة';
+  const hint=$('printHint');
+  if(hint)hint.textContent=!authenticated?'سجّل دخول سُهيل أول.':!queued[mode].length?'1) اختار ملف للطباعة.':!$('printApproval').checked?'2) علّم «راجعت الملفات».':'3) اضغط «تأكيد إرسال أمر الطباعة» مرتين.';
+ }
 }
 function paintReceipts(){
  const ul=$('jobReceipts');ul.replaceChildren();
@@ -47,7 +53,7 @@ function paintReceipts(){
  }
 }
 async function refreshJobs(){
- if(!authenticated||!pin.value.trim()){status('افتح جلسة سُهيل وأدخل رمز المكتب لفحص المهام.',true);return;}
+ if(!authenticated||(!ownerSession&&!pin.value.trim())){status('افتح جلسة سُهيل وأدخل رمز المكتب لفحص المهام.',true);return;}
  for(const item of recent){
   if(!item.id)continue;
   try{
@@ -63,6 +69,7 @@ async function refreshJobs(){
 }
 function appendFiles(mode,files){
  if(busy)return;
+ if(armed)resetPrintSend();
  if(mode==='printfile')$('printApproval').checked=false;
  for(const f of files){
   const problem=fileProblem(f,mode);
@@ -85,9 +92,10 @@ function wire(id,mode){
 }
 async function officeApi(path,options={}){
  const secret=pin.value.trim();
- if(!secret)throw Error('أدخل رمز المكتب أولاً.');
+ if(!secret&&!ownerSession)throw Error('أدخل رمز المكتب أولاً.');
+ // المالك: الجلسة كافية (CSRF). الرمز اختياري ويستعمل إذا انكتب.
  const r=await fetch(path,{...options,credentials:'same-origin',cache:'no-store',
-   headers:{...options.headers,'X-Office-Pin':secret}});
+   headers:{...options.headers,...(secret?{'X-Office-Pin':secret}:{'X-Aqsa-Csrf':csrf})}});
  let json;try{json=await r.json();}catch{}
  if(!r.ok||json?.ok===false){
   const e=new Error(r.status===401||r.status===403?'رمز المكتب غير صحيح أو الصلاحية مرفوضة.':
@@ -97,15 +105,23 @@ async function officeApi(path,options={}){
  }
  return json;
 }
+let armed=false,armTimer=0;
+function resetPrintSend(){clearTimeout(armTimer);armed=false;armTimer=0;render('printfile');}
+function armPrintSend(files){
+ armed=true;$('printSend').textContent='✅ اضغط مرة ثانية للطباعة';
+ status(`تطبع ${files.length} ملف (${files.map(f=>f.name).join('، ').slice(0,300)}) على طابعة المكتب؟ اضغط الزر مرة ثانية للتأكيد.`);
+ armTimer=setTimeout(()=>{resetPrintSend();status('انلغى التأكيد. اضغط الزر من جديد إذا تريد تطبع.');},8000);
+}
 async function send(mode){
  if(busy||!authenticated)return;
- if(!pin.value.trim()){status('أدخل رمز المكتب أولاً.',true);pin.focus();return;}
+ if(!pin.value.trim()&&!ownerSession){status('أدخل رمز المكتب أولاً.',true);pin.focus();return;}
  const files=[...queued[mode]];
  if(!files.length)return;
  if(mode==='printfile'){
   if(!$('printApproval').checked)return;
-  const names=files.map(f=>f.name).join('، ').slice(0,600);
-  if(!confirm(`تأكيد إرسال ${files.length} ملف للطباعة على طابعة Windows الافتراضية؟\n${names}\n\nهذا أمر طباعة فعلي إذا جهاز التنفيذ متصل.`))return;
+  // تأكيد بضغطتين بدل confirm(): نوافذ confirm تنحجب بمتصفحات الموبايل فيبين الزر ميت.
+  if(!armed){armPrintSend(files);return;}
+  resetPrintSend();
  }
  busy=true;render('inboxfile');render('printfile');
  const sent=[];
@@ -129,7 +145,7 @@ async function send(mode){
 wire('inbox','inboxfile');wire('print','printfile');
 $('inboxSend').addEventListener('click',()=>void send('inboxfile'));
 $('printSend').addEventListener('click',()=>void send('printfile'));
-$('printApproval').addEventListener('change',()=>render('printfile'));
+$('printApproval').addEventListener('change',()=>{if(armed)resetPrintSend();else render('printfile');});
 $('refreshJobs').addEventListener('click',()=>void refreshJobs());
 $('forgetPin').addEventListener('click',()=>{pin.value='';status('تم مسح الرمز من الصفحة.');});
 window.addEventListener('pagehide',()=>{pin.value='';});
@@ -209,7 +225,7 @@ async function roundtripTransfer(operation){
  const isOriginal=operation==='original',isPrint=operation==='print';
  const version=isOriginal?documentState.versions[0]:currentDocument();
  if(!version||busy||documentState.calculating||!authenticated)return;
- if(!pin.value.trim()){roundtripStatus('أدخل رمز المكتب أولاً.',true);pin.focus();return;}
+ if(!pin.value.trim()&&!ownerSession){roundtripStatus('أدخل رمز المكتب أولاً.',true);pin.focus();return;}
  if(isPrint){
   if(documentState.versions.length<2||!$('roundtripApproval').checked)return;
   if(!confirm(`راح ينرسل ملف «${version.file.name}» إلى طابعة Windows بعد موافقتك.\nتأكدت أنه الملف المعدّل الصحيح؟`))return;

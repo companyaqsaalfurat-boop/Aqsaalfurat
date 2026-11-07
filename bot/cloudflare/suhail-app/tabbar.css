@@ -19,4 +19,3 @@ body.board-open .tabbar{display:none}
  /* iOS يكبّر الصفحة إذا خط الحقل أصغر من 16px */
  input,select,textarea{font-size:16px!important}
 }
-@media(prefers-color-scheme:dark){.tabbar{background:#10263bf4;border-color:#2a4358}.tabbar a{color:#a9bac6}.tabbar a[aria-current=page]{background:#1d3a4e;color:#fff}.tabbar a[aria-current=page] svg{color:#7fd1bd}}

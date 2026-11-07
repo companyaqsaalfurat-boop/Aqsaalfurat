@@ -6,6 +6,7 @@
  */
 import {loadAiPreference} from './ai-preference.mjs';
 function initFinishFile(){
+ if(!document.getElementById("finishConnect"))return; // مركز الملفات يستورد هذا الملف بس؛ عناصر «خلّصلي الملف» ما موجودة فيه
 const $=id=>document.getElementById(id);
 const FONTS=new Set(['Arial','Tahoma','Traditional Arabic','Amiri','Noto Naskh Arabic','DejaVu Sans']);
 let connected=false,capabilities=null,cloudCapabilities=null,active=false,approvedRewrite=null,lastSuggestedSource='',outputs=[];
