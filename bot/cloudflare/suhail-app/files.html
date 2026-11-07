@@ -32,7 +32,7 @@
   <a href="#printTitle"><span aria-hidden="true">▣</span><strong>اطبع ملف</strong><small>بموافقتك</small></a>
  </nav>
  <section class="connector" aria-label="توصيل جهاز الطابعة">
-  <div><strong>اتصال مكتب الشركة</strong><p>أدخل رمز المكتب المصرّح بيه لهذا التشغيل فقط. ما ينحفظ بالمتصفح ولا ينرسل إلا إلى خدمة الموقع.</p></div>
+  <div><strong>اتصال مكتب الشركة (اختياري)</strong><p>حارث: ما تحتاج رمز، الجلسة تكفي. الرمز بس للمدير أو إذا الجلسة ما تشتغل. ما ينحفظ بالمتصفح.</p></div>
   <div class="connect-controls"><label for="officePin">رمز المكتب</label><input id="officePin" type="password" autocomplete="off" spellcheck="false" placeholder="رمز الصلاحية" maxlength="128"><button id="forgetPin" type="button">مسح الرمز</button></div>
  </section>
 <section class="drive-panel" id="drivePanel" aria-labelledby="driveTitle">
@@ -114,6 +114,7 @@
    <ul id="printQueue" class="queue" aria-live="polite"></ul>
    <label class="approval"><input id="printApproval" type="checkbox"> <span>راجعت الملفات وأوافق على إرسالها للطابعة الافتراضية المسجلة على جهاز التنفيذ.</span></label>
    <button type="button" id="printSend" class="primary gold" disabled>تأكيد إرسال أمر الطباعة</button>
+   <p id="printHint" class="drive-note" role="status" aria-live="polite"></p>
   </section>
  </div>
  <section class="recent-panel" aria-labelledby="recentTitle">

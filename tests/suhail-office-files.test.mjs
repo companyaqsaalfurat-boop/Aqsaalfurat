@@ -53,6 +53,7 @@ test('site and Windows agent both provide real distinct staging and print paths'
  assert.match(agent,/'inboxfile' \{ Save-ReviewInboxFile \$c \}/);
  assert.match(worker,/validOfficeFileName\(data\.name,data\.cmd\)/);
  assert.match(worker,/const FILE_CMDS = \['printfile', 'inboxfile'/);
+ assert.match(ui,/armPrintSend/,'two-tap confirmation before a real print');
  assert.match(ui,/confirm\(`/);
  assert.match(ui,/printApproval/);
 });

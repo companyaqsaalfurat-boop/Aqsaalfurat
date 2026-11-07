@@ -889,13 +889,28 @@ async function readOfficeChunk(request) {
   return bytes;
 }
 
+/** جلسة سُهيل (كوكي + CSRF + نفس الأصل) لصاحبها المالك: بديل عن رمز المكتب لرفع ملفات الطباعة من الموقع. */
+async function siteOwner(request, env) {
+  if (request.headers.get('X-Office-Pin') || !request.headers.get('cookie')) return false;
+  try {
+    const origin = new URL(request.url).origin;
+    if (request.headers.get('origin') !== origin) return false;
+    const session = await liveWorkerFetch(new Request(new URL('/api/aqsa/v1/session', request.url), { headers: request.headers }), env, LIVE_ASSETS);
+    if (!session.ok) return false;
+    const identity = await session.json();
+    return identity.role === 'owner' && !!identity.csrf_token && request.headers.get('x-aqsa-csrf') === identity.csrf_token;
+  } catch (e) { return false; }
+}
+
 /** قطعة من ملف كبير. المعرّف يسويه الموقع (f + حروف صغيرة وأرقام). */
 async function officePart(request, env, url) {
   if (request.method !== 'POST') return new Response('method', { status: 405 });
-  const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
-  if (gate) return gate;
-  const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
-  if (denied) return denied;
+  if (!(await siteOwner(request, env))) {
+    const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
+    if (gate) return gate;
+    const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
+    if (denied) return denied;
+  }
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
   if (!legacyKvQueueEnabled(env) && !liveOn(env)) return legacyQueueUnavailable();
   const id = url.searchParams.get('id') || '';
@@ -913,10 +928,12 @@ async function officePart(request, env, url) {
 /** كل القطع وصلت: نتأكد منها ونحط الملف بطابور اللابتوب. */
 async function officeCommit(request, env) {
   if (request.method !== 'POST') return new Response('method', { status: 405 });
-  const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
-  if (gate) return gate;
-  const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
-  if (denied) return denied;
+  if (!(await siteOwner(request, env))) {
+    const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
+    if (gate) return gate;
+    const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
+    if (denied) return denied;
+  }
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
   if (!legacyKvQueueEnabled(env) && !liveOn(env)) return legacyQueueUnavailable();
   let data;
@@ -1417,10 +1434,14 @@ const SITE_OPS = PC_OPS.filter(op => op !== 'put');
 /** أوامر اللابتوب من NEXUS: نفس مكتبة Claude، لحارث بس. */
 async function officePc(request, env, url) {
   const pin = request.headers.get('X-Office-Pin');
-  const gate = await pinGate(request, env, pin);
-  if (gate) return gate;
-  const denied = laptopDenied(env, pin);
-  if (denied) return denied;
+  // نتيجة مهمة (job-...) يقراها المالك بجلسته بدون رمز؛ باقي الأوامر تبقى بالرمز.
+  const viaSite = request.method === 'GET' && /^job-[0-9a-f-]{36}$/.test(url.searchParams.get('id') || '') && await siteOwner(request, env);
+  if (!viaSite) {
+    const gate = await pinGate(request, env, pin);
+    if (gate) return gate;
+    const denied = laptopDenied(env, pin);
+    if (denied) return denied;
+  }
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
   if (request.method === 'GET') {
     const id = url.searchParams.get('id') || '';
