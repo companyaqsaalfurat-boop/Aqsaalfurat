@@ -1,0 +1,205 @@
+"""كتب الائتلاف (شمس الهمام + أقصى الفرات) بالترويسة المشتركة.
+
+التنسيق المعتمد (حارث، 2026-11-07):
+- الخط Simplified Arabic غامق.
+- نص الكتاب 16، والجهة المخاطَبة والموضوع 18، والعدد والتاريخ والتواقيع 14.
+- العدد فارغ بدون نقاط، والتاريخ «/ / السنة».
+- الكتاب صفحة وحدة؛ إذا النص طويل ينزل حجمه (fs بالكتاب) بدل ما يروح التوقيع لصفحة ثانية.
+
+الاستعمال:
+    python joint_letters.py letters.json --out <مجلد>
+letters.json: {"year": 2026, "to": "...", "letters": [{"file": "...", "subject": "...",
+               "paragraphs": ["..."], "closing": "...", "fs": 16}]}
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+
+import docx
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Pt, RGBColor
+
+HERE = Path(__file__).resolve().parent
+HEADER = HERE / 'data' / 'letterheads' / 'aqsa_shams_joint.png'
+FONT = 'Simplified Arabic'
+BODY_PT, TITLE_PT, SMALL_PT = 16, 18, 14
+GREEN = '4E8B2F'
+BLUE = RGBColor(0x1F, 0x3A, 0x7A)
+
+FOOTER = (
+    ('العنوان الأول: صلاح الدين / العلم / العهد الجديد / الطريق الرئيسي',
+     'العنوان الثاني: بغداد / المنصور / شارع 14 رمضان',
+     'الهاتف: 07701717165 – 07801365103',
+     'info@shams-alhumam.com  |  www.shamsalhumam.com'),
+    ('العنوان: كركوك / ساحة الاحتفالات / عمارة المدينة المنورة',
+     'العنوان الثاني: بغداد / المنصور / شارع 14 رمضان',
+     'الهاتف: 07832220332 أو 07700994911',
+     'البريد الإلكتروني: info@aqsaalfurat.com'),
+)
+SIGNATURES = (
+    ('شركة شمس الهمام', 'المدير المفوض', 'م. استشاري قيس مالك احمد'),
+    ('شركة أقصى الفرات', 'المدير المفوض', 'حسين حمود عبد'),
+)
+
+
+def _rtl(p):
+    p._p.get_or_add_pPr().insert(0, OxmlElement('w:bidi'))
+
+
+def _run(p, text, size, bold=True, color=None, underline=False, font=FONT):
+    r = p.add_run(text)
+    r.font.size = Pt(size)
+    r.bold = bold
+    r.underline = underline
+    r.font.name = font
+    rPr = r._r.get_or_add_rPr()
+    fonts = rPr.find(qn('w:rFonts'))
+    if fonts is None:
+        fonts = OxmlElement('w:rFonts')
+        rPr.insert(0, fonts)
+    for a in ('w:ascii', 'w:hAnsi', 'w:cs'):
+        fonts.set(qn(a), font)
+    rPr.append(OxmlElement('w:rtl'))
+    cs = OxmlElement('w:szCs')
+    cs.set(qn('w:val'), str(int(size * 2)))
+    rPr.append(cs)
+    if bold:
+        rPr.append(OxmlElement('w:bCs'))
+    if color is not None:
+        r.font.color.rgb = color
+    return r
+
+
+def _para(container, align, before=0, after=0, line=None):
+    p = container.add_paragraph()
+    _rtl(p)
+    p.alignment = align
+    pf = p.paragraph_format
+    pf.space_before, pf.space_after = Pt(before), Pt(after)
+    if line is not None:
+        pf.line_spacing = line
+    return p
+
+
+def _cell_para(cell, align):
+    p = cell.paragraphs[0]
+    _rtl(p)
+    p.alignment = align
+    p.paragraph_format.space_before = p.paragraph_format.space_after = Pt(0)
+    return p
+
+
+def _table(container, cols, widths, width=None):
+    t = container.add_table(1, cols, width) if width is not None else container.add_table(1, cols)
+    tblPr = t._tbl.tblPr
+    tblPr.append(OxmlElement('w:bidiVisual'))
+    borders = OxmlElement('w:tblBorders')
+    for e in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'):
+        x = OxmlElement('w:' + e)
+        x.set(qn('w:val'), 'nil')
+        borders.append(x)
+    tblPr.append(borders)
+    layout = OxmlElement('w:tblLayout')
+    layout.set(qn('w:type'), 'fixed')
+    tblPr.append(layout)
+    for gc, w in zip(t._tbl.tblGrid.findall(qn('w:gridCol')), widths):
+        gc.set(qn('w:w'), str(int(w / 635)))
+    for c, w in zip(t.rows[0].cells, widths):
+        c.width = w
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    return t
+
+
+def _letterhead(doc):
+    s = doc.sections[0]
+    s.page_width, s.page_height = Cm(21), Cm(29.7)
+    s.top_margin, s.bottom_margin = Cm(3.1), Cm(2.7)
+    s.left_margin = s.right_margin = Cm(1.8)
+    s.header_distance, s.footer_distance = Cm(0.6), Cm(0.5)
+    p = s.header.paragraphs[0]
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_after = Pt(0)
+    p.add_run().add_picture(str(HEADER), width=Cm(17.6))
+    f = s.footer
+    p = f.paragraphs[0]
+    p.paragraph_format.space_after = Pt(0)
+    bdr = OxmlElement('w:pBdr')
+    top = OxmlElement('w:top')
+    for k, v in (('w:val', 'single'), ('w:sz', '12'), ('w:space', '1'), ('w:color', GREEN)):
+        top.set(qn(k), v)
+    bdr.append(top)
+    p._p.get_or_add_pPr().append(bdr)
+    t = _table(f, 2, (Cm(8.7), Cm(8.7)), Cm(17.4))
+    for c, lines in zip(t.rows[0].cells, FOOTER):
+        for i, line in enumerate(lines):
+            q = _cell_para(c, WD_ALIGN_PARAGRAPH.CENTER) if i == 0 else _para(c, WD_ALIGN_PARAGRAPH.CENTER, line=1.0)
+            _run(q, line, 8.5, True, BLUE)
+
+
+def _fix_bidi_alignment(doc):
+    """في فقرة RTL، Word يقلب right/left؛ نقلبها حتى تطلع الكتابة من اليمين."""
+    roots = [doc.element.body] + [x._element for sec in doc.sections for x in (sec.header, sec.footer)]
+    swap = {'right': 'left', 'left': 'right'}
+    for root in roots:
+        for p in root.iter(qn('w:p')):
+            pPr = p.find(qn('w:pPr'))
+            if pPr is None or pPr.find(qn('w:bidi')) is None:
+                continue
+            jc = pPr.find(qn('w:jc'))
+            if jc is not None and jc.get(qn('w:val')) in swap:
+                jc.set(qn('w:val'), swap[jc.get(qn('w:val'))])
+
+
+def build_letter(path, to, subject, paragraphs, closing='مع التقدير ...', year=2026, fs=BODY_PT):
+    doc = docx.Document()
+    doc.styles['Normal'].font.name = FONT
+    _letterhead(doc)
+    t = _table(doc, 2, (Cm(11.4), Cm(6)))
+    c = t.rows[0].cells[1]
+    _run(_cell_para(c, WD_ALIGN_PARAGRAPH.RIGHT), 'العدد:', SMALL_PT)
+    _run(_para(c, WD_ALIGN_PARAGRAPH.RIGHT), f'التاريخ:   /   / {year}', SMALL_PT)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=2), to, TITLE_PT)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=4, after=2), 'م / ' + subject, TITLE_PT, underline=True)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT), 'تحية طيبة ...', BODY_PT)
+    line = Pt(fs * (1.45 if fs >= 16 else 1.38))
+    for text in paragraphs:
+        _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT, after=2, line=line), text, fs)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, after=4), closing, BODY_PT)
+    t = _table(doc, 2, (Cm(8.5), Cm(8.5)))
+    for c, lines in zip(t.rows[0].cells, SIGNATURES):
+        for i, text in enumerate(lines):
+            q = _cell_para(c, WD_ALIGN_PARAGRAPH.CENTER) if i == 0 else _para(c, WD_ALIGN_PARAGRAPH.CENTER)
+            q.paragraph_format.line_spacing = Pt(21)
+            _run(q, text, SMALL_PT)
+    _fix_bidi_alignment(doc)
+    doc.save(path)
+    return path
+
+
+def build_all(cfg, out):
+    os.makedirs(out, exist_ok=True)
+    made = []
+    for L in cfg['letters']:
+        made.append(build_letter(os.path.join(out, L['file']), L.get('to', cfg['to']), L['subject'],
+                                 L['paragraphs'], L.get('closing', 'مع التقدير ...'),
+                                 cfg.get('year', 2026), L.get('fs', BODY_PT)))
+    return made
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('config')
+    ap.add_argument('--out', required=True)
+    a = ap.parse_args()
+    with open(a.config, encoding='utf-8') as fh:
+        cfg = json.load(fh)
+    for p in build_all(cfg, a.out):
+        print(p)
+
+
+if __name__ == '__main__':
+    main()
