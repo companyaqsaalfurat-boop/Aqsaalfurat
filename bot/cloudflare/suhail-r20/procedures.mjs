@@ -5,6 +5,7 @@
  * No third-party AI or task execution is triggered by procedures.
  */
 import {ApiError} from '../aqsa-executor/validation.mjs';
+import {can} from '../aqsa-integration/policy.mjs';
 const ID=/^[A-Za-z0-9_-]{1,96}$/;
 const HASH=/^[a-f0-9]{64}$/;
 const BAD=/[\x00-\x1f\x7f]/;
@@ -16,10 +17,10 @@ const checked=(x,max,label)=>{
   throw new ApiError('INVALID_'+label,400);
  return x.trim();
 };
-function identity(who,owner=false){
+function identity(who,owner=false,policyEnv={}){
  if(who?.verified!==true||!['owner','director'].includes(who?.role)||!ID.test(who.companyId??'')||
     !ID.test(who.userId??''))throw new ApiError('UNAUTHORIZED',401);
- if(owner&&who.role!=='owner')throw new ApiError('OWNER_ONLY',403);
+ if(owner&&!can(who,'op.knowledge.approve',policyEnv))throw new ApiError('OWNER_ONLY',403);
  return who;
 }
 const hex=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
@@ -36,11 +37,11 @@ export function localFirstRoute({kind,approvedCount=0}={}){
  return {route:'local',paid_api_calls:0,reason:'DETERMINISTIC_PATH',
   approved_procedure_references:approvedCount};
 }
-export function createApprovedProcedures(db,{now=()=>Math.floor(Date.now()/1000)}={}){
+export function createApprovedProcedures(db,{now=()=>Math.floor(Date.now()/1000),policyEnv={}}={}){
  if(!db?.prepare)throw new Error('D1_REQUIRED');
  return Object.freeze({
   async propose(who,p){
-   identity(who,true);
+   identity(who,true,policyEnv);
    if(!p||Array.isArray(p)||typeof p!=='object'||
       Object.keys(p).some(k=>!['id','title','summary','source_ref','source_sha256'].includes(k)))
     throw new ApiError('INVALID_PROCEDURE',400);
@@ -57,7 +58,7 @@ export function createApprovedProcedures(db,{now=()=>Math.floor(Date.now()/1000)
    return {id,content_sha256,status:'pending',source_status:'owner_declared_not_independently_verified'};
   },
   async verifySource(who,id,contentHash,bytes){
-   identity(who,true);
+   identity(who,true,policyEnv);
    if(!ID.test(id??'')||!HASH.test(contentHash??''))throw new ApiError('INVALID_SOURCE_VERIFICATION',400);
    if(!(bytes instanceof Uint8Array)||bytes.byteLength===0)throw new ApiError('SOURCE_BYTES_REQUIRED',400);
    if(bytes.byteLength>MAX_SOURCE_BYTES)throw new ApiError('PAYLOAD_TOO_LARGE',413);
@@ -86,7 +87,7 @@ export function createApprovedProcedures(db,{now=()=>Math.floor(Date.now()/1000)
     source_bytes:bytes.byteLength,source_status:'source_bytes_sha256_verified'};
   },
   async approve(who,id,contentHash){
-   identity(who,true);
+   identity(who,true,policyEnv);
    if(!ID.test(id??'')||!HASH.test(contentHash??''))throw new ApiError('INVALID_APPROVAL',400);
    const res=await db.prepare(`UPDATE suhail_r20_procedures
      SET status='approved',approved_by=?,approved_at=? WHERE company_id=? AND procedure_id=?
@@ -100,7 +101,7 @@ export function createApprovedProcedures(db,{now=()=>Math.floor(Date.now()/1000)
    return {id,status:'approved',content_sha256:contentHash};
   },
   async retire(who,id,contentHash){
-   identity(who,true);
+   identity(who,true,policyEnv);
    if(!ID.test(id??'')||!HASH.test(contentHash??''))throw new ApiError('INVALID_RETIRE',400);
    const res=await db.prepare(`UPDATE suhail_r20_procedures SET status='retired',
      retired_by=?,retired_at=? WHERE company_id=? AND procedure_id=?
@@ -110,9 +111,9 @@ export function createApprovedProcedures(db,{now=()=>Math.floor(Date.now()/1000)
    return {id,status:'retired'};
   },
   async list(who,{q='',status='approved'}={}){
-   identity(who);
+   identity(who,false,policyEnv);
    if(!['approved','pending','retired'].includes(status))throw new ApiError('INVALID_STATUS',400);
-   if(status!=='approved'&&who.role!=='owner')throw new ApiError('OWNER_ONLY',403);
+   if(status!=='approved'&&!can(who,'op.knowledge.approve',policyEnv))throw new ApiError('OWNER_ONLY',403);
    if(typeof q!=='string'||q.length>120||BAD.test(q))throw new ApiError('INVALID_QUERY',400);
    const token='%'+q.replace(/[\\%_]/g,'\\$&')+'%';
    const rows=await db.prepare(`SELECT p.*,v.source_sha256 AS verified_source_sha256,

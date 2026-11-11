@@ -1,6 +1,7 @@
 // R19 opt-in: HMAC authenticated two-device Word handoff, zero server-side printing.
 import {sha256,deviceMessage,hmacVerify} from '../aqsa-executor/crypto.mjs';
 import {ApiError,safeError} from '../aqsa-executor/validation.mjs';
+import {canSession} from '../aqsa-integration/policy.mjs';
 import {consoleHtml,consoleJs} from './console.mjs';
 const PREFIX='/api/aqsa/v1/r19';
 const HEX=/^[a-f0-9]{64}$/;
@@ -31,7 +32,7 @@ async function body(req,max=5000){
 }
 function only(v,fields){if(Object.keys(v).some(k=>!fields.includes(k)))fail('UNKNOWN_FIELD');}
 function publicJob(j){return {job_id:j.id,request_id:j.requestId,state:j.state,artifact_sha256:j.artifactSha,artifact_size:j.artifactSize,created_at:j.createdAt,updated_at:j.updatedAt,approved_at:j.approvedAt,error:j.error};}
-export function createR19Routes({store,auth,bucket,devices,reviewWorkflow=null,now=()=>Math.floor(Date.now()/1000)}){
+export function createR19Routes({store,auth,bucket,devices,reviewWorkflow=null,policyEnv={},now=()=>Math.floor(Date.now()/1000)}){
  if(!store||!auth||!bucket)throw new Error('R19_MISSING_DEPENDENCY');
  const roles={};for(const [id,record] of Object.entries(devices||{})){
   if(!/^[A-Za-z0-9_-]{1,64}$/.test(id)||!['review','printer'].includes(record?.role)||typeof record.secret!=='string'||record.secret.length<32||!/^[-A-Za-z0-9_]{1,96}$/.test(record.companyId||''))continue;
@@ -39,7 +40,7 @@ export function createR19Routes({store,auth,bucket,devices,reviewWorkflow=null,n
  }
  async function owner(req,mutation=false){
   const who=await auth(req,{mutation,requireCsrf:mutation});
-  if(who?.role!=='owner'||!who.userId||!who.companyId)fail('OWNER_REQUIRED',403);
+  if(!canSession(who,'admin.integrations',policyEnv)||!who.userId||!who.companyId)fail('OWNER_REQUIRED',403);
   if(mutation&&who.csrfVerified!==true)fail('CSRF_REQUIRED',403);
   return who;
  }

@@ -2,6 +2,7 @@
 // review before/after, save as a NEW version, step back to the previous one. Nothing is printed here.
 // Every laptop call goes through the fixed `office` op (doc_* / pdf_*) of AQSA LIVE; this file never builds a free command.
 import {parseEditCommand,errorText,opForCellEdit,pdfToolRequest,splitPath} from './doc-edit-core.mjs';
+import {hasCap} from './caps.mjs';
 const $=id=>document.getElementById(id);
 const pin=$('officePin'),statusBox=$('status');
 // وضع لابتوب حارث: الصفحة يقدّمها doc_edit_local.py على 127.0.0.1 والأوامر تنفّذ بنفس الجهاز
@@ -29,7 +30,7 @@ async function sessionCheck(){
   const r=await fetch('/api/aqsa/v1/session',{credentials:'same-origin',cache:'no-store'});
   if(!r.ok)throw Error('SESSION_REQUIRED');
   const d=await r.json();
-  if(d?.role!=='owner'||!d?.company_id)throw Error('SESSION_REQUIRED');
+  if(!hasCap(d,'op.documents.edit')||!d?.company_id)throw Error('SESSION_REQUIRED');
   authenticated=true;$('sessionNotice').textContent='✓ جلسة موثقة. تعديل الكتب يحتاج رمز المكتب أيضاً.';
  }catch{
   authenticated=false;$('sessionNotice').replaceChildren(el('span',{text:'تعديل الكتب لحارث بس: سجّل دخول سُهيل. '}),el('a',{href:'/suhail-app/login.html',text:'تسجيل الدخول'}));

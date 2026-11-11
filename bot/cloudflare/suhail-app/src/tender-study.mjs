@@ -1,3 +1,4 @@
+import {hasCap} from './caps.mjs';
 // «ادرس مناقصة»: الـ PDF يروح لـ laptop_command على لابتوب حارث (target=factory، op=tender_study)،
 // ومحرك المصنع (tender_engine.study) يرجّع دراسة للمراجعة. ما يبني ولا يطبع ولا يقرر.
 const $=id=>document.getElementById(id);
@@ -10,7 +11,7 @@ async function sessionCheck(){
  try{
   const r=await fetch('/api/aqsa/v1/session',{credentials:'same-origin',cache:'no-store'});
   const d=r.ok?await r.json():null;
-  if(d?.role!=='owner')throw Error('SESSION_REQUIRED');
+  if(!hasCap(d,'op.tenders.study'))throw Error('SESSION_REQUIRED');
   authenticated=true;csrf=d.csrf_token||'';$('sessionNotice').textContent='✓ جلسة موثقة. الدراسة تحتاج رمز المكتب أيضاً.';
  }catch{
   $('sessionNotice').textContent='دراسة المناقصات لحارث بس: سجّل دخول سُهيل أول.';

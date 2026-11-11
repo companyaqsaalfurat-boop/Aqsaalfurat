@@ -1,4 +1,5 @@
 import {ApiError} from '../aqsa-executor/validation.mjs';
+import {can} from '../aqsa-integration/policy.mjs';
 import {json} from '../aqsa-integration/session.mjs';
 import {createPricingStore} from './store.mjs';
 import {buildPlanPInternalPreview} from '../../aqsa-core/src/pricing/integration/preview.mjs';
@@ -48,7 +49,7 @@ function validateInput(raw){
   if(!ids.has(key)||!Array.isArray(values)||values.length>50||values.some(o=>!object(o)||typeof o.id!=='string'))fail('INVALID_PRICING_EVIDENCE');
  return input;
 }
-export function createPricingApi({db,enabled=false,verifySession,now=()=>new Date().toISOString(),searchPricesFactory=null,webPriceFinder=null}={}){
+export function createPricingApi({db,enabled=false,verifySession,now=()=>new Date().toISOString(),searchPricesFactory=null,webPriceFinder=null,policyEnv={}}={}){
  if(typeof verifySession!=='function')throw Error('CANONICAL_AUTH_REQUIRED');
  const store=createPricingStore(db);
  async function compute(input){
@@ -74,7 +75,7 @@ export function createPricingApi({db,enabled=false,verifySession,now=()=>new Dat
    const url=new URL(req.url);const path=url.pathname.slice(PREFIX.length);
    const mutation=req.method==='POST';
    const who=await verifySession(req,{mutation});
-   if(who?.verified!==true||who.role!=='owner'||!who.companyId||!who.userId)fail('NOT_AUTHORIZED',403);
+   if(!can(who,'op.pricing',policyEnv)||!who.companyId||!who.userId)fail('NOT_AUTHORIZED',403);
    if(path==='/status'&&req.method==='GET')return json({enabled:enabled===true,source_search_enabled:typeof searchPricesFactory==='function',web_search_enabled:typeof webPriceFinder==='function',mode:'internal_preview',can_submit:false});
    if(!enabled)fail('PRICING_DISABLED',503);
    if(!db)fail('PRICING_STORAGE_UNAVAILABLE',503);

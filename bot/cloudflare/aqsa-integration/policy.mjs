@@ -30,6 +30,7 @@ export const CAPABILITIES=Object.freeze({
  'op.laptop.basic':'أوامر اللابتوب العادية (غير الحساسة)',
  'op.knowledge.approve':'اعتماد قاعدة/قالب تعلّمه سُهيل',
  'op.devices.self':'عرض وإبطال أجهزتي أنا',
+ 'op.jobs.others':'رؤية وإلغاء مهام الآخرين (المهمة تبقى لصاحبها بدونها)',
  // ---- management and oversight (owner only)
  'admin.audit':'سجل التدقيق: من سوّى شنو ومتى',
  'admin.devices':'أجهزة وجلسات كل الحسابات وإبطالها',
@@ -63,6 +64,12 @@ export function can(identity,capability,env={}){
  if(identity?.verified!==true||!ROLES.includes(identity.role)||!Object.hasOwn(CAPABILITIES,capability))return false;
  return table(env)[identity.role].has(capability);
 }
+/**
+ * Same table, for an identity that came straight out of a server-side verifySession() (which throws when the session
+ * is not valid, so a result is verified by construction). Used by the routes whose pre-RBAC checks looked at `role`
+ * only; routes that already insisted on `verified:true` keep using can(). Unknown roles still fail closed.
+ */
+export const canSession=(identity,capability,env={})=>!!identity&&typeof identity==='object'&&can({...identity,verified:true},capability,env);
 export function requireCapability(identity,capability,env={}){
  if(!can(identity,capability,env))throw new ApiError('NOT_AUTHORIZED',403);
  return identity;

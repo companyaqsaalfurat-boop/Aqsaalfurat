@@ -19,12 +19,12 @@ export const COMMAND_GROUPS=Object.freeze([
   {label:'⏰ شكد باقي',say:'موعد الغلق'},
   {label:'🏭 الموردين',say:'الموردين'},
   {label:'🤝 ندخل بيها؟',say:'ندخل بيها'},
-  {label:'📦 جهّز الحزمة',say:'جهز حزمة العطاء',owner:true},
+  {label:'📦 جهّز الحزمة',say:'جهز حزمة العطاء',owner:true,cap:'op.package.build'},
   {label:'✍️ كتاب تخويل',say:'كتاب تخويل'},
   {label:'📅 كتاب تمديد',say:'كتاب تمديد'},
   {label:'🖨 اطبعها',say:'اطبع المناقصة'}
  ]},
- {id:'laptop',title:'اللابتوب',owner:true,items:[
+ {id:'laptop',title:'اللابتوب',owner:true,cap:'op.laptop.basic',items:[
   {label:'💻 تقرير حالة اللابتوب',say:'تقرير حالة اللابتوب'},
   {label:'📶 متصل لو لا؟',say:'وين اللابتوب'},
   {label:'🖨 الطابعات',say:'الطابعات'},
@@ -47,12 +47,14 @@ export const QUICK=Object.freeze([
  {label:'🔔 الإشعارات',say:'شنو الاشعارات'}
 ]);
 
-export function commandGroups(role){
- const owner=role==='owner';
- return COMMAND_GROUPS.filter(g=>owner||!g.owner).map(g=>({...g,items:g.items.filter(c=>owner||!c.owner)}));
+// تلميح عرض فقط (الخادم يرفض أصلاً). capabilities (من الجلسة) تحكم الأزرار اللي لها cap؛ بدونها: حارث بس مثل قبل.
+export function commandGroups(role,capabilities){
+ const owner=role==='owner',caps=Array.isArray(capabilities)?new Set(capabilities):null;
+ const shown=x=>x.cap&&caps?caps.has(x.cap):owner||!x.owner;
+ return COMMAND_GROUPS.filter(shown).map(g=>({...g,items:g.items.filter(shown)}));
 }
-export function tenderCommands(role){
- return commandGroups(role).find(g=>g.id==='tender')?.items||[];
+export function tenderCommands(role,capabilities){
+ return commandGroups(role,capabilities).find(g=>g.id==='tender')?.items||[];
 }
 
 // باقي أقسام التطبيق الكامل (/hq). المدير يشوف القرارات بس، مثل ما التطبيق نفسه يسمحله.

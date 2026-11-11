@@ -1,4 +1,5 @@
 import {ApiError,safeError} from '../aqsa-executor/validation.mjs';
+import {can} from '../aqsa-integration/policy.mjs';
 import {localFirstRoute,MAX_SOURCE_BYTES} from './procedures.mjs';
 const P='/api/aqsa/v1/r20/procedures';
 const json=(obj,status=200)=>Response.json(obj,{status,headers:{'cache-control':'private, no-store',
@@ -18,7 +19,7 @@ async function boundedBytes(req,limit){
  }finally{reader.releaseLock()}
  return buffer.slice(0,length);
 }
-export function createR20Api({procedures,verifySession}={}){
+export function createR20Api({procedures,verifySession,policyEnv={}}={}){
  if(!procedures||typeof verifySession!=='function')throw new Error('R20_AUTH_REQUIRED');
  return Object.freeze({async fetch(req){
   const url=new URL(req.url),path=url.pathname;
@@ -40,7 +41,7 @@ export function createR20Api({procedures,verifySession}={}){
    }
    const sourceMatch=path.slice(P.length+1).match(/^([A-Za-z0-9_-]{1,96})\/source$/);
    if(sourceMatch&&req.method==='POST'){
-    if(identity.role!=='owner')throw new ApiError('OWNER_ONLY',403);
+    if(!can(identity,'op.knowledge.approve',policyEnv))throw new ApiError('OWNER_ONLY',403);
     if(req.headers.get('content-type')?.split(';')[0]?.trim()!=='application/octet-stream')
      throw new ApiError('SOURCE_BYTES_REQUIRED',415);
     const contentHash=req.headers.get('x-content-sha256');

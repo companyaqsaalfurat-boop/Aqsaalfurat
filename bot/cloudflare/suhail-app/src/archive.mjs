@@ -1,5 +1,6 @@
 // صفحة الأرشيف: مجلدات الدرايف بنفس ترتيبها، فتح الملف، والطباعة بعد التأكيد.
 import {fileIcon,fileKind,imageType,archiveError,docxParagraphs,zipEntry,driveLink,shareText,whatsappUrl,telegramUrl} from './archive-core.mjs';
+import {hasCap} from './caps.mjs';
 
 const $=id=>document.getElementById(id);
 const API='/api/aqsa/v1/archive/';
@@ -141,7 +142,7 @@ async function start(){
   const r=await fetch('/api/aqsa/v1/session',{credentials:'same-origin',cache:'no-store'});
   if(r.status===401){location.replace('/suhail-app/login.html');return;}
   const session=await r.json();
-  if(session.role!=='owner'){status(archiveError('NOT_AUTHORIZED'),true);return;}
+  if(!hasCap(session,'op.archive')){status(archiveError('NOT_AUTHORIZED'),true);return;}
   csrf=session.csrf_token||'';
   await open();
  }catch{status(archiveError(''),true);}
