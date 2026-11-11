@@ -306,6 +306,8 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 
 #### BATCH-WIRE 🟢 ربط مسار Batch (خصم 50%) للدراسات غير المستعجلة
 - `suhail-brain/batch-lane.mjs` موجود وغير مربوط. اربطه بزر «ادرسها الليلة» ومهمة cron، ورا علم، ويه نفس الكاش ونفس السقف.
+- **الحالة: مربوطة (2026-11-12) ورا `SUHAIL_BATCH_ENABLED` (مطفي) + هجرة 014 `aqsa_executor_014_batch_queue_REVIEW_ONLY.sql`.** زر «🌙 ادرسها الليلة» بتفاصيل المناقصة (`tenders.html`)؛ `GET/POST /api/aqsa/v1/suhail/batch/queue` بصلاحية جديدة `op.tenders.batch` (المالك والمدير)؛ الطابور والقفل والنتائج بـ D1 (`suhail-brain/batch-queue.mjs`)؛ الإرسال مرة بالليلة بنافذة `windowHourUtc` (افتراضي 20 = 11 بالليل بغداد) داخل `scheduled` الموجود بدون cron جديد، والجمع كل 30 دقيقة كحد أدنى (`pollMinutes`)؛ الكاش أول (بس إذا `SUHAIL_AI_RESULT_CACHE=1`)؛ رفض السقف = تبقى بالطابور للّيلة الجاية؛ الجدول الناقص = «الميزة ما مفعّلة بعد». الاختبارات: `tests/suhail-batch-wire.test.mjs`.
+- **ما انجرب:** مفتاح Anthropic حقيقي وBatch حقيقي (كل الاختبارات بـ fetch وهمي)، تطبيق الهجرة 014 على D1 حقيقي (جُرّبت على SQLite محلي بس)، الزر بمتصفح على الموبايل، وكلفة الدراسة الفعلية.
 
 #### OBS 🟢 تتبع الأعطال
 - **الحالة: مبني (2026-11-11) ورا `SUHAIL_OBS_ENABLED` مطفي + هجرة 013 REVIEW_ONLY (`aqsa_executor_013_obs_errors_REVIEW_ONLY.sql`).** وحدة `aqsa-integration/obs.mjs` تلف `liveWorkerFetch`: `trace_id` بكل رد JSON فيه خطأ (من `cf-ray`)، سجل JSON منظم بلا أسرار، عدّاد 5xx بالساعة بـ D1، قسم «أخطاء آخر 24 ساعة» بشاشة الصحة، وتنبيه تلغرام لحارث عند 5 تكرارات بالساعة (مرة وحدة، المنع بعمود `alerted_at`). اختبارات: `tests/suhail-obs.test.mjs`. **ما انجرب:** الهجرة على D1 حقيقي (فقط SQLite محلي)، `cf-ray` الحقيقي، وصول تنبيه تلغرام فعلي، الشاشة بمتصفح حقيقي. العدّاد يعدّ 5xx والاستثناءات بس (مو 4xx).

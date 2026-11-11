@@ -1,4 +1,4 @@
-import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
+import {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
 import {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests} from './aqsa-bot/index.mjs';
 import {recordCronTick,healthAlerts} from './aqsa-integration/health.mjs';
 import {rateTender,ratingConfig} from './itp-rating/rate.mjs';
@@ -309,6 +309,8 @@ export default {
       await recordCronTick(env.OFFICE_KV);
     }})());
     ctx.waitUntil(checkLaptop(env));
+    // «ادرسها الليلة»: مطفي إلا SUHAIL_BATCH_ENABLED=1؛ أي خطأ يتسجل ويتجاهل
+    if(env.SUHAIL_BATCH_ENABLED==='1')ctx.waitUntil(runBatchCron(env).catch(()=>{}));
     ctx.waitUntil(syncItp(env, false).catch(e => console.log('itp sync failed', e)));
     // بطاقة D: النشرة الصباحية 7:50 للمدير من الوسيط (بس إذا BOT_IN_WORKER=1)
     ctx.waitUntil(botCron(env, botDeps()).catch(e => console.log('bot cron', e)));

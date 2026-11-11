@@ -20,6 +20,8 @@ import {driveGate} from '../aqsa-bot/drive.mjs';
 import {createApprovedSuhailAI} from '../suhail-brain/approved-ai.mjs';
 import {createDocumentLane} from '../suhail-brain/document-lane.mjs';
 import {createD1ResultCache} from '../suhail-brain/result-cache.mjs';
+import {createBatchLane,parseBatchConfig} from '../suhail-brain/batch-lane.mjs';
+import {createBatchQueue,batchSchedule} from '../suhail-brain/batch-queue.mjs';
 import {healthSnapshot} from './health.mjs';
 import {observe} from './obs.mjs';
 import {createTenderRegister} from '../aqsa-executor/tender-register.mjs';
@@ -36,6 +38,25 @@ function safeDocumentLane(env,store,resultCache=null){
 function aiResultCache(env){
  if(env.SUHAIL_AI_RESULT_CACHE!=='1'||!env.AQSA_LIVE_DB)return null;
  try{return createD1ResultCache(env.AQSA_LIVE_DB);}catch{return null;}
+}
+// «ادرسها الليلة» (Batch): OFF unless SUHAIL_BATCH_ENABLED=1 (+ config, key, migration 014). A bad config switches only this lane off.
+export function batchQueueFor(env,{resultCache=null,now}={}){
+ if(env.SUHAIL_BATCH_ENABLED!=='1'||!env.AQSA_LIVE_DB||!env.AQSA_COMPANY_ID)return null;
+ try{
+  const cfg=parseBatchConfig(env);
+  return createBatchQueue({db:env.AQSA_LIVE_DB,companyId:env.AQSA_COMPANY_ID,maxRequests:cfg.maxRequests,schedule:batchSchedule(env),resultCache,...(now?{now}:{})});
+ }catch(e){console.error('SUHAIL_BATCH_OFF',e?.message);return null;}
+}
+/** Called from the Worker's scheduled(): never throws, never touches anything while the flag is off. */
+export async function runBatchCron(env,{fetchImpl,now}={}){
+ if(env.SUHAIL_BATCH_ENABLED!=='1')return {skipped:'disabled'};
+ try{
+  const queue=batchQueueFor(env,{resultCache:aiResultCache(env),now});
+  if(!queue)return {skipped:'not_configured'};
+  const store=new D1Store(env.AQSA_LIVE_DB,{reconcileBudget:env.SUHAIL_BUDGET_RECONCILE==='1'});
+  const lane=createBatchLane({env,store,...(fetchImpl?{fetchImpl}:{}),...(now?{now}:{})});
+  return await queue.tick(lane);
+ }catch(e){console.error('SUHAIL_BATCH_CRON_FAILED',e?.code??e?.message);return {error:'BATCH_CRON_FAILED'};}
 }
 import {createMemoryStore} from '../suhail-memory/store.mjs';
 import {createCompanyKnowledge} from '../suhail-memory/knowledge.mjs';
@@ -436,6 +457,7 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    // Phase 2 document lane: OFF unless SUHAIL_DOCUMENT_LANE_ENABLED=1 plus its Secret and approved config.
    documentLane:env.SUHAIL_DOCUMENT_LANE_ENABLED==='1'?safeDocumentLane(env,store,aiResultCache(env)):null,
    resultCache:aiResultCache(env),
+   batchQueue:batchQueueFor(env,{resultCache:aiResultCache(env)}),
    filesStore:filesR2Enabled(env)?createR2FilesStore({bucket:env.SUHAIL_FILES_BUCKET,db}):null,
    aiCapabilities:{available:paid.provider?.available??[],default:paid.provider?.name??null,compareEnabled:paid.provider?.compareEnabled===true},
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
