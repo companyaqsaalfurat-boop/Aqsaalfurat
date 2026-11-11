@@ -28,6 +28,7 @@ import {createTenderRegister} from '../aqsa-executor/tender-register.mjs';
 import {trustedDeviceConfig} from './trusted-devices.mjs';
 import {filesR2Enabled,createR2FilesStore} from './files-store.mjs';
 import {createEvidenceApi} from './evidence-api.mjs';
+import {createTenderWorkspaceApi} from './tender-workspace.mjs';
 import {createD1EvidenceStore} from '../suhail-memory/evidence.mjs';
 // إعداد مسار الوثائق الغلط (مفتاح ناقص أو إعداد خربان) يطفي المسار بس، ما يوكّف بقية سُهيل
 function safeDocumentLane(env,store,resultCache=null){
@@ -443,6 +444,12 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
   // (without it every route answers EVIDENCE_DISABLED, never a 500).
   evidenceFactory:env.SUHAIL_EVIDENCE_ENABLED==='1'?({auth})=>createEvidenceApi({verifySession:auth.verify,store:createD1EvidenceStore(db),
    policyEnv,readFactoryResult:jobId=>factoryResultData(env,jobId)}):null,
+  // «مشروع مناقصة» المرحلة 1 (قراءة فقط): OFF unless SUHAIL_TENDER_WORKSPACE=1. ماكو هجرة؛ الجداول الناقصة تطلع disabled.
+  workspaceFactory:env.SUHAIL_TENDER_WORKSPACE==='1'?({auth})=>createTenderWorkspaceApi({verifySession:auth.verify,db,kv,gate:env.AQSA_DECISION_GATE,policyEnv,
+   flags:{SUHAIL_TENDER_WORKSPACE:env.SUHAIL_TENDER_WORKSPACE,TENDER_REGISTER_ENABLED:env.TENDER_REGISTER_ENABLED,SUHAIL_FILES_R2_ENABLED:env.SUHAIL_FILES_R2_ENABLED,
+    hasFilesBucket:!!env.SUHAIL_FILES_BUCKET,SUHAIL_EVIDENCE_ENABLED:env.SUHAIL_EVIDENCE_ENABLED,SUHAIL_PRICE_ENGINE_ENABLED:env.SUHAIL_PRICE_ENGINE_ENABLED,
+    SUHAIL_ARCHIVE_ENABLED:env.SUHAIL_ARCHIVE_ENABLED,SUHAIL_BATCH_ENABLED:env.SUHAIL_BATCH_ENABLED,AQSA_LIVE_ENABLED:env.AQSA_LIVE_ENABLED,
+    AQSA_DECISIONS_FROZEN:env.AQSA_DECISIONS_FROZEN}}):null,
   pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,policyEnv,
    searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null,
    webPriceFinder:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?createWebPriceFinder({apiKey:env.ANTHROPIC_API_KEY,store}):null}),
