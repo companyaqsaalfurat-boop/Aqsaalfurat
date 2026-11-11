@@ -1,4 +1,5 @@
-"""كتب الائتلاف (شمس الهمام + أقصى الفرات) بالترويسة المشتركة.
+"""كتب الشركة بالتنسيق المعتمد: الائتلاف (شمس الهمام + أقصى الفرات) بالترويسة المشتركة،
+أو أقصى الفرات لحالها ("company": "aqsa" بالإعداد).
 
 التنسيق المعتمد (حارث، 2026-11-07):
 - الخط Simplified Arabic غامق.
@@ -14,6 +15,7 @@ letters.json: {"year": 2026, "to": "...", "letters": [{"file": "...", "subject":
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 
 import docx
@@ -41,9 +43,26 @@ FOOTER = (
      'البريد الإلكتروني: info@aqsaalfurat.com'),
 )
 SIGNATURES = (
-    ('شركة شمس الهمام', 'المدير المفوض', 'م. استشاري قيس مالك احمد'),
+    ('شركة شمس الهمام', 'المدير المفوض', 'قيس مالك احمد'),
     ('شركة أقصى الفرات', 'المدير المفوض', 'حسين حمود عبد'),
 )
+# كتاب أقصى الفرات لحالها: نفس الترتيب بترويسة أقصى وتوقيع واحد
+AQSA_HEADER = HERE / 'data' / 'letterheads' / 'aqsa_letterhead.png'
+SIGN_DROP_PT = 50   # فراغ للختم والتوقيع بين الختام والأسماء، والأسماء نازلة قرب خط التذييل
+# المواد القانونية تطلع غامق لحالها؛ وأي نص بين **...** بالفقرة يطلع غامق.
+BOLD_RE = re.compile(r'\*\*(.+?)\*\*|(الماد(?:ة|تين)\s*\([^)]*\)(?:\s*و\s*\([^)]*\))?)')
+
+
+def _rich(p, text, size):
+    """نص عادي، والمقاطع المهمة غامق (المواد، أو اللي بين **)."""
+    at = 0
+    for m in BOLD_RE.finditer(text):
+        if m.start() > at:
+            _run(p, text[at:m.start()], size, bold=False)
+        _run(p, m.group(1) or m.group(2), size, bold=True)
+        at = m.end()
+    if at < len(text):
+        _run(p, text[at:], size, bold=False)
 
 
 def _rtl(p):
@@ -114,7 +133,7 @@ def _table(container, cols, widths, width=None):
     return t
 
 
-def _letterhead(doc):
+def _letterhead(doc, company='joint'):
     s = doc.sections[0]
     s.page_width, s.page_height = Cm(21), Cm(29.7)
     s.top_margin, s.bottom_margin = Cm(3.1), Cm(2.7)
@@ -123,7 +142,7 @@ def _letterhead(doc):
     p = s.header.paragraphs[0]
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_after = Pt(0)
-    p.add_run().add_picture(str(HEADER), width=Cm(17.6))
+    p.add_run().add_picture(str(AQSA_HEADER if company == 'aqsa' else HEADER), width=Cm(17.6))
     f = s.footer
     p = f.paragraphs[0]
     p.paragraph_format.space_after = Pt(0)
@@ -133,8 +152,9 @@ def _letterhead(doc):
         top.set(qn(k), v)
     bdr.append(top)
     p._p.get_or_add_pPr().append(bdr)
-    t = _table(f, 2, (Cm(8.7), Cm(8.7)), Cm(17.4))
-    for c, lines in zip(t.rows[0].cells, FOOTER):
+    footer = FOOTER[1:] if company == 'aqsa' else FOOTER
+    t = _table(f, len(footer), (Cm(17.4),) if company == 'aqsa' else (Cm(8.7), Cm(8.7)), Cm(17.4))
+    for c, lines in zip(t.rows[0].cells, footer):
         for i, line in enumerate(lines):
             q = _cell_para(c, WD_ALIGN_PARAGRAPH.CENTER) if i == 0 else _para(c, WD_ALIGN_PARAGRAPH.CENTER, line=1.0)
             _run(q, line, 8.5, True, BLUE)
@@ -154,10 +174,11 @@ def _fix_bidi_alignment(doc):
                 jc.set(qn('w:val'), swap[jc.get(qn('w:val'))])
 
 
-def build_letter(path, to, subject, paragraphs, closing='مع التقدير ...', year=2026, fs=BODY_PT):
+def build_letter(path, to, subject, paragraphs, closing='مع الشكر والتقدير ...', year=2026, fs=BODY_PT,
+                 company='joint'):
     doc = docx.Document()
     doc.styles['Normal'].font.name = FONT
-    _letterhead(doc)
+    _letterhead(doc, company)
     t = _table(doc, 2, (Cm(11.4), Cm(6)))
     c = t.rows[0].cells[1]
     _run(_cell_para(c, WD_ALIGN_PARAGRAPH.RIGHT), 'العدد:', SMALL_PT)
@@ -165,13 +186,22 @@ def build_letter(path, to, subject, paragraphs, closing='مع التقدير ...
     _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=2), to, TITLE_PT)
     _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=4, after=2), 'م / ' + subject, TITLE_PT, underline=True)
     _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT), 'تحية طيبة ...', BODY_PT)
-    line = Pt(fs * (1.45 if fs >= 16 else 1.38))
+    line = Pt(fs * (1.65 if fs >= 16 else 1.5))
     for text in paragraphs:
-        _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT, after=2, line=line), text, fs)
-    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, after=4), closing, BODY_PT)
+        # مضبوط على الجهتين ويه مسافة أول السطر، مثل كتب الدوائر الرسمية
+        q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=6, line=line)
+        q.paragraph_format.first_line_indent = Cm(1)
+        _rich(q, text, fs)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=SIGN_DROP_PT), closing, BODY_PT)
+    # أقصى لحالها: التوقيع يسار الصفحة (مكانه بكتب الائتلاف)، واليمين فارغ
+    signers = (None, SIGNATURES[1]) if company == 'aqsa' else SIGNATURES
     t = _table(doc, 2, (Cm(8.5), Cm(8.5)))
-    for c, lines in zip(t.rows[0].cells, SIGNATURES):
-        for i, text in enumerate(lines):
+    # الشركة ثم المنصب ثم الاسم
+    for c, signer in zip(t.rows[0].cells, signers):
+        if signer is None:
+            continue
+        name_co, title, person = signer
+        for i, text in enumerate((name_co, title, person)):
             q = _cell_para(c, WD_ALIGN_PARAGRAPH.CENTER) if i == 0 else _para(c, WD_ALIGN_PARAGRAPH.CENTER)
             q.paragraph_format.line_spacing = Pt(21)
             _run(q, text, SMALL_PT)
@@ -185,8 +215,9 @@ def build_all(cfg, out):
     made = []
     for L in cfg['letters']:
         made.append(build_letter(os.path.join(out, L['file']), L.get('to', cfg['to']), L['subject'],
-                                 L['paragraphs'], L.get('closing', 'مع التقدير ...'),
-                                 cfg.get('year', 2026), L.get('fs', BODY_PT)))
+                                 L['paragraphs'], L.get('closing', 'مع الشكر والتقدير ...'),
+                                 cfg.get('year', 2026), L.get('fs', BODY_PT),
+                                 L.get('company', cfg.get('company', 'joint'))))
     return made
 
 

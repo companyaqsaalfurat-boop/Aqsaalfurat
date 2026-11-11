@@ -36,8 +36,9 @@ class JointLettersTest(unittest.TestCase):
             for r in p.runs:
                 if r.text.strip():
                     self.assertEqual(r.font.name, 'Simplified Arabic')
-                    self.assertTrue(r.bold)
                     sizes[r.text[:12]] = r.font.size.pt
+                    if r.font.size.pt == 18:
+                        self.assertTrue(r.bold, 'الجهة والموضوع غامق')
         self.assertEqual(sizes['م / عرض تجاري'[:12]], 18)
         self.assertEqual(sizes['إلى / شركة ت'], 18)
         self.assertIn(16, sizes.values())
@@ -71,6 +72,45 @@ class JointLettersTest(unittest.TestCase):
         self.assertNotIn('لـالمناقصة', body)
         self.assertIn('3,358,904,220', body)
 
+
+    def test_body_is_justified_with_first_line_indent(self):
+        L = self.cfg['letters'][0]
+        doc = Document(self.paths[0])
+        body = [p for p in doc.paragraphs if p.text in L['paragraphs']]
+        self.assertEqual(len(body), len(L['paragraphs']))
+        for p in body:
+            jc = p._p.pPr.find(qn('w:jc'))
+            self.assertEqual(jc.get(qn('w:val')), 'both')
+            self.assertGreater(p.paragraph_format.first_line_indent, 0)
+
+
+    def test_body_regular_articles_bold_and_signature_order(self):
+        import tempfile as _t
+        with _t.TemporaryDirectory() as d:
+            path = jl.build_letter(d + '/x.docx', 'إلى/ جهة', 'تجربة',
+                                   ['استناداً إلى المادة (22/ثانياً/ج) نرجو **التمديد** فقط.'])
+            doc = Document(path)
+            body = [p for p in doc.paragraphs if 'استناداً' in p.text][0]
+            bold = {r.text: bool(r.bold) for r in body.runs}
+            self.assertTrue(bold['المادة (22/ثانياً/ج)'])
+            self.assertTrue(bold['التمديد'])
+            self.assertFalse(bold['استناداً إلى '])
+            self.assertNotIn('**', body.text)
+            cell = doc.tables[-1].rows[0].cells[0]
+            self.assertEqual([p.text for p in cell.paragraphs[:3]], ['شركة شمس الهمام', 'المدير المفوض', 'قيس مالك احمد'])
+            self.assertNotIn('استشاري', '\n'.join(c.text for c in doc.tables[-1].rows[0].cells))
+            self.assertIn('مع الشكر والتقدير', '\n'.join(p.text for p in doc.paragraphs))
+
+    def test_aqsa_only_letter(self):
+        import tempfile as _t
+        with _t.TemporaryDirectory() as d:
+            doc = Document(jl.build_letter(d + '/a.docx', 'إلى/ جهة', 'تجربة', ['نص.'], company='aqsa'))
+            sig = doc.tables[-1].rows[0].cells
+            self.assertEqual(sig[0].text.strip(), '')
+            self.assertIn('حسين حمود عبد', sig[1].text)
+            foot = '\n'.join(c.text for t in doc.sections[0].footer.tables for r in t.rows for c in r.cells)
+            self.assertIn('info@aqsaalfurat.com', foot)
+            self.assertNotIn('shams', foot.lower())
 
 if __name__ == '__main__':
     unittest.main()
