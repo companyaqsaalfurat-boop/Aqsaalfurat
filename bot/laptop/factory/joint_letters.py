@@ -14,6 +14,7 @@ letters.json: {"year": 2026, "to": "...", "letters": [{"file": "...", "subject":
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 
 import docx
@@ -41,9 +42,24 @@ FOOTER = (
      'البريد الإلكتروني: info@aqsaalfurat.com'),
 )
 SIGNATURES = (
-    ('شركة شمس الهمام', 'المدير المفوض', 'م. استشاري قيس مالك احمد'),
-    ('شركة أقصى الفرات', 'المدير المفوض', 'حسين حمود عبد'),
+    ('شركة شمس الهمام', 'م. استشاري قيس مالك احمد', 'المدير المفوض'),
+    ('شركة أقصى الفرات', 'حسين حمود عبد', 'المدير المفوض'),
 )
+SIGN_SPACE_PT = 42  # فراغ للتوقيع والختم بين اسم الشركة واسم المخول
+# المواد القانونية تطلع غامق لحالها؛ وأي نص بين **...** بالفقرة يطلع غامق.
+BOLD_RE = re.compile(r'\*\*(.+?)\*\*|(الماد(?:ة|تين)\s*\([^)]*\)(?:\s*و\s*\([^)]*\))?)')
+
+
+def _rich(p, text, size):
+    """نص عادي، والمقاطع المهمة غامق (المواد، أو اللي بين **)."""
+    at = 0
+    for m in BOLD_RE.finditer(text):
+        if m.start() > at:
+            _run(p, text[at:m.start()], size, bold=False)
+        _run(p, m.group(1) or m.group(2), size, bold=True)
+        at = m.end()
+    if at < len(text):
+        _run(p, text[at:], size, bold=False)
 
 
 def _rtl(p):
@@ -154,7 +170,7 @@ def _fix_bidi_alignment(doc):
                 jc.set(qn('w:val'), swap[jc.get(qn('w:val'))])
 
 
-def build_letter(path, to, subject, paragraphs, closing='مع التقدير ...', year=2026, fs=BODY_PT):
+def build_letter(path, to, subject, paragraphs, closing='مع الشكر والتقدير ...', year=2026, fs=BODY_PT):
     doc = docx.Document()
     doc.styles['Normal'].font.name = FONT
     _letterhead(doc)
@@ -165,17 +181,21 @@ def build_letter(path, to, subject, paragraphs, closing='مع التقدير ...
     _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=2), to, TITLE_PT)
     _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=4, after=2), 'م / ' + subject, TITLE_PT, underline=True)
     _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT), 'تحية طيبة ...', BODY_PT)
-    line = Pt(fs * (1.65 if fs >= 16 else 1.55))
+    line = Pt(fs * (1.65 if fs >= 16 else 1.5))
     for text in paragraphs:
         # مضبوط على الجهتين ويه مسافة أول السطر، مثل كتب الدوائر الرسمية
         q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=6, line=line)
         q.paragraph_format.first_line_indent = Cm(1)
-        _run(q, text, fs)
-    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, after=4), closing, BODY_PT)
+        _rich(q, text, fs)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=2), closing, BODY_PT)
     t = _table(doc, 2, (Cm(8.5), Cm(8.5)))
-    for c, lines in zip(t.rows[0].cells, SIGNATURES):
-        for i, text in enumerate(lines):
-            q = _cell_para(c, WD_ALIGN_PARAGRAPH.CENTER) if i == 0 else _para(c, WD_ALIGN_PARAGRAPH.CENTER)
+    for c, (company, name, title) in zip(t.rows[0].cells, SIGNATURES):
+        q = _cell_para(c, WD_ALIGN_PARAGRAPH.CENTER)
+        _run(q, company, SMALL_PT)
+        gap = _para(c, WD_ALIGN_PARAGRAPH.CENTER)
+        gap.paragraph_format.line_spacing = Pt(SIGN_SPACE_PT)  # مكان التوقيع والختم
+        for text in (name, title):
+            q = _para(c, WD_ALIGN_PARAGRAPH.CENTER)
             q.paragraph_format.line_spacing = Pt(21)
             _run(q, text, SMALL_PT)
     _fix_bidi_alignment(doc)
@@ -188,7 +208,7 @@ def build_all(cfg, out):
     made = []
     for L in cfg['letters']:
         made.append(build_letter(os.path.join(out, L['file']), L.get('to', cfg['to']), L['subject'],
-                                 L['paragraphs'], L.get('closing', 'مع التقدير ...'),
+                                 L['paragraphs'], L.get('closing', 'مع الشكر والتقدير ...'),
                                  cfg.get('year', 2026), L.get('fs', BODY_PT)))
     return made
 

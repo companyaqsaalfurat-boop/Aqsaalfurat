@@ -36,8 +36,9 @@ class JointLettersTest(unittest.TestCase):
             for r in p.runs:
                 if r.text.strip():
                     self.assertEqual(r.font.name, 'Simplified Arabic')
-                    self.assertTrue(r.bold)
                     sizes[r.text[:12]] = r.font.size.pt
+                    if r.font.size.pt == 18:
+                        self.assertTrue(r.bold, 'الجهة والموضوع غامق')
         self.assertEqual(sizes['م / عرض تجاري'[:12]], 18)
         self.assertEqual(sizes['إلى / شركة ت'], 18)
         self.assertIn(16, sizes.values())
@@ -82,6 +83,22 @@ class JointLettersTest(unittest.TestCase):
             self.assertEqual(jc.get(qn('w:val')), 'both')
             self.assertGreater(p.paragraph_format.first_line_indent, 0)
 
+
+    def test_body_regular_articles_bold_and_signature_space(self):
+        import tempfile as _t
+        with _t.TemporaryDirectory() as d:
+            path = jl.build_letter(d + '/x.docx', 'إلى/ جهة', 'تجربة',
+                                   ['استناداً إلى المادة (22/ثانياً/ج) نرجو **التمديد** فقط.'])
+            doc = Document(path)
+            body = [p for p in doc.paragraphs if 'استناداً' in p.text][0]
+            bold = {r.text: bool(r.bold) for r in body.runs}
+            self.assertTrue(bold['المادة (22/ثانياً/ج)'])
+            self.assertTrue(bold['التمديد'])
+            self.assertFalse(bold['استناداً إلى '])
+            self.assertNotIn('**', body.text)
+            cell = doc.tables[-1].rows[0].cells[0]
+            self.assertGreaterEqual(cell.paragraphs[1].paragraph_format.line_spacing.pt, 40)
+            self.assertIn('مع الشكر والتقدير', '\n'.join(p.text for p in doc.paragraphs))
 
 if __name__ == '__main__':
     unittest.main()
