@@ -99,7 +99,7 @@ class JointLettersTest(unittest.TestCase):
             cell = doc.tables[-1].rows[0].cells[0]
             self.assertEqual([p.text for p in cell.paragraphs[:3]], ['شركة شمس الهمام', 'المدير المفوض', 'قيس مالك احمد'])
             self.assertNotIn('استشاري', '\n'.join(c.text for c in doc.tables[-1].rows[0].cells))
-            self.assertIn('مع الشكر والتقدير', '\n'.join(p.text for p in doc.paragraphs))
+            self.assertIn('مع التقدير', '\n'.join(p.text for p in doc.paragraphs))
 
     def test_aqsa_only_letter(self):
         import tempfile as _t

@@ -48,7 +48,7 @@ SIGNATURES = (
 )
 # كتاب أقصى الفرات لحالها: نفس الترتيب بترويسة أقصى وتوقيع واحد
 AQSA_HEADER = HERE / 'data' / 'letterheads' / 'aqsa_letterhead.png'
-SIGN_DROP_PT = 14   # مسافة بسيطة بين الختام والتوقيع (التوقيع والختم ينحطون على الأسماء)
+SIGN_DROP_PT = 4
 # المواد القانونية تطلع غامق لحالها؛ وأي نص بين **...** بالفقرة يطلع غامق.
 BOLD_RE = re.compile(r'\*\*(.+?)\*\*|(الماد(?:ة|تين)\s*\([^)]*\)(?:\s*و\s*\([^)]*\))?)')
 
@@ -174,7 +174,7 @@ def _fix_bidi_alignment(doc):
                 jc.set(qn('w:val'), swap[jc.get(qn('w:val'))])
 
 
-def build_letter(path, to, subject, paragraphs, closing='مع الشكر والتقدير ...', year=2026, fs=BODY_PT,
+def build_letter(path, to, subject, paragraphs, closing='مع التقدير ...', year=2026, fs=BODY_PT,
                  company='joint'):
     doc = docx.Document()
     doc.styles['Normal'].font.name = FONT
@@ -186,10 +186,10 @@ def build_letter(path, to, subject, paragraphs, closing='مع الشكر وال�
     _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=2), to, TITLE_PT)
     _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=4, after=2), 'م / ' + subject, TITLE_PT, underline=True)
     _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT), 'تحية طيبة ...', BODY_PT)
-    line = Pt(fs * (1.65 if fs >= 16 else 1.5))
+    line = Pt(fs * (1.45 if fs >= 16 else 1.38))
     for text in paragraphs:
         # مضبوط على الجهتين ويه مسافة أول السطر، مثل كتب الدوائر الرسمية
-        q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=6, line=line)
+        q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=4, line=line)
         q.paragraph_format.first_line_indent = Cm(1)
         _rich(q, text, fs)
     _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=SIGN_DROP_PT), closing, BODY_PT)
@@ -215,7 +215,7 @@ def build_all(cfg, out):
     made = []
     for L in cfg['letters']:
         made.append(build_letter(os.path.join(out, L['file']), L.get('to', cfg['to']), L['subject'],
-                                 L['paragraphs'], L.get('closing', 'مع الشكر والتقدير ...'),
+                                 L['paragraphs'], L.get('closing', 'مع التقدير ...'),
                                  cfg.get('year', 2026), L.get('fs', BODY_PT),
                                  L.get('company', cfg.get('company', 'joint'))))
     return made
