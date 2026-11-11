@@ -14,8 +14,8 @@ export function createLiveService({store,businessPorts,secret,origin,resolvePin,
  const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,trustedDevices,policyEnv,stepUp,...(now?{now}:{})});
  const devicesApi=createDevicesApi({verifySession:auth.verify,store,policyEnv,enabled:auth.trustedDevicesEnabled,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
- const executor=createExecutor({store,ports:{runBusinessTool,businessPorts,...executorPorts},enabledOperations:ops,deviceRoles,...(now?{now}:{})});
- const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,blobs,outgoing,outgoingCompanyId,factoryDeviceIds:Object.keys(deviceRoles).filter(k=>deviceRoles[k]==='factory'),allowCancellation:r2CancelPilot===true,...(now?{now}:{})});
+ const executor=createExecutor({store,ports:{runBusinessTool,businessPorts,...executorPorts},enabledOperations:ops,deviceRoles,policyEnv,...(now?{now}:{})});
+ const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,blobs,outgoing,outgoingCompanyId,factoryDeviceIds:Object.keys(deviceRoles).filter(k=>deviceRoles[k]==='factory'),allowCancellation:r2CancelPilot===true,policyEnv,...(now?{now}:{})});
  const addons=typeof addonFactory==='function'?addonFactory({auth,store,businessPorts,executor}):null;
  const r19=typeof r19Factory==='function'?r19Factory({auth,store}):null;
  const archive=typeof archiveFactory==='function'?archiveFactory({auth}):null;

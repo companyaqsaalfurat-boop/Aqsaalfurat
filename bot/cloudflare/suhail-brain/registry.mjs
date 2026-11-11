@@ -1,5 +1,6 @@
 import {ApiError,isRecord,validateOperation} from '../aqsa-executor/validation.mjs';
 import {requireUser} from '../aqsa-executor/policy.mjs';
+import {can} from '../aqsa-integration/policy.mjs';
 import {runBusinessTool as coreTool} from '../../aqsa-core/src/index.mjs';
 
 export const TOOL_NAMES=Object.freeze([
@@ -22,7 +23,7 @@ const map={
  */
 export function createToolRegistry({runBusinessTool=coreTool,businessPorts,store,
  verifyPackageAuthorization,draftRequestParams,createNotification,readCompanyKnowledge,
- canRevalidateOnDispatch=false,now=()=>Math.floor(Date.now()/1000)}={}){
+ canRevalidateOnDispatch=false,policyEnv={},now=()=>Math.floor(Date.now()/1000)}={}){
  async function execute(tool,args={},identity,requestId){
   if(!ALLOWED.has(tool)||!isRecord(args))throw new ApiError('BRAIN_TOOL_NOT_ALLOWED',403);
   requireUser(identity);
@@ -63,7 +64,7 @@ export function createToolRegistry({runBusinessTool=coreTool,businessPorts,store
   }
   if(tool==='document_draft_request'){
    if(!id(args.tender_id)||Object.keys(args).some(k=>k!=='tender_id'))throw new ApiError('INVALID_TOOL_ARGUMENTS');
-   if(identity.role!=='owner')return blocked(tool,'OWNER_ONLY');
+   if(!can(identity,'op.package.build',policyEnv))return blocked(tool,'OWNER_ONLY');
    if(!store?.newJob||typeof verifyPackageAuthorization!=='function'||
       typeof draftRequestParams!=='function'||canRevalidateOnDispatch!==true)return unavailable(tool,'SAFE_DRAFT_EXECUTION_NOT_CONNECTED');
    // Server-side latest decision + analysis + company + stronger gate. NEVER infer from speech.
@@ -101,7 +102,7 @@ export function createToolRegistry({runBusinessTool=coreTool,businessPorts,store
    return ok(tool,{items:Array.isArray(result)?result.slice(0,10):[]});
   }
   if(tool==='laptop_execution_request'){
-   if(identity.role!=='owner')return blocked(tool,'OWNER_ONLY');
+   if(!can(identity,'op.laptop.basic',policyEnv))return blocked(tool,'OWNER_ONLY');
    if(!store?.newJob||!['device_status','printer_list'].includes(args.operation)||
       Object.keys(args).some(k=>k!=='operation'))return unavailable(tool,'LAPTOP_OPERATION_NOT_CONNECTED');
    const op=validateOperation(args.operation,{});
@@ -111,7 +112,7 @@ export function createToolRegistry({runBusinessTool=coreTool,businessPorts,store
   }
   if(tool==='notification_create'){
    // Reserved for a typed Agent 3 notification adapter, never a free-form model instruction.
-   if(identity.role!=='owner'||typeof createNotification!=='function')return unavailable(tool);
+   if(!can(identity,'admin.integrations',policyEnv)||typeof createNotification!=='function')return unavailable(tool);
    if(!id(args.event_id)||Object.keys(args).some(k=>k!=='event_id'))return blocked(tool,'NOTIFICATION_EVENT_REQUIRED');
    const result=await createNotification({eventId:args.event_id,companyId:identity.companyId,userId:identity.userId,
       idempotencyKey:requestId});

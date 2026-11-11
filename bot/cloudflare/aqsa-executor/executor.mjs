@@ -2,6 +2,7 @@ import {ApiError,clampDisplay,requestBody,DEVICE_OPERATIONS} from './validation.
 import {fingerprint} from './crypto.mjs';
 import {parseIntent,safeAiIntent} from './intents.mjs';
 import {canRequest,requireApprovalAuthority,requireUser} from './policy.mjs';
+import {can} from '../aqsa-integration/policy.mjs';
 const uuid=()=>crypto.randomUUID();
 const displayActions=data=>{
  const type={tender_list:'show_tenders',get_tender_details:'open_tender',analyze_tender:'show_tender_analysis',estimate_cost:'show_cost_breakdown',idle:'return_to_idle'}[data.kind];
@@ -14,7 +15,7 @@ const response=(body,status,speech_text,screen='assistant',data={})=>({
 const shownTender=x=>({sub:clampDisplay(x.sub,80)||null,observed_at:clampDisplay(x.observed_at,40)||null,issuer:clampDisplay(x.issuer,300),id:clampDisplay(x.id,128),title:clampDisplay(x.title,140),governorate:clampDisplay(x.governorate,80),sector:clampDisplay(x.sector,80),closing_date:x.deadline??null,source_name:clampDisplay(typeof x.source==='string'?x.source:'',140),source_url:typeof x.source==='string'&&x.source.startsWith('https://')?x.source:null,source_verified:x.validation_status==='verified',is_mock:x.validation_status==='synthetic',number:clampDisplay(x.number,100),subject:clampDisplay(x.subject,300),estimated_cost:x.estimated_cost??null,currency:x.currency??null,ministry:clampDisplay(x.ministry,300),place:clampDisplay(x.place,200),document_price:x.document_price??null,publish_date:clampDisplay(x.publish_date,40),pdf_url:x.pdf_url??null});
 const shownJob=j=>({job_id:j.jobId,state:j.state,title:j.title});
 const shownApproval=a=>({approval_id:a.approvalId,summary:a.summary,expires_at:new Date(a.expiresAt*1000).toISOString()});
-export function createExecutor({store,ports={},enabledOperations=['mock_noop'],deviceRoles={},now=()=>Math.floor(Date.now()/1000)}) {
+export function createExecutor({store,ports={},enabledOperations=['mock_noop'],deviceRoles={},policyEnv={},now=()=>Math.floor(Date.now()/1000)}) {
  if(!store)throw new Error('STORE_REQUIRED');
  const canExecute=new Set(enabledOperations.filter(t=>['mock_noop','device_status','printer_list','draft_tender_request','record_decision','create_draft','print_document','laptop_command'].includes(t)));
  async function business(tool,args,identity,requestId) {
@@ -37,7 +38,7 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],d
      case 'return_to_idle':return response(body,'ok','رجعت للمناقصات. شغلك يبقى مستمر.','tenders',{kind:'idle'});
      case 'check_laptop_connection':if(!canExecute.has('mock_noop'))return clarification(body,'ربط الجهاز الجديد معطّل إلى حين التحقق من المحوّل الآمن.');return makeJob(body,identity,'connectivity_check','mock_noop',{},'فحص اتصال آمن تجريبي');
      case 'device_report':{
-       if(identity.role!=='owner')return clarification(body,'أوامر اللابتوب لحارث بس.');
+       if(!can(identity,'op.laptop.basic',policyEnv))return clarification(body,'أوامر اللابتوب لحارث بس.');
        const type=args.kind==='printers'?'printer_list':'device_status';
        if(!canExecute.has(type))return clarification(body,'قراءة حالة اللابتوب من الجهاز معطّلة لحد ما يتفعّل المحوّل على اللابتوب.');
        return makeJob(body,identity,'device_report',type,{},type==='printer_list'?'قائمة الطابعات من اللابتوب (قراءة فقط)':'تقرير حالة اللابتوب (قراءة فقط)');
@@ -110,7 +111,7 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],d
        const req=await business('get_document_requirements',{tender_id:session.selectedTenderId},identity,body.request_id);
        const shown={authorized:auth.authorized===true,reason:auth.authorized?null:clampDisplay(auth.reason,60),decision_id:auth.decision_id??null,expires_at:auth.expires_at??null};
        if(!auth.authorized)return clarification(body,'ما أگدر أجهّز الحزمة: لازم قرار «ندخل» من المدير على نفس المناقصة ونفس الشركة وبعد التحليل، ولسّه صالح.',{kind:'package_blocked',authorization:shown,requirements:req.data});
-       if(identity.role!=='owner')return clarification(body,'القرار موجود، بس تجهيز الحزمة لحارث بس.',{kind:'package_blocked',authorization:shown,requirements:req.data});
+       if(!can(identity,'op.package.build',policyEnv))return clarification(body,'القرار موجود، بس تجهيز الحزمة لحارث بس.',{kind:'package_blocked',authorization:shown,requirements:req.data});
        if(!canExecute.has('draft_tender_request')||typeof ports.draftRequestParams!=='function')
          return response(body,'ok','القرار صالح. تجهيز المسودة على اللابتوب بعده غير مفعّل، فهاي المتطلبات للمراجعة.','work',{kind:'requirements',authorization:shown,result:req.data,requires_human_review:true});
        const params=await ports.draftRequestParams({identity,tenderId:session.selectedTenderId,authorization:auth});
@@ -224,7 +225,7 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],d
    await store.sweepLeases(now());
    await store.updateOffline(now());
    const row=await store.readJob(jobId);
-   if(!row || (row.userId!==identity.userId && identity.role!=='owner'))throw new ApiError('NOT_FOUND',404);
+   if(!row || (row.userId!==identity.userId && !can(identity,'op.jobs.others',policyEnv)))throw new ApiError('NOT_FOUND',404);
    return {job_id:row.jobId,state:row.state,title:row.title,type:row.type,result:row.result,error:row.error,uncertain:row.uncertain===true,reconciled:!!row.reconciledAt,attempts:row.attempts};
  }
  /** Best-effort stop before execution. Acknowledged side effects require manual reconciliation. */
@@ -232,7 +233,7 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],d
    requireUser(identity);
    if(typeof store.cancelJob!=='function')throw new ApiError('CANCELLATION_UNAVAILABLE',503);
    const j=await store.readJob(jobId);
-   if(!j||(j.userId!==identity.userId&&identity.role!=='owner'))
+   if(!j||(j.userId!==identity.userId&&!can(identity,'op.jobs.others',policyEnv)))
      throw new ApiError('NOT_FOUND',404);
    const stopped=await store.cancelJob(jobId,j.userId,now());
    return {job_id:stopped.jobId,state:stopped.state,cancelled:stopped.error==='CANCELLED_BEFORE_START',error:stopped.error};

@@ -13,6 +13,7 @@ import {buildTenderHandoff} from './review-handoff.mjs';
 import {createRealtimeVoice} from './realtime-voice.mjs';
 import {createServerVoice} from './server-voice.mjs';
 import {loadAiPreference} from './ai-preference.mjs';
+import {hasCap} from './caps.mjs';
 
 const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
@@ -34,7 +35,7 @@ function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className
 const ARM_MS=18000; // بعد ما يخلص سُهيل حچيه، تكدر تكمّل بدون ما تنادي «سهيل» من جديد
 const FEED_PAGES=10, FEED_TTL=15*60000, SCROLL_PX_PER_S=22;
 const notificationApi='/api/aqsa/v1/suhail/notifications';
-let role='',busy=false,conversationId=crypto.randomUUID(),lockTimer=null,syncedId='';
+let role='',capabilities=null,busy=false,conversationId=crypto.randomUUID(),lockTimer=null,syncedId='';
 let mic=null,micRequested=false,micRestartTimer=null,micLocale='ar-IQ',micFailures=0,welcomed=false;
 let voiceArmedUntil=0,isSpeaking=false,speakingText='',lastVoiceCommand='',lastVoiceAt=0,noVoiceWarned=false;
 let feed=[],feedTotal=0,feedAt=0,feedLoading=null,results=null,filter={governorate:'',query:''},rows=[],selected=null;
@@ -126,7 +127,7 @@ async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  role=s.role;$('ownerHealth').hidden=role!=='owner';$('ownerCosts').hidden=role!=='owner';$('ownerArchive').hidden=role!=='owner';$('ownerRegister').hidden=role!=='owner';showDevicesLink(s.capabilities);voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
+  role=s.role;capabilities=s.capabilities;$('ownerHealth').hidden=!hasCap(s,'admin.health');$('ownerCosts').hidden=!hasCap(s,'admin.ai.budget');$('ownerArchive').hidden=!hasCap(s,'op.archive');$('ownerRegister').hidden=!hasCap(s,'op.register');showDevicesLink(s.capabilities);voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع. عند انتهاء الجلسة القصيرة نسأل الخادم مرة ثانية:
   // الجهاز المتذكَّر يرجع لحاله بدون رمز، وغيره يتقفل مثل قبل.
@@ -135,7 +136,7 @@ async function showSession(){
  }catch{lock();return false;}
 }
 function lock(){
- role='';$('ownerHealth').hidden=true;$('ownerCosts').hidden=true;$('ownerArchive').hidden=true;$('ownerRegister').hidden=true;$('devicesLink').hidden=true;cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
+ role='';capabilities=null;$('ownerHealth').hidden=true;$('ownerCosts').hidden=true;$('ownerArchive').hidden=true;$('ownerRegister').hidden=true;$('devicesLink').hidden=true;cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
  feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
  $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;updateSessionUi(false);face('idle');restingCaption();
 }

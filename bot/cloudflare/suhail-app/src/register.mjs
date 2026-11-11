@@ -1,3 +1,4 @@
+import {hasCap} from './caps.mjs';
 const $=id=>document.getElementById(id);
 let csrf='';
 async function req(path,body){
@@ -31,7 +32,7 @@ async function load(){
 }
 async function initialize(){
  try{const session=await req('/api/aqsa/v1/session');
-  if(session.role!=='owner'||!session.csrf_token)throw Error('جلسة المالك مطلوبة');
+  if(!hasCap(session,'op.register')||!session.csrf_token)throw Error('جلسة المالك مطلوبة');
   csrf=session.csrf_token;
   await load();
  }catch(e){$('status').textContent='السجل غير متاح: '+e.message;}

@@ -4,6 +4,7 @@
  * Source hash is DECLARED by owner and NOT validated against the original file here.
  */
 import {ApiError} from '../aqsa-executor/validation.mjs';
+import {can} from '../aqsa-integration/policy.mjs';
 const ID=/^[A-Za-z0-9_-]{1,128}$/;
 const HASH=/^[a-f0-9]{64}$/;
 const forbid=/\b(?:sk-[A-Za-z0-9_-]{16,}|Bearer\s+\S+|AKIA[0-9A-Z]{16})\b/i;
@@ -23,12 +24,12 @@ function row(r){
   source_sha256:r.source_sha256,content_sha256:r.content_sha256,source_status:r.source_status,
   visibility:r.visibility,created_at:r.created_at};
 }
-export function createCompanyKnowledge(db,{now=()=>Math.floor(Date.now()/1000)}={}){
+export function createCompanyKnowledge(db,{now=()=>Math.floor(Date.now()/1000),policyEnv={}}={}){
  if(!db?.prepare)throw new Error('D1_REQUIRED_FOR_KNOWLEDGE');
  return Object.freeze({
   async add(identity,payload){
    scope(identity);
-   if(identity.role!=='owner')throw new ApiError('OWNER_ONLY',403);
+   if(!can(identity,'op.knowledge.approve',policyEnv))throw new ApiError('OWNER_ONLY',403);
    if(!payload||typeof payload!=='object'||Array.isArray(payload)||
       Object.keys(payload).some(x=>!['id','title','excerpt','source_ref','source_sha256','visibility'].includes(x)))
     throw new ApiError('INVALID_KNOWLEDGE',400);
@@ -63,7 +64,7 @@ export function createCompanyKnowledge(db,{now=()=>Math.floor(Date.now()/1000)}=
   },
   async remove(identity,id){
    scope(identity);
-   if(identity.role!=='owner')throw new ApiError('OWNER_ONLY',403);
+   if(!can(identity,'op.knowledge.approve',policyEnv))throw new ApiError('OWNER_ONLY',403);
    if(!ID.test(id??''))throw new ApiError('INVALID_ID',400);
    const r=await db.prepare('DELETE FROM suhail_v2_knowledge WHERE company_id=? AND knowledge_id=?')
     .bind(identity.companyId,id).run();

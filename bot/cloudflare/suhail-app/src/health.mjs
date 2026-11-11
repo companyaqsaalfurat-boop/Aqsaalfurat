@@ -1,3 +1,4 @@
+import {hasCap} from './caps.mjs';
 const $=id=>document.getElementById(id);
 async function request(url){
  const res=await fetch(url,{credentials:'same-origin',cache:'no-store'});
@@ -9,7 +10,7 @@ async function refresh(){
  $('refresh').disabled=true;
  try{
   const session=await request('/api/aqsa/v1/session');
-  if(session.role!=='owner')throw Error('الصفحة لصاحب المنظومة فقط');
+  if(!hasCap(session,'admin.health'))throw Error('الصفحة لصاحب المنظومة فقط');
   const data=await request('/api/aqsa/v1/owner/health');
   $('checks').replaceChildren();
   for(const check of data.checks??[]){

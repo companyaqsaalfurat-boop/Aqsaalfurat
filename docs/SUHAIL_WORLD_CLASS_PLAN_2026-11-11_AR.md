@@ -209,6 +209,35 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **ممنوع:** عرض أي hash أو بصمة؛ تخزين CSRF بـ localStorage.
 
 #### RBAC-2 🟢 (مراجعة 🟡) نقل الفحوص المبعثرة إلى `policy.mjs`
+- **الحالة: منفّذة على الفرع card/rbac-2، بانتظار مراجعة Opus والدمج**
+- **الجدول (موقع ← القدرة):** `tests/rbac-matrix.test.mjs` يغطيها بالحالتين (legacy/v2).
+
+| الموقع | القدرة |
+|---|---|
+| `routes.mjs` GET `owner/ai-usage` | `admin.ai.budget` |
+| `routes.mjs` GET `review` | `admin.health` |
+| `executor.mjs` device_report | `op.laptop.basic` |
+| `executor.mjs` prepare_tender_package | `op.package.build` |
+| `executor.mjs` job() وcancel() لمهمة غيرك | `op.jobs.others` (**جديدة**، انظر الملاحظة) |
+| `archive.mjs` (كل المسارات) / الطباعة | `op.archive` / `op.archive`+`op.print` |
+| `suhail-v2.mjs` health | `admin.health` |
+| `suhail-v2.mjs` tender-register | `op.register` |
+| `suhail-v2.mjs` ai/budget وai/tender-costs | `admin.ai.budget` |
+| `suhail-v2.mjs` documents/study وrules-note | `op.tenders.study` |
+| `suhail-v2.mjs` ai/providers `compare_enabled` | `admin.ai.compare` |
+| `registry.mjs` document_draft_request | `op.package.build` |
+| `registry.mjs` laptop_execution_request | `op.laptop.basic` |
+| `registry.mjs` notification_create | `admin.integrations` |
+| `approved-ai.mjs` مقارنة المزودين | `admin.ai.compare` |
+| `knowledge.mjs` add/remove | `op.knowledge.approve` |
+| `suhail-pricing/api.mjs` | `op.pricing` |
+| `suhail-r19/routes.mjs` | `admin.integrations` (**قرار معلّق** لحارث/Opus) |
+| `suhail-r20/api.mjs` وprocedures (اقتراح، اعتماد، سحب، تحقق مصدر، قائمة غير المعتمد) | `op.knowledge.approve` |
+| الواجهة: `app.mjs` | `admin.health` / `admin.ai.budget` / `op.archive` / `op.register` |
+| الواجهة: `archive.mjs` `health.mjs` `tender-study.mjs` `doc-edit.mjs` `register.mjs` | `op.archive` / `admin.health` / `op.tenders.study` / `op.documents.edit` / `op.register` |
+| الواجهة: `commands.mjs` | `op.laptop.basic` (مجموعة اللابتوب) وop.package.build (زر الحزمة) |
+
+**ملاحظات القرار:** (1) `op.jobs.others` قدرة جديدة لأن `op.tenders.read` عند المدير بالـ legacy فكان يغيّر السلوك القديم. (2) `files.mjs` و`appPages` (روابط `/hq`) ما انلمسوا: الأول يعني «بدون رمز المكتب» حسب قاعدة الخادم لا صلاحية، والثاني مربوط بـ `/admin` للمالك بـ `worker.js`. (3) `worker.js:187,901` (قديم) ما انلمسوا. (4) `archive`/`suhail-v2`/`r19` يستعملون `canSession` (يفترض `verified` لأن `verifySession` يرمي) حتى تبقى الاختبارات والسلوك القديم؛ باقي المواقع `can()` الصارم.
 - **الهدف:** كل مسار يسأل `can()`؛ مع `SUHAIL_RBAC_V2=0` السلوك **مطابق حرفياً** لليوم؛ مع `=1` المدير ياخذ كل `op.*`.
 - **المواقع (خادم):** `aqsa-executor/executor.mjs:28,40,113,227,235` · `aqsa-executor/routes.mjs:80,89` · `aqsa-integration/archive.mjs:24` · `aqsa-integration/suhail-v2.mjs:47,57,83,111,124,140,195` · `suhail-brain/registry.mjs:66,104,114` · `suhail-brain/approved-ai.mjs:89` · `suhail-memory/knowledge.mjs:31,66` · `suhail-pricing/api.mjs:77` · `suhail-r19/routes.mjs:42` · `suhail-r20/api.mjs:43` · `suhail-r20/procedures.mjs:22,115`. (`worker.mjs:290,292` مستلمين إشعارات، مو فحص.)
 - **الواجهة (تلميح فقط):** `suhail-app/src/app.mjs:121`، `commands.mjs:51,73`، `archive.mjs:144`، `health.mjs:12`، `tender-study.mjs:13`، `doc-edit.mjs:32`، `register.mjs:34`، `files.mjs:17-19` ← تستعمل `session.capabilities`.
