@@ -217,6 +217,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **ممنوع:** تغيير سلوك legacy؛ فتح `admin.*` للمدير؛ لمس موافقات التلغرام.
 
 #### COST-DASH 🟢 شاشة «كلفة الذكاء»
+- **الحالة:** منفّذة على الفرع card/cost-dash، بانتظار الدمج.
 - **الهدف:** المالك يشوف الشهر: السقف، المصروف الفعلي المقدّر، المحجوز، عدد الاستدعاءات، الأخطاء، التوفير من الذاكرة، وكلفة كل مناقصة/جهة/طبقة.
 - **العقد:** `GET /api/aqsa/v1/suhail/ai/budget` (يرجع `result_cache` إذا مفعّل) و`GET /api/aqsa/v1/suhail/ai/tender-costs?month=YYYY-MM` (شكل `summarizeCosts` بـ `aqsa-executor/tender-costs.mjs`). micro-USD = دولار × 10⁶.
 - **الملفات:** `suhail-app/costs.html` + `src/costs.mjs` + `src/costs-core.mjs` + اختبار.
