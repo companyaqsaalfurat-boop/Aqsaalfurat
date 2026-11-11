@@ -7,6 +7,7 @@ const PRINTABLE=/\.(pdf|docx?|xlsx?|txt|jpe?g|png)$/i;
 const ID=/^[\w-]{10,120}$/;
 export const MAX_VIEW=50*1024*1024;
 const MAX_FILES=200;
+const MAX_QUERY=100;
 const byName=(a,b)=>String(a.name).localeCompare(String(b.name),'ar',{numeric:true});
 
 /** مسار المجلد على لابتوب المكتب من سلسلة الآباء. null إذا المجلد مو بالأرشيف. */
@@ -38,7 +39,9 @@ export function createArchiveApi({verifySession,drive,queuePrint,readJob,root=AR
    files:[...files].sort(byName).map(f=>({id:f.id,name:f.name,printable:PRINTABLE.test(f.name)})),truncated:files.length>=MAX_FILES});
  }
  async function search(url){
-  const words=String(url.searchParams.get('q')||'').trim().split(/\s+/).filter(Boolean).slice(0,5);
+  const q=String(url.searchParams.get('q')||'').trim();
+  if(q.length>MAX_QUERY)return json({error:'QUERY_TOO_LONG'},400);
+  const words=q.split(/\s+/).filter(Boolean).slice(0,5);
   if(!words.length)return json({files:[]});
   const [folders,files]=await Promise.all([drive.folders(),drive.search([words],20)]);
   return json({files:files.map(f=>{
@@ -98,14 +101,15 @@ export function createArchiveApi({verifySession,drive,queuePrint,readJob,root=AR
  }
  return {async fetch(request){
   const url=new URL(request.url),path=url.pathname.slice('/api/aqsa/v1/archive/'.length),post=request.method==='POST';
-  const known={list:'GET',search:'GET',file:'GET',print:'POST','print-status':'GET'}[path];
+  const known={list:'GET',search:'GET',file:'GET','drive-search':'GET','drive-file':'GET',print:'POST','print-status':'GET'}[path];
   if(!known)return json({error:'NOT_FOUND'},404);
   if(request.method!==known)return json({error:'METHOD_NOT_ALLOWED'},405);
   if(!await owner(request,post))return json({error:'NOT_AUTHORIZED'},403);
   try{
    if(path==='list')return await list(url);
-   if(path==='search')return await search(url);
-   if(path==='file')return await file(url);
+   // طريق الدرايف الوحيد لصفحة الملفات: نفس الباب ونفس فحص الجلسة (بدون OAuth بالمتصفح).
+   if(path==='search'||path==='drive-search')return await search(url);
+   if(path==='file'||path==='drive-file')return await file(url);
    if(path==='print')return await print(request);
    return await printStatus(url);
   }catch(e){return json({error:'ARCHIVE_UNAVAILABLE'},502);}

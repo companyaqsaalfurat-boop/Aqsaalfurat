@@ -1,5 +1,5 @@
 import './finish-file.mjs';
-import {mountDriveBrowser} from './drive-browser.mjs';
+import {mountDriveBrowser} from './drive-archive.mjs';
 import {fileProblem,sendOfficeFile,MAX_FILE_BYTES} from './file-workflow.mjs';
 import {documentProblem,documentFingerprint,makeRoundtripRecord,roundtripComparison,roundtripReceipt} from './document-roundtrip.mjs';
 const $=id=>document.getElementById(id);
@@ -273,7 +273,7 @@ $('roundtripReceipt').addEventListener('click',()=>{
 });
 roundtripRender();
 
-// Google Drive files join existing R9 workflows in memory; nothing auto-uploads/prints.
+// Archive (Drive) files join existing R9 workflows in memory; nothing auto-uploads/prints.
 mountDriveBrowser({onImport:async(file,mode)=>{
  if(mode==='original'){
   const previousCount=documentState.versions.length;

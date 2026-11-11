@@ -272,8 +272,7 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
   return new Response(asset.encoding==='base64'?Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0)):asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(self), geolocation=()','content-security-policy':path==='/suhail-app/finish.html'?
    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:*; frame-src blob:; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":path==='/suhail-app/edit.html'||path==='/suhail-app/archive.html'?
    // the edit page shows the laptop's PDF preview in a blob: frame; nothing else is framed and it talks to this origin only
-   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src blob:; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":path==='/suhail-app/files.html'?
-   "default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; img-src 'self' data: https://accounts.google.com; media-src 'self' blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":
+   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src blob:; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":
    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'" }});
  }
  const companies=companyList(env);
@@ -417,7 +416,6 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    procedureStore:env.SUHAIL_R20_PROCEDURES_PILOT==='1'?createApprovedProcedures(db):null,
    bridgeToExistingUi:env.SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED==='1',
    voiceApi:createVoiceApi({env,kv,verifySession:auth.verify}),
-   driveClientId:env.GOOGLE_DRIVE_CLIENT_ID,
    enabledNotifications:env.SUHAIL_NOTIFICATIONS_V2_ENABLED==='1',
    notificationEngine
    // Apply optional D1 migrations in isolated staging before enabling.

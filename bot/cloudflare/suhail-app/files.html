@@ -8,7 +8,6 @@
 <title>أقصى الفرات | مركز الملفات والطباعة</title>
 <link rel="icon" href="/suhail-app/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/suhail-app/files.css">
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script type="module" src="/suhail-app/src/files.mjs"></script>
 <link rel="stylesheet" href="/suhail-app/tabbar.css"><script type="module" src="/suhail-app/src/nav.mjs"></script></head>
 <body>
@@ -37,19 +36,16 @@
  </section>
 <section class="drive-panel" id="drivePanel" aria-labelledby="driveTitle">
  <div class="drive-heading">
-  <div><span class="eyebrow">GOOGLE DRIVE / DIRECT FILE DISCOVERY</span><h2 id="driveTitle">ملفاتك من Google Drive — بدون توكنات AI</h2>
-   <p>ابحث بالاسم والنوع مباشرة في حساب Google المصرّح به. افتح الملف، أو أضفه لوارد المراجعة، أو اختاره كأصل للتعديل. البحث يقرأ أسماء الملفات وبياناتها فقط، مو محتوى المستندات.</p></div>
-  <div class="drive-connect"><button id="driveConnect" disabled type="button">ربط حساب Google</button><button id="driveDisconnect" type="button" hidden>فصل Google</button></div>
+  <div><span class="eyebrow">ARCHIVE / DRIVE SEARCH</span><h2 id="driveTitle">ملفات أرشيف الشركة — بدون توكنات AI</h2>
+   <p>ابحث بجزء من اسم الملف بأرشيف الدرايف. أضفه لوارد المراجعة أو اختاره كأصل للتعديل. حساب المالك فقط.</p></div>
  </div>
- <div id="driveStatus" class="notice soft" role="status" aria-live="polite">جارٍ تحميل إعداد Google Drive…</div>
+ <div id="driveStatus" class="notice soft" role="status" aria-live="polite">اكتب جزء من اسم الملف واضغط بحث.</div>
  <div class="drive-toolbar">
-  <label>اسم الملف أو جزء منه <input id="driveQuery" type="search" maxlength="100" placeholder="مثلاً: كتاب طلب تأييد" disabled></label>
-  <label>نوع الملف <select id="driveFilter" disabled><option value="all">الكل</option><option value="word">Word وGoogle Docs</option><option value="pdf">PDF</option><option value="excel">Excel وSheets</option><option value="folder">مجلدات</option></select></label>
-  <button id="driveSearch" type="button" disabled>بحث مباشر</button>
+  <label>اسم الملف أو جزء منه <input id="driveQuery" type="search" maxlength="100" placeholder="مثلاً: كتاب طلب تأييد"></label>
+  <button id="driveSearch" type="button">بحث بالأرشيف</button>
  </div>
- <ul id="driveResults" class="drive-results" aria-label="نتائج ملفات Google Drive"></ul>
- <button id="driveMore" class="drive-more" type="button" disabled>عرض 25 ملف إضافي</button>
- <p class="drive-note">اتصال Google اختياري، ويحتاج تفعيل OAuth بالمشروع. صلاحية القراءة فقط؛ لا حذف ولا تعديل ولا طباعة تلقائية. رمز Google مؤقت بذاكرة الصفحة ولا يُرسل لخادم سُهيل أو لأي نموذج AI. استيراد ملف حتى 25MB مباشرة؛ الملفات الأكبر افتحها في Drive ونزّلها ثم ارفعها لسُهيل (يدعم حتى 150MB). قد تتطلب صلاحيات Google مراجعة تطبيق OAuth قبل إتاحته لكل المستخدمين.</p>
+ <ul id="driveResults" class="drive-results" aria-label="نتائج أرشيف الدرايف"></ul>
+ <p class="drive-note">قراءة فقط؛ لا حذف ولا تعديل ولا طباعة تلقائية. الملف يمر عبر خادم سُهيل بجلستك، وما نخزّن أي توكن Google. الحد 50 ميغابايت.</p>
 </section>
 <section class="roundtrip"><a href="/suhail-app/ai-providers.html">خدمات الذكاء والصياغة</a><h2>خلّصلي الملف</h2><p>نسّق Word وPDF بمحرك خاص على نفس اللابتوب.</p><a class="back" href="/suhail-app/finish.html">فتح تنسيق المستندات</a></section>
 <section class="roundtrip" aria-labelledby="roundtripTitle">
