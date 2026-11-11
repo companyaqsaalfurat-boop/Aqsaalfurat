@@ -55,6 +55,10 @@ export const LAPTOP_COMMANDS = Object.freeze({
  volup:{chat:CHAT},voldown:{chat:CHAT},volmute:{chat:CHAT},report_status:{chat:CHAT},report_docs:{chat:CHAT}
 });
 // Ops whose args.file is a file the server keeps for the laptop (update's file is a path on the laptop itself).
+// PRINT-STATES: the only print states a laptop may report (queued/accepted are the server's own job states).
+export const PRINT_STATES = Object.freeze(['queued','accepted','sent_to_printer','spooler_done','printer_error']);
+export const PRINT_OPS = new Set(['print','printpath','printfile','print_test']);
+export const PRINT_DETAIL_MAX = 120;
 export const LAPTOP_FILE_OPS = new Set(['put','tender','printfile','voice']);
 // Harith's own laptop (the factory): tender engine, document editing, apps. It never prints and never runs a free command.
 // Its jobs are laptop_command jobs with params.target='factory'; only the factory device claims them.
@@ -174,6 +178,11 @@ export function validateResult(type,state,result){
   if(type==='laptop_command'){
     strictKeys(result,['op','data','blob']);
     if((!Object.hasOwn(LAPTOP_COMMANDS,result.op)&&!Object.hasOwn(FACTORY_COMMANDS,result.op))||!isRecord(result.data)||JSON.stringify(result.data).length>LAPTOP_RESULT_MAX)throw new ApiError('INVALID_RESULT');
+    // Print ops: print_state/print_detail are optional (the old agent sends neither), but if present they must be honest values.
+    if(PRINT_OPS.has(result.op)){
+      if(result.data.print_state!==undefined&&!PRINT_STATES.includes(result.data.print_state))throw new ApiError('INVALID_RESULT');
+      if(result.data.print_detail!==undefined)str(result.data.print_detail,PRINT_DETAIL_MAX);
+    }
     const out={op:result.op,data:result.data};
     if(result.blob!==undefined){strictKeys(result.blob,['name','size']);
       if(!Number.isSafeInteger(result.blob.size)||result.blob.size<0||result.blob.size>LAPTOP_BLOB_MAX)throw new ApiError('INVALID_RESULT');
