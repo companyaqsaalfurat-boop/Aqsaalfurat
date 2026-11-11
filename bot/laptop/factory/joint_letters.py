@@ -48,7 +48,8 @@ SIGNATURES = (
 )
 # كتاب أقصى الفرات لحالها: نفس الترتيب بترويسة أقصى وتوقيع واحد
 AQSA_HEADER = HERE / 'data' / 'letterheads' / 'aqsa_letterhead.png'
-SIGN_SPACE_PT = 60  # فراغ للتوقيع والختم تحت الاسم
+SIGN_SPACE_PT = 20  # مسافة بسيطة بين الاسم وخط التذييل (الختم والتوقيع يكون على الأسماء)
+SIGN_DROP_PT = 30   # التوقيع ينزل شوية عن الختام، مو لاصق فوك
 # المواد القانونية تطلع غامق لحالها؛ وأي نص بين **...** بالفقرة يطلع غامق.
 BOLD_RE = re.compile(r'\*\*(.+?)\*\*|(الماد(?:ة|تين)\s*\([^)]*\)(?:\s*و\s*\([^)]*\))?)')
 
@@ -192,7 +193,7 @@ def build_letter(path, to, subject, paragraphs, closing='مع الشكر وال�
         q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=6, line=line)
         q.paragraph_format.first_line_indent = Cm(1)
         _rich(q, text, fs)
-    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=2), closing, BODY_PT)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=SIGN_DROP_PT), closing, BODY_PT)
     # أقصى لحالها: التوقيع يسار الصفحة (مكانه بكتب الائتلاف)، واليمين فارغ
     signers = (None, SIGNATURES[1]) if company == 'aqsa' else SIGNATURES
     t = _table(doc, 2, (Cm(8.5), Cm(8.5)))
