@@ -147,9 +147,11 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
     const raw=await request.text();if(raw.length>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
     let b;try{b=JSON.parse(raw);}catch{throw new ApiError('BAD_JSON',400);}
     // STORE-R2: file_id (a committed R2 upload) is accepted only when the files store is enabled.
-    const allowed=['request_id','tender_id','name','task','pdf_base64','recipe','missing_fields','base_study','entity','consent','condensed','first_page_text',...(filesStore?['file_id']:[])];
+    const allowed=['request_id','tender_id','name','task','pdf_base64','recipe','missing_fields','base_study','entity','consent','condensed','first_page_text','dry_run',...(filesStore?['file_id']:[])];
     if(!b||Array.isArray(b)||Object.keys(b).some(k=>!allowed.includes(k)))throw new ApiError('INVALID_SCHEMA',400);
-    if(b.consent!=='I_APPROVE_PAID_AI_REQUEST')throw new ApiError('AI_CONSENT_REQUIRED',422);
+    if(b.dry_run!==undefined&&typeof b.dry_run!=='boolean')throw new ApiError('INVALID_SCHEMA',400);
+    const dryRun=b.dry_run===true; // estimate only: spends nothing, so it needs no paid-call consent
+    if(!dryRun&&b.consent!=='I_APPROVE_PAID_AI_REQUEST')throw new ApiError('AI_CONSENT_REQUIRED',422);
     let pdf,pdfBase64=null;
     if(b.file_id!==undefined){
      if(b.pdf_base64!==undefined)throw new ApiError('INVALID_SCHEMA',400);
@@ -166,7 +168,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
     // companyId scopes the exact-result cache (never shared across companies); pdfBase64 avoids re-encoding 20 MB.
     const result=await documentLane.run({requestId:'doc-'+String(b.request_id),tenderId:b.tender_id,task:b.task,pdf,
      name:b.name,recipe:b.recipe??null,entity:b.entity??null,missingFields:b.missing_fields??[],baseStudy:b.base_study??null,condensed:b.condensed??null,firstPageText:b.first_page_text??null,
-     companyId:who.companyId,pdfBase64});
+     companyId:who.companyId,pdfBase64,dryRun});
     // Never an authorisation: the study only goes to the manager, whose «ندخل» is a separate, bound decision.
     return json({...result,requires_human_approval:true});
    }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
