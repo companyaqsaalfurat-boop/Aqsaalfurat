@@ -237,3 +237,13 @@ test('flag on before migration 008: the PIN still logs in, and GET /session stil
   {code:'UNAUTHENTICATED'});
  db.close();
 });
+
+test('the service tells the login page whether «remember this device» is on (no misleading checkbox)',async()=>{
+ const {createLiveService}=await import('../bot/cloudflare/aqsa-integration/service.mjs');
+ const common={store:new MemoryStore(),businessPorts:{},secret:'s'.repeat(40),origin,resolvePin:async()=>null,currentFp:async()=>null,companies:['aqsa-alfurat']};
+ for(const [cfg,expected] of [[null,false],[trustedDeviceConfig({AQSA_TRUSTED_DEVICES_ENABLED:'1'}),true]]){
+  const r=await createLiveService({...common,trustedDevices:cfg}).fetch(new Request(origin+'/api/aqsa/v1/session'));
+  assert.equal(r.status,401);
+  assert.deepEqual(await r.json(),{error:'UNAUTHENTICATED',trusted_devices:expected});
+ }
+});

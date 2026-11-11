@@ -27,7 +27,11 @@ export function createLiveService({store,businessPorts,secret,origin,resolvePin,
    if(path.startsWith('/api/aqsa/v1/pricing/'))return pricing?await pricing.fetch(req):json({error:'PRICING_DISABLED'},503);
    if(path.startsWith('/api/aqsa/v1/r19/'))return r19?await r19.fetch(req):json({error:'R19_PILOT_DISABLED'},503);
    if(path==='/api/aqsa/v1/session/login'&&req.method==='POST')return await auth.login(req);
-   if(path==='/api/aqsa/v1/session'&&req.method==='GET')return await auth.refresh(req);
+   if(path==='/api/aqsa/v1/session'&&req.method==='GET'){
+    // The login page uses trusted_devices to show «تذكّر هذا الجهاز» only when the feature is really on.
+    try{return await auth.refresh(req);}
+    catch(e){if(e?.code==='UNAUTHENTICATED')return json({error:'UNAUTHENTICATED',trusted_devices:auth.trustedDevicesEnabled===true},401);throw e;}
+   }
    if(path==='/api/aqsa/v1/session/logout'&&req.method==='POST')return await auth.logout(req);
    if(path==='/api/aqsa/v1/session/company'&&req.method==='POST')return await auth.switchCompany(req);
    if(path==='/api/aqsa/v1/session/resume'&&req.method==='POST')return await auth.resume(req);

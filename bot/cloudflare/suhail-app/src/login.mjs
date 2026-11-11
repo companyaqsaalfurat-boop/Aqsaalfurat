@@ -7,7 +7,10 @@ const remember=document.getElementById('remember');
   // 6 ثواني كحد: إذا الشبكة بطيئة يطلع نموذج الرمز بدل شاشة فارغة.
   const r=await fetch('/api/aqsa/v1/session',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout?.(6000)});
   if(r.ok){const s=await r.json();if(s.role==='owner'||s.role==='director'){location.replace('/suhail-app/');return;}}
- }catch{}
+  // الخانة تطلع بس إذا الخادم مفعّل «تذكر الجهاز»؛ غير هيچ ما نوهم المستخدم.
+  const info=await r.json().catch(()=>({}));
+  if(info?.trusted_devices!==true&&remember){remember.checked=false;remember.closest('label').hidden=true;}
+ }catch{if(remember){remember.checked=false;remember.closest('label').hidden=true;}}
  form.hidden=false;
 })();
 form.addEventListener('submit',async e=>{
