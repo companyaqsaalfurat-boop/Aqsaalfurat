@@ -1,5 +1,5 @@
 // صفحة الأرشيف: مجلدات الدرايف بنفس ترتيبها، فتح الملف، والطباعة بعد التأكيد.
-import {fileIcon,fileKind,imageType,archiveError,docxParagraphs,zipEntry,driveLink,shareText,whatsappUrl,telegramUrl} from './archive-core.mjs';
+import {fileIcon,fileKind,imageType,archiveError,docxParagraphs,zipEntry,driveLink,shareText,whatsappUrl,telegramUrl,printStateText,printJobState} from './archive-core.mjs';
 import {hasCap} from './caps.mjs';
 
 const $=id=>document.getElementById(id);
@@ -109,8 +109,9 @@ async function watchPrint(job,name){
   await new Promise(r=>setTimeout(r,6000));
   const s=await get('print-status?job='+encodeURIComponent(job)).catch(()=>null);
   if(!s)continue;
-  if(s.pending){$('printNote').textContent=s.state==='running'?'اللابتوب دا يطبع…':'الأمر بالطابور، ينتظر اللابتوب…';continue;}
-  $('printNote').textContent=s.ok?`انرسل ${name} للطابعة. تأكد من خروج الورق.`:`ما انطبع: ${s.error||'خلل باللابتوب'}`;
+  if(s.pending){$('printNote').textContent=printStateText(printJobState(s))+'…';continue;}
+  // «انطبع» بس إذا ويندوز أكّد (spooler_done)؛ غيرها «انرسل للطابعة».
+  $('printNote').textContent=s.ok?`${name}: ${printStateText(printJobState(s),s.print_detail)}.`:`ما وصل الأمر للطابعة: ${s.error||'خلل باللابتوب'}`;
   return;
  }
  $('printNote').textContent='اللابتوب ما رد بعد. لا تعيد الطباعة قبل ما تتأكد من الطابعة.';
