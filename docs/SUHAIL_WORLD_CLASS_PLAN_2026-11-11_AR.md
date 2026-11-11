@@ -198,6 +198,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 ### الموجة 1 — يربط اللي انبنى (P1)
 
 #### AUTH-UI 🟢 شاشة «الأجهزة وسجل التدقيق»
+- **الحالة: منفّذة على الفرع card/auth-ui، بانتظار الدمج.**
 - **الهدف:** حارث يشوف ويلغي أجهزة الكل، ويشوف «منو سوّى شنو ومتى». المدير يشوف ويلغي أجهزته فقط.
 - **يعتمد على:** D0-2 (موجود).
 - **الملفات:** جديد `bot/cloudflare/suhail-app/devices.html` + `src/devices.mjs` + `src/devices-core.mjs` (دوال تنسيق نقية للاختبار)، رابط من `index.html` (زر مثل `ownerHealth`، للمالك «الأجهزة والسجل»، وللمدير «أجهزتي»)، اختبار `bot/cloudflare/suhail-app/test/devices-core.test.mjs`.

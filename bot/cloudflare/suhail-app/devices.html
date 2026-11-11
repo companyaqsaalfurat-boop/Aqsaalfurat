@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#1d4f91">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/suhail-app/manifest.webmanifest">
+<link rel="icon" href="/suhail-app/icon.svg">
+<link rel="apple-touch-icon" href="/suhail-app/icon-192.png">
+<title>الأجهزة والسجل | أقصى الفرات</title>
+<link rel="stylesheet" href="/suhail-app/tabbar.css"><script type="module" src="/suhail-app/src/nav.mjs"></script>
+<link rel="stylesheet" href="/suhail-app/devices.css">
+<script type="module" src="/suhail-app/src/devices.mjs"></script>
+</head>
+<body>
+<header><a href="/suhail-app/#more" aria-label="رجوع إلى المزيد">↩</a><h1 id="title">الأجهزة</h1></header>
+<main>
+ <p id="status" role="status" aria-live="polite">جارٍ التحقق من الجلسة…</p>
+ <section id="devSection" hidden aria-labelledby="devH">
+  <div class="sec-head"><h2 id="devH">الأجهزة المتذكَّرة</h2><button id="refresh" type="button" class="btn">↻ تحديث</button></div>
+  <div id="devices" class="devs"></div>
+  <button id="revokeAll" type="button" class="btn danger wide" hidden></button>
+ </section>
+ <section id="auditSection" hidden aria-labelledby="audH">
+  <div class="sec-head"><h2 id="audH">سجل التدقيق</h2></div>
+  <p class="hint">منو سوّى شنو ومتى. رموز ومعرّفات بس، بدون أسرار.</p>
+  <ol id="audit" class="events"></ol>
+  <button id="auditMore" type="button" class="btn wide" hidden>عرض الأقدم</button>
+ </section>
+</main>
+<div id="pinBox" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pinH">
+ <form id="pinForm" class="sheet" autocomplete="off">
+  <h2 id="pinH">تأكيد بالرمز</h2>
+  <p>هذا الإجراء حساس. اكتب رمزك للتأكيد.</p>
+  <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" aria-label="الرمز" required>
+  <p id="pinError" class="bad" role="alert"></p>
+  <div class="row"><button type="submit" class="btn primary">تأكيد</button><button id="pinCancel" type="button" class="btn">إلغاء</button></div>
+ </form>
+</div>
+</body>
+</html>
