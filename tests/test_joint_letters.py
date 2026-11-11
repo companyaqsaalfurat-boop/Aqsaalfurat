@@ -117,6 +117,19 @@ if __name__ == '__main__':
     unittest.main()
 
 
+class AttachmentsTest(unittest.TestCase):
+    def test_attachments_under_closing_smaller(self):
+        with tempfile.TemporaryDirectory() as d:
+            doc = Document(jl.build_letter(d + '/x.docx', 'إلى/ جهة', 'تجربة',
+                                           ['نص الكتاب.', 'المرفقات: كتاب المصرف.'], fs=14))
+            texts = [p.text for p in doc.paragraphs]
+            closing = next(i for i, t in enumerate(texts) if 'مع الشكر والتقدير' in t)
+            att = texts.index('المرفقات: كتاب المصرف.')
+            self.assertEqual(att, closing + 1)
+            size = doc.paragraphs[att].runs[0].font.size.pt
+            self.assertLess(size, 14)
+
+
 class PreviewFontTest(unittest.TestCase):
     """المعاينة لازم تطلع بخط النسخ المرفق، مو بالخط العريض البديل."""
 
