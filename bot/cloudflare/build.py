@@ -61,6 +61,7 @@ for exported, file_name, tag in (
  ('rateTender,ratingConfig','itp-rating/rate.mjs','rating_'),
  ('RATING_FACTS','itp-rating/facts.mjs','facts_'),
  ('createTenderRegister','aqsa-executor/tender-register.mjs','tregister_'),
+ ('filesR2Enabled,createR2FilesStore','aqsa-integration/files-store.mjs','files_'),
 ):
     statement="import {"+exported+"} from './"+file_name+"';"
     assert src.count(statement)==1, 'worker import missing: '+statement

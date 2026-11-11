@@ -3,6 +3,7 @@ import {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRe
 import {recordCronTick,healthAlerts} from './aqsa-integration/health.mjs';
 import {rateTender,ratingConfig} from './itp-rating/rate.mjs';
 import {RATING_FACTS} from './itp-rating/facts.mjs';
+import {filesR2Enabled,createR2FilesStore} from './aqsa-integration/files-store.mjs';
 import {createTenderRegister} from './aqsa-executor/tender-register.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
@@ -240,6 +241,7 @@ export default {
     if (url.pathname === '/office/api') return officeApi(request, env);
     if (url.pathname === '/office/upload') return officeUpload(request, env);
     if (url.pathname === '/office/part') return officePart(request, env, url);
+    if (url.pathname === '/office/parts' && filesR2Enabled(env)) return officeParts(request, env, url);
     if (url.pathname === '/office/commit') return officeCommit(request, env);
     if (url.pathname === '/office/data') return officeData(request, env, url);
     if (url.pathname === '/office/itp') {
@@ -672,6 +674,14 @@ async function officeFile(request, env, url, ctx) {
   if (!pinOk(request, env)) return new Response('forbidden', { status: 403 });
   const key = url.searchParams.get('id') || '';
   if (!/^f[a-z0-9]+$/.test(key) || !env.OFFICE_KV) return new Response('bad id', { status: 400 });
+  // STORE-R2 (flag): a committed R2 pointer wins; anything else (old KV uploads) keeps the KV path below.
+  if (filesR2Enabled(env) && /^f[a-z0-9]{8,24}$/.test(key)) {
+    try {
+      const opened = await filesStoreFor(env).openVerified(key);
+      if (opened) return new Response(opened.stream, { headers: { 'Content-Type': 'application/octet-stream',
+        'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff', 'Content-Length': String(opened.pointer.size) } });
+    } catch (e) { return json({ ok: false, error: e && e.code || 'FILE_READ_FAILED' }, e && e.status || 500); }
+  }
   // File chunks are streamed, never assembled in Worker memory. R1 manifests include SHA-256
   // per part; older manifests without digests remain readable for backwards compatibility.
   const meta = await env.OFFICE_KV.get('m:' + key, { type: 'json' });
@@ -918,11 +928,37 @@ async function officePart(request, env, url) {
   if (!/^f[a-z0-9]{8,24}$/.test(id) || !Number.isInteger(n) || n < 0 || n >= PART_COUNT) return json({ ok: false, error: 'bad part' }, 400);
   // Best-effort write barrier: after commit a part must not be replaced. KV is eventually
   // consistent, so this does not substitute for a transactional lock across requests.
+  if (filesR2Enabled(env)) {
+    // STORE-R2: parts go to R2 staging (no 3-day TTL); re-sending a part before commit = resume.
+    const bytes = await readOfficeChunk(request);
+    if (!bytes) return json({ ok: false, error: 'bad size' }, 413);
+    try {
+      const part = await filesStoreFor(env).putPart(id, n, bytes);
+      return json({ ok: true, store: 'r2', n: part.n, size: part.size, sha256: part.sha256 });
+    } catch (e) { return json({ ok: false, error: e && e.code || 'PART_WRITE_FAILED' }, e && e.status || 500); }
+  }
   if (await env.OFFICE_KV.get('m:' + id)) return json({ ok: false, error: 'UPLOAD_ALREADY_COMMITTED' }, 409);
   const bytes = await readOfficeChunk(request);
   if (!bytes) return json({ ok: false, error: 'bad size' }, 413);
   await env.OFFICE_KV.put(id + '.' + n, bytes, { expirationTtl: FILE_TTL });
   return json({ ok: true });
+}
+
+/** STORE-R2 (علم): شنو القطع اللي وصلت، حتى الموقع يكمّل الرفع من وين انقطع. */
+async function officeParts(request, env, url) {
+  if (request.method !== 'GET') return new Response('method', { status: 405 });
+  if (!(await siteOwner(request, env))) {
+    const gate = await pinGate(request, env, request.headers.get('X-Office-Pin'));
+    if (gate) return gate;
+    const denied = laptopDenied(env, request.headers.get('X-Office-Pin'));
+    if (denied) return denied;
+  }
+  try { return json({ ok: true, ...(await filesStoreFor(env).partsStatus(url.searchParams.get('id') || '')) }); }
+  catch (e) { return json({ ok: false, error: e && e.code || 'PARTS_STATUS_FAILED' }, e && e.status || 500); }
+}
+
+function filesStoreFor(env) {
+  return createR2FilesStore({ bucket: env.SUHAIL_FILES_BUCKET, db: env.AQSA_LIVE_DB || null });
 }
 
 /** كل القطع وصلت: نتأكد منها ونحط الملف بطابور اللابتوب. */
@@ -950,6 +986,14 @@ async function officeCommit(request, env) {
   // R1: verify actual stored byte lengths, not just KV listing or a browser-declared size.
   // Read one chunk at a time to avoid assembling the whole 150MiB file in Worker memory.
   // Do not publish a manifest or queue a job until every byte is accounted for.
+  let stored = null;
+  if (filesR2Enabled(env)) {
+    // STORE-R2: verify each part digest, hash the whole file while streaming, write files/<sha256> once.
+    try {
+      stored = await filesStoreFor(env).commit({ id, parts, size, name, uploader: 'owner',
+        companyId: env.AQSA_COMPANY_ID || null, tenderId: typeof data.tender_id === 'string' ? data.tender_id.slice(0, 80) : null });
+    } catch (e) { return json({ ok: false, error: e && e.code || 'COMMIT_FAILED' }, e && e.status || 500); }
+  } else {
   let actualSize = 0;
   const hashes = [];
   for (let i = 0; i < parts; i++) {
@@ -963,6 +1007,7 @@ async function officeCommit(request, env) {
   }
   if (actualSize !== size) return json({ ok: false, error: 'FILE_SIZE_MISMATCH' }, 409);
   await env.OFFICE_KV.put('m:' + id, JSON.stringify({ parts, size, hashes }), { expirationTtl: FILE_TTL });
+  }
   const cmd = { cmd: data.cmd, text: '', chat: '', name, file: id };
   let sent=null;
   if (!legacyKvQueueEnabled(env)) {
@@ -976,7 +1021,8 @@ async function officeCommit(request, env) {
   return json({ ok: true, seen, now: Date.now(),
     id: sent?.id??null,
     awaiting_approval:!!sent?.awaiting_approval,
-    queued:true,printed:false });
+    queued:true,printed:false,
+    ...(stored ? { store: 'r2', file_id: id, sha256: stored.sha256, deduped: stored.deduped } : {}) });
 }
 
 // ---------------------------------------------------------------- منصة المناقصات (itp.iq)

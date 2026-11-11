@@ -251,6 +251,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 ### الموجة 2 — المتانة والذاكرة (P1/P2)
 
 #### STORE-R2 🟡 مخزن دائم للأصول (يحتاج موافقة حارث على إنشاء Bucket)
+- **الحالة:** كود منفّذ على الفرع card/store-r2، ينتظر موافقة حارث على الـ Bucket.
 - **الهدف:** أي ملف مناقصة مرفوع ينحفظ بـ R2 بمفتاح `sha256`، ويه سجل D1 (`suhail_files`: id، sha256، الاسم، الحجم، النوع، الرافع، الشركة، tender_id، created_at، retention). مسار الوثائق ياخذ `file_id` بدل base64 بالـ JSON (يحل الذاكرة نهائياً). اللابتوب يسحب من R2. الأرشفة لـ Drive تبقى عبر اللابتوب.
 - **قبل التنفيذ:** تحقق من حدود وأسعار R2 الحالية بوثائق Cloudflare (الطبقة المجانية والعمليات) واكتبها بالتقرير.
 - **الملفات:** `wrangler.jsonc` (ربط R2 **مقترح بتعليق** لحد موافقة حارث)، `aqsa-integration/files-store.mjs` (جديد)، `worker.js` `/office/part|commit` (مسار R2 ورا علم)، هجرة `010_files_REVIEW_ONLY.sql`.

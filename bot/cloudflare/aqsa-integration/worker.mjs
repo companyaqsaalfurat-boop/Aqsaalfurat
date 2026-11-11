@@ -23,6 +23,7 @@ import {createD1ResultCache} from '../suhail-brain/result-cache.mjs';
 import {healthSnapshot} from './health.mjs';
 import {createTenderRegister} from '../aqsa-executor/tender-register.mjs';
 import {trustedDeviceConfig} from './trusted-devices.mjs';
+import {filesR2Enabled,createR2FilesStore} from './files-store.mjs';
 // إعداد مسار الوثائق الغلط (مفتاح ناقص أو إعداد خربان) يطفي المسار بس، ما يوكّف بقية سُهيل
 function safeDocumentLane(env,store,resultCache=null){
  try{return createDocumentLane({env,store,staticContext:env.SUHAIL_DOCUMENT_LANE_CONTEXT??'',resultCache});}
@@ -411,6 +412,7 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    // Phase 2 document lane: OFF unless SUHAIL_DOCUMENT_LANE_ENABLED=1 plus its Secret and approved config.
    documentLane:env.SUHAIL_DOCUMENT_LANE_ENABLED==='1'?safeDocumentLane(env,store,aiResultCache(env)):null,
    resultCache:aiResultCache(env),
+   filesStore:filesR2Enabled(env)?createR2FilesStore({bucket:env.SUHAIL_FILES_BUCKET,db}):null,
    aiCapabilities:{available:paid.provider?.available??[],default:paid.provider?.name??null,compareEnabled:paid.provider?.compareEnabled===true},
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
    knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db):null,
