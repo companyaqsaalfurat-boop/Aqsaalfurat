@@ -91,23 +91,41 @@ async function study(op='tender_study'){
  }catch(e){say('تعذرت المهمة: '+e.message,true);}
  finally{busy=false;$('studyGo').disabled=false;$('condenseGo').disabled=false;}
 }
+const PAID_ERRORS={TENDER_BUDGET_EXCEEDED:'وصلت المناقصة سقف كلفتها الشهري؛ ما انصرف شي.',
+ TENDER_BUDGET_CAPS_INVALID:'إعداد سقف المناقصة غلط بالخادم؛ الاستدعاء المدفوع موقوف لحد ما ينصلح.',
+ TENDER_BUDGET_UNAVAILABLE:'سجل الكلفة غير متاح؛ الاستدعاء المدفوع موقوف.'};
+const usd=micros=>'$'+(micros/1e6).toFixed(micros<10000?4:2);
+// نفس الملف = نفس رقم المناقصة، فالسقف الشهري للمناقصة يتراكم صح (رقم عشوائي كل مرة يفشّل السقف).
+async function tenderIdFor(file){
+ const d=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+ return 'h-'+[...new Uint8Array(d)].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function estimateText(est){
+ if(est.cached)return 'الجواب محفوظ من قبل: الكلفة صفر.';
+ return `الكلفة المتوقعة بين ${usd(est.estimate_micros_min)} و${usd(est.estimate_micros_max)} (${est.model}).`+
+  (est.would_exceed_tender_cap?`\nتنبيه: هذا يتجاوز سقف المناقصة الشهري (${usd(est.tender_cap_micros)})، فالخادم راح يرفضه.`:'');
+}
 async function paidCondensedStudy(){
  if(busy||!currentCondensed)return;
- // Never spend API budget merely because the user generated a local summary.
- if(!window.confirm('راح ينرسل الملخص النصي إلى Claude وتُحسب كلفة حسب الاستعمال. لازم تراجع أصل الدعوة. توافق؟'))return;
  busy=true;$('sendCondensedGo').disabled=true;
  try{
   const file=selectedPdf();
+  const base={tender_id:await tenderIdFor(file),name:file.name,task:'new_study',
+   pdf_base64:toB64(await file.arrayBuffer()),condensed:currentCondensed};
+  const post=body=>api('/api/aqsa/v1/suhail/documents/study',{method:'POST',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({request_id:crypto.randomUUID(),...base,...body})});
+  say('جارٍ حساب الكلفة المتوقعة (بدون صرف)…');
+  const est=await post({dry_run:true});
+  // Never spend API budget merely because the user generated a local summary.
+  if(!window.confirm(`راح ينرسل الملخص النصي إلى Claude وتُحسب كلفة حسب الاستعمال.\n${estimateText(est)}\nلازم تراجع أصل الدعوة. توافق؟`)){
+   say('انلغى الإرسال؛ ما انصرف شي.');return;
+  }
   say('جارٍ تدقيق البصمة والميزانية ثم دراسة الملخص…');
-  const data=await api('/api/aqsa/v1/suhail/documents/study',{method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({request_id:crypto.randomUUID(),tender_id:'h-'+Date.now(),name:file.name,
-    task:'new_study',pdf_base64:toB64(await file.arrayBuffer()),
-    consent:'I_APPROVE_PAID_AI_REQUEST',condensed:currentCondensed})});
+  const data=await post({consent:'I_APPROVE_PAID_AI_REQUEST'});
   if(data.ok===false)throw Error(data.reason||'تعذر تشغيل الذكاء ضمن الميزانية.');
   show(data.study||{});
   say('دراسة الملخص وصلت؛ ما تخوّل بناء الحزمة بدون قرار المدير.');
- }catch(e){say('تعذرت الدراسة المدفوعة: '+e.message,true);}
+ }catch(e){say('تعذرت الدراسة المدفوعة: '+(PAID_ERRORS[e.message]||e.message),true);}
  finally{busy=false;$('sendCondensedGo').disabled=false;}
 }
 // ---- ذاكرة الأدلة (EVIDENCE-MEMORY): فهرسة الملخص بالصفحة والسؤال بالقواعد. مطفية بالخادم = القسم يبقى مخفي.
