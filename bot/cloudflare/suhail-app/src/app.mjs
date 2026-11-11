@@ -118,7 +118,7 @@ async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  role=s.role;$('ownerHealth').hidden=role!=='owner';$('ownerArchive').hidden=role!=='owner';$('ownerRegister').hidden=role!=='owner';voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
+  role=s.role;$('ownerHealth').hidden=role!=='owner';$('ownerCosts').hidden=role!=='owner';$('ownerArchive').hidden=role!=='owner';$('ownerRegister').hidden=role!=='owner';voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع. عند انتهاء الجلسة القصيرة نسأل الخادم مرة ثانية:
   // الجهاز المتذكَّر يرجع لحاله بدون رمز، وغيره يتقفل مثل قبل.
@@ -127,7 +127,7 @@ async function showSession(){
  }catch{lock();return false;}
 }
 function lock(){
- role='';$('ownerHealth').hidden=true;$('ownerArchive').hidden=true;$('ownerRegister').hidden=true;cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
+ role='';$('ownerHealth').hidden=true;$('ownerCosts').hidden=true;$('ownerArchive').hidden=true;$('ownerRegister').hidden=true;cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
  feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
  $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;updateSessionUi(false);face('idle');restingCaption();
 }
