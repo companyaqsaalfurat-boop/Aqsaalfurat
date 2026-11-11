@@ -2,7 +2,7 @@
 // ومحرك المصنع (tender_engine.study) يرجّع دراسة للمراجعة. ما يبني ولا يطبع ولا يقرر.
 const $=id=>document.getElementById(id);
 const MAX=11*1024*1024;
-let authenticated=false,busy=false,lastText='',currentCondensed=null;
+let authenticated=false,busy=false,lastText='',currentCondensed=null,csrf='',lastJobId='',evidenceSource='';
 const say=(msg,bad=false)=>{$('status').textContent=msg;$('status').classList.toggle('bad',bad);};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -11,7 +11,7 @@ async function sessionCheck(){
   const r=await fetch('/api/aqsa/v1/session',{credentials:'same-origin',cache:'no-store'});
   const d=r.ok?await r.json():null;
   if(d?.role!=='owner')throw Error('SESSION_REQUIRED');
-  authenticated=true;$('sessionNotice').textContent='✓ جلسة موثقة. الدراسة تحتاج رمز المكتب أيضاً.';
+  authenticated=true;csrf=d.csrf_token||'';$('sessionNotice').textContent='✓ جلسة موثقة. الدراسة تحتاج رمز المكتب أيضاً.';
  }catch{
   $('sessionNotice').textContent='دراسة المناقصات لحارث بس: سجّل دخول سُهيل أول.';
  }
@@ -47,6 +47,7 @@ async function factoryJob(op,file,args={}){
  const sent=await api('/office/pc',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({target:'factory',op,args:{name:file.name.slice(0,160),b64:toB64(await file.arrayBuffer()),...args}})});
  if(!sent.id)throw Error('ما انسجل الطلب.');
+ lastJobId=String(sent.id);
  for(let i=0;i<150;i++){
   await wait(i<4?1500:3000);
   const a=await api('/office/pc?id='+encodeURIComponent(sent.id));
@@ -82,6 +83,7 @@ async function study(op='tender_study'){
   const data=await factoryJob(op,file,op==='tender_condense'?{kind:'general',ocr:'none'}:{});
   if(op==='tender_condense'){
    condensedView(data);
+   void indexEvidence(data);
    say(data.complete?'ملخص جاهز للمراجعة. ما انصرف أي مبلغ ذكاء.':'الملخص ناقص؛ راجع الصفحات المصوّرة أول.',!data.complete);
   }else{
    show(data);say('الدراسة بالقواعد جاهزة؛ راجع الأصل قبل قرار المدير.');
@@ -108,11 +110,61 @@ async function paidCondensedStudy(){
  }catch(e){say('تعذرت الدراسة المدفوعة: '+e.message,true);}
  finally{busy=false;$('sendCondensedGo').disabled=false;}
 }
+// ---- ذاكرة الأدلة (EVIDENCE-MEMORY): فهرسة الملخص بالصفحة والسؤال بالقواعد. مطفية بالخادم = القسم يبقى مخفي.
+async function evidenceApi(path,options={}){
+ const r=await fetch(path,{...options,credentials:'same-origin',cache:'no-store',
+  headers:{...options.headers,...(options.method==='POST'?{'Content-Type':'application/json','X-Aqsa-Csrf':csrf}:{})}});
+ let body;try{body=await r.json();}catch{}
+ if(!r.ok)throw Object.assign(Error(body?.error||('HTTP '+r.status)),{code:body?.error,status:r.status});
+ return body;
+}
+async function indexEvidence(data){
+ $('evidenceCard').hidden=true;evidenceSource='';
+ if(!data?.evidence||!lastJobId||!csrf)return;
+ try{
+  const r=await evidenceApi('/api/aqsa/v1/evidence/ingest',{method:'POST',body:JSON.stringify({job_id:lastJobId})});
+  evidenceSource=r.source_sha256;
+  $('evidenceMeta').textContent=`انفهرست ${r.facts} حقيقة من ${r.pages} صفحة.`+(r.complete?'':' تنبيه: بالوثيقة صفحات غير مقروءة.');
+  $('evidenceAnswers').replaceChildren();
+  $('evidenceCard').hidden=false;
+ }catch(e){if(e.code!=='EVIDENCE_DISABLED')say('الملخص جاهز، بس فهرسة الأدلة تعذرت: '+e.message,true);}
+}
+function answerItem(a){
+ const li=document.createElement('li');
+ li.className=a.kind==='ai_suggestion'?'evidence-ai':'evidence-doc';
+ const head=document.createElement('strong');
+ head.textContent=`${a.label} — ${a.display}${a.verified?' ✓ معتمد':''}`;
+ const quote=document.createElement('blockquote');
+ quote.textContent=a.quote;          // نص الوثيقة بيانات: textContent بس
+ li.append(head,quote);
+ if(!a.verified){
+  const ok=document.createElement('button');ok.type='button';ok.textContent='اعتمد بعد مراجعة الأصل';
+  ok.addEventListener('click',async()=>{
+   try{await evidenceApi('/api/aqsa/v1/evidence/approve',{method:'POST',body:JSON.stringify({fact_id:a.fact_id})});
+    ok.remove();head.textContent+=' ✓ معتمد';}
+   catch(e){say('ما انعتمدت: '+(e.status===403?'ما عندك صلاحية الاعتماد.':e.message),true);}
+  });
+  li.append(ok);
+ }
+ return li;
+}
+async function askEvidence(){
+ const q=$('evidenceQ').value.trim();
+ if(!q||!evidenceSource)return;
+ try{
+  const r=await evidenceApi('/api/aqsa/v1/evidence/ask?source='+encodeURIComponent(evidenceSource)+'&q='+encodeURIComponent(q));
+  $('evidenceAnswers').replaceChildren(...r.answers.map(answerItem));
+  $('evidenceMeta').textContent=r.reason==='NO_RULE_FOR_QUESTION'?'القواعد ما تعرف هذا السؤال. جرّب: شروط الدفع، مدة التنفيذ، الغرامات، التأمينات، السيولة، العمل المماثل.'
+   :r.reason==='NOT_FOUND_IN_DOCUMENT'?'ما لكيت هذا بالوثيقة بالقواعد؛ راجع الأصل.':`${r.answers.length} جواب من الوثيقة. راجع الصفحة بالأصل قبل أي قرار.`;
+ }catch(e){say('تعذر السؤال: '+e.message,true);}
+}
+$('evidenceAsk').addEventListener('click',()=>void askEvidence());
+$('evidenceQ').addEventListener('keydown',e=>{if(e.key==='Enter')void askEvidence();});
 $('studyGo').addEventListener('click',()=>void study());
 $('condenseGo').addEventListener('click',()=>void study('tender_condense'));
 $('sendCondensedGo').addEventListener('click',()=>void paidCondensedStudy());
 $('pdfFile').addEventListener('change',()=>{
- currentCondensed=null;
+ currentCondensed=null;evidenceSource='';$('evidenceCard').hidden=true;
  $('sendCondensedGo').hidden=true;
 });
 $('copyStudy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(lastText);say('انتسخت الدراسة.');}catch{say('ما گدرت أنسخ؛ حدّد النص بإيدك.',true);}});

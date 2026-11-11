@@ -23,6 +23,8 @@ import {createD1ResultCache} from '../suhail-brain/result-cache.mjs';
 import {healthSnapshot} from './health.mjs';
 import {createTenderRegister} from '../aqsa-executor/tender-register.mjs';
 import {trustedDeviceConfig} from './trusted-devices.mjs';
+import {createEvidenceApi} from './evidence-api.mjs';
+import {createD1EvidenceStore} from '../suhail-memory/evidence.mjs';
 // إعداد مسار الوثائق الغلط (مفتاح ناقص أو إعداد خربان) يطفي المسار بس، ما يوكّف بقية سُهيل
 function safeDocumentLane(env,store,resultCache=null){
  try{return createDocumentLane({env,store,staticContext:env.SUHAIL_DOCUMENT_LANE_CONTEXT??'',resultCache});}
@@ -157,6 +159,17 @@ export async function laptopJobView(env,jobId){
   }
  }
  return {ok:true,data};
+}
+/** Evidence memory: the canonical row of a factory job and its result data (a long result is kept as a file in KV). */
+export async function factoryResultData(env,jobId){
+ const j=await new D1Store(env.AQSA_LIVE_DB).readJob(jobId);
+ if(!j)return null;
+ let data=j.result?.data??null;
+ if(j.result?.blob?.name==='result.json'){
+  const t=env.OFFICE_KV?await env.OFFICE_KV.get('lr:'+jobId):null;
+  try{data=t?JSON.parse(t):null;}catch{data=null;}
+ }
+ return {job:j,data};
 }
 function toB64(u8){
  let bin='';
@@ -397,6 +410,10 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
   archiveFactory:env.SUHAIL_ARCHIVE_ENABLED==='1'?({auth})=>createArchiveApi({verifySession:auth.verify,drive:driveGate(env),
    queuePrint:({path,name})=>queueLaptopCommand(env,{op:'printpath',args:{path},source:'site',title:'طباعة: '+name}),
    readJob:job=>laptopJobView(env,job)}):null,
+  // Evidence memory (page-indexed facts, rules only, no AI): OFF unless SUHAIL_EVIDENCE_ENABLED=1; needs migration 011
+  // (without it every route answers EVIDENCE_DISABLED, never a 500).
+  evidenceFactory:env.SUHAIL_EVIDENCE_ENABLED==='1'?({auth})=>createEvidenceApi({verifySession:auth.verify,store:createD1EvidenceStore(db),
+   policyEnv:{SUHAIL_RBAC_V2:env.SUHAIL_RBAC_V2},readFactoryResult:jobId=>factoryResultData(env,jobId)}):null,
   pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,
    searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null,
    webPriceFinder:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?createWebPriceFinder({apiKey:env.ANTHROPIC_API_KEY,store}):null}),

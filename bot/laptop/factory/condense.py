@@ -52,7 +52,7 @@ def _hash(path):
             sha.update(chunk)
     return sha.hexdigest()
 
-def _pages_from_pdf(path, ocr, ocr_dir):
+def _pages_from_pdf(path, ocr, ocr_dir, ocr_pages=None):
     try:
         import fitz
     except ImportError as exc:
@@ -95,6 +95,8 @@ def _pages_from_pdf(path, ocr, ocr_dir):
                         raise ValueError(f"paddle_ocr_unavailable_or_failed_page_{i+1}") from exc
                 if len(normalize(recovered)) >= 45:
                     text = recovered
+                    if ocr_pages is not None:
+                        ocr_pages.append(i+1)
                 else:
                     missing.append(i+1)
             pages.append((i+1,text))
@@ -130,7 +132,7 @@ def _pages_from_office(path):
         return pages, "openpyxl_fallback_sheets_not_pdf_pages"
     raise ValueError("markitdown_required_for_file_type")
 
-def extract(path, ocr="none", ocr_dir=None):
+def extract(path, ocr="none", ocr_dir=None, ocr_pages=None):
     path=Path(path)
     if not path.is_file() or path.is_symlink() or path.stat().st_size > MAX_SIZE:
         raise ValueError("source_invalid_or_too_large")
@@ -138,7 +140,7 @@ def extract(path, ocr="none", ocr_dir=None):
         raise ValueError("unknown_ocr_reader")
     ext=path.suffix.lower()
     if ext==".pdf":
-        pages, missing=_pages_from_pdf(path,ocr,ocr_dir)
+        pages, missing=_pages_from_pdf(path,ocr,ocr_dir,ocr_pages)
         reader="pymupdf_text"+(("+ocr_"+ocr) if ocr!="none" else "")
     elif ext in (".docx",".xlsx",".xlsm"):
         pages, reader=_pages_from_office(path)
@@ -217,8 +219,53 @@ def collect_fields(chunks):
     return fields
 
 
+EVIDENCE_SCHEMA = 1
+EVIDENCE_MAX_FACTS_PER_KEY = 4
+EVIDENCE_MAX_QUOTE = 450
+NUMBER_REQUIRED = {
+    "estimated_cost", "closing", "bid_security", "performance",
+    "similar_work", "liquidity", "execution_duration", "offer_validity", "penalties",
+}
+
+
+def _flat(text):
+    return " ".join(str(text).split())
+
+
+def evidence(source_sha, pages, missing, ocr_pages, fields):
+    """ذاكرة الأدلة (بطاقة EVIDENCE-MEMORY): فهرس صفحات + حقائق بالقواعد، كل حقيقة بصفحتها ونصها الحرفي.
+
+    No page text leaves the laptop: pages carry only sha256 of their text and a character count. Every fact is a
+    verbatim quote (or two consecutive clauses joined with " | ") that is checked against its own page here, so a
+    fact the server stores can always be re-proved on the original. origin is always 'rules' from this side.
+    """
+    flat = {number: _flat(text) for number, text in pages}
+    index = [{"page": number, "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+              "chars": len(text), "ocr": number in set(ocr_pages or ()), "readable": number not in set(missing)}
+             for number, text in pages]
+    facts = []
+    for key, field in fields.items():
+        seen = set()
+        for item in field.get("evidence", []):
+            quote = str(item.get("value", ""))[:EVIDENCE_MAX_QUOTE]
+            page = item.get("page")
+            if key in NUMBER_REQUIRED and not re.search(r"[0-9٠-٩۰-۹]", quote):
+                continue
+            # The quote must exist on its page (each joined part, in order); otherwise it is not evidence.
+            text = flat.get(page, "")
+            parts = [p for p in quote.split(" | ") if p]
+            if not parts or any(p not in text for p in parts) or (page, quote) in seen:
+                continue
+            seen.add((page, quote))
+            facts.append({"key": key, "value": quote, "page": page, "quote": quote, "origin": "rules"})
+            if len(seen) >= EVIDENCE_MAX_FACTS_PER_KEY:
+                break
+    return {"schema": EVIDENCE_SCHEMA, "source_sha256": source_sha, "pages": index, "facts": facts}
+
+
 def condense(path,kind="general",ocr="none",ocr_dir=None):
-    pages,missing,reader=extract(path,ocr,ocr_dir)
+    ocr_pages=[]
+    pages,missing,reader=extract(path,ocr,ocr_dir,ocr_pages)
     chunks=list(paragraphs(pages))
     lib=load_boilerplate(kind)
     variable,removed=[],[]
@@ -269,14 +316,16 @@ def condense(path,kind="general",ocr="none",ocr_dir=None):
     after=len(text)/3.5
     saved=round(max(0,100*(1-after/max(before,1))),1)
     text=render(round(after))
+    source_sha=_hash(Path(path))
     return text,{
-        "schema_version":1,"source":{"name":Path(path).name,"sha256":_hash(Path(path))},
+        "schema_version":1,"source":{"name":Path(path).name,"sha256":source_sha},
         "reader":reader,"kind":kind,"pages":len(pages),"missing_ocr_pages":missing,
         "complete":not missing,"fields":fields,
         "stats":{"input_tokens_approx":round(before),"output_tokens_approx":round(after),
                  "saved_pct_approx":round(saved,1),"removed_boilerplate":len(removed)},
         "warnings":notes+["المعلومات تحتاج مراجعة الأصل قبل قرار المدير."],
-        "text":text
+        "text":text,
+        "evidence":evidence(source_sha,pages,missing,ocr_pages,fields)
     }
 
 def learn(files,kind):
