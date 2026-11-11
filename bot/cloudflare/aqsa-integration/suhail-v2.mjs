@@ -20,7 +20,7 @@ const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null,filesStore=null,policyEnv={}}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null,filesStore=null,batchQueue=null,policyEnv={}}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -48,6 +48,25 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
     if(!canSession(who,'admin.health',policyEnv))return json({error:'NOT_AUTHORIZED'},403);
     return healthProvider?json(await healthProvider()):json({error:'HEALTH_UNAVAILABLE'},503);
    }catch{return json({error:'HEALTH_UNAVAILABLE'},503);}
+  }
+  // «ادرسها الليلة»: كله ورا SUHAIL_BATCH_ENABLED (batchQueue=null = المسار غير موجود). الجدول الناقص = BATCH_NOT_READY.
+  if(batchQueue&&path==='/api/aqsa/v1/suhail/batch/queue'){
+   const mutation=request.method==='POST';
+   if(request.method!=='GET'&&!mutation)return json({error:'METHOD_NOT_ALLOWED'},405);
+   try{
+    const who=await verifySession(request,{mutation});
+    if(!canSession(who,'op.tenders.batch',policyEnv)||!who.companyId)return json({error:'NOT_AUTHORIZED'},403);
+    if(!mutation)return json({enabled:true,items:await batchQueue.status()});
+    if(request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()!=='application/json')return json({error:'JSON_REQUIRED'},415);
+    const raw=await request.text();
+    if(raw.length>1024)return json({error:'PAYLOAD_TOO_LARGE'},413);
+    let body;try{body=JSON.parse(raw);}catch{return json({error:'BAD_JSON'},400);}
+    if(!body||Array.isArray(body)||typeof body!=='object'||typeof body.tender_id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(body.tender_id))
+     return json({error:'INVALID_TENDER'},400);
+    const tender=await businessPorts?.getTender?.(body.tender_id).catch(()=>null);
+    if(!tender)return json({error:'TENDER_NOT_FOUND'},404);
+    return json(await batchQueue.add({tender,userId:who.userId||who.role}));
+   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
   }
   if(path==='/api/aqsa/v1/owner/tender-register'||path==='/api/aqsa/v1/owner/tender-register/outcome'||path==='/api/aqsa/v1/owner/tender-register/expiry'){
    if(!registerProvider)return json({error:'REGISTER_DISABLED'},503);

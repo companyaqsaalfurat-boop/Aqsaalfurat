@@ -20,6 +20,7 @@ export const CAPABILITIES=Object.freeze({
  'op.tenders.read':'قراءة المناقصات والرصد',
  'op.tenders.decide':'قرار ندخل / لا ندخل',
  'op.tenders.study':'دراسة مناقصة (قد تستدعي ذكاء مدفوع ضمن السقف)',
+ 'op.tenders.batch':'«ادرسها الليلة»: وضع مناقصة بطابور الدراسة الليلية (Batch ضمن سقف الذكاء)',
  'op.register':'سجل المناقصات والكفالات',
  'op.pricing':'دفتر التسعير',
  'op.documents.edit':'تحرير الكتب والمستندات',
@@ -48,7 +49,7 @@ const freeze=o=>Object.freeze(Object.fromEntries(Object.entries(o).map(([k,v])=>
 /** What the code enforces today (inventory of 2026-11-11; see docs/SUHAIL_WORLD_CLASS_PLAN_2026-11-11_AR.md §RBAC). */
 export const LEGACY_POLICY=freeze({
  owner:ALL,
- director:['op.tenders.read','op.tenders.decide','op.files','op.print','op.devices.self']
+ director:['op.tenders.read','op.tenders.decide','op.tenders.batch','op.files','op.print','op.devices.self']
 });
 /** The owner's requirement: same daily operations for both; management stays with the owner. */
 export const V2_POLICY=freeze({
