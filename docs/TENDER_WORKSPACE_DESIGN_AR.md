@@ -1,6 +1,6 @@
 # «مشروع مناقصة» — وثيقة تصميم (TENDER-WORKSPACE)
 
-> الحالة: **تصميم للمراجعة** (2026-11-11). ماكو كود. المرجع: `docs/SUHAIL_WORLD_CLASS_PLAN_2026-11-11_AR.md` §7.
+> الحالة: **تصميم راجعه المشرف (Opus) 2026-11-12** ويه تصحيحات: هجرة الروابط صارت **015** (014 لدراسة الليل)، وصفّا الطباعة ودراسة الليل محدّثين بعد #77 و#78. ماكو كود. المرجع: `docs/SUHAIL_WORLD_CLASS_PLAN_2026-11-11_AR.md` §7.
 > القاعدة من الخطة: **سجل المناقصات هو المرساة؛ لا جدول مكرر.** كل الأسطر تحت مأخوذة من الكود على `main` (f8385aa).
 
 ## 1) جرد الواقع (اللي بالكود فعلاً)
@@ -20,9 +20,9 @@
 | **نسخة التسعير (Plan P)** | `suhail-pricing/store.mjs:7`، `suhail_pricing_versions` | `(company_id, tender_id)`؛ `tender_id` يكتبه المستخدم (`api.mjs:16,84`) بدون فحص ضد السجل | `SUHAIL_PRICE_ENGINE_ENABLED` | أحدث نسخة (`revision`، `estimate_iqd`، المجموع) بـ `op.pricing` |
 | **الحزمة + المدقق** | المصنع: `factory_agent.py:158-164,255-257` ← `engine/checker.py` (حد الـ20%: `:96-100`) | **ماكو ربط**: أوامر `tender_check`/`tender_official` تحمل `path` بس (`validation.mjs:69,71`). الاستثناء: مهمة `draft_tender_request` تحمل `tender_id` و`decision_id` (`worker.mjs` `draftRequestParams`) | `target='factory'` + موافقة تلغرام للحساس | نتيجة المهمة بـ `aqex_jobs.result`: `check_summary`, `send_blocked` |
 | **الموافقات** | `aqex_approvals` (هجرة 001) | `job_id` بس؛ الربط بالمناقصة غير مباشر عبر `aqex_jobs.params_json.tender_id` (موجود لـ `draft_tender_request` بس) | — | `state: pending/approved/rejected` |
-| **مهام الطباعة** | `archive.mjs:108-114` (`printpath` ← `queueLaptopCommand`، `worker.mjs:419`)؛ بوت: `pp:<tk>` بـ KV (`worker.js:760-764`) | **ماكو ربط** (`path` بس). **`print_state` ما موجود بأي مكان بالكود** | `SUHAIL_ARCHIVE_ENABLED` | حالة مهمة `laptop_command` |
+| **مهام الطباعة** | `archive.mjs:108-114` (`printpath` ← `queueLaptopCommand`، `worker.mjs:419`)؛ بوت: `pp:<tk>` بـ KV (`worker.js:760-764`) | **ماكو ربط** (`path` بس). **تحديث المشرف (#78):** `print_state` صار موجود (`validation.mjs` `PRINT_STATES`، و`archive.mjs` `print-status` يرجّع `print_state`/`print_detail`) | `SUHAIL_ARCHIVE_ENABLED` | حالة مهمة `laptop_command` |
 | **مسار الأرشيف** | `aqsa-integration/archive.mjs:6,15-20` | **ماكو ربط**: مجلدات الدرايف بالاسم (`ARCHIVE_ROOT` + أسماء المجلدات) | `SUHAIL_ARCHIVE_ENABLED` | مسار ويندوز + قائمة ملفات، بـ `op.archive` |
-| **دراسة الليل** | `suhail-brain/batch-lane.mjs` (**مو `batch-queue.mjs`، ما موجود**) | `key` المناقصة ← `custom_id` (`:25`)؛ النتيجة **ما تنحفظ** (ترجع من `collect()` للمتصل، والمنحفظ بس سطر كلفة `:130-132`) | `SUHAIL_BATCH_ENABLED` + `SUHAIL_BATCH_CONFIG`؛ **غير مربوط بأي مجدول ولا مسار** (`:3`) | — |
+| **دراسة الليل** | `suhail-brain/batch-lane.mjs` + **تحديث المشرف (#77):** `suhail-brain/batch-queue.mjs` صار موجود ومربوط بـ cron وزر «ادرسها الليلة» (`/api/aqsa/v1/suhail/batch/queue`، جدول `suhail_batch_queue` بهجرة 014، المفتاح `tender_key` = رقم itp، والنتيجة تنحفظ `verdict_json`) | `key` المناقصة ← `custom_id` (`:25`)؛ بـ `batch-lane.mjs` وحده النتيجة ما تنحفظ؛ `batch-queue.mjs` (#77) يحفظها بـ `suhail_batch_queue.verdict_json` | `SUHAIL_BATCH_ENABLED` + `SUHAIL_BATCH_CONFIG`؛ مربوط بالـ cron الموجود من #77 (مطفي) | — |
 
 ## 2) مشكلة الهوية
 
@@ -31,7 +31,7 @@
 **الحل المقترح (واحد):** `aqsa_tender_register.tender_id` هو **المفتاح الوحيد**، ويه **جدول روابط صغير** للأشياء اللي ما تكدر تحمل المفتاح:
 
 ```sql
--- هجرة 014 (REVIEW_ONLY، مرحلة 2 بس)
+-- هجرة 015 (REVIEW_ONLY، مرحلة 2 بس)
 CREATE TABLE aqsa_tender_links(
  company_id TEXT NOT NULL, tender_id TEXT NOT NULL,
  kind TEXT NOT NULL CHECK(kind IN ('source_sha256','file_id','archive_folder','factory_path','expiry_ref','job_id','pricing_tender')),
@@ -82,7 +82,7 @@ CREATE TABLE aqsa_tender_links(
   "archive":  {"state":"empty","reason":"not_linked"},                   // {path} بعد الربط
   "deadlines":{"state":"ok","closing_date":"2026-11-30","days_left":19,"guarantees":[]},
   "ai_cost":  {"state":"ok","month":"2026-11","cost_micros":42000,"runs":2},  // admin.ai.budget بس
-  "night":    {"state":"disabled","reason":"not_wired"}
+  "night":    {"state":"disabled","reason":"flag_off"}            // SUHAIL_BATCH_ENABLED؛ إذا شغال: {status, fit, reason} من suhail_batch_queue
  },
  "events": [{"stage":"rated","actor":"system","at":0,"notes":"…"}]      // آخر 20 من aqsa_tender_events
 }
@@ -150,16 +150,16 @@ seen ─► rated ─► studied ─► decided ─┬─► built ─► submit
 | الفعل | يمر بـ | ملاحظة |
 |---|---|---|
 | سجّل دعوة (`m-…`) | `op.register` + `tender-register` (دالة `addManual` جديدة) | نفس تحقق `mapItem` |
-| اربط مرجع (ملف، مصدر، مجلد أرشيف، مسار مصنع، كفالة، مهمة) | `op.register` + هجرة 014 | ماكو فك ربط إلا حارث |
+| اربط مرجع (ملف، مصدر، مجلد أرشيف، مسار مصنع، كفالة، مهمة) | `op.register` + هجرة 015 | ماكو فك ربط إلا حارث |
 | ادرس | نفس مسار `/suhail/document` (`op.tenders.study`، السقف، الكاش) + يربط `source_sha256` | |
 | ابعث للمدير / القرار | نفس `/office/decide` (`MANAGER_PIN`) و`recordBoundDecision` | الواجهة ما تسوي قرار بنفسها |
 | ابنِ الحزمة | `draft_tender_request` عبر البوابة (`startDraftViaGate`) | يرفض بدون قرار سارٍ |
 | دقق | أمر مصنع `tender_check` يحمل `tender_id` (إضافة لـ `validation.mjs`) | |
 | اطبع | نفس `printpath`/موافقة المدير بالتلغرام؛ وبعد STEP-UP: `requireFreshStepUp` | ماكو طباعة رسمية من الويب بدون تأكيد |
 | النتيجة | `outcome()` + فحص ترتيب الانتقالات (§4) | يصلح الثغرة بـ `:56` |
-- **الملفات:** `tender-workspace.mjs` (POST)، `tender-register.mjs` (`addManual`, `link`, فحص الانتقالات)، هجرة 014 REVIEW_ONLY، `validation.mjs` (حقل `tender_id` للأوامر)، `factory_agent.py` (يرجّع `tender_id` بالنتيجة).
+- **الملفات:** `tender-workspace.mjs` (POST)، `tender-register.mjs` (`addManual`, `link`, فحص الانتقالات)، هجرة 015 REVIEW_ONLY، `validation.mjs` (حقل `tender_id` للأوامر)، `factory_agent.py` (يرجّع `tender_id` بالنتيجة).
 - **الاختبارات:** كل فعل: بدون صلاحية 403؛ بدون قرار ← `built` مرفوض؛ `send_blocked` ← `submitted` مرفوض؛ ≥20% ← مرفوض ويه رسالة ماكو بيها «وزّع»؛ ربط نفس المرجع لمناقصتين ← 409؛ انتقال لورا بعد `submitted` ← 409.
-- **المخاطر:** تغيير `outcome()` يكسر استعمال حارث الحالي (لازم وضع «تجاوز» لحارث بس ويتسجل بالأحداث)؛ هجرة 014 تحتاج موافقة؛ أوامر المصنع الجديدة تحتاج المصنع يتحدث من `main`.
+- **المخاطر:** تغيير `outcome()` يكسر استعمال حارث الحالي (لازم وضع «تجاوز» لحارث بس ويتسجل بالأحداث)؛ هجرة 015 تحتاج موافقة؛ أوامر المصنع الجديدة تحتاج المصنع يتحدث من `main`.
 
 ## 7) أسئلة لحارث (قصيرة)
 1. الدعوات اللي مو من المنصة (LMD، إيميل): نسجلها بالسجل برقم `m-تاريخ-…` حتى تصير إلها صفحة؟
