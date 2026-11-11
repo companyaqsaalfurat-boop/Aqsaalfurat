@@ -14,7 +14,10 @@ async function load(){
  const data=await req('/api/aqsa/v1/owner/tender-register');
  for(const id of ['tenders','expiries'])$(id).replaceChildren();
  for(const t of data.tenders??[]){
-  const tr=document.createElement('tr');cells(tr,[t.tender_id,t.title,t.stage,t.closing_date,t.winner]);$('tenders').append(tr);
+  const tr=document.createElement('tr');cells(tr,[t.tender_id,t.title,t.stage,t.closing_date,t.winner]);
+  // رابط لصفحة «مشروع مناقصة» (تشتغل بس إذا SUHAIL_TENDER_WORKSPACE مفعّل؛ غير هيك تعرض «غير متاح»).
+  const link=document.createElement('a');link.href='/suhail-app/tender.html?id='+encodeURIComponent(t.tender_id);link.textContent=String(t.tender_id);
+  tr.firstChild.replaceChildren(link);$('tenders').append(tr);
  }
  for(const e of data.expiries??[]){
   const tr=document.createElement('tr');cells(tr,[e.ref,e.kind,e.amount_iqd,e.expiry_date]);$('expiries').append(tr);

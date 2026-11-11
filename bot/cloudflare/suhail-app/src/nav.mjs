@@ -8,7 +8,7 @@ export const MAIN=[
  {id:'more',label:'المزيد',icon:'more'}
 ];
 // أي صفحة داخلية تتبع أي قائمة رئيسية
-export const PAGE_VIEW={'study.html':'tenders','pricing.html':'tenders','register.html':'tenders','tenders.html':'tenders',
+export const PAGE_VIEW={'study.html':'tenders','pricing.html':'tenders','register.html':'tenders','tender.html':'tenders','tenders.html':'tenders',
  'archive.html':'files','files.html':'files','edit.html':'files','finish.html':'files',
  'ai-providers.html':'more','health.html':'more','costs.html':'more','devices.html':'more'};
 const NS='http://www.w3.org/2000/svg';
