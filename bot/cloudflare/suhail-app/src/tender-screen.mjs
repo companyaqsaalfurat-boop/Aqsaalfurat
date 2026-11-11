@@ -1,10 +1,10 @@
 // شاشة المناقصات، منقولة من young-mode-6822. الفرق: البيانات من خادم سُهيل وبجلسته.
-import {SCREEN_GOVS,toScreenItem,screenStart} from "./tender-screen-core.mjs";
+import {SCREEN_GOVS,toScreenItem,screenStart,batchStateText,batchReplyText} from "./tender-screen-core.mjs";
 
 const $ = function(id){ return document.getElementById(id); };
 var GOVS = SCREEN_GOVS;
 var START = screenStart(location.search);
-var S = { items:[], gov:START.gov, q:"", at:0, auto:true };
+var S = { items:[], gov:START.gov, q:"", at:0, auto:true, batch:null, cur:null, csrf:"" };
 
 function store(k,v){ try{ if(v===undefined) return localStorage.getItem(k)||""; if(v) localStorage.setItem(k,v); else localStorage.removeItem(k); }catch(e){ return ""; } }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
@@ -49,7 +49,26 @@ async function fetchTenders(){
   }
   return items;
 }
+// «ادرسها الليلة»: الخادم هو اللي يقرر. أي رد غير 200 (مطفية، ما عندك صلاحية، الجدول ناقص) = الزر ما يبين.
+function loadBatch(){
+  return fetch("/api/aqsa/v1/session", { credentials:"same-origin", cache:"no-store" })
+    .then(function(r){ return r.ok ? r.json() : {}; }).then(function(ses){ S.csrf = ses.csrf_token || ""; })
+    .then(function(){ return fetch("/api/aqsa/v1/suhail/batch/queue", { credentials:"same-origin", cache:"no-store" })
+    .then(function(r){ return r.ok ? r.json() : null; }); })
+    .then(function(d){ S.batch = d && d.enabled === true && d.items ? d.items : null; })
+    .catch(function(){ S.batch = null; });
+}
+function showBatch(t){
+  var box = $("p-batch"); if (!box) return;
+  S.cur = t ? t.id : null;
+  box.hidden = !(t && S.batch);
+  if (box.hidden) return;
+  var e = S.batch[t.id];
+  $("p-bstate").textContent = batchStateText(e);
+  $("p-night").disabled = !!e && e.state !== "failed";
+}
 function load(){
+  loadBatch().then(function(){ if (!$("pop").hidden) { var c = S.items.filter(function(x){ return x.id === S.cur; })[0]; if (c) showBatch(c); } });
   $("at").textContent = "دا يحدّث…";
   fetchTenders().then(function(raw){
     S.items = raw.map(toScreenItem).filter(function(t){
@@ -154,8 +173,20 @@ function open(i){
   $("p-link").href = "https://itp.iq/BUSINESS/tenders/" + t.id;
   $("p-pdf").href = t.pdf || "";
   $("p-pdf").hidden = !/^https:\/\//.test(t.pdf || "");
+  showBatch(t);
   $("pop").hidden = false; popOpen = true;
 }
+$("p-night").addEventListener("click", function(){
+  var id = S.cur; if (!id) return;
+  var btn = this; btn.disabled = true;
+  fetch("/api/aqsa/v1/suhail/batch/queue", { method:"POST", credentials:"same-origin", cache:"no-store",
+    headers:{ "content-type":"application/json", "x-aqsa-csrf": S.csrf }, body: JSON.stringify({ tender_id:id }) })
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return r.ok ? d : { error:d.error || "FAILED" }; }); })
+    .then(function(d){
+      $("p-bstate").textContent = batchReplyText(d);
+      return loadBatch().then(function(){ if (S.cur === id && S.batch && S.batch[id]) { $("p-bstate").textContent = batchReplyText(d) + " — " + batchStateText(S.batch[id]); btn.disabled = true; } else btn.disabled = false; });
+    }).catch(function(){ $("p-bstate").textContent = batchReplyText(null); btn.disabled = false; });
+});
 el.addEventListener("click", function(e){ var r = e.target.closest("[data-i]"); if (r) open(+r.dataset.i); });
 el.addEventListener("keydown", function(e){ var r = e.target.closest("[data-i]"); if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(+r.dataset.i); } });
 // سدّ التفاصيل = القائمة ترجع تمشي مباشرة (بدون أي انتظار)
