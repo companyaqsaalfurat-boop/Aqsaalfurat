@@ -1,6 +1,7 @@
 // أرشيف الدرايف داخل سُهيل: يقرا من باب الدرايف (Apps Script بحساب الشركة)، فالمستخدم ما يحتاج OAuth.
 // الطباعة أمر printpath موقّع للابتوب المكتب، لأن نفس الأرشيف مزامن عنده.
 import {json} from './session.mjs';
+import {canSession} from './policy.mjs';
 
 export const ARCHIVE_ROOT='G:\\My Drive\\أرشيف شركة أقصى الفرات';
 const PRINTABLE=/\.(pdf|docx?|xlsx?|txt|jpe?g|png)$/i;
@@ -19,10 +20,10 @@ export function archivePath(folders,folderId,root=ARCHIVE_ROOT){
  return [root,...names].join('\\');
 }
 
-export function createArchiveApi({verifySession,drive,queuePrint,readJob,root=ARCHIVE_ROOT}){
- const owner=async(request,mutation=false)=>{
+export function createArchiveApi({verifySession,drive,queuePrint,readJob,root=ARCHIVE_ROOT,policyEnv={}}){
+ const owner=async(request,mutation=false,caps=['op.archive'])=>{
   const who=await verifySession(request,{mutation});
-  if(who?.role!=='owner')return null;
+  if(!caps.every(c=>canSession(who,c,policyEnv)))return null;
   return who;
  };
  const rootFolder=folders=>folders.find(f=>!f.parent);
@@ -104,7 +105,7 @@ export function createArchiveApi({verifySession,drive,queuePrint,readJob,root=AR
   const known={list:'GET',search:'GET',file:'GET','drive-search':'GET','drive-file':'GET',print:'POST','print-status':'GET'}[path];
   if(!known)return json({error:'NOT_FOUND'},404);
   if(request.method!==known)return json({error:'METHOD_NOT_ALLOWED'},405);
-  if(!await owner(request,post))return json({error:'NOT_AUTHORIZED'},403);
+  if(!await owner(request,post,path==='print'?['op.archive','op.print']:['op.archive']))return json({error:'NOT_AUTHORIZED'},403);
   try{
    if(path==='list')return await list(url);
    // طريق الدرايف الوحيد لصفحة الملفات: نفس الباب ونفس فحص الجلسة (بدون OAuth بالمتصفح).

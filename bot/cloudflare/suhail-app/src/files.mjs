@@ -16,7 +16,7 @@ async function sessionCheck(){
   const data=await response.json();
   if(!['owner','director'].includes(data?.role)||!data?.company_id)throw Error('SESSION_REQUIRED');
   authenticated=true;csrf=data.csrf_token||'';state.textContent=data.role==='owner'?'✓ جلسة الشركة موثقة. تگدر ترفع وتطبع بدون رمز.':'✓ جلسة الشركة موثقة. إرسال الملفات يحتاج رمز المكتب.';
-  ownerSession=data.role==='owner';
+  ownerSession=data.role==='owner'; // مو صلاحية: يعني «بدون رمز المكتب» حسب قاعدة الخادم القديمة، فيبقى حسب الدور
  }catch{
   authenticated=false;state.replaceChildren();
   const message=document.createElement('span');message.textContent='يلزم تسجيل الدخول لسُهيل قبل إرسال ملفات الشركة. ';

@@ -1,5 +1,6 @@
 import {ApiError,safeError,id,isRecord,strictKeys,validateResult,LAPTOP_BLOB_MAX,fileOps} from './validation.mjs';
 import {requireUser} from './policy.mjs';
+import {requireCapability} from '../aqsa-integration/policy.mjs';
 import {deviceMessage,hmacVerify} from './crypto.mjs';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
 async function readBytes(req,max){
@@ -28,7 +29,7 @@ async function readBody(req,max=32768){
  if(!isRecord(data))throw new ApiError('BAD_JSON');
  return {raw,data};
 }
-export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null,blobs=null,outgoing=null,outgoingCompanyId=null,factoryDeviceIds=[],allowCancellation=false}){
+export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={},enabledOperations=['mock_noop'],now=()=>Math.floor(Date.now()/1000),verifyDraftStart=null,blobs=null,outgoing=null,outgoingCompanyId=null,factoryDeviceIds=[],allowCancellation=false,policyEnv={}}){
  if(!executor||!store)throw new Error('DEPENDENCIES_REQUIRED');
  async function human(req,mutation=false){
    if(typeof verifyHumanRequest!=='function')throw new ApiError('AUTH_NOT_CONFIGURED',503);
@@ -77,7 +78,7 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
      if(path==='/api/aqsa/v1/owner/ai-usage'&&request.method==='GET'){
        // No conversation text or model outputs in this owner-only accounting summary.
        const identity=await human(request);
-       if(identity.role!=='owner')throw new ApiError('NOT_AUTHORIZED',403);
+       requireCapability(identity,'admin.ai.budget',policyEnv);
        const month=url.searchParams.get('month')??new Date(now()*1000).toISOString().slice(0,7);
        if(!/^(?:20[2-9][0-9])-(?:0[1-9]|1[0-2])$/.test(month))throw new ApiError('INVALID_MONTH',400);
        const report=await store.monthTotal(month);
@@ -86,7 +87,7 @@ export function createRoutes({executor,store,verifyHumanRequest,deviceSecrets={}
      if(path==='/api/aqsa/v1/review'&&request.method==='GET'){
        // Owner-only list of uncertain side effects and stuck requests, for manual reconciliation. Never auto-retried.
        const identity=await human(request);
-       if(identity.role!=='owner')throw new ApiError('NOT_AUTHORIZED',403);
+       requireCapability(identity,'admin.health',policyEnv);
        await store.sweepLeases(now());
        return json(await store.reviewItems(now()));
      }

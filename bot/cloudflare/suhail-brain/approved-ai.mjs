@@ -9,6 +9,7 @@ import {createBudgetedReasoner} from './reasoning.mjs';
 import {createVendorClassifier,createVendorReasoner,consensus} from './multi-provider.mjs';
 import {createBudgetedClassifier} from '../aqsa-executor/budgeted-ai.mjs';
 import {createWordingAdapter} from './wording.mjs';
+import {can} from '../aqsa-integration/policy.mjs';
 
 const MODEL=/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const safeNumber=n=>Number.isSafeInteger(n)&&n>=0;
@@ -86,7 +87,7 @@ export function createApprovedSuhailAI({env={},store,fetchImpl,onUsage}={}){
     if(name==='all'||!VENDORS.includes(name)||!lanes[name])throw Error('AI_PROVIDER_NOT_APPROVED');
     return Object.freeze({enabled:true,name,model:lanes[name].model,classify:lanes[name].classify});
    }
-   if(role!=='owner'||env.SUHAIL_AI_COMPARE_ENABLED!=='1'||name!=='all'||
+   if(!can({verified:true,role},'admin.ai.compare',env)||env.SUHAIL_AI_COMPARE_ENABLED!=='1'||name!=='all'||
      VENDORS.some(v=>!lanes[v]))throw Error('AI_COMPARE_NOT_ALLOWED');
    // Sequential: reserve each provider against the same shared monthly ledger.
    const compare=async args=>{

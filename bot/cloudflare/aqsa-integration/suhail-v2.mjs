@@ -13,20 +13,21 @@ import {createMemoryApi} from '../suhail-memory/api.mjs';
 import {createKnowledgeApi} from '../suhail-memory/knowledge-api.mjs';
 import {createR20Api} from '../suhail-r20/api.mjs';
 import {DOCUMENT_LANE_LIMITS,recordRulesRun} from '../suhail-brain/document-lane.mjs';
+import {canSession} from './policy.mjs';
 
 const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'private, no-store',
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null,policyEnv={}}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
   ...(knowledgeStore?{readCompanyKnowledge:({companyId,userId,role,query})=>knowledgeStore.search({companyId,userId,role,verified:true},query)}:{}),
   // Fail closed: sensitive package creation isn't enabled until dispatch-time gating
   // has been proven; no user or AI can force this.
-  canRevalidateOnDispatch:false,
+  canRevalidateOnDispatch:false,policyEnv,
   ...(now?{now}:{})
  }):null;
  const brain=enabledBrain?createSuhailBrain({
@@ -35,7 +36,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
   }):null;
   const memoryApi=memoryStore?createMemoryApi({store:memoryStore,verifySession}):null;
  const knowledgeApi=knowledgeStore?createKnowledgeApi({knowledge:knowledgeStore,verifySession}):null;
- const procedureApi=procedureStore?createR20Api({procedures:procedureStore,verifySession}):null;
+ const procedureApi=procedureStore?createR20Api({procedures:procedureStore,verifySession,policyEnv}):null;
  const inbox=enabledNotifications&&notificationEngine?
   createSuhailNotificationApi({engine:notificationEngine,verifySession}):null;
  return {bridgeToExistingUi:enabledBrain&&bridgeToExistingUi,async fetch(request){
@@ -44,7 +45,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
    if(request.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
    try{
     const who=await verifySession(request,{mutation:false});
-    if(who?.role!=='owner')return json({error:'NOT_AUTHORIZED'},403);
+    if(!canSession(who,'admin.health',policyEnv))return json({error:'NOT_AUTHORIZED'},403);
     return healthProvider?json(await healthProvider()):json({error:'HEALTH_UNAVAILABLE'},503);
    }catch{return json({error:'HEALTH_UNAVAILABLE'},503);}
   }
@@ -54,7 +55,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
    if(request.method!==(mutation?'POST':'GET'))return json({error:'METHOD_NOT_ALLOWED'},405);
    try{
     const who=await verifySession(request,{mutation});
-    if(who?.role!=='owner'||!who.companyId)return json({error:'NOT_AUTHORIZED'},403);
+    if(!canSession(who,'op.register',policyEnv)||!who.companyId)return json({error:'NOT_AUTHORIZED'},403);
     if(!mutation)return json(await registerProvider.summary(who.companyId));
     if(request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()!=='application/json')
      return json({error:'JSON_REQUIRED'},415);
@@ -80,7 +81,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
     const list=Array.isArray(aiCapabilities?.available)?aiCapabilities.available:[];
     return json({enabled:enabledBrain&&list.length>0,available:list,
      default:aiCapabilities?.default??null,
-     compare_enabled:who.role==='owner'&&aiCapabilities?.compareEnabled===true,
+     compare_enabled:canSession(who,'admin.ai.compare',policyEnv)&&aiCapabilities?.compareEnabled===true,
      wording_enabled:enabledBrain&&wording?.enabled===true,
      wording_available:wording?.available??[],wording_default:wording?.name??null,
      note:'Model choice only controls approved paid read-only interpretation. Deterministic tasks use no model.'});
@@ -108,7 +109,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
    if(request.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
    try{
     const who=await verifySession(request,{mutation:false});
-    if(who?.role!=='owner')return json({error:'OWNER_ONLY'},403);
+    if(!canSession(who,'admin.ai.budget',policyEnv))return json({error:'OWNER_ONLY'},403);
     if(typeof store.tenderCostReport!=='function')return json({error:'COST_LEDGER_UNAVAILABLE'},503);
     const seconds=typeof now==='function'?now():Math.floor(Date.now()/1000);
     const month=new URL(request.url).searchParams.get('month')??new Date(seconds*1000).toISOString().slice(0,7);
@@ -121,7 +122,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
    if(request.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);
    try{
     const who=await verifySession(request,{mutation:true});
-    if(who?.role!=='owner')throw new ApiError('OWNER_ONLY',403);
+    if(!canSession(who,'op.tenders.study',policyEnv))throw new ApiError('OWNER_ONLY',403);
     if(request.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json')throw new ApiError('JSON_REQUIRED',415);
     const raw=await request.text();if(raw.length>2048)throw new ApiError('PAYLOAD_TOO_LARGE',413);
     let b;try{b=JSON.parse(raw);}catch{throw new ApiError('BAD_JSON',400);}
@@ -137,7 +138,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
    if(request.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);
    try{
     const who=await verifySession(request,{mutation:true});
-    if(who?.role!=='owner')throw new ApiError('OWNER_ONLY',403);
+    if(!canSession(who,'op.tenders.study',policyEnv))throw new ApiError('OWNER_ONLY',403);
     if(!documentLane?.enabled)throw new ApiError('SUHAIL_DOCUMENT_LANE_DISABLED',503);
     if(request.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json')throw new ApiError('JSON_REQUIRED',415);
     const max=Math.ceil(DOCUMENT_LANE_LIMITS.maxPdfBytes*4/3)+8192;
@@ -184,7 +185,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
    if(request.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
    try{
     const who=await verifySession(request,{mutation:false});
-    if(who?.role!=='owner')return json({error:'OWNER_ONLY'},403);
+    if(!canSession(who,'admin.ai.budget',policyEnv))return json({error:'OWNER_ONLY'},403);
     if(typeof store.monthTotal!=='function')return json({error:'BUDGET_STORE_UNAVAILABLE'},503);
     const seconds=typeof now==='function'?now():Math.floor(Date.now()/1000);
     if(!Number.isFinite(seconds))return json({error:'CLOCK_UNAVAILABLE'},503);

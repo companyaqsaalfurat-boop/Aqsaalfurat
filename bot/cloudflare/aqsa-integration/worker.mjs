@@ -290,6 +290,8 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
  };
  const currentFp=async role=>{const pin=role==='owner'?env.OFFICE_PIN:env.MANAGER_PIN;return pin?pinFp(role,pin):null;};
  const db=env.AQSA_LIVE_DB,kv=env.OFFICE_KV,now=()=>Math.floor(Date.now()/1000);
+ // جدول الصلاحيات الموحّد (policy.mjs): نفس القيم لكل المصانع. العلمان مطفيان = السلوك القديم حرفياً.
+ const policyEnv=Object.freeze({SUHAIL_RBAC_V2:env.SUHAIL_RBAC_V2,AQSA_STEP_UP_ENABLED:env.AQSA_STEP_UP_ENABLED});
  // Emergency suspension of package authorization during a management decision incident.
  const verify=ids=>env.AQSA_DECISIONS_FROZEN==='1'
   ?Promise.resolve({authorized:false,reason:'management_decisions_frozen',...ids})
@@ -334,12 +336,12 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
       return null; // Keep all existing AQSA LIVE routes available; R19 remains disabled.
     const devices={[reviewId]:{role:'review',secret:reviewSecret,companyId:env.AQSA_COMPANY_ID},[printerId]:{role:'printer',secret:printerSecret,companyId:env.AQSA_COMPANY_ID}};
     return createR19Routes({store:new R19D1Store(db),auth:auth.verify,bucket:env.SUHAIL_R19_BUCKET,devices,
-      reviewWorkflow:env.SUHAIL_REMOTE_REVIEW_PILOT==='1'?new ReviewWorkflow({store:new ReviewStore(db),bucket:env.SUHAIL_R19_BUCKET,now,devices}):null,now});
+      reviewWorkflow:env.SUHAIL_REMOTE_REVIEW_PILOT==='1'?new ReviewWorkflow({store:new ReviewStore(db),bucket:env.SUHAIL_R19_BUCKET,now,devices}):null,policyEnv,now});
    }:null;
  const service=createLiveService({r19Factory,r2CancelPilot:env.SUHAIL_R2_CANCEL_PILOT==='1',store,businessPorts:{...cachedTenderPorts(kv,reference),
    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
   // «تذكر هذا الجهاز» and the v2 permission table are both OFF until the owner sets their flags (and migration 008 for devices).
-  trustedDevices:trustedDeviceConfig(env),policyEnv:{SUHAIL_RBAC_V2:env.SUHAIL_RBAC_V2,AQSA_STEP_UP_ENABLED:env.AQSA_STEP_UP_ENABLED},
+  trustedDevices:trustedDeviceConfig(env),policyEnv,
   stepUp:env.AQSA_STEP_UP_ENABLED==='1',
   secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:allDevices(env),deviceRoles:deviceRoles(env),enabledOperations:deviceOps(env),onJobTransition,
   outgoing:env.AQSA_OUTGOING_COUNTER_ENABLED==='1'?createOutgoing(db):null,outgoingCompanyId:env.AQSA_COMPANY_ID,
@@ -396,14 +398,14 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
   }},
   archiveFactory:env.SUHAIL_ARCHIVE_ENABLED==='1'?({auth})=>createArchiveApi({verifySession:auth.verify,drive:driveGate(env),
    queuePrint:({path,name})=>queueLaptopCommand(env,{op:'printpath',args:{path},source:'site',title:'طباعة: '+name}),
-   readJob:job=>laptopJobView(env,job)}):null,
-  pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,
+   readJob:job=>laptopJobView(env,job),policyEnv}):null,
+  pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,policyEnv,
    searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null,
    webPriceFinder:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?createWebPriceFinder({apiKey:env.ANTHROPIC_API_KEY,store}):null}),
   addonFactory:({auth,store,businessPorts})=>{
    const paid=env.SUHAIL_BRAIN_V2_ENABLED==='1'?createApprovedSuhailAI({env,store}):{provider:null,reasoner:null};
    return createSuhailV2Routes({
-   verifySession:auth.verify,store,businessPorts,
+   verifySession:auth.verify,store,businessPorts,policyEnv,
     healthProvider:()=>healthSnapshot({env,db,kv}),
     registerProvider:env.TENDER_REGISTER_ENABLED==='1'?createTenderRegister(db):null,
    enabledBrain:env.SUHAIL_BRAIN_V2_ENABLED==='1',provider:paid.provider,reasoner:paid.reasoner,
@@ -413,8 +415,8 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    resultCache:aiResultCache(env),
    aiCapabilities:{available:paid.provider?.available??[],default:paid.provider?.name??null,compareEnabled:paid.provider?.compareEnabled===true},
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
-   knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db):null,
-   procedureStore:env.SUHAIL_R20_PROCEDURES_PILOT==='1'?createApprovedProcedures(db):null,
+   knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db,{policyEnv}):null,
+   procedureStore:env.SUHAIL_R20_PROCEDURES_PILOT==='1'?createApprovedProcedures(db,{policyEnv}):null,
    bridgeToExistingUi:env.SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED==='1',
    voiceApi:createVoiceApi({env,kv,verifySession:auth.verify}),
    enabledNotifications:env.SUHAIL_NOTIFICATIONS_V2_ENABLED==='1',

@@ -21,8 +21,8 @@ import {readFileSync} from 'node:fs';
 import {runBusinessTool,createMemoryPorts} from '../bot/aqsa-core/src/index.mjs';
 import {can,CAPABILITIES} from '../bot/cloudflare/aqsa-integration/policy.mjs';
 
-// false = النسخة الأولى (تثبيت السلوك الحالي)؛ تصير true بعد ما تنقل الفحوص لـ policy.mjs.
-const V2_WIRED=false;
+// النسخة الأولى (commit «مصفوفة الصلاحيات الحالية») كانت false لتثبيت السلوك قبل النقل؛ بعد النقل true.
+const V2_WIRED=true;
 
 const COMPANY='company-a';
 const who=role=>({verified:true,userId:role==='owner'?'harith':'hussein',role,companyId:COMPANY,csrfVerified:true});
@@ -198,6 +198,7 @@ test('أي دور مجهول أو غير موثّق = رفض بكل المواق
   if(c.name.startsWith('registry')||c.name.startsWith('approved-ai')||c.name.startsWith('r20 procedures')||c.name.startsWith('knowledge'))continue; // بوابات تتحقق بنفسها من verified قبل الدور
   for(const [mode,penv] of MODES)
    if(mode==='legacy'||V2_WIRED)for(const s of strangers){
+    if(['r20 api','archive','suhail-v2','r19'].some(n=>c.name.startsWith(n))&&s.verified===false)continue; // هذي المسارات تثق بـ verifySession (يرمي إذا الجلسة مو صالحة) مثل قبل؛ r20/api.mjs يثبّت verified:true بنفسه
     let got;try{got=await c.probe(s,penv);}catch{got=false;}
     assert.equal(got,false,`${c.name} accepted ${JSON.stringify({role:s.role,verified:s.verified})}`);
    }
