@@ -100,23 +100,71 @@ function Report($text, $chat = '', $print = '') {
   try { Post-Json '/office/done' @{ text = $text; chat = "$chat"; print = "$print" } | Out-Null } catch { Log "report failed: $_" }
 }
 
+# PRINT-STATES: صورة طابور الطابعة الافتراضية قبل الطباعة (معرّفات المهام). $null إذا ما نكدر نقراه.
+function Print-QueueSnapshot {
+  try {
+    if (-not (Get-Command Get-PrintJob -ErrorAction SilentlyContinue)) { return $null }
+    $w = Get-CimInstance Win32_Printer -Filter 'Default=True' -ErrorAction Stop | Select-Object -First 1
+    if (-not $w) { return $null }
+    return @{ printer = $w.Name; ids = @(Get-PrintJob -PrinterName $w.Name -ErrorAction Stop | ForEach-Object { $_.Id }) }
+  } catch { return $null }
+}
+
+# بعد الطباعة: يراقب كل ثانيتين لحد 90 ثانية. مهمة جديدة بانت واختفت = spooler_done، بيها خطأ = printer_error،
+# غيرها (ما بانت، أو أي فشل بالمراقبة) = sent_to_printer مثل قبل. المراقبة ما ترمي خطأ ولا تمس الطابور.
+function Print-Watch($snap) {
+  $res = @{ state = 'sent_to_printer'; detail = '' }
+  if (-not $snap) { return $res }
+  try {
+    $seen = @()
+    $end = (Get-Date).AddSeconds(90)
+    while ((Get-Date) -lt $end) {
+      $jobs = @(Get-PrintJob -PrinterName $snap.printer -ErrorAction Stop)
+      $new = @($jobs | Where-Object { $snap.ids -notcontains $_.Id })
+      foreach ($j in $new) { if ($seen -notcontains $j.Id) { $seen += $j.Id } }
+      $st = "$(($new | ForEach-Object { $_.JobStatus }) -join ',')"
+      if ($st -match 'Error|PaperOut|Offline|PaperJam|UserIntervention') {
+        $why = $(if ($st -match 'PaperOut') { 'الورق خلصان' } elseif ($st -match 'PaperJam') { 'الورق عالق' }
+          elseif ($st -match 'Offline') { 'الطابعة مطفية أو مفصولة' } elseif ($st -match 'UserIntervention') { 'الطابعة تحتاج تدخل' } else { 'خطأ بالطابعة' })
+        return @{ state = 'printer_error'; detail = "$why، الورقة بطابور ويندوز" }
+      }
+      $left = @($jobs | Where-Object { $seen -contains $_.Id -and "$($_.JobStatus)" -notmatch 'Printed' })
+      if ($seen.Count -and -not $left.Count) { return @{ state = 'spooler_done'; detail = '' } }
+      Start-Sleep -Seconds 2
+    }
+  } catch { }
+  return $res
+}
+
+# نص الحالة بتقارير البوت (انرسل للطابعة يبقى الأصل)
+function Print-Say($ps) {
+  if ($ps -and $ps.state -eq 'spooler_done') { return "`n✓ ويندوز أكّد خروج المهمة من الطابور" }
+  if ($ps -and $ps.state -eq 'printer_error') { return "`n⚠️ ما انطبع: $($ps.detail)" }
+  return ''
+}
+
+# يرجّع @{ state; detail } (PRINT_STATES بالوسيط). أخطاء الملف نفسه ترمي مثل قبل.
 function Print-File($path) {
   $ext = [IO.Path]::GetExtension($path).ToLower()
   if ($docExt -notcontains $ext) { throw "نوع الملف ما ينطبع: $ext" }
   $sumatra = @("$env:LOCALAPPDATA\SumatraPDF\SumatraPDF.exe", "$env:ProgramFiles\SumatraPDF\SumatraPDF.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
   if ($ext -eq '.pdf' -and $sumatra) {
+    $snap = Print-QueueSnapshot
     $p = Start-Process $sumatra -ArgumentList '-print-to-default', '-silent', "`"$path`"" -PassThru
   } elseif ($ext -eq '.pdf') {
     # بدون SumatraPDF طباعة الـ PDF ما تشتغل بصمت (المتصفح يفتحه وما يطبع)، فنگول بوضوح بدل «انطبع» كذب
     throw 'SumatraPDF مو منصّب، فالـ PDF ما ينطبع. من جلسة Claude: bridge.py pc install sumatra (توافق عليه بالتلغرام)'
   } elseif ($ext -eq '.txt') {
+    $snap = Print-QueueSnapshot
     $p = Start-Process notepad.exe -ArgumentList '/p', "`"$path`"" -PassThru
   } else {
     # Word وPDF والصور تنطبع بالبرنامج المنصّب إلها
+    $snap = Print-QueueSnapshot
     $p = Start-Process -FilePath $path -Verb Print -PassThru
   }
   if ($p) { $p | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue }
+  return (Print-Watch $snap)
 }
 
 # الطابعة مطفية أو مفصولة؟ الورقة تبقى بطابور الويندوز وتطلع وحدها أول ما تشتغل الطابعة.
@@ -138,7 +186,7 @@ function Print-TestPage {
   $f = Join-Path $env:TEMP 'aqsa-test-page.txt'
   $text = "شركة أقصى الفرات للمقاولات العامة`r`nصفحة تجربة من المكتب الافتراضي`r`n" + (Get-Date -Format 'yyyy-MM-dd HH:mm')
   [IO.File]::WriteAllText($f, $text, (New-Object Text.UTF8Encoding $true))
-  Print-File $f
+  return (Print-File $f)
 }
 
 function Show-Message($text) {
@@ -198,9 +246,10 @@ function Print-BotFile($c) {
   $unique = [guid]::NewGuid().ToString('N')
   $tmp = Fetch-File $c
   try {
-    Print-File $tmp
+    $ps = Print-File $tmp
     Move-Item -LiteralPath $tmp -Destination (Join-Path $doneDir ($stamp + $unique + '-' + $name)) -ErrorAction Stop
-    Report ("🖨️ أُرسل أمر طباعة للبرنامج: $name (تحقق من طابور Windows وخروج الورق)" + (Printer-Note)) $c.chat
+    Report ("🖨️ أُرسل أمر طباعة للبرنامج: $name (تحقق من طابور Windows وخروج الورق)" + (Print-Say $ps) + (Printer-Note)) $c.chat
+    return @{ print_state = $ps.state; print_detail = $ps.detail }
   } catch {
     Log "print failed $name : $_"
     Move-Item -LiteralPath $tmp -Destination (Join-Path $failDir ($stamp + $unique + '-' + $name)) -ErrorAction SilentlyContinue
@@ -420,7 +469,7 @@ function Pc-Op($c) {
       $app = Office-ToPdf $src $dst
       return @{ path = $dst; backup = $old; app = $app }
     }
-    'print' { $p = Allowed-Path $a.path; Print-File $p; return @{ printed = $p; print_state = 'sent_to_printer' } }
+    'print' { $p = Allowed-Path $a.path; $ps = Print-File $p; return @{ printed = $p; print_state = $ps.state; print_detail = $ps.detail } }
     'tender' {
       if ($a.b64) {
         $job = Join-Path $env:TEMP ('aqsa-job-' + $c.id + '.xlsx')
@@ -719,8 +768,9 @@ function Run-Command($c) {
     'inboxfile' { Save-ReviewInboxFile $c }
     'printpath' {
       $p = Allowed-Path $c.path
-      Print-File $p
-      Report ('🖨️ انرسل للطابعة: ' + (Split-Path $p -Leaf) + ' (تأكد من خروج الورق)' + (Printer-Note)) $to
+      $ps = Print-File $p
+      Report ('🖨️ انرسل للطابعة: ' + (Split-Path $p -Leaf) + ' (تأكد من خروج الورق)' + (Print-Say $ps) + (Printer-Note)) $to
+      return @{ print_state = $ps.state; print_detail = $ps.detail }
     }
     'tender' {
       $tmp = Fetch-File $c
@@ -738,7 +788,7 @@ function Run-Command($c) {
       else { Report ("⏰ تنتهي قريباً:`n" + (($list | ForEach-Object { "• $($_.name) ($($_.company)): $($_.expiry) — باقي $($_.days) يوم" }) -join "`n")) $to }
     }
     'status'   { Report (Status-Text) $to }
-    'print'    { Print-TestPage; Report ('🖨️ انرسلت صفحة التجربة للطابعة (تأكد من خروج الورقة)' + (Printer-Note)) $to }
+    'print'    { $ps = Print-TestPage; Report ('🖨️ انرسلت صفحة التجربة للطابعة (تأكد من خروج الورقة)' + (Print-Say $ps) + (Printer-Note)) $to; return @{ print_state = $ps.state; print_detail = $ps.detail } }
     'shutdown' { Report '⏻ اللابتوب ينطفي بعد دقيقة' $to; shutdown.exe /s /t 60 /c 'أمر من مكتب أقصى الفرات' }
     'restart'  { Report '🔄 اللابتوب يعيد التشغيل بعد دقيقة' $to; shutdown.exe /r /t 60 /c 'أمر من مكتب أقصى الفرات' }
     'lock'     { rundll32.exe user32.dll,LockWorkStation; Report '🔒 انقفلت الشاشة' $to }
@@ -809,10 +859,10 @@ function Watch-PrintFolder {
       $file = $_
       $name = $file.Name
       try {
-        Print-File $file.FullName
+        $ps = Print-File $file.FullName
         # ما نحذف شي: الملف المطبوع ينتقل لمجلد «انطبع»
         Move-Item -LiteralPath $file.FullName -Destination (Join-Path $doneDir ((Get-Date -Format 'yyyyMMdd-HHmm-') + $name)) -Force
-        Report ("🖨️ انرسل للطابعة: $name (تأكد من خروج الورق)" + (Printer-Note))
+        Report ("🖨️ انرسل للطابعة: $name (تأكد من خروج الورق)" + (Print-Say $ps) + (Printer-Note))
       } catch {
         Log "print failed $name : $_"
         # ينتقل لمجلد «ما انطبع» حتى ما يعيد المحاولة كل 5 ثواني
@@ -1195,7 +1245,11 @@ function Live-Laptop($p, $ctx) {
         return @{ op = $op; data = $execution }
       }
       if ($op -eq 'printfile' -or $op -eq 'voice') { $tmp = $null }   # Run-Command نقله لمجلد «انطبع» أو «انشغل»
-      return @{ op = $op; data = @{ done = $true } }
+      $d = @{ done = $true }
+      # أزرار الطباعة: حالة الطابعة (PRINT_STATES) من Print-File، إذا رجعت
+      $ps = @($execution) | Where-Object { $_ -is [hashtable] -and $_.ContainsKey('print_state') } | Select-Object -Last 1
+      if ($ps -and $ps.print_state) { $d.print_state = "$($ps.print_state)"; if ($ps.print_detail) { $d.print_detail = Live-Text $ps.print_detail 120 } }
+      return @{ op = $op; data = $d }
     }
     $data = Pc-Op @{ id = 'l' + ($ctx.job_id -replace '[^0-9a-f]', '').Substring(0, 12); op = $op; args = $a }
     if ($null -eq $data) { $data = @{} }
@@ -1297,7 +1351,7 @@ while ($true) {
       try { Confirm-Update } catch { Log "confirm update: $_" }
     }
     foreach ($c in $r.cmds) {
-      try { Run-Command $c } catch { Log "cmd failed $($c.cmd): $_"; Report "⚠️ ما تنفّذ: $($c.cmd) $($c.name) — $_" $c.chat }
+      try { $null = Run-Command $c } catch { Log "cmd failed $($c.cmd): $_"; Report "⚠️ ما تنفّذ: $($c.cmd) $($c.name) — $_" $c.chat }
     }
   } catch { Log "poll: $_" } }
   # بعد تحديث: نطلع، والـ launcher يشغّل النسخة الجديدة

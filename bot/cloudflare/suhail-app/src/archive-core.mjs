@@ -52,3 +52,25 @@ export async function zipEntry(bytes,wanted){
  }
  throw new Error('ENTRY_MISSING');
 }
+
+// PRINT-STATES: نص صادق لكل حالة طباعة. «انطبع» بس إذا ويندوز أكّد خروج المهمة من الطابور (spooler_done).
+// نفس قائمة PRINT_STATES بـ aqsa-executor/validation.mjs (اختبار يفحص التطابق).
+export const PRINT_STATE_TEXT=Object.freeze({
+ queued:'بالطابور، ينتظر اللابتوب',
+ accepted:'اللابتوب استلم الأمر',
+ sent_to_printer:'انرسل للطابعة. تأكد من خروج الورق',
+ spooler_done:'انطبع ✓ (ويندوز أكّد خروج المهمة)',
+ printer_error:'ما انطبع: '
+});
+/** حالة الطباعة ← نص عراقي. غياب الحالة (برنامج قديم) = «انرسل للطابعة». */
+export function printStateText(state,detail){
+ const s=Object.hasOwn(PRINT_STATE_TEXT,state)?state:'sent_to_printer';
+ if(s!=='printer_error')return PRINT_STATE_TEXT[s];
+ const why=String(detail??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,120);
+ return PRINT_STATE_TEXT.printer_error+(why||'خلل بالطابعة');
+}
+/** حالة مهمة الطباعة: المعلّقة ← queued (أو accepted إذا اللابتوب سحبها: running)، والمنتهية ← print_state من اللابتوب. */
+export function printJobState(view){
+ if(!view||view.pending)return view?.state==='running'?'accepted':'queued';
+ return Object.hasOwn(PRINT_STATE_TEXT,view.print_state)?view.print_state:'sent_to_printer';
+}
