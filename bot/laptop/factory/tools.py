@@ -295,6 +295,22 @@ def boq_items(rows, blank_prices=False):
     return items
 
 
+def estimate_warnings(total, est):
+    """م13/ثالثاً/أ من تعليمات 1/2025: البعد 20% أو أكثر عن التخميني (زيادة أو نقص) = استبعاد العطاء.
+    ما نغيّر الأسعار لحالنا؛ بس ننبّه بوضوح."""
+    if not est:
+        return []
+    pct = (total - est) / est * 100
+    if abs(pct) >= 20:
+        return ['⛔ المجموع %s من التخميني بـ %.1f%%: العطاء يُستبعد (الحد 20%%، م13). راجع الأسعار قبل الإرسال.'
+                % ('أعلى' if pct > 0 else 'أقل', abs(pct))]
+    if abs(pct) >= 15:
+        return ['المجموع يبعد %.1f%% عن التخميني؛ قريب من حد الاستبعاد 20%%' % abs(pct)]
+    if pct > 0:
+        return ['المجموع أعلى من التخميني بـ %.0f%%' % pct]
+    return []
+
+
 def build_boq(kv, rows, lh):
     items = boq_items(rows)
     est = num(kv.get('السعر التخميني'), 'التخميني', 0)
@@ -335,9 +351,7 @@ def build_boq(kv, rows, lh):
     add(doc, anchor, para(P, 'الخلاصة', 14))
     add(doc, anchor, table(doc, P, t, [8, 6], 12, bold_rows=bold))
     add(doc, anchor, para(P, 'المجموع الكلي كتابةً: ' + tafqit(total), 13))
-    warn = []
-    if est and total > est:
-        warn.append('المجموع أعلى من التخميني بـ %.0f%%' % ((total - est) / est * 100))
+    warn = estimate_warnings(total, est)
     summary = '📋 %s\nالمجموع: %s دينار%s' % (title, money(total), ('\nالتخميني: ' + money(est)) if est else '')
     return doc, title, summary, warn
 

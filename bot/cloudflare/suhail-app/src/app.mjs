@@ -120,8 +120,9 @@ async function showSession(){
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
   role=s.role;$('ownerHealth').hidden=role!=='owner';$('ownerArchive').hidden=role!=='owner';$('ownerRegister').hidden=role!=='owner';voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
   if(lockTimer)clearTimeout(lockTimer);
-  // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع.
-  lockTimer=setTimeout(lock,Math.max(1000,Number(s.expires_in||0)*1000));
+  // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع. عند انتهاء الجلسة القصيرة نسأل الخادم مرة ثانية:
+  // الجهاز المتذكَّر يرجع لحاله بدون رمز، وغيره يتقفل مثل قبل.
+  lockTimer=setTimeout(()=>void showSession(),Math.max(1000,Number(s.expires_in||0)*1000));
   return true;
  }catch{lock();return false;}
 }

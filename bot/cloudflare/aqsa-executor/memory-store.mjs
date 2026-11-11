@@ -3,7 +3,7 @@ import {randomId} from './crypto.mjs';
 import {normalizeCostRecord,summarizeCosts} from './tender-costs.mjs';
 const copy=x=>x===undefined?undefined:structuredClone(x);
 export class MemoryStore {
- constructor(){this.locks=new Map();this.liveSessions=new Map();this.logins=new Map();this.requests=new Map();this.jobs=new Map();this.approvals=new Map();this.sessions=new Map();this.devices=new Map();this.nonces=new Map();this.audit=[];this.budgets=new Map();this.usage=new Map();this.tenderCosts=new Map();}
+ constructor({reconcileBudget=false}={}){this.reconcileBudget=reconcileBudget===true;this.locks=new Map();this.liveSessions=new Map();this.logins=new Map();this.requests=new Map();this.jobs=new Map();this.approvals=new Map();this.sessions=new Map();this.devices=new Map();this.nonces=new Map();this.audit=[];this.budgets=new Map();this.usage=new Map();this.tenderCosts=new Map();}
  log(type,entity,actor,now,details={}){this.audit.push({type,entity,actor,at:now,details:copy(details)});}
  async beginRequest({userId,requestId,hash,now}) {
    const key=`${userId}:${requestId}`,old=this.requests.get(key);
@@ -143,6 +143,39 @@ export class MemoryStore {
  async touchLiveSession(sid,now){const s=this.liveSessions.get(sid);if(s&&!s.revokedAt)s.lastSeen=now;}
  async setLiveSessionCompany(sid,companyId,now){const s=this.liveSessions.get(sid);if(!s||s.revokedAt)throw new ApiError('UNAUTHENTICATED',401);s.companyId=companyId;s.lastSeen=now;this.log('session_company',sid.slice(0,12),'session',now,{companyId});}
  async revokeLiveSession(sid,now){const s=this.liveSessions.get(sid);if(s&&!s.revokedAt){s.revokedAt=now;this.log('session_logout',sid.slice(0,12),'session',now);}}
+ // ---- trusted devices (aqsa_executor_008). Token hashes never leave the store through list/read views used by APIs.
+ async createTrustedDevice(d){
+   (this.trustedDevices??=new Map()).set(d.deviceId,{...d,prevTokenHash:null,rotatedAt:null,lastUsedAt:d.createdAt,revokedAt:null,revokedReason:null});
+   this.log('device_enrolled',d.deviceId,d.userId,d.createdAt,{role:d.role});
+ }
+ async readTrustedDevice(deviceId){return copy(this.trustedDevices?.get(deviceId)??null);}
+ async rotateTrustedDevice({deviceId,oldHash,newHash,now,expiresAt}){
+   const d=this.trustedDevices?.get(deviceId);
+   if(!d||d.revokedAt||d.tokenHash!==oldHash)return false;
+   Object.assign(d,{prevTokenHash:oldHash,tokenHash:newHash,rotatedAt:now,lastUsedAt:now,expiresAt});
+   this.log('device_resume',deviceId,d.userId,now);return true;
+ }
+ async revokeTrustedDevice(deviceId,{reason,actor,now}){
+   const d=this.trustedDevices?.get(deviceId);
+   if(!d||d.revokedAt)return false;
+   d.revokedAt=now;d.revokedReason=reason;
+   for(const s of this.liveSessions.values())if(s.deviceId===deviceId&&!s.revokedAt)s.revokedAt=now;
+   this.log(reason==='token_reuse'?'device_token_reuse':'device_revoked',deviceId,actor,now,{reason});return true;
+ }
+ async revokeLiveSessionsFor({userId=null,exceptSid=null,actor,now}){
+   let n=0;
+   for(const s of this.liveSessions.values())if(!s.revokedAt&&(userId===null||s.userId===userId)&&s.sid!==exceptSid){s.revokedAt=now;n++;}
+   this.log('sessions_revoked',userId??'everyone',actor,now,{reason:String(n)});return n;
+ }
+ async listTrustedDevices({userId=null}={}){
+   return [...(this.trustedDevices?.values()??[])].filter(d=>userId===null||d.userId===userId)
+    .sort((a,b)=>b.lastUsedAt-a.lastUsedAt).slice(0,100)
+    .map(({tokenHash,prevTokenHash,secretFp,...view})=>copy(view));
+ }
+ async readAudit({limit=100,before=null}={}){
+   return this.audit.map((e,i)=>({eventId:i+1,eventType:e.type,entityId:e.entity,actorId:e.actor??null,at:e.at,code:String(e.details?.reason??e.details?.role??'')}))
+    .filter(e=>before===null||e.eventId<before).reverse().slice(0,limit);
+ }
  async loginFailures(bucket,now,windowSeconds,{increment}){
    let r=this.logins.get(bucket);
    if(!r||r.windowStart<=now-windowSeconds)r={windowStart:now,failures:0};
@@ -199,6 +232,8 @@ export class MemoryStore {
  }
  async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null}){
    const r=this.usage.get(requestId);if(!r||!r.started)throw new ApiError('NOT_FOUND',404);
-   r.inputTokens=inputTokens;r.outputTokens=outputTokens;r.chargedMicros=chargedMicros;r.audioSeconds=audioSeconds;r.providerError=providerError?String(providerError).slice(0,60):null;return copy(r);
+   r.inputTokens=inputTokens;r.outputTokens=outputTokens;r.chargedMicros=chargedMicros;r.audioSeconds=audioSeconds;r.providerError=providerError?String(providerError).slice(0,60):null;
+   if(this.reconcileBudget&&!providerError&&!r.reconciled){const b=this.budgets.get(r.month);if(b)b.reservedMicros=Math.max(0,b.reservedMicros-r.estimateMicros+chargedMicros);r.reconciled=true;}
+   return copy(r);
  }
 }
