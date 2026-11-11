@@ -6,6 +6,7 @@ import {presentationForTurn,sourceLabel} from './screen.mjs';
 import {normalizeSpeech} from './local-controls.mjs';
 import {classifyOfficeCommand,isWakeWord,shouldHandleTranscript} from './office-intents.mjs';
 import {greeting} from './dashboard.mjs';
+import {canSeeAllDevices,canSeeOwnDevices} from './devices-core.mjs';
 import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
 import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES,initialAutoScroll,scrollAdvance} from './board.mjs';
 import {buildTenderHandoff} from './review-handoff.mjs';
@@ -114,11 +115,18 @@ function updateSessionUi(ready){
  $('sessionText').textContent=ready?'جلسة موثّقة':'تحتاج تسجيل دخول';
  for(const button of document.querySelectorAll('[data-command], [data-action]'))button.disabled=!ready;
 }
+// رابط الأجهزة: للمالك «الأجهزة والسجل»، وللمدير «أجهزتي». الخادم يفرض الصلاحية؛ هذا تلميح عرض بس.
+function showDevicesLink(caps){
+ const link=$('devicesLink');link.hidden=!canSeeOwnDevices(caps);
+ $('devicesLinkTitle').textContent=canSeeAllDevices(caps)?'الأجهزة والسجل':'أجهزتي';
+ $('devicesLinkNote').textContent=canSeeAllDevices(caps)?'الأجهزة المتذكَّرة وسجل التدقيق (المالك)':'الأجهزة المتذكَّرة على حسابك';
+}
+
 async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  role=s.role;$('ownerHealth').hidden=role!=='owner';$('ownerArchive').hidden=role!=='owner';$('ownerRegister').hidden=role!=='owner';voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
+  role=s.role;$('ownerHealth').hidden=role!=='owner';$('ownerArchive').hidden=role!=='owner';$('ownerRegister').hidden=role!=='owner';showDevicesLink(s.capabilities);voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع. عند انتهاء الجلسة القصيرة نسأل الخادم مرة ثانية:
   // الجهاز المتذكَّر يرجع لحاله بدون رمز، وغيره يتقفل مثل قبل.
@@ -127,7 +135,7 @@ async function showSession(){
  }catch{lock();return false;}
 }
 function lock(){
- role='';$('ownerHealth').hidden=true;$('ownerArchive').hidden=true;$('ownerRegister').hidden=true;cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
+ role='';$('ownerHealth').hidden=true;$('ownerArchive').hidden=true;$('ownerRegister').hidden=true;$('devicesLink').hidden=true;cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
  feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
  $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;updateSessionUi(false);face('idle');restingCaption();
 }
