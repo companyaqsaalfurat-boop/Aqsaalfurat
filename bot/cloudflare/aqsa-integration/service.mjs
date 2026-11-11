@@ -10,8 +10,8 @@ import {interpretDeterministic} from '../suhail-brain/interpret.mjs';
 const CANONICAL_TURNS=new Set(['prepare_tender_package','search_suppliers','search_documents',
  'create_authorization_letter_draft','create_extension_request_draft','voice_approval',
  'enter_tender','request_print','get_laptop_status','check_laptop_connection','device_report']);
-export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,trustedDevices=null,policyEnv={}}){
- const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,trustedDevices,policyEnv,...(now?{now}:{})});
+export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,trustedDevices=null,policyEnv={},stepUp=false}){
+ const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,trustedDevices,policyEnv,stepUp,...(now?{now}:{})});
  const devicesApi=createDevicesApi({verifySession:auth.verify,store,policyEnv,enabled:auth.trustedDevicesEnabled,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
  const executor=createExecutor({store,ports:{runBusinessTool,businessPorts,...executorPorts},enabledOperations:ops,deviceRoles,...(now?{now}:{})});
@@ -35,6 +35,7 @@ export function createLiveService({store,businessPorts,secret,origin,resolvePin,
    if(path==='/api/aqsa/v1/session/logout'&&req.method==='POST')return await auth.logout(req);
    if(path==='/api/aqsa/v1/session/company'&&req.method==='POST')return await auth.switchCompany(req);
    if(path==='/api/aqsa/v1/session/resume'&&req.method==='POST')return await auth.resume(req);
+   if(path==='/api/aqsa/v1/session/step-up'&&req.method==='POST')return await auth.stepUp(req);
    if(path.startsWith('/api/aqsa/v1/session/devices')||path==='/api/aqsa/v1/admin/audit'){
     return await devicesApi.fetch(req)??json({error:'NOT_FOUND'},404);
    }

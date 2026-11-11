@@ -8,7 +8,7 @@
  */
 import {json} from './session.mjs';
 import {ApiError,safeError} from '../aqsa-executor/validation.mjs';
-import {can,requireCapability} from './policy.mjs';
+import {can,requireCapability,requireFreshStepUp} from './policy.mjs';
 
 const DEVICE_ID=/^dev_[a-f0-9]{24}$/;
 const USERS={harith:'حارث',hussein:'المدير'};
@@ -65,12 +65,14 @@ export function createDevicesApi({verifySession,store,policyEnv={},enabled=false
     const d=await store.readTrustedDevice(body.device_id);
     // Someone else's device: owner only. An unknown id answers like a foreign one (no probing).
     if(!d||(d.userId!==who.userId&&!can(who,'admin.devices',policyEnv)))throw new ApiError('NOT_FOUND',404);
+    // Ending someone else's device is an admin action: fresh PIN when step-up is on. Your own device never needs it.
+    if(d.userId!==who.userId)requireFreshStepUp(who,policyEnv);
     const revoked=await store.revokeTrustedDevice(d.deviceId,{reason:'revoked_by_'+who.userId,actor:who.userId,now:t});
     return json({revoked,current:d.deviceId===who.deviceId});
    }
    // revoke-all
    if(!['mine','everyone'].includes(body.scope))throw new ApiError('INVALID_SCOPE',400);
-   if(body.scope==='everyone')requireCapability(who,'admin.devices',policyEnv);
+   if(body.scope==='everyone'){requireCapability(who,'admin.devices',policyEnv);requireFreshStepUp(who,policyEnv);}
    const list=await store.listTrustedDevices({userId:body.scope==='mine'?who.userId:null});
    const keepCurrent=body.keep_current===true;
    const revoked=await revokeMany(list,who,{keepCurrent});

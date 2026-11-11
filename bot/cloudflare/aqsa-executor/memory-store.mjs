@@ -142,6 +142,7 @@ export class MemoryStore {
  async readLiveSession(sid){return copy(this.liveSessions.get(sid)??null);}
  async touchLiveSession(sid,now){const s=this.liveSessions.get(sid);if(s&&!s.revokedAt)s.lastSeen=now;}
  async setLiveSessionCompany(sid,companyId,now){const s=this.liveSessions.get(sid);if(!s||s.revokedAt)throw new ApiError('UNAUTHENTICATED',401);s.companyId=companyId;s.lastSeen=now;this.log('session_company',sid.slice(0,12),'session',now,{companyId});}
+ async setLiveSessionStepUp(sid,now,actor){const s=this.liveSessions.get(sid);if(!s||s.revokedAt)throw new ApiError('UNAUTHENTICATED',401);s.stepUpAt=now;s.lastSeen=now;this.log('step_up',sid.slice(0,12),actor,now);}
  async revokeLiveSession(sid,now){const s=this.liveSessions.get(sid);if(s&&!s.revokedAt){s.revokedAt=now;this.log('session_logout',sid.slice(0,12),'session',now);}}
  // ---- trusted devices (aqsa_executor_008). Token hashes never leave the store through list/read views used by APIs.
  async createTrustedDevice(d){

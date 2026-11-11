@@ -592,12 +592,22 @@ function requireCapability(identity,capability,env={}){
  if(!can(identity,capability,env))throw new ApiError('NOT_AUTHORIZED',403);
  return identity;
 }
+/**
+ * Sensitive admin actions also need a fresh PIN on this session («أكد برمزك»), when AQSA_STEP_UP_ENABLED=1.
+ * With the flag off nothing changes (the capability check alone applies), so pages keep working until they
+ * learn to ask for the PIN: 403 STEP_UP_REQUIRED → POST /api/aqsa/v1/session/step-up {pin} → retry once.
+ */
+function requireFreshStepUp(identity,env={}){
+ if(env.AQSA_STEP_UP_ENABLED!=='1')return identity;
+ if(identity?.stepUpVerified!==true)throw new ApiError('STEP_UP_REQUIRED',403);
+ return identity;
+}
 /** For the UI only (show/hide); the server never trusts this list back. */
 function capabilitiesFor(role,env={}){
  return ROLES.includes(role)?[...table(env)[role]].sort():[];
 }
 
-return {ROLES,CAPABILITIES,LEGACY_POLICY,V2_POLICY,policyName,can,requireCapability,capabilitiesFor};
+return {ROLES,CAPABILITIES,LEGACY_POLICY,V2_POLICY,policyName,can,requireCapability,requireFreshStepUp,capabilitiesFor};
 })();
 const __aqsa_module_6 = (()=>{
 const {hmacSign:hmacSign,hmacVerify:hmacVerify,sha256:sha256} = __aqsa_module_3;
@@ -611,6 +621,7 @@ const {capabilitiesFor:capabilitiesFor} = __aqsa_module_5;
 const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 const IDLE_SECONDS=900;          // screen locks after 15 minutes without a server call
 const ABSOLUTE_SECONDS=8*3600;   // a session never outlives a working day
+const STEP_UP_SECONDS=300;       // «أكد برمزك»: a fresh PIN proof is valid 5 minutes for sensitive actions
 const LOGIN_WINDOW=900,IP_LIMIT=10; // No shared global lockout: anonymous clients must not lock out both accounts.
 const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
@@ -621,7 +632,7 @@ const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(
  * resolvePin(pin) → {userId,role,companyId,secretFp}|null ; currentFp(role) → fingerprint of today's PIN for that role.
  */
 function createSessionAuth({secret,origin,resolvePin,currentFp=async()=>null,store=null,companies=null,now=()=>Math.floor(Date.now()/1000),secure=true,
-  trustedDevices=null,policyEnv={}}){
+  trustedDevices=null,policyEnv={},stepUp=false}){
  if(typeof secret!=='string'||secret.length<32)throw new Error('SESSION_SECRET_REQUIRED');
  // «تذكر هذا الجهاز»: null (off) unless AQSA_TRUSTED_DEVICES_ENABLED=1 gave a config and the store supports devices.
  const trusted=trustedDevices&&store?createTrustedDevices({store,config:trustedDevices,currentFp,secure}):null;
@@ -655,8 +666,11 @@ function createSessionAuth({secret,origin,resolvePin,currentFp=async()=>null,sto
    }else throw Error();
   }catch{throw new ApiError('UNAUTHENTICATED',401);}
   if(mutation){sameOrigin(req);if(req.headers.get('x-aqsa-csrf')!==claims.csrf)throw new ApiError('CSRF_VERIFICATION_REQUIRED',403);}
-  return {verified:true,userId:row.userId,role:row.role,companyId:row.companyId,csrfVerified:mutation,stepUpVerified:false,csrfToken:claims.csrf,
-   sid:claims.sid,sidHash:row.sid,absoluteEnd:row.createdAt+ABSOLUTE_SECONDS,deviceId:row.deviceId??null};
+  // stepUpVerified is true only for a PIN re-entered on THIS session within STEP_UP_SECONDS (never from login or a device resume).
+  const t2=now(),stepUpAt=Number.isSafeInteger(row.stepUpAt)?row.stepUpAt:null;
+  const stepUpVerified=stepUp===true&&stepUpAt!==null&&stepUpAt<=t2+5&&t2-stepUpAt<=STEP_UP_SECONDS;
+  return {verified:true,userId:row.userId,role:row.role,companyId:row.companyId,csrfVerified:mutation,stepUpVerified,stepUpAt:stepUpVerified?stepUpAt:null,
+   csrfToken:claims.csrf,sid:claims.sid,sidHash:row.sid,absoluteEnd:row.createdAt+ABSOLUTE_SECONDS,deviceId:row.deviceId??null};
  }
  const ipBucket=async req=>'ip:'+(await sha256('aqsa-login:'+(req.headers.get('cf-connecting-ip')||'unknown'))).slice(0,32);
  async function login(req){
@@ -747,10 +761,31 @@ function createSessionAuth({secret,origin,resolvePin,currentFp=async()=>null,sto
   await store.setLiveSessionCompany(who.sidHash,data.company_id,now());
   return json({company_id:data.company_id});
  }
- return {verify,login,refresh,logout,switchCompany,resume,trustedDevicesEnabled:!!trusted};
+ /**
+  * POST /session/step-up {pin}: re-enter YOUR PIN to unlock sensitive actions for 5 minutes on this session only.
+  * Another account's PIN never works here; wrong PINs count against the same IP lockout as login.
+  */
+ async function stepUpSession(req){
+  try{
+   if(stepUp!==true||typeof store?.setLiveSessionStepUp!=='function')return json({error:'STEP_UP_DISABLED'},404);
+   const who=await verify(req,{mutation:true});
+   const t=now(),bucket=await ipBucket(req);
+   if(await store.loginFailures(bucket,t,LOGIN_WINDOW,{increment:false})>=IP_LIMIT)return json({error:'LOGIN_LOCKED'},429);
+   const data=await readBody(req,512);
+   const identity=typeof data?.pin==='string'&&data.pin.length<=256?await resolvePin(data.pin,req):null;
+   if(!identity||identity.userId!==who.userId||identity.role!==who.role){
+    await store.loginFailures(bucket,t,LOGIN_WINDOW,{increment:true});
+    // Not UNAUTHENTICATED: a wrong PIN here must not look like a lost session to the page.
+    return json({error:'STEP_UP_FAILED'},403);
+   }
+   await store.setLiveSessionStepUp(who.sidHash,t,who.userId);
+   return json({ok:true,step_up_expires_in:STEP_UP_SECONDS});
+  }catch(e){if(e instanceof ApiError)return json({error:e.code},e.status);throw e;}
+ }
+ return {verify,login,refresh,logout,switchCompany,resume,stepUp:stepUpSession,trustedDevicesEnabled:!!trusted,stepUpEnabled:stepUp===true};
 }
 
-return {json,IDLE_SECONDS,ABSOLUTE_SECONDS,createSessionAuth};
+return {json,IDLE_SECONDS,ABSOLUTE_SECONDS,STEP_UP_SECONDS,createSessionAuth};
 })();
 const __aqsa_module_7 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
@@ -4472,7 +4507,13 @@ class D1Store {
  async readLiveSession(sid){
    const r=await first(this.db,'SELECT * FROM aqsa_live_sessions WHERE sid=?',sid);
    return r?{sid:r.sid,userId:r.user_id,role:r.role,companyId:r.company_id,secretFp:r.secret_fp,createdAt:r.created_at,lastSeen:r.last_seen,revokedAt:r.revoked_at,
-     deviceId:r.device_id??null}:null;
+     deviceId:r.device_id??null,stepUpAt:r.step_up_at??null}:null;
+ }
+ /** Fresh PIN proof on one live session (migration 010). Only an active session can be stepped up. */
+ async setLiveSessionStepUp(sid,now,actor){
+   const r=await first(this.db,'UPDATE aqsa_live_sessions SET step_up_at=?,last_seen=? WHERE sid=? AND revoked_at IS NULL RETURNING sid',now,now,sid);
+   if(!r)throw new ApiError('UNAUTHENTICATED',401);
+   await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('step_up',?,?,?,'')`,sid.slice(0,12),String(actor||'session').slice(0,40),now);
  }
  // ---- trusted devices (aqsa_executor_008_trusted_devices_REVIEW_ONLY.sql)
  async createTrustedDevice(d){
@@ -6122,7 +6163,7 @@ return {createRoutes};
 const __aqsa_module_53 = (()=>{
 const {json:json} = __aqsa_module_6;
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
-const {can:can,requireCapability:requireCapability} = __aqsa_module_5;
+const {can:can,requireCapability:requireCapability,requireFreshStepUp:requireFreshStepUp} = __aqsa_module_5;
 /**
  * الأجهزة وسجل التدقيق:
  *   GET  /api/aqsa/v1/session/devices            أجهزتي (op.devices.self) — ?all=1 كل الحسابات (admin.devices، للمالك)
@@ -6189,12 +6230,14 @@ function createDevicesApi({verifySession,store,policyEnv={},enabled=false,now=()
     const d=await store.readTrustedDevice(body.device_id);
     // Someone else's device: owner only. An unknown id answers like a foreign one (no probing).
     if(!d||(d.userId!==who.userId&&!can(who,'admin.devices',policyEnv)))throw new ApiError('NOT_FOUND',404);
+    // Ending someone else's device is an admin action: fresh PIN when step-up is on. Your own device never needs it.
+    if(d.userId!==who.userId)requireFreshStepUp(who,policyEnv);
     const revoked=await store.revokeTrustedDevice(d.deviceId,{reason:'revoked_by_'+who.userId,actor:who.userId,now:t});
     return json({revoked,current:d.deviceId===who.deviceId});
    }
    // revoke-all
    if(!['mine','everyone'].includes(body.scope))throw new ApiError('INVALID_SCOPE',400);
-   if(body.scope==='everyone')requireCapability(who,'admin.devices',policyEnv);
+   if(body.scope==='everyone'){requireCapability(who,'admin.devices',policyEnv);requireFreshStepUp(who,policyEnv);}
    const list=await store.listTrustedDevices({userId:body.scope==='mine'?who.userId:null});
    const keepCurrent=body.keep_current===true;
    const revoked=await revokeMany(list,who,{keepCurrent});
@@ -6227,8 +6270,8 @@ const {interpretDeterministic:interpretDeterministic} = __aqsa_module_30;
 const CANONICAL_TURNS=new Set(['prepare_tender_package','search_suppliers','search_documents',
  'create_authorization_letter_draft','create_extension_request_draft','voice_approval',
  'enter_tender','request_print','get_laptop_status','check_laptop_connection','device_report']);
-function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,trustedDevices=null,policyEnv={}}){
- const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,trustedDevices,policyEnv,...(now?{now}:{})});
+function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,trustedDevices=null,policyEnv={},stepUp=false}){
+ const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,trustedDevices,policyEnv,stepUp,...(now?{now}:{})});
  const devicesApi=createDevicesApi({verifySession:auth.verify,store,policyEnv,enabled:auth.trustedDevicesEnabled,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
  const executor=createExecutor({store,ports:{runBusinessTool,businessPorts,...executorPorts},enabledOperations:ops,deviceRoles,...(now?{now}:{})});
@@ -6252,6 +6295,7 @@ function createLiveService({store,businessPorts,secret,origin,resolvePin,current
    if(path==='/api/aqsa/v1/session/logout'&&req.method==='POST')return await auth.logout(req);
    if(path==='/api/aqsa/v1/session/company'&&req.method==='POST')return await auth.switchCompany(req);
    if(path==='/api/aqsa/v1/session/resume'&&req.method==='POST')return await auth.resume(req);
+   if(path==='/api/aqsa/v1/session/step-up'&&req.method==='POST')return await auth.stepUp(req);
    if(path.startsWith('/api/aqsa/v1/session/devices')||path==='/api/aqsa/v1/admin/audit'){
     return await devicesApi.fetch(req)??json({error:'NOT_FOUND'},404);
    }
@@ -10899,7 +10943,8 @@ async function liveWorkerFetch(request,env,assets,ctx=null){
  const service=createLiveService({r19Factory,r2CancelPilot:env.SUHAIL_R2_CANCEL_PILOT==='1',store,businessPorts:{...cachedTenderPorts(kv,reference),
    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
   // «تذكر هذا الجهاز» and the v2 permission table are both OFF until the owner sets their flags (and migration 008 for devices).
-  trustedDevices:trustedDeviceConfig(env),policyEnv:{SUHAIL_RBAC_V2:env.SUHAIL_RBAC_V2},
+  trustedDevices:trustedDeviceConfig(env),policyEnv:{SUHAIL_RBAC_V2:env.SUHAIL_RBAC_V2,AQSA_STEP_UP_ENABLED:env.AQSA_STEP_UP_ENABLED},
+  stepUp:env.AQSA_STEP_UP_ENABLED==='1',
   secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:allDevices(env),deviceRoles:deviceRoles(env),enabledOperations:deviceOps(env),onJobTransition,
   outgoing:env.AQSA_OUTGOING_COUNTER_ENABLED==='1'?createOutgoing(db):null,outgoingCompanyId:env.AQSA_COMPANY_ID,
   blobs:{read:fileId=>officeBlob(kv,fileId,ctx),saveResult:(jobId,bytes)=>kv.put('lr:'+jobId,bytes,{expirationTtl:LAPTOP_RESULT_TTL})},
