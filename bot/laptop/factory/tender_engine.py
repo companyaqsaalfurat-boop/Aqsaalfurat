@@ -9,6 +9,7 @@
     python tender_engine.py requirements وثائق.pdf [ملحق.docx ...] [--json بنود.json]
     python tender_engine.py recipe-propose وصفة.json          (مقترح من Claude؛ ما يشتغل)
     python tender_engine.py recipe-approve <id> --by حارث     (موافقة حارث؛ تشتغل بالقواعد بصفر كلفة)
+    python tender_engine.py classify وثائق.pdf [--json تصنيف.json]  (جهة/نموذج بالقواعد بصفر كلفة)
     python tender_engine.py study  وثائق.pdf [--json دراسة.json]
     python tender_engine.py build  وثائق.pdf --config cfg.json --templates قوالب --out مجلد [--pdf]
     python tender_engine.py build  ... --official --decision "R261023-006 ندخل" [--archive]
@@ -419,10 +420,57 @@ def compare_documents(invitation, offer):
                    'tender_number':facts['number']})
     return result
 
+FIRST_PAGE_CHARS=6000   # ~2-3 آلاف توكن عربي: سقف ما يدزه الخادم لـ Haiku
+
+def _read_pages(path: Path):
+    from pypdf import PdfReader
+    import unicodedata
+    return [unicodedata.normalize('NFKC',p.extract_text() or '').translate(lmd.BIDI) for p in PdfReader(str(path)).pages]
+
+def classify(source, expected_sha256=None, directory=None):
+    """شنو هالوثيقة ولأي جهة، محلياً وبصفر كلفة: كهرباء الوسط ثم الوصفات الموافَق عليها.
+    إذا ماكو تطابق: نرجع نص الصفحة الأولى فقط (مو الـ PDF) ليتصنف بـ Haiku عند الحاجة. ما يحكم بشي ولا يخول بناء."""
+    path=Path(source)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError('source_not_regular_file')
+    if path.stat().st_size>MAX_BYTES:
+        raise ValueError('source_too_large')
+    digest=_source_hash(path)
+    if expected_sha256 is not None and digest!=expected_sha256:
+        raise ValueError('source_digest_mismatch')
+    try:
+        pages=_read_pages(path)
+    except Exception as exc:
+        raise ValueError('pdf_read_failed') from exc
+    if _source_hash(path)!=digest:
+        raise ValueError('source_changed_during_read')
+    text='\n'.join(pages)
+    out={'schema_version':1,'source':{'name':path.name,'sha256':digest},'pages':len(pages),
+         'authorized_to_build':False,'cost':{'tier':'rules','estimated_cost_micros':0}}
+    try:
+        lmd.extract(text)
+        return {**out,'classified_by':'rules','recipe_id':'lmd','entity':'كهرباء الوسط','form':'LMD','is_tender':True,'next_step':None}
+    except Exception:
+        pass   # مو LMD (أو LMD مكسور): يكمل بالوصفات بدل ما ينهار
+    learned=recipe_store.identify(text,directory=directory) if directory else recipe_store.identify(text)
+    if learned is not None:
+        return {**out,'classified_by':'rules','recipe_id':learned['recipe_id'],'entity':learned['entity'],
+                'form':learned['name'],'is_tender':True,'next_step':None}
+    first=(pages[0] if pages else '').strip()[:FIRST_PAGE_CHARS]
+    if len(first)<40:
+        return {**out,'classified_by':None,'recipe_id':None,'entity':None,'form':None,'is_tender':None,
+                'next_step':'ocr_required_before_ai_classify','first_page_text':None}
+    return {**out,'classified_by':None,'recipe_id':None,'entity':None,'form':None,'is_tender':None,
+            'next_step':'ai_classify','first_page_text':first}
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     sub=parser.add_subparsers(dest='action',required=True)
     sub.add_parser('recipes')
+    cl=sub.add_parser('classify',help='تصنيف الوثيقة (جهة/نموذج) بالقواعد والوصفات بصفر كلفة؛ المجهول يرجع نص الصفحة الأولى فقط')
+    cl.add_argument('source')
+    cl.add_argument('--sha256')
+    cl.add_argument('--json',help='يحفظ النتيجة JSON بهذا المسار')
     st=sub.add_parser('study')
     st.add_argument('source')
     st.add_argument('--sha256')
@@ -499,6 +547,10 @@ def main(argv=None):
         elif args.action=='recipe-approve':
             path=recipe_store.approve(args.recipe_id,args.by)
             result={'status':'approved','path':str(path)}
+        elif args.action=='classify':
+            result=classify(args.source,expected_sha256=args.sha256)
+            if args.json:
+                Path(args.json).write_text(json.dumps(result,ensure_ascii=False,indent=1),encoding='utf-8')
         elif args.action=='study':
             result=study(args.source,expected_sha256=args.sha256,use_condensed=args.condensed)
             if args.json:

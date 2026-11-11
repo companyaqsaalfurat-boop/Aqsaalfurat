@@ -145,7 +145,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
     if(declared>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
     const raw=await request.text();if(raw.length>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
     let b;try{b=JSON.parse(raw);}catch{throw new ApiError('BAD_JSON',400);}
-    const allowed=['request_id','tender_id','name','task','pdf_base64','recipe','missing_fields','base_study','entity','consent','condensed'];
+    const allowed=['request_id','tender_id','name','task','pdf_base64','recipe','missing_fields','base_study','entity','consent','condensed','first_page_text'];
     if(!b||Array.isArray(b)||Object.keys(b).some(k=>!allowed.includes(k)))throw new ApiError('INVALID_SCHEMA',400);
     if(b.consent!=='I_APPROVE_PAID_AI_REQUEST')throw new ApiError('AI_CONSENT_REQUIRED',422);
     if(typeof b.pdf_base64!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(b.pdf_base64))throw new ApiError('INVALID_PDF',400);
@@ -153,7 +153,7 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
     for(let i=0;i<bin.length;i++)pdf[i]=bin.charCodeAt(i);
     // companyId scopes the exact-result cache (never shared across companies); pdfBase64 avoids re-encoding 20 MB.
     const result=await documentLane.run({requestId:'doc-'+String(b.request_id),tenderId:b.tender_id,task:b.task,pdf,
-     name:b.name,recipe:b.recipe??null,entity:b.entity??null,missingFields:b.missing_fields??[],baseStudy:b.base_study??null,condensed:b.condensed??null,
+     name:b.name,recipe:b.recipe??null,entity:b.entity??null,missingFields:b.missing_fields??[],baseStudy:b.base_study??null,condensed:b.condensed??null,firstPageText:b.first_page_text??null,
      companyId:who.companyId,pdfBase64:b.pdf_base64});
     // Never an authorisation: the study only goes to the manager, whose «ندخل» is a separate, bound decision.
     return json({...result,requires_human_approval:true});
