@@ -10,7 +10,8 @@
 الاستعمال:
     python joint_letters.py letters.json --out <مجلد>
 letters.json: {"year": 2026, "to": "...", "letters": [{"file": "...", "subject": "...",
-               "paragraphs": ["..."], "closing": "...", "fs": 16}]}
+               "paragraphs": ["..."], "closing": "...", "attachments": "...", "fs": 16}]}
+المرفقات تطلع تحت «مع الشكر والتقدير» بخط 14.
 """
 import argparse
 import json
@@ -175,7 +176,11 @@ def _fix_bidi_alignment(doc):
 
 
 def build_letter(path, to, subject, paragraphs, closing='مع الشكر والتقدير ...', year=2026, fs=BODY_PT,
-                 company='joint'):
+                 company='joint', attachments=None):
+    # «المرفقات» تنكتب تحت «مع الشكر والتقدير» وبخط أصغر (14)؛ إذا انكتبت فقرة بالنص تنشال من هناك
+    paragraphs = list(paragraphs)
+    if attachments is None and paragraphs and paragraphs[-1].strip().startswith('المرفقات'):
+        attachments = paragraphs.pop().strip()
     doc = docx.Document()
     doc.styles['Normal'].font.name = FONT
     _letterhead(doc, company)
@@ -192,7 +197,13 @@ def build_letter(path, to, subject, paragraphs, closing='مع الشكر وال�
         q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=6, line=line)
         q.paragraph_format.first_line_indent = Cm(1)
         _rich(q, text, fs)
-    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=SIGN_DROP_PT), closing, BODY_PT)
+    if attachments:
+        _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=4), closing, BODY_PT)
+        if not attachments.startswith('المرفقات'):
+            attachments = 'المرفقات: ' + attachments
+        _rich(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT, before=0, after=SIGN_DROP_PT), attachments, SMALL_PT)
+    else:
+        _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=SIGN_DROP_PT), closing, BODY_PT)
     # أقصى لحالها: التوقيع يسار الصفحة (مكانه بكتب الائتلاف)، واليمين فارغ
     signers = (None, SIGNATURES[1]) if company == 'aqsa' else SIGNATURES
     t = _table(doc, 2, (Cm(8.5), Cm(8.5)))
@@ -217,7 +228,7 @@ def build_all(cfg, out):
         made.append(build_letter(os.path.join(out, L['file']), L.get('to', cfg['to']), L['subject'],
                                  L['paragraphs'], L.get('closing', 'مع الشكر والتقدير ...'),
                                  cfg.get('year', 2026), L.get('fs', BODY_PT),
-                                 L.get('company', cfg.get('company', 'joint'))))
+                                 L.get('company', cfg.get('company', 'joint')), L.get('attachments')))
     return made
 
 
