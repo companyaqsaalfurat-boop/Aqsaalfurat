@@ -31,7 +31,8 @@ export async function startUnifiedPreview({port=Number(process.env.AQSA_ONE_PORT
  const server=http.createServer(async(req,res)=>{
   try{const chunks=[];for await(const c of req)chunks.push(c);
    const r=await worker.fetch(new Request(env.AQSA_LIVE_ORIGIN+req.url,{method:req.method,headers:req.headers,...(chunks.length?{body:Buffer.concat(chunks)}:{})}),env,{waitUntil(){}});
-   const h=Object.fromEntries(r.headers);res.writeHead(r.status,h);res.end(Buffer.from(await r.arrayBuffer()));}
+   const h=Object.fromEntries(r.headers);const cookies=r.headers.getSetCookie();if(cookies.length)h['set-cookie']=cookies; // أكثر من Set-Cookie (جلسة + جهاز) لازم ينرسلن كلهن
+   res.writeHead(r.status,h);res.end(Buffer.from(await r.arrayBuffer()));}
   catch(e){res.writeHead(500,{'content-type':'text/plain'});res.end('preview error');}
  });
  await new Promise(r=>server.listen(port,'127.0.0.1',r));
