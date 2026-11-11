@@ -98,7 +98,10 @@ export function createArchiveApi({verifySession,drive,queuePrint,readJob,root=AR
   const job=String(url.searchParams.get('job')||'');
   if(!/^[\w-]{6,80}$/.test(job))return json({error:'INVALID_JOB'},400);
   const view=await readJob(job);
-  return json({pending:view.pending===true,ok:view.ok===true,state:view.state??null,error:view.error??null});
+  // PRINT-STATES: حالة الطابعة من اللابتوب (تحققت منها validateResult)؛ البرنامج القديم ما يرسلها فتبقى null.
+  const d=view.data&&typeof view.data==='object'?view.data:{};
+  return json({pending:view.pending===true,ok:view.ok===true,state:view.state??null,error:view.error??null,
+   print_state:typeof d.print_state==='string'?d.print_state:null,print_detail:typeof d.print_detail==='string'?d.print_detail.slice(0,120):null});
  }
  return {async fetch(request){
   const url=new URL(request.url),path=url.pathname.slice('/api/aqsa/v1/archive/'.length),post=request.method==='POST';

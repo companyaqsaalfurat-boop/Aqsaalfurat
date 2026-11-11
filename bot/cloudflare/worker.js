@@ -1,4 +1,4 @@
-import {liveWorkerFetch,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
+import {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
 import {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests} from './aqsa-bot/index.mjs';
 import {recordCronTick,healthAlerts} from './aqsa-integration/health.mjs';
 import {rateTender,ratingConfig} from './itp-rating/rate.mjs';
@@ -170,7 +170,7 @@ export default {
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302);
     if(env.LEGACY_UI_REDIRECT==='1'&&request.method==='GET'&&['/office','/office/','/nexus','/nexus/','/hq','/hq/'].includes(url.pathname))
       return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
-    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx);
+    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg)});
     // بطلب حارث (2026-10-23): الرابط الرئيسي يفتح سُهيل وهو يحچي، ومن زر «☰ كلشي» يطلع لباقي التطبيق (/hq).
     // الصفحة نفسها عامة؛ كل البيانات تحتاج جلسة.
     if (request.method === 'GET' && url.pathname === '/') {
@@ -309,6 +309,8 @@ export default {
       await recordCronTick(env.OFFICE_KV);
     }})());
     ctx.waitUntil(checkLaptop(env));
+    // «ادرسها الليلة»: مطفي إلا SUHAIL_BATCH_ENABLED=1؛ أي خطأ يتسجل ويتجاهل
+    if(env.SUHAIL_BATCH_ENABLED==='1')ctx.waitUntil(runBatchCron(env).catch(()=>{}));
     ctx.waitUntil(syncItp(env, false).catch(e => console.log('itp sync failed', e)));
     // بطاقة D: النشرة الصباحية 7:50 للمدير من الوسيط (بس إذا BOT_IN_WORKER=1)
     ctx.waitUntil(botCron(env, botDeps()).catch(e => console.log('bot cron', e)));

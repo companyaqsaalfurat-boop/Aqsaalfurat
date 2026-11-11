@@ -2,6 +2,7 @@ import './finish-file.mjs';
 import {mountDriveBrowser} from './drive-archive.mjs';
 import {fileProblem,sendOfficeFile,MAX_FILE_BYTES} from './file-workflow.mjs';
 import {documentProblem,documentFingerprint,makeRoundtripRecord,roundtripComparison,roundtripReceipt} from './document-roundtrip.mjs';
+import {printStateText} from './archive-core.mjs';
 const $=id=>document.getElementById(id);
 const pin=$('officePin'),state=$('sessionNotice'),feedback=$('feedback');
 let authenticated=false,busy=false,csrf='',ownerSession=false;
@@ -60,7 +61,7 @@ async function refreshJobs(){
    const answer=await officeApi(`/office/pc?id=${encodeURIComponent(item.id)}`);
    if(answer.pending)item.status='بعدها قيد المعالجة: '+(answer.state||'بانتظار الجهاز');
    else if(answer.ok===true)item.status=item.mode==='printfile'?
-    'وكيل Windows أكّد انتهاء أمر الطباعة؛ تحقق من طابور الطابعة والورق.':
+    printStateText(answer.data?.print_state,answer.data?.print_detail)+'.':
     'وكيل Windows أكّد انتهاء استلام الملف.';
    else item.status='فشل التنفيذ: '+(answer.error||'راجع لابتوب Windows');
   }catch(e){item.status='تعذر فحص الحالة: '+e.message;}

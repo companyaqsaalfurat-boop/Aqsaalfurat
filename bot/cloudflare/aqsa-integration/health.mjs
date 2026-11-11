@@ -1,3 +1,4 @@
+import {obsEnabled,obsSummary} from './obs.mjs';
 // Owner-only diagnostics: never return secret values.
 const SECRET_KEYS=['TG_TOKEN','OWNER_ID','OFFICE_PIN','MANAGER_PIN','API_KEY','GAS_URL','PC_KEY','AQSA_SESSION_SECRET','AQSA_DEVICE_ID','AQSA_DEVICE_SECRET','AQSA_FACTORY_DEVICE_ID','AQSA_FACTORY_DEVICE_SECRET','ANTHROPIC_API_KEY','OPENAI_API_KEY','CODEX_KEY'];
 const n=v=>v===undefined||v===null||v===''?null:Number.isFinite(Number(v))?Number(v):null;
@@ -26,7 +27,10 @@ export async function healthSnapshot({env={},db,kv,now=Date.now}={}){
  const limit=n(row?.limit_micros),used=n(row?.reserved_micros);
  const percent=limit!==null&&limit>0&&used!==null?Math.round(100*used/limit):null;
  checks.push(check('budget:month',percent!==null&&percent<80,percent===null?'ميزانية الشهر غير متاحة':`استخدام محجوز ${percent}% من السقف`));
- return {at,month,checks,summary:{ok:checks.filter(x=>x.ok).length,total:checks.length},budget:{percent}};
+ const out={at,month,checks,summary:{ok:checks.filter(x=>x.ok).length,total:checks.length},budget:{percent}};
+ // Field exists only when OBS is on; the screen reads a missing field as "tracking off".
+ if(obsEnabled(env))out.errors=await obsSummary({env,db,now});
+ return out;
 }
 export async function recordCronTick(kv,at=Date.now()){if(!kv?.put)return false;await kv.put('health:last-cron',String(at));return true;}
 export async function healthAlerts({env={},db,kv,now=Date.now,notify}={}){

@@ -262,6 +262,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **ممنوع:** تخزين أي توكن Google بالـ Worker أو المتصفح.
 
 #### PRINT-STATES 🟡 حالات طباعة صادقة (يحتاج تجربة حارث على لابتوب المكتب)
+- **الحالة: منفّذة على الفرع card/print-states، بانتظار الدمج** (بلا علم جديد: نصوص + حقل اختياري). انبنى: `PRINT_STATES` بـ `aqsa-executor/validation.mjs` (`validateResult` يرفض حالة غريبة أو `print_detail` >120 أو بيه محارف تحكم لأوامر print/printpath/printfile/print_test، والنتيجة القديمة بلا حالة مقبولة)؛ `agent.ps1` (نسخة 2.2): `Print-File` ياخذ صورة `Get-PrintJob` للطابعة الافتراضية قبل التشغيل ويراقب كل ثانيتين لحد **90 ثانية** (مو 120) ← `spooler_done` / `printer_error` ويه سبب / `sent_to_printer` (كل المراقبة بـ try/catch، ما تمس الطابور)، وأوامر print وprintpath والأزرار ترجّع `print_state` و`print_detail`؛ `archive/print-status` يمرّر الحالة، و`printStateText` بـ `suhail-app/src/archive-core.mjs` هو النص الوحيد بالأرشيف ومركز الملفات (`textContent`). اختبارات `tests/print-states.test.mjs`. **ما انجرب:** PowerShell ماكو بالجلسة، و**تجربة حارث اليدوية (ورقة وحدة) على لابتوب المكتب ما صارت**؛ و`agent.ps1` يوصل للابتوب بس بأمر `update` بموافقة حارث.
 - **الهدف:** `queued` → `accepted` (اللابتوب سحب) → `sent_to_printer` (أمر الطباعة انطلق) → `spooler_done` (المهمة دخلت طابور ويندوز وخرجت بلا خطأ) / `printer_error` (PaperOut، PaperJam، Offline، Error).
 - **الملفات:** `bot/laptop/agent.ps1` (`Print-File`: قبل التشغيل خذ قائمة `Get-PrintJob` للطابعة الافتراضية، بعده راقب لحد 120 ثانية ظهور مهمة جديدة واختفائها، واقرأ `JobStatus`)، `aqsa-executor/validation.mjs` (`validateResult` يقبل `print_state` من قائمة ثابتة)، `suhail-app/src/archive.mjs` (نصوص الحالات).
 - **قبول:** اختبار Node لـ `validateResult`؛ اختبار يمنع كلمة «انطبع» بأي حالة غير `spooler_done`؛ **تجربة يدوية من حارث** (ورقة واحدة) مسجّلة بالتقرير.
@@ -306,8 +307,11 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 
 #### BATCH-WIRE 🟢 ربط مسار Batch (خصم 50%) للدراسات غير المستعجلة
 - `suhail-brain/batch-lane.mjs` موجود وغير مربوط. اربطه بزر «ادرسها الليلة» ومهمة cron، ورا علم، ويه نفس الكاش ونفس السقف.
+- **الحالة: مربوطة (2026-11-12) ورا `SUHAIL_BATCH_ENABLED` (مطفي) + هجرة 014 `aqsa_executor_014_batch_queue_REVIEW_ONLY.sql`.** زر «🌙 ادرسها الليلة» بتفاصيل المناقصة (`tenders.html`)؛ `GET/POST /api/aqsa/v1/suhail/batch/queue` بصلاحية جديدة `op.tenders.batch` (المالك والمدير)؛ الطابور والقفل والنتائج بـ D1 (`suhail-brain/batch-queue.mjs`)؛ الإرسال مرة بالليلة بنافذة `windowHourUtc` (افتراضي 20 = 11 بالليل بغداد) داخل `scheduled` الموجود بدون cron جديد، والجمع كل 30 دقيقة كحد أدنى (`pollMinutes`)؛ الكاش أول (بس إذا `SUHAIL_AI_RESULT_CACHE=1`)؛ رفض السقف = تبقى بالطابور للّيلة الجاية؛ الجدول الناقص = «الميزة ما مفعّلة بعد». الاختبارات: `tests/suhail-batch-wire.test.mjs`.
+- **ما انجرب:** مفتاح Anthropic حقيقي وBatch حقيقي (كل الاختبارات بـ fetch وهمي)، تطبيق الهجرة 014 على D1 حقيقي (جُرّبت على SQLite محلي بس)، الزر بمتصفح على الموبايل، وكلفة الدراسة الفعلية.
 
 #### OBS 🟢 تتبع الأعطال
+- **الحالة: مبني (2026-11-11) ورا `SUHAIL_OBS_ENABLED` مطفي + هجرة 013 REVIEW_ONLY (`aqsa_executor_013_obs_errors_REVIEW_ONLY.sql`).** وحدة `aqsa-integration/obs.mjs` تلف `liveWorkerFetch`: `trace_id` بكل رد JSON فيه خطأ (من `cf-ray`)، سجل JSON منظم بلا أسرار، عدّاد 5xx بالساعة بـ D1، قسم «أخطاء آخر 24 ساعة» بشاشة الصحة، وتنبيه تلغرام لحارث عند 5 تكرارات بالساعة (مرة وحدة، المنع بعمود `alerted_at`). اختبارات: `tests/suhail-obs.test.mjs`. **ما انجرب:** الهجرة على D1 حقيقي (فقط SQLite محلي)، `cf-ray` الحقيقي، وصول تنبيه تلغرام فعلي، الشاشة بمتصفح حقيقي. العدّاد يعدّ 5xx والاستثناءات بس (مو 4xx).
 - كل رد خطأ JSON يحمل `trace_id` (من `cf-ray`)؛ سجل منظم `console.log(JSON)` بلا محتوى سري؛ شاشة الصحة تعرض عدّاد أخطاء آخر 24 ساعة؛ تنبيه تلغرام لحارث عند تكرار نفس الخطأ 5 مرات بساعة (عبر `notify` الموجود).
 
 #### UX-SWEEP 🟢 مراجعة الشاشات الـ 12
@@ -321,6 +325,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 #### TENDER-WORKSPACE 🟡 تصميم + 🟢 تنفيذ «مشروع مناقصة»
 - صفحة وحدة لكل مناقصة تربط: الأصول (STORE-R2)، الحقائق والمراجع (EVIDENCE)، الدراسة (مفتاح الكاش)، قرار «ندخل» (بوابة DO)، نسخة التسعير، الحزمة ونتيجة المدقق، الموافقات، مهام الطباعة، مسار الأرشيف، والمواعيد/الكفالات (السجل). **سجل المناقصات الحالي هو المرساة**؛ لا جدول مكرر.
 - يبدأ بوثيقة تصميم قصيرة (عقد API + حالات) يراجعها Opus قبل أي كود.
+- **الحالة (2026-11-11): وثيقة التصميم جاهزة للمراجعة** — `docs/TENDER_WORKSPACE_DESIGN_AR.md`. ماكو كود.
 
 #### STEP-UP 🔴 تأكيد إضافي للعمليات الحساسة
 - **الحالة: منفّذة (2026-11-12) ورا `AQSA_STEP_UP_ENABLED` + هجرة 010.** `POST /api/aqsa/v1/session/step-up {pin}`: رمز **نفس الحساب** على **نفس الجلسة**، صالح 5 دقايق (`STEP_UP_SECONDS`)، يشارك عدّاد قفل الدخول، ويتسجل `step_up` بالتدقيق. `verify()` يرجع `stepUpVerified`/`stepUpAt` الحقيقيين (الدخول واستئناف الجهاز ما يحسبون). `policy.requireFreshStepUp` مطبّق على: إلغاء جهاز شخص ثاني، و«اطلع الكل». الاختبارات: `tests/aqsa-step-up.test.mjs`.
