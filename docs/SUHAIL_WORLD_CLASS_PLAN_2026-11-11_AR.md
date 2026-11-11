@@ -202,6 +202,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **يعتمد على:** D0-2 (موجود).
 - **الملفات:** جديد `bot/cloudflare/suhail-app/devices.html` + `src/devices.mjs` + `src/devices-core.mjs` (دوال تنسيق نقية للاختبار)، رابط من `index.html` (زر مثل `ownerHealth`، للمالك «الأجهزة والسجل»، وللمدير «أجهزتي»)، اختبار `bot/cloudflare/suhail-app/test/devices-core.test.mjs`.
 - **العقد:** القسم 4 D0-2 (المسارات بالحرف). الطفرات ترسل `x-aqsa-csrf` من `GET /api/aqsa/v1/session` → `csrf_token`. 404 بـ `TRUSTED_DEVICES_DISABLED` = اعرض «الميزة مو مفعلة بعد».
+  **التأكيد الإضافي:** إذا رد إلغاء جهاز شخص ثاني أو «اطلع الكل» بـ 403 `STEP_UP_REQUIRED`: اطلب الرمز بنافذة صغيرة ← `POST /api/aqsa/v1/session/step-up {pin}` (ويه CSRF) ← 200 = أعد الطلب مرة وحدة؛ 403 `STEP_UP_FAILED` = «الرمز غلط»؛ 404 `STEP_UP_DISABLED` = لا تطلب رمز.
 - **الخطوات:** (1) جدول الأجهزة: الاسم، الشخص، آخر استعمال (نسبي بالعربي)، ينتهي، الحالة، «هذا الجهاز». (2) زر «إلغاء» بتأكيد مرتين (نفس نمط زر الطباعة بالأرشيف). (3) «اطلع من كل الأجهزة إلا هذا» (`keep_current:true`). (4) سجل التدقيق: صفحات بـ `next_before`، ترجمة الأحداث (`session_login` = «دخول»، `device_enrolled` = «تذكّر جهاز»، `device_resume` = «رجوع بدون رمز»، `device_revoked` = «إلغاء جهاز»، `device_token_reuse` = «⚠️ محاولة استعمال رمز مسروق — انلغى الجهاز»، `job_state`، `approval_decided`، `session_company`، `sessions_revoked`). (5) CSP الافتراضي يكفي (لا تضيف مصادر).
 - **قبول:** اختبار Node لدوال التنسيق؛ لقطة Playwright بعرض 390 و1280 (RTL صحيح، أزرار ≥44px)؛ نص الخادم بـ `textContent` فقط.
 - **ممنوع:** عرض أي hash أو بصمة؛ تخزين CSRF بـ localStorage.
@@ -284,7 +285,8 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - يبدأ بوثيقة تصميم قصيرة (عقد API + حالات) يراجعها Opus قبل أي كود.
 
 #### STEP-UP 🔴 تأكيد إضافي للعمليات الحساسة
-- إعادة إدخال الرمز (أو Passkey لاحقاً) صالحة 5 دقايق، مطلوبة لـ: إلغاء كل الأجهزة، تغيير الأعلام/الإعدادات من الواجهة، الطباعة الرسمية، الإرسال النهائي. عمود `step_up_at` بالجلسة؛ `verify()` يرجع `stepUpVerified` الحقيقي (حالياً دائماً false).
+- **الحالة: منفّذة (2026-11-12) ورا `AQSA_STEP_UP_ENABLED` + هجرة 010.** `POST /api/aqsa/v1/session/step-up {pin}`: رمز **نفس الحساب** على **نفس الجلسة**، صالح 5 دقايق (`STEP_UP_SECONDS`)، يشارك عدّاد قفل الدخول، ويتسجل `step_up` بالتدقيق. `verify()` يرجع `stepUpVerified`/`stepUpAt` الحقيقيين (الدخول واستئناف الجهاز ما يحسبون). `policy.requireFreshStepUp` مطبّق على: إلغاء جهاز شخص ثاني، و«اطلع الكل». الاختبارات: `tests/aqsa-step-up.test.mjs`.
+- الباقي: تطبيقه على أي إعداد يتغير من الواجهة مستقبلاً، وعلى الطباعة الرسمية والإرسال النهائي لمّا ينتقلون للويب (حالياً موافقتهم بالتلغرام). مسار موافقات الويب `/approvals/` يبقى مسدود بالخدمة.
 
 #### PASSKEYS 🔴 بصمة/وجه بدل الرمز
 - WebAuthn (منصة الجهاز) للتسجيل وللفتح المحلي. تحقق ES256 بـ WebCrypto على الخادم، تخزين المفتاح العام بـ D1. الرمز يبقى طريق احتياط.
@@ -299,9 +301,9 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 
 ## 8) قرارات تنتظر حارث (بالترتيب المقترح)
 
-1. **هجرات D1 007 و008 و009** على Staging أولاً ثم الإنتاج (أمر من حارث فقط):
+1. **هجرات D1 007 و008 و009 و010** على Staging أولاً ثم الإنتاج (أمر من حارث فقط):
    `wrangler d1 execute suhail-live --remote --file bot/cloudflare/aqsa-executor/aqsa_executor_00X_..._REVIEW_ONLY.sql`
-2. **الأعلام** بإعدادات الوسيط بعد الهجرات: `SUHAIL_BUDGET_RECONCILE=1` (أقل خطر، فائدة فورية)، `SUHAIL_AI_RESULT_CACHE=1`، `AQSA_TRUSTED_DEVICES_ENABLED=1`.
+2. **الأعلام** بإعدادات الوسيط بعد الهجرات: `SUHAIL_BUDGET_RECONCILE=1` (أقل خطر، فائدة فورية)، `SUHAIL_AI_RESULT_CACHE=1`، `AQSA_TRUSTED_DEVICES_ENABLED=1`، وبعد ما تندمج شاشة الأجهزة: `AQSA_STEP_UP_ENABLED=1`.
 3. **`SUHAIL_RBAC_V2=1`**: **بعد** ما تخلص بطاقة RBAC-2 فقط (قبلها ما يغيّر غير مسارات الأجهزة).
 4. **R2** لحفظ الأصول (بطاقة STORE-R2): موافقة على إنشاء Bucket.
 5. **BENCH**: موافقة صرف ~1$ و3 مناقصات حقيقية ومفتاح إجابة.

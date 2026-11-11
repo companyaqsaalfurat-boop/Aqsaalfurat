@@ -340,7 +340,8 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
  const service=createLiveService({r19Factory,r2CancelPilot:env.SUHAIL_R2_CANCEL_PILOT==='1',store,businessPorts:{...cachedTenderPorts(kv,reference),
    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
   // «تذكر هذا الجهاز» and the v2 permission table are both OFF until the owner sets their flags (and migration 008 for devices).
-  trustedDevices:trustedDeviceConfig(env),policyEnv:{SUHAIL_RBAC_V2:env.SUHAIL_RBAC_V2},
+  trustedDevices:trustedDeviceConfig(env),policyEnv:{SUHAIL_RBAC_V2:env.SUHAIL_RBAC_V2,AQSA_STEP_UP_ENABLED:env.AQSA_STEP_UP_ENABLED},
+  stepUp:env.AQSA_STEP_UP_ENABLED==='1',
   secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:allDevices(env),deviceRoles:deviceRoles(env),enabledOperations:deviceOps(env),onJobTransition,
   outgoing:env.AQSA_OUTGOING_COUNTER_ENABLED==='1'?createOutgoing(db):null,outgoingCompanyId:env.AQSA_COMPANY_ID,
   blobs:{read:fileId=>officeBlob(kv,fileId,ctx),saveResult:(jobId,bytes)=>kv.put('lr:'+jobId,bytes,{expirationTtl:LAPTOP_RESULT_TTL})},

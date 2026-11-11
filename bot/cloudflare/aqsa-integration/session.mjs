@@ -5,6 +5,7 @@ import {capabilitiesFor} from './policy.mjs';
 export const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 export const IDLE_SECONDS=900;          // screen locks after 15 minutes without a server call
 export const ABSOLUTE_SECONDS=8*3600;   // a session never outlives a working day
+export const STEP_UP_SECONDS=300;       // «أكد برمزك»: a fresh PIN proof is valid 5 minutes for sensitive actions
 const LOGIN_WINDOW=900,IP_LIMIT=10; // No shared global lockout: anonymous clients must not lock out both accounts.
 const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
@@ -15,7 +16,7 @@ const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(
  * resolvePin(pin) → {userId,role,companyId,secretFp}|null ; currentFp(role) → fingerprint of today's PIN for that role.
  */
 export function createSessionAuth({secret,origin,resolvePin,currentFp=async()=>null,store=null,companies=null,now=()=>Math.floor(Date.now()/1000),secure=true,
-  trustedDevices=null,policyEnv={}}){
+  trustedDevices=null,policyEnv={},stepUp=false}){
  if(typeof secret!=='string'||secret.length<32)throw new Error('SESSION_SECRET_REQUIRED');
  // «تذكر هذا الجهاز»: null (off) unless AQSA_TRUSTED_DEVICES_ENABLED=1 gave a config and the store supports devices.
  const trusted=trustedDevices&&store?createTrustedDevices({store,config:trustedDevices,currentFp,secure}):null;
@@ -49,8 +50,11 @@ export function createSessionAuth({secret,origin,resolvePin,currentFp=async()=>n
    }else throw Error();
   }catch{throw new ApiError('UNAUTHENTICATED',401);}
   if(mutation){sameOrigin(req);if(req.headers.get('x-aqsa-csrf')!==claims.csrf)throw new ApiError('CSRF_VERIFICATION_REQUIRED',403);}
-  return {verified:true,userId:row.userId,role:row.role,companyId:row.companyId,csrfVerified:mutation,stepUpVerified:false,csrfToken:claims.csrf,
-   sid:claims.sid,sidHash:row.sid,absoluteEnd:row.createdAt+ABSOLUTE_SECONDS,deviceId:row.deviceId??null};
+  // stepUpVerified is true only for a PIN re-entered on THIS session within STEP_UP_SECONDS (never from login or a device resume).
+  const t2=now(),stepUpAt=Number.isSafeInteger(row.stepUpAt)?row.stepUpAt:null;
+  const stepUpVerified=stepUp===true&&stepUpAt!==null&&stepUpAt<=t2+5&&t2-stepUpAt<=STEP_UP_SECONDS;
+  return {verified:true,userId:row.userId,role:row.role,companyId:row.companyId,csrfVerified:mutation,stepUpVerified,stepUpAt:stepUpVerified?stepUpAt:null,
+   csrfToken:claims.csrf,sid:claims.sid,sidHash:row.sid,absoluteEnd:row.createdAt+ABSOLUTE_SECONDS,deviceId:row.deviceId??null};
  }
  const ipBucket=async req=>'ip:'+(await sha256('aqsa-login:'+(req.headers.get('cf-connecting-ip')||'unknown'))).slice(0,32);
  async function login(req){
@@ -141,5 +145,26 @@ export function createSessionAuth({secret,origin,resolvePin,currentFp=async()=>n
   await store.setLiveSessionCompany(who.sidHash,data.company_id,now());
   return json({company_id:data.company_id});
  }
- return {verify,login,refresh,logout,switchCompany,resume,trustedDevicesEnabled:!!trusted};
+ /**
+  * POST /session/step-up {pin}: re-enter YOUR PIN to unlock sensitive actions for 5 minutes on this session only.
+  * Another account's PIN never works here; wrong PINs count against the same IP lockout as login.
+  */
+ async function stepUpSession(req){
+  try{
+   if(stepUp!==true||typeof store?.setLiveSessionStepUp!=='function')return json({error:'STEP_UP_DISABLED'},404);
+   const who=await verify(req,{mutation:true});
+   const t=now(),bucket=await ipBucket(req);
+   if(await store.loginFailures(bucket,t,LOGIN_WINDOW,{increment:false})>=IP_LIMIT)return json({error:'LOGIN_LOCKED'},429);
+   const data=await readBody(req,512);
+   const identity=typeof data?.pin==='string'&&data.pin.length<=256?await resolvePin(data.pin,req):null;
+   if(!identity||identity.userId!==who.userId||identity.role!==who.role){
+    await store.loginFailures(bucket,t,LOGIN_WINDOW,{increment:true});
+    // Not UNAUTHENTICATED: a wrong PIN here must not look like a lost session to the page.
+    return json({error:'STEP_UP_FAILED'},403);
+   }
+   await store.setLiveSessionStepUp(who.sidHash,t,who.userId);
+   return json({ok:true,step_up_expires_in:STEP_UP_SECONDS});
+  }catch(e){if(e instanceof ApiError)return json({error:e.code},e.status);throw e;}
+ }
+ return {verify,login,refresh,logout,switchCompany,resume,stepUp:stepUpSession,trustedDevicesEnabled:!!trusted,stepUpEnabled:stepUp===true};
 }

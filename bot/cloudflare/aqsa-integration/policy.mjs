@@ -67,6 +67,16 @@ export function requireCapability(identity,capability,env={}){
  if(!can(identity,capability,env))throw new ApiError('NOT_AUTHORIZED',403);
  return identity;
 }
+/**
+ * Sensitive admin actions also need a fresh PIN on this session («أكد برمزك»), when AQSA_STEP_UP_ENABLED=1.
+ * With the flag off nothing changes (the capability check alone applies), so pages keep working until they
+ * learn to ask for the PIN: 403 STEP_UP_REQUIRED → POST /api/aqsa/v1/session/step-up {pin} → retry once.
+ */
+export function requireFreshStepUp(identity,env={}){
+ if(env.AQSA_STEP_UP_ENABLED!=='1')return identity;
+ if(identity?.stepUpVerified!==true)throw new ApiError('STEP_UP_REQUIRED',403);
+ return identity;
+}
 /** For the UI only (show/hide); the server never trusts this list back. */
 export function capabilitiesFor(role,env={}){
  return ROLES.includes(role)?[...table(env)[role]].sort():[];

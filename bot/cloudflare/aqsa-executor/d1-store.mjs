@@ -209,7 +209,13 @@ export class D1Store {
  async readLiveSession(sid){
    const r=await first(this.db,'SELECT * FROM aqsa_live_sessions WHERE sid=?',sid);
    return r?{sid:r.sid,userId:r.user_id,role:r.role,companyId:r.company_id,secretFp:r.secret_fp,createdAt:r.created_at,lastSeen:r.last_seen,revokedAt:r.revoked_at,
-     deviceId:r.device_id??null}:null;
+     deviceId:r.device_id??null,stepUpAt:r.step_up_at??null}:null;
+ }
+ /** Fresh PIN proof on one live session (migration 010). Only an active session can be stepped up. */
+ async setLiveSessionStepUp(sid,now,actor){
+   const r=await first(this.db,'UPDATE aqsa_live_sessions SET step_up_at=?,last_seen=? WHERE sid=? AND revoked_at IS NULL RETURNING sid',now,now,sid);
+   if(!r)throw new ApiError('UNAUTHENTICATED',401);
+   await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('step_up',?,?,?,'')`,sid.slice(0,12),String(actor||'session').slice(0,40),now);
  }
  // ---- trusted devices (aqsa_executor_008_trusted_devices_REVIEW_ONLY.sql)
  async createTrustedDevice(d){
