@@ -176,6 +176,9 @@ def _fix_bidi_alignment(doc):
 
 def build_letter(path, to, subject, paragraphs, closing='مع الشكر والتقدير ...', year=2026, fs=BODY_PT,
                  company='joint'):
+    # «المرفقات» (آخر فقرة) تنكتب تحت «مع الشكر والتقدير» وبخط أصغر
+    paragraphs = list(paragraphs)
+    attachments = paragraphs.pop() if paragraphs and paragraphs[-1].strip().startswith('المرفقات') else None
     doc = docx.Document()
     doc.styles['Normal'].font.name = FONT
     _letterhead(doc, company)
@@ -192,7 +195,9 @@ def build_letter(path, to, subject, paragraphs, closing='مع الشكر وال�
         q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=6, line=line)
         q.paragraph_format.first_line_indent = Cm(1)
         _rich(q, text, fs)
-    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=SIGN_DROP_PT), closing, BODY_PT)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=2 if attachments else SIGN_DROP_PT), closing, BODY_PT)
+    if attachments:
+        _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT, after=SIGN_DROP_PT), attachments.strip(), min(SMALL_PT, fs) - 2, bold=False)
     # أقصى لحالها: التوقيع يسار الصفحة (مكانه بكتب الائتلاف)، واليمين فارغ
     signers = (None, SIGNATURES[1]) if company == 'aqsa' else SIGNATURES
     t = _table(doc, 2, (Cm(8.5), Cm(8.5)))
