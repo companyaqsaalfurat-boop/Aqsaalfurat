@@ -4,11 +4,14 @@ export const WARN_RATIO=0.8;
 const num=v=>Number.isFinite(v)&&v>=0?v:0;
 export function usd(micros){return '$'+(num(micros)/1e6).toFixed(2);}
 export function usd4(micros){return '$'+(num(micros)/1e6).toFixed(4);}
-/** نسبة الصرف من السقف (الفعلي + المحجوز)، أو null إذا السقف مو معروف. */
+/**
+ * نسبة استهلاك السقف، أو null إذا السقف مو معروف. «المحجوز» يشمل أصلاً كلفة الاستدعاءات المنتهية (ومع مطابقة السقف
+ * يصير = الكلفة الفعلية + الشغّال هسة)، وهو اللي يوكف الدفع عند السقف؛ فما ينجمع ويه «الفعلي» (چان يطلع مضاعف).
+ */
 export function budgetState(b){
  const limit=num(b?.limit_micros);
  if(!limit)return {limit,used:0,ratio:null,level:'unknown'};
- const used=num(b.estimated_actual_micros)+num(b.reserved_micros);
+ const used=Math.max(num(b.reserved_micros),num(b.estimated_actual_micros));
  const ratio=used/limit;
  const level=ratio>=1?'over':(ratio>=WARN_RATIO||b.near_limit===true)?'alert':'ok';
  return {limit,used,ratio,level};

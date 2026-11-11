@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {usd,budgetState,tierShares,validMonth,ESTIMATE_NOTE} from '../src/costs-core.mjs';
 test('usd converts micro-USD',()=>{assert.equal(usd(1_500_000),'$1.50');assert.equal(usd(-5),'$0.00');assert.equal(usd(NaN),'$0.00');});
-test('budget alert level at 80% and over limit',()=>{
+test('budget alert level at 80% and over limit; reserved already includes spent money (no double count)',()=>{
  const b=(a,r)=>budgetState({limit_micros:5e6,estimated_actual_micros:a,reserved_micros:r});
  assert.equal(b(3e6,0).level,'ok');
- assert.equal(b(3e6,1e6).level,'alert');
+ assert.equal(b(3e6,3.5e6).level,'ok','3.5 of 5 reserved = 70%, not 130%');
+ assert.equal(b(2e6,4e6).level,'alert');
+ assert.equal(b(3e6,3.5e6).ratio,0.7);
  assert.equal(b(5e6,0).level,'over');
  assert.equal(budgetState({}).level,'unknown');
  assert.equal(budgetState({limit_micros:5e6,near_limit:true}).level,'alert');

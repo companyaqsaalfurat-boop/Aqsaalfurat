@@ -25,6 +25,8 @@ async function load(){
    get('/api/aqsa/v1/suhail/ai/budget'),
    get('/api/aqsa/v1/suhail/ai/tender-costs?month='+encodeURIComponent(month)).catch(()=>null)]);
   const st=budgetState(budget);
+  // السقف والمحجوز دائماً للشهر الحالي (الخادم)؛ اختيار الشهر يغيّر جداول المناقصات والطبقات بس.
+  $('budgetTitle').textContent='السقف — الشهر الحالي '+(budget.month||currentMonth());
   stat('limit','السقف الشهري',usd(budget.limit_micros));
   stat('actual','المصروف الفعلي المقدّر',usd(budget.estimated_actual_micros));
   stat('reserved','المحجوز',usd(budget.reserved_micros));
