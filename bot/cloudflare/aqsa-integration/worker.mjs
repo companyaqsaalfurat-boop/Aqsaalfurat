@@ -21,6 +21,7 @@ import {createApprovedSuhailAI} from '../suhail-brain/approved-ai.mjs';
 import {createDocumentLane} from '../suhail-brain/document-lane.mjs';
 import {createD1ResultCache} from '../suhail-brain/result-cache.mjs';
 import {healthSnapshot} from './health.mjs';
+import {observe} from './obs.mjs';
 import {createTenderRegister} from '../aqsa-executor/tender-register.mjs';
 import {trustedDeviceConfig} from './trusted-devices.mjs';
 import {filesR2Enabled,createR2FilesStore} from './files-store.mjs';
@@ -277,7 +278,11 @@ export async function outgoingForOwner(env,body,who){
   return {status:known?(e.status||400):500,body:{ok:false,error:known?e.code:'INTERNAL'}};
  }
 }
-export async function liveWorkerFetch(request,env,assets,ctx=null){
+// OBS wrapper: with SUHAIL_OBS_ENABLED!=='1' it returns the inner handler's result untouched.
+export function liveWorkerFetch(request,env,assets,ctx=null,opts={}){
+ return observe(()=>liveWorkerFetchInner(request,env,assets,ctx),request,env,ctx,opts);
+}
+async function liveWorkerFetchInner(request,env,assets,ctx=null){
  const path=new URL(request.url).pathname;
  if(env.AQSA_LIVE_ENABLED!=='1')return json({error:'LIVE_DISABLED'},503);
  if(path==='/aqsa-live'||path==='/suhail-app')return Response.redirect(new URL(path+'/',request.url),302);

@@ -308,6 +308,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - `suhail-brain/batch-lane.mjs` موجود وغير مربوط. اربطه بزر «ادرسها الليلة» ومهمة cron، ورا علم، ويه نفس الكاش ونفس السقف.
 
 #### OBS 🟢 تتبع الأعطال
+- **الحالة: مبني (2026-11-11) ورا `SUHAIL_OBS_ENABLED` مطفي + هجرة 013 REVIEW_ONLY (`aqsa_executor_013_obs_errors_REVIEW_ONLY.sql`).** وحدة `aqsa-integration/obs.mjs` تلف `liveWorkerFetch`: `trace_id` بكل رد JSON فيه خطأ (من `cf-ray`)، سجل JSON منظم بلا أسرار، عدّاد 5xx بالساعة بـ D1، قسم «أخطاء آخر 24 ساعة» بشاشة الصحة، وتنبيه تلغرام لحارث عند 5 تكرارات بالساعة (مرة وحدة، المنع بعمود `alerted_at`). اختبارات: `tests/suhail-obs.test.mjs`. **ما انجرب:** الهجرة على D1 حقيقي (فقط SQLite محلي)، `cf-ray` الحقيقي، وصول تنبيه تلغرام فعلي، الشاشة بمتصفح حقيقي. العدّاد يعدّ 5xx والاستثناءات بس (مو 4xx).
 - كل رد خطأ JSON يحمل `trace_id` (من `cf-ray`)؛ سجل منظم `console.log(JSON)` بلا محتوى سري؛ شاشة الصحة تعرض عدّاد أخطاء آخر 24 ساعة؛ تنبيه تلغرام لحارث عند تكرار نفس الخطأ 5 مرات بساعة (عبر `notify` الموجود).
 
 #### UX-SWEEP 🟢 مراجعة الشاشات الـ 12
