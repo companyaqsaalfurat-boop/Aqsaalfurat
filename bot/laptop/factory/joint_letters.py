@@ -48,8 +48,7 @@ SIGNATURES = (
 )
 # كتاب أقصى الفرات لحالها: نفس الترتيب بترويسة أقصى وتوقيع واحد
 AQSA_HEADER = HERE / 'data' / 'letterheads' / 'aqsa_letterhead.png'
-SIGN_SPACE_PT = 20  # مسافة بسيطة بين الاسم وخط التذييل (الختم والتوقيع يكون على الأسماء)
-SIGN_DROP_PT = 30   # التوقيع ينزل شوية عن الختام، مو لاصق فوك
+SIGN_DROP_PT = 14   # مسافة بسيطة بين الختام والتوقيع (التوقيع والختم ينحطون على الأسماء)
 # المواد القانونية تطلع غامق لحالها؛ وأي نص بين **...** بالفقرة يطلع غامق.
 BOLD_RE = re.compile(r'\*\*(.+?)\*\*|(الماد(?:ة|تين)\s*\([^)]*\)(?:\s*و\s*\([^)]*\))?)')
 
@@ -197,7 +196,7 @@ def build_letter(path, to, subject, paragraphs, closing='مع الشكر وال�
     # أقصى لحالها: التوقيع يسار الصفحة (مكانه بكتب الائتلاف)، واليمين فارغ
     signers = (None, SIGNATURES[1]) if company == 'aqsa' else SIGNATURES
     t = _table(doc, 2, (Cm(8.5), Cm(8.5)))
-    # الشركة ثم المنصب ثم الاسم، وتحتها فراغ للتوقيع والختم
+    # الشركة ثم المنصب ثم الاسم
     for c, signer in zip(t.rows[0].cells, signers):
         if signer is None:
             continue
@@ -206,8 +205,6 @@ def build_letter(path, to, subject, paragraphs, closing='مع الشكر وال�
             q = _cell_para(c, WD_ALIGN_PARAGRAPH.CENTER) if i == 0 else _para(c, WD_ALIGN_PARAGRAPH.CENTER)
             q.paragraph_format.line_spacing = Pt(21)
             _run(q, text, SMALL_PT)
-        gap = _para(c, WD_ALIGN_PARAGRAPH.CENTER)
-        gap.paragraph_format.line_spacing = Pt(SIGN_SPACE_PT)
     _fix_bidi_alignment(doc)
     doc.save(path)
     return path

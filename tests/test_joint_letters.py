@@ -84,7 +84,7 @@ class JointLettersTest(unittest.TestCase):
             self.assertGreater(p.paragraph_format.first_line_indent, 0)
 
 
-    def test_body_regular_articles_bold_and_signature_space(self):
+    def test_body_regular_articles_bold_and_signature_order(self):
         import tempfile as _t
         with _t.TemporaryDirectory() as d:
             path = jl.build_letter(d + '/x.docx', 'إلى/ جهة', 'تجربة',
@@ -98,7 +98,6 @@ class JointLettersTest(unittest.TestCase):
             self.assertNotIn('**', body.text)
             cell = doc.tables[-1].rows[0].cells[0]
             self.assertEqual([p.text for p in cell.paragraphs[:3]], ['شركة شمس الهمام', 'المدير المفوض', 'قيس مالك احمد'])
-            self.assertGreaterEqual(cell.paragraphs[3].paragraph_format.line_spacing.pt, 18)
             self.assertNotIn('استشاري', '\n'.join(c.text for c in doc.tables[-1].rows[0].cells))
             self.assertIn('مع الشكر والتقدير', '\n'.join(p.text for p in doc.paragraphs))
 
