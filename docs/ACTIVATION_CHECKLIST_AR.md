@@ -42,6 +42,8 @@ npx wrangler d1 execute suhail-live --remote --file bot/cloudflare/aqsa-executor
 | 010 | `aqsa_executor_010_step_up_REVIEW_ONLY.sql` | عمود `step_up_at` بجدول الجلسات | `PRAGMA table_info(aqsa_live_sessions);` يبين `step_up_at` | `AQSA_STEP_UP_ENABLED` |
 | 011 | `aqsa_executor_011_evidence_REVIEW_ONLY.sql` | جداول ذاكرة الأدلة | — | **يبقى مطفي** (القسم 3) |
 | 012 | `aqsa_executor_012_files_REVIEW_ONLY.sql` | سجل ملفات R2 | — | **يبقى مطفي** (يحتاج Bucket) |
+| 013 | `aqsa_executor_013_obs_errors_REVIEW_ONLY.sql` | عدّاد أخطاء بالساعة (بلا محتوى مستخدم) | `SELECT COUNT(*) FROM suhail_obs_errors;` ← `0` | `SUHAIL_OBS_ENABLED` |
+| 014 | `aqsa_executor_014_batch_queue_REVIEW_ONLY.sql` | طابور «ادرسها الليلة» ونتائجه | `SELECT COUNT(*) FROM suhail_batch_queue;` ← `0` | `SUHAIL_BATCH_ENABLED` (**يبقى مطفي**، القسم 3) |
 
 أمر التحقق:
 ```bash
@@ -61,6 +63,7 @@ npx wrangler d1 execute suhail-live --remote --command "PRAGMA table_info(aqsa_l
 | 3 | `AQSA_TRUSTED_DEVICES_ENABLED=1` | 008 | «تذكر هذا الجهاز» 30 يوم + شاشة الأجهزة وسجل التدقيق | ادخل من الموبايل وأشّر «تذكر هذا الجهاز»، سكّر التطبيق وارجع: يدخل بلا رمز. شاشة «الأجهزة» (`/suhail-app/devices.html`) تبين جهازك | `0` (كل الأجهزة المتذكّرة تبطل فوراً، والجلسات العادية تبقى) |
 | 4 | `AQSA_STEP_UP_ENABLED=1` | 010 + العلم 3 | العمليات الحساسة (إلغاء جهاز غيرك، «اطلع الكل») تطلب رمزك مرة ثانية، وتبقى صالحة 5 دقايق | جرّب «اطلع من كل الأجهزة»: لازم يطلب الرمز | `0` |
 | 5 | `SUHAIL_RBAC_V2=1` | — | جدول الصلاحيات الجديد: **المدير ياخذ كل العمليات اليومية** (`op.*`)، والإدارة (`admin.*`) تبقى إلك بس | ادخل بحساب المدير وتأكد يشوف اللي لازم يشوفه وما يشوف الإدارة | `0` (يرجع الجدول القديم) |
+| 6 | `SUHAIL_OBS_ENABLED=1` | 013 | كل رد خطأ بيه `trace_id`، سجل منظم بلا أسرار، «أخطاء آخر 24 ساعة» بشاشة الصحة، وتلغرام إلك إذا نفس الخطأ تكرر 5 مرات بالساعة | شاشة «فحص المنظومة» (`/suhail-app/health.html`) تبين «ماكو أخطاء» بدل «التتبع مطفي» | `0` |
 
 > العلم 5 **قرار إلك**: يغيّر شنو يكدر المدير يسوي. اقراه بـ `bot/cloudflare/aqsa-integration/policy.mjs` (`V2_POLICY`) أو گول لجلسة «اشرحلي فرق RBAC V2».
 > بعد كل علم: افتح `/suhail-app/login.html` وتأكد الموقع يفتح، وجرّب شغلة وحدة عادية (فتح المناقصات).
@@ -75,6 +78,7 @@ npx wrangler d1 execute suhail-live --remote --command "PRAGMA table_info(aqsa_l
 | `SUHAIL_CLASSIFY_LOCAL` (التصنيف بلا ذكاء) | القواعد ما انقاست على وثائق حقيقية؛ إذا غلطت تصنّف وثيقة بنوع غلط بصمت | قياس على 3 مناقصات (بطاقة BENCH، ~1$) |
 | `SUHAIL_FILES_R2_ENABLED` (مخزن R2، هجرة 012) | يحتاج **إنشاء Bucket** «suhail-files» (قرارك)، وبعدها PR يفتح الربط بـ `wrangler.jsonc` — إذا انفتح الربط قبل الـ Bucket النشر يفشل | موافقتك على الـ Bucket وكلفته (`docs/STORE_R2_AR.md`)، ثم الهجرة 012، ثم العلم |
 | `SUHAIL_TENDER_BUDGET_CAPS` (سقف لكل مناقصة) | يحسب الاستدعاءات الناجحة بس، وطلبين بنفس اللحظة ممكن يعبرون سوا، وسقف المستخدم مقروء بس مو مطبّق (يحتاج هجرة عمود مستخدم)، والتقدير المسبق يرفع الـ PDF كامل على بيانات الموبايل | تجربة وحدة على مناقصة حقيقية، وبعدها تقرر القيمة (المقترح `{"per_tender_micros":500000,"per_user_month_micros":3000000}` = نص دولار للمناقصة بالشهر) |
+| `SUHAIL_BATCH_ENABLED` («ادرسها الليلة»، هجرة 014) | يرسل للذكاء بالليل ويصرف من السقف؛ ما انجرب ويه Batch حقيقي عند Anthropic | `SUHAIL_BATCH_CONFIG` مثل `{"model":"claude-haiku-5-5","maxRequests":50,"maxOutputTokens":300,"windowHourUtc":20}` (20 UTC = 11 بالليل بغداد)، ثم تجربة على مناقصتين، والأحسن بعد ما `SUHAIL_AI_RESULT_CACHE` و`SUHAIL_BUDGET_RECONCILE` يشتغلون |
 
 ---
 
@@ -82,4 +86,5 @@ npx wrangler d1 execute suhail-live --remote --command "PRAGMA table_info(aqsa_l
 
 - **ما انجرب حقيقياً:** الموبايل (دخول وأجهزة وصوت)، لابتوب المكتب، لابتوب المصنع، D1 الإنتاج بالهجرات الجديدة، Drive الحقيقي. كل الاختبارات على قواعد وهمية بالجلسة.
 - **إذا صار شي غلط بعد علم:** رجّعه `0` ← Deploy، وگول لجلسة شنو صار (لقطة شاشة تكفي).
+- **الطباعة الصادقة (PRINT-STATES، #78):** ما تحتاج علم. توصل للابتوب المكتب بس بعد أمر `update` (توافق عليه بالتلغرام). بعدها اطبع **ورقة وحدة** من الأرشيف: لازم يطلع «انطبع ✓» بس إذا ويندوز أكّد، وإلا «انرسل للطابعة».
 - **المعلّق من قبل:** تغيير `PC_KEY` و`BOT_KEY` (انكشفن بمحادثة قبل).
