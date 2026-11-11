@@ -167,7 +167,10 @@ def build_letter(path, to, subject, paragraphs, closing='مع التقدير ...
     _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT), 'تحية طيبة ...', BODY_PT)
     line = Pt(fs * (1.45 if fs >= 16 else 1.38))
     for text in paragraphs:
-        _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT, after=2, line=line), text, fs)
+        # مضبوط على الجهتين ويه مسافة أول السطر، مثل كتب الدوائر الرسمية
+        q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=4, line=line)
+        q.paragraph_format.first_line_indent = Cm(1)
+        _run(q, text, fs)
     _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, after=4), closing, BODY_PT)
     t = _table(doc, 2, (Cm(8.5), Cm(8.5)))
     for c, lines in zip(t.rows[0].cells, SIGNATURES):

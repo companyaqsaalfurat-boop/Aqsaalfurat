@@ -72,5 +72,16 @@ class JointLettersTest(unittest.TestCase):
         self.assertIn('3,358,904,220', body)
 
 
+    def test_body_is_justified_with_first_line_indent(self):
+        L = self.cfg['letters'][0]
+        doc = Document(self.paths[0])
+        body = [p for p in doc.paragraphs if p.text in L['paragraphs']]
+        self.assertEqual(len(body), len(L['paragraphs']))
+        for p in body:
+            jc = p._p.pPr.find(qn('w:jc'))
+            self.assertEqual(jc.get(qn('w:val')), 'both')
+            self.assertGreater(p.paragraph_format.first_line_indent, 0)
+
+
 if __name__ == '__main__':
     unittest.main()
