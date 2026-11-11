@@ -23,6 +23,9 @@ import {createD1ResultCache} from '../suhail-brain/result-cache.mjs';
 import {healthSnapshot} from './health.mjs';
 import {createTenderRegister} from '../aqsa-executor/tender-register.mjs';
 import {trustedDeviceConfig} from './trusted-devices.mjs';
+import {filesR2Enabled,createR2FilesStore} from './files-store.mjs';
+import {createEvidenceApi} from './evidence-api.mjs';
+import {createD1EvidenceStore} from '../suhail-memory/evidence.mjs';
 // إعداد مسار الوثائق الغلط (مفتاح ناقص أو إعداد خربان) يطفي المسار بس، ما يوكّف بقية سُهيل
 function safeDocumentLane(env,store,resultCache=null){
  try{return createDocumentLane({env,store,staticContext:env.SUHAIL_DOCUMENT_LANE_CONTEXT??'',resultCache});}
@@ -157,6 +160,17 @@ export async function laptopJobView(env,jobId){
   }
  }
  return {ok:true,data};
+}
+/** Evidence memory: the canonical row of a factory job and its result data (a long result is kept as a file in KV). */
+export async function factoryResultData(env,jobId){
+ const j=await new D1Store(env.AQSA_LIVE_DB).readJob(jobId);
+ if(!j)return null;
+ let data=j.result?.data??null;
+ if(j.result?.blob?.name==='result.json'){
+  const t=env.OFFICE_KV?await env.OFFICE_KV.get('lr:'+jobId):null;
+  try{data=t?JSON.parse(t):null;}catch{data=null;}
+ }
+ return {job:j,data};
 }
 function toB64(u8){
  let bin='';
@@ -399,6 +413,10 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
   archiveFactory:env.SUHAIL_ARCHIVE_ENABLED==='1'?({auth})=>createArchiveApi({verifySession:auth.verify,drive:driveGate(env),
    queuePrint:({path,name})=>queueLaptopCommand(env,{op:'printpath',args:{path},source:'site',title:'طباعة: '+name}),
    readJob:job=>laptopJobView(env,job),policyEnv}):null,
+  // Evidence memory (page-indexed facts, rules only, no AI): OFF unless SUHAIL_EVIDENCE_ENABLED=1; needs migration 011
+  // (without it every route answers EVIDENCE_DISABLED, never a 500).
+  evidenceFactory:env.SUHAIL_EVIDENCE_ENABLED==='1'?({auth})=>createEvidenceApi({verifySession:auth.verify,store:createD1EvidenceStore(db),
+   policyEnv,readFactoryResult:jobId=>factoryResultData(env,jobId)}):null,
   pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,policyEnv,
    searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null,
    webPriceFinder:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?createWebPriceFinder({apiKey:env.ANTHROPIC_API_KEY,store}):null}),
@@ -413,6 +431,7 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    // Phase 2 document lane: OFF unless SUHAIL_DOCUMENT_LANE_ENABLED=1 plus its Secret and approved config.
    documentLane:env.SUHAIL_DOCUMENT_LANE_ENABLED==='1'?safeDocumentLane(env,store,aiResultCache(env)):null,
    resultCache:aiResultCache(env),
+   filesStore:filesR2Enabled(env)?createR2FilesStore({bucket:env.SUHAIL_FILES_BUCKET,db}):null,
    aiCapabilities:{available:paid.provider?.available??[],default:paid.provider?.name??null,compareEnabled:paid.provider?.compareEnabled===true},
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
    knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db,{policyEnv}):null,

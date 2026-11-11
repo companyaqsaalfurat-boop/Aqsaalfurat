@@ -20,7 +20,7 @@ const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null,policyEnv={}}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null,filesStore=null,policyEnv={}}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -146,16 +146,27 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
     if(declared>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
     const raw=await request.text();if(raw.length>max)throw new ApiError('PAYLOAD_TOO_LARGE',413);
     let b;try{b=JSON.parse(raw);}catch{throw new ApiError('BAD_JSON',400);}
-    const allowed=['request_id','tender_id','name','task','pdf_base64','recipe','missing_fields','base_study','entity','consent','condensed'];
+    // STORE-R2: file_id (a committed R2 upload) is accepted only when the files store is enabled.
+    const allowed=['request_id','tender_id','name','task','pdf_base64','recipe','missing_fields','base_study','entity','consent','condensed','first_page_text',...(filesStore?['file_id']:[])];
     if(!b||Array.isArray(b)||Object.keys(b).some(k=>!allowed.includes(k)))throw new ApiError('INVALID_SCHEMA',400);
     if(b.consent!=='I_APPROVE_PAID_AI_REQUEST')throw new ApiError('AI_CONSENT_REQUIRED',422);
-    if(typeof b.pdf_base64!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(b.pdf_base64))throw new ApiError('INVALID_PDF',400);
-    const bin=atob(b.pdf_base64),pdf=new Uint8Array(bin.length);
-    for(let i=0;i<bin.length;i++)pdf[i]=bin.charCodeAt(i);
+    let pdf,pdfBase64=null;
+    if(b.file_id!==undefined){
+     if(b.pdf_base64!==undefined)throw new ApiError('INVALID_SCHEMA',400);
+     if(typeof b.file_id!=='string'||!/^f[a-z0-9]{8,24}$/.test(b.file_id))throw new ApiError('INVALID_FILE_ID',400);
+     // Bounded read + SHA-256 check against the pointer; another company's file reads as not found.
+     try{pdf=(await filesStore.readVerified(b.file_id,{maxBytes:DOCUMENT_LANE_LIMITS.maxPdfBytes,companyId:who.companyId})).bytes;}
+     catch(e){if(e instanceof ApiError)throw e;throw new ApiError(e?.code&&/^[A-Z_]+$/.test(e.code)?e.code:'FILE_READ_FAILED',e?.status||500);}
+    }else{
+     if(typeof b.pdf_base64!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(b.pdf_base64))throw new ApiError('INVALID_PDF',400);
+     const bin=atob(b.pdf_base64);pdf=new Uint8Array(bin.length);
+     for(let i=0;i<bin.length;i++)pdf[i]=bin.charCodeAt(i);
+     pdfBase64=b.pdf_base64;
+    }
     // companyId scopes the exact-result cache (never shared across companies); pdfBase64 avoids re-encoding 20 MB.
     const result=await documentLane.run({requestId:'doc-'+String(b.request_id),tenderId:b.tender_id,task:b.task,pdf,
-     name:b.name,recipe:b.recipe??null,entity:b.entity??null,missingFields:b.missing_fields??[],baseStudy:b.base_study??null,condensed:b.condensed??null,
-     companyId:who.companyId,pdfBase64:b.pdf_base64});
+     name:b.name,recipe:b.recipe??null,entity:b.entity??null,missingFields:b.missing_fields??[],baseStudy:b.base_study??null,condensed:b.condensed??null,firstPageText:b.first_page_text??null,
+     companyId:who.companyId,pdfBase64});
     // Never an authorisation: the study only goes to the manager, whose «ندخل» is a separate, bound decision.
     return json({...result,requires_human_approval:true});
    }catch(e){const {code,status}=safeError(e);return json({error:code},status);}

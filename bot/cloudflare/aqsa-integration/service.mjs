@@ -10,7 +10,7 @@ import {interpretDeterministic} from '../suhail-brain/interpret.mjs';
 const CANONICAL_TURNS=new Set(['prepare_tender_package','search_suppliers','search_documents',
  'create_authorization_letter_draft','create_extension_request_draft','voice_approval',
  'enter_tender','request_print','get_laptop_status','check_laptop_connection','device_report']);
-export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,trustedDevices=null,policyEnv={},stepUp=false}){
+export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,evidenceFactory=null,trustedDevices=null,policyEnv={},stepUp=false}){
  const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,trustedDevices,policyEnv,stepUp,...(now?{now}:{})});
  const devicesApi=createDevicesApi({verifySession:auth.verify,store,policyEnv,enabled:auth.trustedDevicesEnabled,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
@@ -20,11 +20,14 @@ export function createLiveService({store,businessPorts,secret,origin,resolvePin,
  const r19=typeof r19Factory==='function'?r19Factory({auth,store}):null;
  const archive=typeof archiveFactory==='function'?archiveFactory({auth}):null;
  const pricing=typeof pricingFactory==='function'?pricingFactory({auth,store}):null;
+ const evidence=typeof evidenceFactory==='function'?evidenceFactory({auth}):null;
  return {executor,auth,async fetch(req){
   try{
    const path=new URL(req.url).pathname;
    if(path.startsWith('/api/aqsa/v1/archive/'))return archive?await archive.fetch(req):json({error:'ARCHIVE_DISABLED'},503);
    if(path.startsWith('/api/aqsa/v1/pricing/'))return pricing?await pricing.fetch(req):json({error:'PRICING_DISABLED'},503);
+   // Evidence memory: OFF (404, like any unknown route) unless SUHAIL_EVIDENCE_ENABLED=1.
+   if(path.startsWith('/api/aqsa/v1/evidence/'))return evidence?(await evidence.fetch(req)??json({error:'NOT_FOUND'},404)):json({error:'EVIDENCE_DISABLED'},404);
    if(path.startsWith('/api/aqsa/v1/r19/'))return r19?await r19.fetch(req):json({error:'R19_PILOT_DISABLED'},503);
    if(path==='/api/aqsa/v1/session/login'&&req.method==='POST')return await auth.login(req);
    if(path==='/api/aqsa/v1/session'&&req.method==='GET'){

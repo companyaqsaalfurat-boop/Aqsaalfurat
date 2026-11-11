@@ -39,6 +39,12 @@
   <ul id="missingList" class="queue"></ul>
   <div class="doc-actions"><button id="copyStudy" type="button">⧉ انسخ النص</button><button id="sendCondensedGo" type="button" hidden>حلّل الملخص بـ Claude (مدفوع بموافقتي)</button></div>
  </section>
+ <section class="edit-card" id="evidenceCard" hidden aria-labelledby="evidenceTitle">
+  <h2 id="evidenceTitle">3 · اسأل الوثيقة (بالقواعد، بلا ذكاء ولا كلفة)</h2>
+  <div class="path-row"><label for="evidenceQ">سؤالك</label><input id="evidenceQ" type="text" maxlength="300" placeholder="مثلاً: شروط الدفع؟ مدة التنفيذ؟ الغرامات؟"><button id="evidenceAsk" type="button">اسأل</button></div>
+  <p id="evidenceMeta" class="meta"></p>
+  <ul id="evidenceAnswers" class="queue"></ul>
+ </section>
  <div id="status" class="notice soft" role="status" aria-live="polite"></div>
 </main>
 </body>

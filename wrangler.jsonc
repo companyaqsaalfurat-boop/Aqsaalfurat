@@ -46,6 +46,11 @@
     "AQSA_COMPANY_ID": "aqsa-alfurat",
     "AQSA_LIVE_ORIGIN": "https://aqsaalfurat.com,https://www.aqsaalfurat.com,https://aqsa-bot.companyaqsaalfurat.workers.dev"
   },
+  // STORE-R2 (مقترح فقط، مطفي): لا تفعّل هذا الربط إلا بعد ما حارث ينشئ الـ Bucket «suhail-files»، وإلا النشر من main يفشل.
+  // الكود يشتغل بس إذا الربط موجود و SUHAIL_FILES_R2_ENABLED=1. التفاصيل: docs/STORE_R2_AR.md
+  // "r2_buckets": [
+  //   { "binding": "SUHAIL_FILES_BUCKET", "bucket_name": "suhail-files" }
+  // ],
   // REVIEW ONLY. Creates a strongly consistent decision gate per company+tender.
   // Staging test required before any production migration.
   "durable_objects": {
