@@ -319,6 +319,11 @@ export class D1Store {
      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,r.requestId,r.month,r.tenderId,r.recipeId,r.entity,r.tier,r.task,r.model,
      r.inputTokens,r.outputTokens,r.cacheReadTokens,r.cacheWriteTokens,r.estimatedCostMicros,r.batch?1:0,r.createdAt);
  }
+ /** Real recorded spend of one tender in one month (per-tender cap). */
+ async tenderSpentMicros(month,tenderId){
+   const r=await first(this.db,'SELECT COALESCE(SUM(estimated_cost_micros),0) AS s FROM aqsa_tender_costs WHERE month=? AND tender_id=?',month,tenderId);
+   return Number(r?.s??0);
+ }
  async tenderCostReport(month){
    const rows=await all(this.db,'SELECT * FROM aqsa_tender_costs WHERE month=? ORDER BY created_at LIMIT 5000',month);
    return summarizeCosts(rows.map(x=>({requestId:x.request_id,month:x.month,tenderId:x.tender_id,recipeId:x.recipe_id,

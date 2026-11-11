@@ -100,3 +100,24 @@ test('document study route: consent, schema and size are enforced, then a valida
  assert.equal(JSON.stringify(data).includes(KEY),false);
  assert.equal(calls,1);
 });
+
+test('document study route: dry_run needs no consent, spends nothing; a capped tender is refused with 429',async()=>{
+ const store=new MemoryStore();let calls=0;
+ const fetchImpl=async()=>{calls++;return new Response(JSON.stringify({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({study,recipe_proposal:null})}],
+  usage:{input_tokens:2000,output_tokens:400}}),{status:200});};
+ store.provisionBudget(MONTH,5_000_000);
+ const lane=createDocumentLane({env:{...env,SUHAIL_TENDER_BUDGET_CAPS:JSON.stringify({per_tender_micros:100000})},store,fetchImpl,now:()=>NOW});
+ const {api}=routes({store,lane});
+ const est=await api.fetch(post('/api/aqsa/v1/suhail/documents/study',body({consent:undefined,dry_run:true})));
+ assert.equal(est.status,200);
+ const e=await est.json();
+ assert.equal(e.dry_run,true);assert.equal(e.cached,false);assert.ok(e.estimate_micros_max>=e.estimate_micros_min&&e.estimate_micros_min>0);
+ assert.equal(calls,0);assert.equal(store.usage.size,0);
+ assert.equal((await api.fetch(post('/api/aqsa/v1/suhail/documents/study',body({dry_run:'yes'})))).status,400);
+ // A real call that fits is allowed; once the ledger holds its cost the same tender is refused without any call.
+ assert.equal((await api.fetch(post('/api/aqsa/v1/suhail/documents/study',body()))).status,200);
+ await store.recordTenderCost(rec({requestId:'req-00000077',tenderId:'t-1',estimatedCostMicros:95000,createdAt:NOW+5}));
+ const over=await api.fetch(post('/api/aqsa/v1/suhail/documents/study',body({request_id:'another-req-1'})));
+ assert.equal(over.status,429);assert.equal((await over.json()).error,'TENDER_BUDGET_EXCEEDED');
+ assert.equal(calls,1);
+});

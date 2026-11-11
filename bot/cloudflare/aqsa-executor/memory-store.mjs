@@ -224,6 +224,9 @@ export class MemoryStore {
    const r=normalizeCostRecord(record);
    if(!this.tenderCosts.has(r.requestId))this.tenderCosts.set(r.requestId,r);
  }
+ async tenderSpentMicros(month,tenderId){
+   return [...this.tenderCosts.values()].filter(r=>r.month===month&&r.tenderId===tenderId).reduce((a,r)=>a+r.estimatedCostMicros,0);
+ }
  async tenderCostReport(month){
    return summarizeCosts([...this.tenderCosts.values()].filter(r=>r.month===month).map(copy),month);
  }
