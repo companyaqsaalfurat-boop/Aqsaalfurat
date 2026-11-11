@@ -238,6 +238,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **ممنوع:** طباعة تلقائية؛ تغيير الطابعة الافتراضية؛ `clear_queue`.
 
 #### AI-CLASSIFY-LOCAL 🟢 التصنيف بصفر كلفة
+- **الحالة: منفّذة على الفرع card/ai-classify-local، بانتظار الدمج** (علم الخادم `SUHAIL_CLASSIFY_LOCAL`، مطفي).
 - **الهدف:** «شنو هالوثيقة ولأي جهة» من قواعد الوصفات (`engine/recipe_store.py` → `recognition`) على اللابتوب أولاً؛ Haiku فقط إذا ماكو وصفة تطابق، وعلى **نص الصفحة الأولى المكثّف**، مو الـ PDF الكامل.
 - **الملفات:** `bot/laptop/factory/tender_engine.py` (أمر `classify`)، `suhail-brain/document-lane.mjs` (`routeTask`: `classify` ← `rules` إذا `recipeKnown`)، اختبارات Python وNode.
 - **قبول:** 3 وصفات معروفة تتصنف بلا شبكة؛ مجهول ← Haiku بمدخل < 4,000 توكن (اختبار على حجم الطلب).
@@ -250,6 +251,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 ### الموجة 2 — المتانة والذاكرة (P1/P2)
 
 #### STORE-R2 🟡 مخزن دائم للأصول (يحتاج موافقة حارث على إنشاء Bucket)
+- **الحالة:** كود منفّذ على الفرع card/store-r2، ينتظر موافقة حارث على الـ Bucket.
 - **الهدف:** أي ملف مناقصة مرفوع ينحفظ بـ R2 بمفتاح `sha256`، ويه سجل D1 (`suhail_files`: id، sha256، الاسم، الحجم، النوع، الرافع، الشركة، tender_id، created_at، retention). مسار الوثائق ياخذ `file_id` بدل base64 بالـ JSON (يحل الذاكرة نهائياً). اللابتوب يسحب من R2. الأرشفة لـ Drive تبقى عبر اللابتوب.
 - **قبل التنفيذ:** تحقق من حدود وأسعار R2 الحالية بوثائق Cloudflare (الطبقة المجانية والعمليات) واكتبها بالتقرير.
 - **الملفات:** `wrangler.jsonc` (ربط R2 **مقترح بتعليق** لحد موافقة حارث)، `aqsa-integration/files-store.mjs` (جديد)، `worker.js` `/office/part|commit` (مسار R2 ورا علم)، هجرة `010_files_REVIEW_ONLY.sql`.
@@ -261,6 +263,9 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **الجداول (هجرة):** `suhail_doc_pages(source_sha256, page, text_sha256, chars, ocr, created_at)`، `suhail_doc_facts(source_sha256, key, value, page, quote, origin CHECK IN ('rules','ai','human'), verified_by, created_at)`.
 - **المصدر:** ناتج `condense.py` على لابتوب حارث كنتيجة مهمة مصنع موقّعة (نفس قناة `factory_agent`).
 - **قبول:** تغيير بايت بالمصدر = بصمة جديدة = حقائق جديدة (القديمة ما تنرجع)؛ كل حقيقة AI معلّمة `origin='ai'` وغير موثقة لحد ما بشر يعتمدها؛ الواجهة تفرق بين «من الوثيقة صفحة N» و«اقتراح الذكاء».
+- **الحالة:** منفّذة على الفرع card/evidence-memory، بانتظار الدمج.
+- **العقد النهائي (ورا `SUHAIL_EVIDENCE_ENABLED=1` + هجرة 011؛ غيرها = 404 `EVIDENCE_DISABLED`):** `POST /api/aqsa/v1/evidence/ingest {job_id,tender_id?}` (مهمة `tender_condense` مكتملة من المصنع فقط، `op.tenders.read`)، `GET /api/aqsa/v1/evidence/sources?tender_id=` و`GET /api/aqsa/v1/evidence/ask?(source=<sha256>|tender_id=)&(q=|key=)` (قواعد فقط، `ai_used:false`، المناقصة تجاوب من أحدث مصدر بس، `op.tenders.read`).
+  `POST /api/aqsa/v1/evidence/approve {fact_id}` (`op.knowledge.approve`)؛ كل جواب `{key,label,value,page,quote,origin,verified,kind:'document'|'ai_suggestion',display}`، وجهة اللابتوب: `condense.py` يضيف `evidence:{schema:1,source_sha256,pages[{page,text_sha256,chars,ocr,readable}],facts[{key,value,page,quote,origin:'rules'}]}` لنتيجة `tender_condense`.
 
 #### BENCH 🟡 قياس الكلفة والدقة على 3 مناقصات حقيقية (يحتاج موافقة صرف ~1$ ومفتاح)
 - **الهدف:** خط أساس **حقيقي** (مو تقدير): لكل مناقصة: PDF كامل × Sonnet، مكثّف × Sonnet، Haiku fill، إعادة (كاش)؛ التوكنز الفعلية (`usage` بما فيها cache read/write)، الزمن، ودقة الحقول مقابل مفتاح إجابة يكتبه حارث.
