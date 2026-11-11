@@ -235,6 +235,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **ممنوع:** طباعة تلقائية؛ تغيير الطابعة الافتراضية؛ `clear_queue`.
 
 #### AI-CLASSIFY-LOCAL 🟢 التصنيف بصفر كلفة
+- **الحالة: منفّذة على الفرع card/ai-classify-local، بانتظار الدمج** (علم الخادم `SUHAIL_CLASSIFY_LOCAL`، مطفي).
 - **الهدف:** «شنو هالوثيقة ولأي جهة» من قواعد الوصفات (`engine/recipe_store.py` → `recognition`) على اللابتوب أولاً؛ Haiku فقط إذا ماكو وصفة تطابق، وعلى **نص الصفحة الأولى المكثّف**، مو الـ PDF الكامل.
 - **الملفات:** `bot/laptop/factory/tender_engine.py` (أمر `classify`)، `suhail-brain/document-lane.mjs` (`routeTask`: `classify` ← `rules` إذا `recipeKnown`)، اختبارات Python وNode.
 - **قبول:** 3 وصفات معروفة تتصنف بلا شبكة؛ مجهول ← Haiku بمدخل < 4,000 توكن (اختبار على حجم الطلب).

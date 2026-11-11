@@ -29,7 +29,7 @@ export async function resultCacheKey({companyId,task,model,promptVersion:pv,sour
   recipe=null,missingFields=[],baseStudy=null}){
  if(!ID.test(companyId??''))throw Error('CACHE_COMPANY_REQUIRED');
  if(!ID.test(task??'')||!ID.test(model??'')||!HEX64.test(pv??'')||!HEX64.test(sourceSha??''))throw Error('CACHE_KEY_INVALID');
- if(!['pdf','condensed'].includes(documentMode))throw Error('CACHE_KEY_INVALID');
+ if(!['pdf','condensed','first_page'].includes(documentMode))throw Error('CACHE_KEY_INVALID');
  if(condensedSha!==null&&!HEX64.test(condensedSha))throw Error('CACHE_KEY_INVALID');
  return sha256(stable({schema:RESULT_CACHE_SCHEMA,companyId,task,model,promptVersion:pv,sourceSha,documentMode,condensedSha,
   recipe:recipe===null?null:await sha256(stable(recipe)),

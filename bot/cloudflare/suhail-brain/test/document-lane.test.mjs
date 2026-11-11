@@ -260,3 +260,63 @@ test('Card H: malformed summaries are always rejected without a silent fallback'
   assert.throws(()=>validateCondensedInput({...valid,...change},sha),/CONDENSED_SUMMARY_UNVERIFIED/);
  }
 });
+
+// ---- AI-CLASSIFY-LOCAL: recipes classify for free; unknown forms go to Haiku on first-page text only ----
+import {REQUEST_SHAPE_VERSION} from '../document-lane.mjs';
+const FIRST_PAGE=('جهة مجهولة دعوة لتقديم عطاء اعمال صيانة وتأهيل شبكات رقم 12/2026 '.repeat(60)).slice(0,5000);
+const classifyReply=()=>reply({entity:'جهة مجهولة',form:'دعوة عطاء',is_tender:true},{input_tokens:1800,output_tokens:40});
+const approxTokens=body=>Math.ceil(JSON.stringify(body).length/2); // pessimistic for Arabic: 2 chars/token
+
+test('classify routing: a recognised recipe costs nothing, an unknown form goes to Haiku',()=>{
+ assert.deepEqual(routeTask({task:'classify',recipeKnown:true}),{tier:'rules',task:null});
+ assert.deepEqual(routeTask({task:'classify',recipeKnown:false}),{tier:'haiku',task:'classify'});
+ assert.deepEqual(routeTask({task:'classify'}),{tier:'haiku',task:'classify'});
+});
+
+test('classify with the flag sends first-page text only (no PDF), under 4000 tokens, and never reaches Sonnet',async()=>{
+ const flagged={...env,SUHAIL_CLASSIFY_LOCAL:'1'};
+ const store=new MemoryStore();store.provisionBudget(MONTH,5_000_000);
+ const calls=[];
+ const lane=createDocumentLane({env:flagged,store,now:()=>NOW,staticContext:'ثوابت الشركة التجريبية',
+  fetchImpl:async(url,o)=>{calls.push(JSON.parse(o.body));return classifyReply();}});
+ const out=await lane.run({requestId:'req-classify-1',tenderId:'T-1',task:'classify',pdf:pdfBytes(40),name:'x.pdf',firstPageText:FIRST_PAGE});
+ assert.equal(out.ok,true);
+ assert.equal(out.documentMode,'first_page');
+ assert.equal(out.model,'claude-haiku-5-5');
+ assert.equal(out.classification.entity,'جهة مجهولة');
+ assert.equal(calls.length,1);
+ const body=calls[0];
+ assert.equal(JSON.stringify(body).includes('"document"'),false,'no PDF block');
+ assert.equal(JSON.stringify(body).includes('application/pdf'),false);
+ assert.ok(approxTokens(body)<4000,'request tokens '+approxTokens(body));
+});
+
+test('classify: flag off keeps the old PDF request; page text is refused; missing/oversized text is refused with the flag on',async()=>{
+ const mk=e=>{const store=new MemoryStore();store.provisionBudget(MONTH,5_000_000);const calls=[];
+  return {calls,lane:createDocumentLane({env:e,store,now:()=>NOW,fetchImpl:async(u,o)=>{calls.push(JSON.parse(o.body));return classifyReply();}})};};
+ const off=mk(env);
+ await assert.rejects(off.lane.run({requestId:'req-classify-2',tenderId:'T-1',task:'classify',pdf:pdfBytes(),firstPageText:FIRST_PAGE}),/CLASSIFY_LOCAL_DISABLED/);
+ await off.lane.run({requestId:'req-classify-3',tenderId:'T-1',task:'classify',pdf:pdfBytes()});
+ assert.equal(off.calls[0].messages[0].content[0].type,'document');
+ const on=mk({...env,SUHAIL_CLASSIFY_LOCAL:'1'});
+ const base={tenderId:'T-1',task:'classify',pdf:pdfBytes()};
+ await assert.rejects(on.lane.run({...base,requestId:'req-classify-4'}),/FIRST_PAGE_TEXT_REQUIRED/);
+ await assert.rejects(on.lane.run({...base,requestId:'req-classify-5',firstPageText:'قصير'}),/FIRST_PAGE_TEXT_REQUIRED/);
+ await assert.rejects(on.lane.run({...base,requestId:'req-classify-6',firstPageText:'ا'.repeat(8001)}),/FIRST_PAGE_TEXT_REQUIRED/);
+ assert.equal(on.calls.length,0,'nothing paid on refusal');
+});
+
+test('classify result cache: same page text hits for free, different page text misses; shape version bumped',async()=>{
+ assert.notEqual(REQUEST_SHAPE_VERSION,'2026-11-11.1');
+ const {createMemoryResultCache}=await import('../result-cache.mjs');
+ const store=new MemoryStore();store.provisionBudget(MONTH,5_000_000);
+ let n=0;
+ const lane=createDocumentLane({env:{...env,SUHAIL_CLASSIFY_LOCAL:'1'},store,now:()=>NOW,resultCache:createMemoryResultCache({now:()=>NOW}),
+  fetchImpl:async()=>{n++;return classifyReply();}});
+ const run=(id,text)=>lane.run({requestId:id,tenderId:'T-1',task:'classify',pdf:pdfBytes(),companyId:'aqsa',firstPageText:text});
+ const a=await run('req-cache-1',FIRST_PAGE);
+ const b=await run('req-cache-2',FIRST_PAGE);
+ const c=await run('req-cache-3',FIRST_PAGE+' تعديل');
+ assert.equal(a.cache.hit,false);assert.equal(b.cache.hit,true);assert.equal(c.cache.hit,false);
+ assert.equal(n,2);
+});
