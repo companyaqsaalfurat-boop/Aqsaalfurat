@@ -237,6 +237,9 @@ class Factory:
                             'stats': report['stats'], 'source': report['source'],
                             'summary_preview': summary[:8000], 'preview_truncated': len(summary) > 8000,
                             'condensed': payload if small else None,
+                            # Evidence memory (optional): page index + rule facts with verbatim quotes, for the server
+                            # to index by source sha256. Absent from older reports; the server ignores it when off.
+                            'evidence': report.get('evidence'),
                             'warning': 'المراجعة على أصل الوثيقة لازمة قبل قرار المدير'}
                 import tools
                 if not self.data_dir:

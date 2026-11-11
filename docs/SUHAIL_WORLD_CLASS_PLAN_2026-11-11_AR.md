@@ -263,6 +263,9 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **الجداول (هجرة):** `suhail_doc_pages(source_sha256, page, text_sha256, chars, ocr, created_at)`، `suhail_doc_facts(source_sha256, key, value, page, quote, origin CHECK IN ('rules','ai','human'), verified_by, created_at)`.
 - **المصدر:** ناتج `condense.py` على لابتوب حارث كنتيجة مهمة مصنع موقّعة (نفس قناة `factory_agent`).
 - **قبول:** تغيير بايت بالمصدر = بصمة جديدة = حقائق جديدة (القديمة ما تنرجع)؛ كل حقيقة AI معلّمة `origin='ai'` وغير موثقة لحد ما بشر يعتمدها؛ الواجهة تفرق بين «من الوثيقة صفحة N» و«اقتراح الذكاء».
+- **الحالة:** منفّذة على الفرع card/evidence-memory، بانتظار الدمج.
+- **العقد النهائي (ورا `SUHAIL_EVIDENCE_ENABLED=1` + هجرة 011؛ غيرها = 404 `EVIDENCE_DISABLED`):** `POST /api/aqsa/v1/evidence/ingest {job_id,tender_id?}` (مهمة `tender_condense` مكتملة من المصنع فقط، `op.tenders.read`)، `GET /api/aqsa/v1/evidence/sources?tender_id=` و`GET /api/aqsa/v1/evidence/ask?(source=<sha256>|tender_id=)&(q=|key=)` (قواعد فقط، `ai_used:false`، المناقصة تجاوب من أحدث مصدر بس، `op.tenders.read`).
+  `POST /api/aqsa/v1/evidence/approve {fact_id}` (`op.knowledge.approve`)؛ كل جواب `{key,label,value,page,quote,origin,verified,kind:'document'|'ai_suggestion',display}`، وجهة اللابتوب: `condense.py` يضيف `evidence:{schema:1,source_sha256,pages[{page,text_sha256,chars,ocr,readable}],facts[{key,value,page,quote,origin:'rules'}]}` لنتيجة `tender_condense`.
 
 #### BENCH 🟡 قياس الكلفة والدقة على 3 مناقصات حقيقية (يحتاج موافقة صرف ~1$ ومفتاح)
 - **الهدف:** خط أساس **حقيقي** (مو تقدير): لكل مناقصة: PDF كامل × Sonnet، مكثّف × Sonnet، Haiku fill، إعادة (كاش)؛ التوكنز الفعلية (`usage` بما فيها cache read/write)، الزمن، ودقة الحقول مقابل مفتاح إجابة يكتبه حارث.
