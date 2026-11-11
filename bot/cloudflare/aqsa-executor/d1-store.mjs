@@ -18,7 +18,9 @@ const approvalRow=r=>!r?null:({
  fingerprint:r.fingerprint,expiresAt:r.expires_at,state:r.state,decidedBy:r.decided_by,createdAt:r.created_at
 });
 export class D1Store {
- constructor(db){if(!db?.prepare||!db?.batch)throw new Error('D1_BINDING_REQUIRED');this.db=db;}
+ /** reconcileBudget (SUHAIL_BUDGET_RECONCILE=1 + migration 009): after a paid call reports its real cost, the month's
+  *  reservation drops from the worst-case estimate to that cost, so the cap measures spend, not pessimistic guesses. */
+ constructor(db,{reconcileBudget=false}={}){if(!db?.prepare||!db?.batch)throw new Error('D1_BINDING_REQUIRED');this.db=db;this.reconcileBudget=reconcileBudget===true;}
  async beginRequest({userId,requestId,hash,now}){
    const inserted=await run(this.db,'INSERT OR IGNORE INTO aqex_requests(user_id,request_id,hash,at) VALUES(?,?,?,?)',userId,requestId,hash,now);
    const r=await first(this.db,'SELECT hash,response_json FROM aqex_requests WHERE user_id=? AND request_id=?',userId,requestId);
@@ -197,13 +199,67 @@ export class D1Store {
    await run(this.db,'DELETE FROM aqex_conversation_locks WHERE user_id=? AND conversation_id=? AND request_id=?',userId,conversationId,requestId);
  }
  async createLiveSession(s){
-   await run(this.db,`INSERT INTO aqsa_live_sessions(sid,user_id,role,company_id,secret_fp,created_at,last_seen) VALUES(?,?,?,?,?,?,?)`,
+   // device_id exists only after migration 008; sessions without a device keep the original statement.
+   if(s.deviceId)await run(this.db,`INSERT INTO aqsa_live_sessions(sid,user_id,role,company_id,secret_fp,created_at,last_seen,device_id) VALUES(?,?,?,?,?,?,?,?)`,
+     s.sid,s.userId,s.role,s.companyId,s.secretFp,s.createdAt,s.createdAt,s.deviceId);
+   else await run(this.db,`INSERT INTO aqsa_live_sessions(sid,user_id,role,company_id,secret_fp,created_at,last_seen) VALUES(?,?,?,?,?,?,?)`,
      s.sid,s.userId,s.role,s.companyId,s.secretFp,s.createdAt,s.createdAt);
    await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('session_login',?,?,?,?)`,s.sid.slice(0,12),s.userId,s.createdAt,s.role);
  }
  async readLiveSession(sid){
    const r=await first(this.db,'SELECT * FROM aqsa_live_sessions WHERE sid=?',sid);
-   return r?{sid:r.sid,userId:r.user_id,role:r.role,companyId:r.company_id,secretFp:r.secret_fp,createdAt:r.created_at,lastSeen:r.last_seen,revokedAt:r.revoked_at}:null;
+   return r?{sid:r.sid,userId:r.user_id,role:r.role,companyId:r.company_id,secretFp:r.secret_fp,createdAt:r.created_at,lastSeen:r.last_seen,revokedAt:r.revoked_at,
+     deviceId:r.device_id??null}:null;
+ }
+ // ---- trusted devices (aqsa_executor_008_trusted_devices_REVIEW_ONLY.sql)
+ async createTrustedDevice(d){
+   await this.db.batch([
+    this.db.prepare(`INSERT INTO aqsa_trusted_devices(device_id,user_id,role,company_id,secret_fp,label,token_hash,created_at,last_used_at,expires_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(d.deviceId,d.userId,d.role,d.companyId,d.secretFp,d.label,d.tokenHash,d.createdAt,d.createdAt,d.expiresAt),
+    this.db.prepare(`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('device_enrolled',?,?,?,?)`).bind(d.deviceId,d.userId,d.createdAt,d.role)]);
+ }
+ async readTrustedDevice(deviceId){
+   const r=await first(this.db,'SELECT * FROM aqsa_trusted_devices WHERE device_id=?',deviceId);
+   return r?{deviceId:r.device_id,userId:r.user_id,role:r.role,companyId:r.company_id,secretFp:r.secret_fp,label:r.label,tokenHash:r.token_hash,
+     prevTokenHash:r.prev_token_hash,rotatedAt:r.rotated_at,createdAt:r.created_at,lastUsedAt:r.last_used_at,expiresAt:r.expires_at,
+     revokedAt:r.revoked_at,revokedReason:r.revoked_reason}:null;
+ }
+ /** Compare-and-swap on the current token hash: two concurrent resumes cannot both rotate. */
+ async rotateTrustedDevice({deviceId,oldHash,newHash,now,expiresAt}){
+   const r=await first(this.db,`UPDATE aqsa_trusted_devices SET prev_token_hash=token_hash,token_hash=?,rotated_at=?,last_used_at=?,expires_at=?
+     WHERE device_id=? AND token_hash=? AND revoked_at IS NULL RETURNING user_id`,newHash,now,now,expiresAt,deviceId,oldHash);
+   if(r)await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('device_resume',?,?,?,'')`,deviceId,r.user_id,now);
+   return !!r;
+ }
+ /** Device and every live session it minted are revoked in one transaction. */
+ async revokeTrustedDevice(deviceId,{reason,actor,now}){
+   const [dev]=await this.db.batch([
+    this.db.prepare(`UPDATE aqsa_trusted_devices SET revoked_at=?,revoked_reason=? WHERE device_id=? AND revoked_at IS NULL`).bind(now,String(reason).slice(0,40),deviceId),
+    this.db.prepare(`UPDATE aqsa_live_sessions SET revoked_at=? WHERE device_id=? AND revoked_at IS NULL`).bind(now,deviceId)]);
+   const changed=(dev?.meta?.changes??0)>0;
+   if(changed)await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES(?,?,?,?,?)`,
+    reason==='token_reuse'?'device_token_reuse':'device_revoked',deviceId,String(actor||'system').slice(0,40),now,String(reason).slice(0,40));
+   return changed;
+ }
+ /** «اطلع من كل الأجهزة»: also ends live sessions opened by PIN without a remembered device. */
+ async revokeLiveSessionsFor({userId=null,exceptSid=null,actor,now}){
+   const r=await run(this.db,`UPDATE aqsa_live_sessions SET revoked_at=? WHERE revoked_at IS NULL AND (? IS NULL OR user_id=?) AND sid<>?`,
+     now,userId,userId,exceptSid??'');
+   await run(this.db,`INSERT INTO aqex_audit(event_type,entity_id,actor_id,at,code) VALUES('sessions_revoked',?,?,?,?)`,
+     userId??'everyone',String(actor||'system').slice(0,40),now,String(r?.meta?.changes??0));
+   return r?.meta?.changes??0;
+ }
+ async listTrustedDevices({userId=null}={}){
+   const rows=await all(this.db,`SELECT device_id,user_id,role,company_id,label,created_at,last_used_at,expires_at,revoked_at,revoked_reason
+     FROM aqsa_trusted_devices WHERE (? IS NULL OR user_id=?) ORDER BY last_used_at DESC LIMIT 100`,userId,userId);
+   return rows.map(r=>({deviceId:r.device_id,userId:r.user_id,role:r.role,companyId:r.company_id,label:r.label,createdAt:r.created_at,
+     lastUsedAt:r.last_used_at,expiresAt:r.expires_at,revokedAt:r.revoked_at,revokedReason:r.revoked_reason}));
+ }
+ /** Owner audit view: codes and ids only (aqex_audit never holds PINs, tokens, prompts or document text). */
+ async readAudit({limit=100,before=null}={}){
+   const rows=await all(this.db,`SELECT event_id,event_type,entity_id,actor_id,at,code FROM aqex_audit
+     WHERE (? IS NULL OR event_id<?) ORDER BY event_id DESC LIMIT ?`,before,before,Math.min(Math.max(1,limit|0),200));
+   return rows.map(r=>({eventId:r.event_id,eventType:r.event_type,entityId:r.entity_id,actorId:r.actor_id,at:r.at,code:r.code}));
  }
  async touchLiveSession(sid,now){await run(this.db,'UPDATE aqsa_live_sessions SET last_seen=? WHERE sid=? AND revoked_at IS NULL',now,sid);}
  async setLiveSessionCompany(sid,companyId,now){
@@ -271,6 +327,17 @@ export class D1Store {
  async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null}){
    const r=await first(this.db,`UPDATE aqex_usage SET input_tokens=?,output_tokens=?,charged_micros=?,audio_seconds=?,provider_error=?
      WHERE request_id=? AND started=1 RETURNING *`,inputTokens,outputTokens,chargedMicros,audioSeconds,providerError,requestId);
-   if(!r)throw new ApiError('NOT_FOUND',404);return r;
+   if(!r)throw new ApiError('NOT_FOUND',404);
+   // A failed call keeps its full reservation (the provider may still bill it). Once only: reconciled_at guards replays.
+   if(this.reconcileBudget&&!providerError&&Number.isSafeInteger(chargedMicros)&&chargedMicros>=0){
+     // Best effort: the paid answer is already in hand; a reconciliation problem (e.g. migration 009 missing)
+     // only leaves the old, more conservative reservation in place.
+     try{await this.db.batch([
+      this.db.prepare(`UPDATE aqex_budget SET reserved_micros=MAX(0,reserved_micros-?+?) WHERE month=?
+        AND EXISTS(SELECT 1 FROM aqex_usage WHERE request_id=? AND reconciled_at IS NULL)`).bind(r.estimate_micros,chargedMicros,r.month,requestId),
+      this.db.prepare('UPDATE aqex_usage SET reconciled_at=? WHERE request_id=? AND reconciled_at IS NULL').bind(Math.floor(Date.now()/1000),requestId)]);}
+     catch(e){console.warn('SUHAIL_BUDGET_RECONCILE_FAILED',e?.message);}
+   }
+   return r;
  }
 }

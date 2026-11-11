@@ -15,9 +15,12 @@
   bank          ماكو حساب مصرفي مو إلنا
   part3         كل وثائق الجزء الثالث المطلوبة موجودة
   consistency   التاريخ والجهة ورقم الدعوة نفسهن بكل الكتب
+  estimate_deviation  سعر العطاء يبعد عن الكلفة التخمينية 20% أو أكثر (زيادة أو نقص) = استبعاد
+                (تعليمات تنفيذ العقود العامة 1/2025، م13/ثالثاً/أ وم20/رابعاً). 15%–20% تنبيه.
 """
 from __future__ import annotations
 import hashlib
+from decimal import Decimal, InvalidOperation
 import json
 import os
 import re
@@ -88,6 +91,21 @@ def pdf_text(path: Path):
         if d.needs_pass:
             return None
         return '\n'.join(p.get_text('text') for p in d)
+
+
+EXCLUSION_PCT = Decimal(20)   # م13/ثالثاً/أ: العطاء اللي يبعد 20% أو أكثر يُستبعد
+WARNING_PCT = Decimal(15)     # هامش أمان قبل حد الاستبعاد
+
+
+def estimate_deviation(estimate, bid):
+    """نسبة بُعد سعر العطاء عن الكلفة التخمينية المعلنة (موجبة = أعلى)، أو None إذا أحدهما مو رقم موجب."""
+    try:
+        e, b = Decimal(str(estimate).replace(',', '')), Decimal(str(bid).replace(',', ''))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if not e.is_finite() or not b.is_finite() or e <= 0 or b <= 0:
+        return None
+    return (b - e) / e * 100
 
 
 def _issue(code, file, detail):
@@ -287,6 +305,20 @@ def check(folder, expect=None, data=None):
             for m in re.finditer(r'\(?\s*(\d{1,4})\s*\)?\s*يوم[اًا]*\s*(?:من\s*(?:تاريخ\s*)?توقيع العقد|من تاريخ المباشره)', _norm(t)):
                 if int(m.group(1)) > int(maxd):
                     errors.append(_issue('delivery', rel, f'مدة التجهيز {m.group(1)} يوم أكثر من حد الدعوة {maxd}'))
+
+    # حد الـ 20% عن التخميني (الاستبعاد مو قرار سعر؛ ما نعدّل السعر، بس نوكف ونگول ليش)
+    if exp.get('bid_total') is not None:
+        dev = estimate_deviation(exp.get('estimate'), exp.get('bid_total'))
+        if dev is None:
+            warnings.append(_issue('estimate_unknown', '',
+                                   'الكلفة التخمينية المعلنة مو معروفة؛ تأكد يدوياً إن السعر ما يبعد عنها 20% (م13)'))
+        elif abs(dev) >= EXCLUSION_PCT:
+            side = 'أعلى' if dev > 0 else 'أقل'
+            errors.append(_issue('estimate_deviation', '',
+                                 f'سعر العطاء {side} من التخميني بـ {abs(dev):.1f}% (الحد 20%): يُستبعد حسب م13/ثالثاً/أ'))
+        elif abs(dev) >= WARNING_PCT:
+            warnings.append(_issue('estimate_deviation', '',
+                                   f'سعر العطاء يبعد {abs(dev):.1f}% عن التخميني؛ قريب من حد الاستبعاد 20%'))
 
     # Refuse to validate an official package without verifiable booking metadata.
     # The outgoing map alone is self-reported and is not evidence of reservation.

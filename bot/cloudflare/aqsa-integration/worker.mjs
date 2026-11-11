@@ -19,12 +19,19 @@ import {createArchiveApi} from './archive.mjs';
 import {driveGate} from '../aqsa-bot/drive.mjs';
 import {createApprovedSuhailAI} from '../suhail-brain/approved-ai.mjs';
 import {createDocumentLane} from '../suhail-brain/document-lane.mjs';
+import {createD1ResultCache} from '../suhail-brain/result-cache.mjs';
 import {healthSnapshot} from './health.mjs';
 import {createTenderRegister} from '../aqsa-executor/tender-register.mjs';
+import {trustedDeviceConfig} from './trusted-devices.mjs';
 // إعداد مسار الوثائق الغلط (مفتاح ناقص أو إعداد خربان) يطفي المسار بس، ما يوكّف بقية سُهيل
-function safeDocumentLane(env,store){
- try{return createDocumentLane({env,store,staticContext:env.SUHAIL_DOCUMENT_LANE_CONTEXT??''});}
+function safeDocumentLane(env,store,resultCache=null){
+ try{return createDocumentLane({env,store,staticContext:env.SUHAIL_DOCUMENT_LANE_CONTEXT??'',resultCache});}
  catch(e){console.error('SUHAIL_DOCUMENT_LANE_OFF',e?.message);return null;}
+}
+// Exact AI result cache: OFF unless SUHAIL_AI_RESULT_CACHE=1 AND migration 007 is applied (a missing table is a miss).
+function aiResultCache(env){
+ if(env.SUHAIL_AI_RESULT_CACHE!=='1'||!env.AQSA_LIVE_DB)return null;
+ try{return createD1ResultCache(env.AQSA_LIVE_DB);}catch{return null;}
 }
 import {createMemoryStore} from '../suhail-memory/store.mjs';
 import {createCompanyKnowledge} from '../suhail-memory/knowledge.mjs';
@@ -291,7 +298,8 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
  const reference=createReferencePorts(AQSA_REFERENCE);
  // AI stays off unless the owner explicitly enables it, sets a secret/model and
  // approves token prices. An absent monthly D1 budget still blocks all paid calls.
- const store=new D1Store(db);
+ // Budget reconciliation is OFF until SUHAIL_BUDGET_RECONCILE=1 (needs migration 009's reconciled_at column).
+ const store=new D1Store(db,{reconcileBudget:env.SUHAIL_BUDGET_RECONCILE==='1'});
  // In-app notification feed is opt-in and authoritative: it derives events from
  // canonical D1 job rows. No client or model can directly publish events.
  let notificationEngine=null;
@@ -331,6 +339,8 @@ export async function liveWorkerFetch(request,env,assets,ctx=null){
    }:null;
  const service=createLiveService({r19Factory,r2CancelPilot:env.SUHAIL_R2_CANCEL_PILOT==='1',store,businessPorts:{...cachedTenderPorts(kv,reference),
    verifyPackageAuthorization:async x=>verify({tender_id:x.tender_id,company_id:x.company_id})},
+  // «تذكر هذا الجهاز» and the v2 permission table are both OFF until the owner sets their flags (and migration 008 for devices).
+  trustedDevices:trustedDeviceConfig(env),policyEnv:{SUHAIL_RBAC_V2:env.SUHAIL_RBAC_V2},
   secret:env.AQSA_SESSION_SECRET,origin,resolvePin,currentFp,companies,deviceSecrets:allDevices(env),deviceRoles:deviceRoles(env),enabledOperations:deviceOps(env),onJobTransition,
   outgoing:env.AQSA_OUTGOING_COUNTER_ENABLED==='1'?createOutgoing(db):null,outgoingCompanyId:env.AQSA_COMPANY_ID,
   blobs:{read:fileId=>officeBlob(kv,fileId,ctx),saveResult:(jobId,bytes)=>kv.put('lr:'+jobId,bytes,{expirationTtl:LAPTOP_RESULT_TTL})},
@@ -399,7 +409,8 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    enabledBrain:env.SUHAIL_BRAIN_V2_ENABLED==='1',provider:paid.provider,reasoner:paid.reasoner,
    wording:paid.wording,
    // Phase 2 document lane: OFF unless SUHAIL_DOCUMENT_LANE_ENABLED=1 plus its Secret and approved config.
-   documentLane:env.SUHAIL_DOCUMENT_LANE_ENABLED==='1'?safeDocumentLane(env,store):null,
+   documentLane:env.SUHAIL_DOCUMENT_LANE_ENABLED==='1'?safeDocumentLane(env,store,aiResultCache(env)):null,
+   resultCache:aiResultCache(env),
    aiCapabilities:{available:paid.provider?.available??[],default:paid.provider?.name??null,compareEnabled:paid.provider?.compareEnabled===true},
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
    knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db):null,

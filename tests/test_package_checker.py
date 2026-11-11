@@ -174,6 +174,54 @@ class Checker(unittest.TestCase):
         self.assertFalse(r['ok'])
         self.assertTrue(any(e['code']=='number_unreserved' and 'سجل الصادر' in e['detail'] for e in r['errors']))
 
+    def _set_pricing(self,estimate,bid):
+        m=json.loads((self.d/'manifest.json').read_text(encoding='utf-8'))
+        m['expect'].update({'estimate':estimate,'bid_total':bid})
+        (self.d/'manifest.json').write_text(json.dumps(m,ensure_ascii=False),encoding='utf-8')
+
+    def test_bid_20_percent_above_estimate_is_excluded(self):
+        self._set_pricing(100_000_000,120_000_000)
+        self.assertStops('estimate_deviation')
+
+    def test_bid_20_percent_below_estimate_is_excluded_too(self):
+        # م13/ثالثاً/أ: النقص مثل الزيادة يستبعد العطاء، مو بس الزيادة
+        self._set_pricing('100,000,000',79_000_000)
+        r=self.run_check()
+        self.assertFalse(r['ok'])
+        hit=[e for e in r['errors'] if e['code']=='estimate_deviation']
+        self.assertTrue(hit and 'أقل' in hit[0]['detail'] and '21.0%' in hit[0]['detail'],r['errors'])
+
+    def test_bid_inside_limit_passes_and_near_limit_warns(self):
+        self._set_pricing(100_000_000,108_000_000)
+        r=self.run_check()
+        self.assertTrue(r['ok'],r['errors'])
+        self.assertFalse(any(w['code']=='estimate_deviation' for w in r['warnings']))
+        self._set_pricing(100_000_000,83_000_000)
+        r=self.run_check()
+        self.assertTrue(r['ok'],r['errors'])
+        self.assertTrue(any(w['code']=='estimate_deviation' for w in r['warnings']))
+
+    def test_unknown_estimate_warns_instead_of_guessing(self):
+        self._set_pricing(None,108_000_000)
+        r=self.run_check()
+        self.assertTrue(r['ok'],r['errors'])
+        self.assertTrue(any(w['code']=='estimate_unknown' for w in r['warnings']))
+
+    def test_estimate_deviation_helper(self):
+        self.assertEqual(checker.estimate_deviation(100,120),20)
+        self.assertEqual(checker.estimate_deviation(100,80),-20)
+        for bad in [(0,10),(None,10),('x',10),(100,0),(float('nan'),5)]:
+            self.assertIsNone(checker.estimate_deviation(*bad))
+
+    def test_boq_tool_warns_both_directions(self):
+        from decimal import Decimal as D
+        import tools
+        self.assertIn('أقل',tools.estimate_warnings(D(790),D(1000))[0])
+        self.assertIn('⛔',tools.estimate_warnings(D(1250),D(1000))[0])
+        self.assertIn('قريب',tools.estimate_warnings(D(840),D(1000))[0])
+        self.assertEqual(tools.estimate_warnings(D(950),D(1000)),[])
+        self.assertEqual(tools.estimate_warnings(D(1000),0),[])
+
     def test_cli_exit_code_stops_sending(self):
         import importlib.util
         spec=importlib.util.spec_from_file_location('tender_engine',FACTORY/'tender_engine.py')

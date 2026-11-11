@@ -2,6 +2,7 @@ import {createExecutor} from '../aqsa-executor/executor.mjs';
 import {createRoutes} from '../aqsa-executor/routes.mjs';
 import {runBusinessTool} from '../../aqsa-core/src/index.mjs';
 import {createSessionAuth,json} from './session.mjs';
+import {createDevicesApi} from './devices-api.mjs';
 import {safeError,ApiError} from '../aqsa-executor/validation.mjs';
 import {interpretDeterministic} from '../suhail-brain/interpret.mjs';
 // Existing operations retain their canonical authorization and result contracts.
@@ -9,8 +10,9 @@ import {interpretDeterministic} from '../suhail-brain/interpret.mjs';
 const CANONICAL_TURNS=new Set(['prepare_tender_package','search_suppliers','search_documents',
  'create_authorization_letter_draft','create_extension_request_draft','voice_approval',
  'enter_tender','request_print','get_laptop_status','check_laptop_connection','device_report']);
-export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null}){
- const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,...(now?{now}:{})});
+export function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,trustedDevices=null,policyEnv={}}){
+ const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,trustedDevices,policyEnv,...(now?{now}:{})});
+ const devicesApi=createDevicesApi({verifySession:auth.verify,store,policyEnv,enabled:auth.trustedDevicesEnabled,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
  const executor=createExecutor({store,ports:{runBusinessTool,businessPorts,...executorPorts},enabledOperations:ops,deviceRoles,...(now?{now}:{})});
  const routes=createRoutes({executor,store,verifyHumanRequest:auth.verify,deviceSecrets,enabledOperations:ops,verifyDraftStart,blobs,outgoing,outgoingCompanyId,factoryDeviceIds:Object.keys(deviceRoles).filter(k=>deviceRoles[k]==='factory'),allowCancellation:r2CancelPilot===true,...(now?{now}:{})});
@@ -28,6 +30,10 @@ export function createLiveService({store,businessPorts,secret,origin,resolvePin,
    if(path==='/api/aqsa/v1/session'&&req.method==='GET')return await auth.refresh(req);
    if(path==='/api/aqsa/v1/session/logout'&&req.method==='POST')return await auth.logout(req);
    if(path==='/api/aqsa/v1/session/company'&&req.method==='POST')return await auth.switchCompany(req);
+   if(path==='/api/aqsa/v1/session/resume'&&req.method==='POST')return await auth.resume(req);
+   if(path.startsWith('/api/aqsa/v1/session/devices')||path==='/api/aqsa/v1/admin/audit'){
+    return await devicesApi.fetch(req)??json({error:'NOT_FOUND'},404);
+   }
    // Optional compatibility bridge is OFF unless explicitly enabled and audited.
    // Existing action requests continue through the canonical validated executor.
    if(path==='/api/aqsa/v1/assistant/turn'&&req.method==='POST'&&addons?.bridgeToExistingUi){

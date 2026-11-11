@@ -19,7 +19,7 @@ const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,driveClientId=null,aiCapabilities=null,wording=null,documentLane=null,healthProvider=null,registerProvider=null}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,driveClientId=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -151,8 +151,10 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
     if(typeof b.pdf_base64!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(b.pdf_base64))throw new ApiError('INVALID_PDF',400);
     const bin=atob(b.pdf_base64),pdf=new Uint8Array(bin.length);
     for(let i=0;i<bin.length;i++)pdf[i]=bin.charCodeAt(i);
+    // companyId scopes the exact-result cache (never shared across companies); pdfBase64 avoids re-encoding 20 MB.
     const result=await documentLane.run({requestId:'doc-'+String(b.request_id),tenderId:b.tender_id,task:b.task,pdf,
-     name:b.name,recipe:b.recipe??null,entity:b.entity??null,missingFields:b.missing_fields??[],baseStudy:b.base_study??null,condensed:b.condensed??null});
+     name:b.name,recipe:b.recipe??null,entity:b.entity??null,missingFields:b.missing_fields??[],baseStudy:b.base_study??null,condensed:b.condensed??null,
+     companyId:who.companyId,pdfBase64:b.pdf_base64});
     // Never an authorisation: the study only goes to the manager, whose «ندخل» is a separate, bound decision.
     return json({...result,requires_human_approval:true});
    }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
@@ -196,11 +198,15 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
     if(!Number.isFinite(seconds))return json({error:'CLOCK_UNAVAILABLE'},503);
     const month=new Date(seconds*1000).toISOString().slice(0,7);
     const usage=await store.monthTotal(month);
+    // Saving from exact-result reuse (estimated from the original calls' charged cost); absent when the cache is off.
+    let cache=null;
+    if(typeof resultCache?.stats==='function'){try{cache=await resultCache.stats(who.companyId);}catch{cache=null;}}
     // Values are integer micro-USD; no personal prompts, API credentials or raw company data.
     return json({month,limit_micros:usage.limitMicros,
      reserved_micros:usage.reservedMicros,estimated_actual_micros:usage.estimatedActualMicros,
      api_calls:usage.apiCalls,provider_errors:usage.providerErrors,
      near_limit:usage.warning===true,
+     ...(cache?{result_cache:{entries:cache.entries,hits:cache.hits,saved_micros:cache.savedMicros}}:{}),
      note:'Estimated provider usage; verify against provider invoice. Missing budget blocks paid calls.'});
    }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
   }

@@ -374,7 +374,9 @@ def build(source, cfg, templates, out, *, official=False, decision=None, data=No
               'outgoing':outgoing,'reservation':reservation,'total':result['total'],'words':result['words'],
               'expect':{'tender_number':facts['number'],'entity':facts.get('entity'),'date':cfg['date'],
                         'validity_days':facts.get('validity_days'),'max_delivery_days':facts.get('max_days'),
-                        'part3_required':list(cfg.get('part3_required') or [])},
+                        'part3_required':list(cfg.get('part3_required') or []),
+                        # التخميني المعلن بالوثيقة (مو المستعمل بالتسعير) حتى المدقق يفحص حد الـ 20% (م13)
+                        'estimate':facts.get('estimate_stated'),'bid_total':result['total']},
               'files':{p.name:_file_hash(p) for p in sorted(out.rglob('*')) if p.is_file()}}
     (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=1),encoding='utf-8')
     if archive and official:
