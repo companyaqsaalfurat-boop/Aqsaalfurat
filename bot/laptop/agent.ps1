@@ -420,7 +420,7 @@ function Pc-Op($c) {
       $app = Office-ToPdf $src $dst
       return @{ path = $dst; backup = $old; app = $app }
     }
-    'print' { $p = Allowed-Path $a.path; Print-File $p; return @{ printed = $p } }
+    'print' { $p = Allowed-Path $a.path; Print-File $p; return @{ printed = $p; print_state = 'sent_to_printer' } }
     'tender' {
       if ($a.b64) {
         $job = Join-Path $env:TEMP ('aqsa-job-' + $c.id + '.xlsx')
@@ -720,7 +720,7 @@ function Run-Command($c) {
     'printpath' {
       $p = Allowed-Path $c.path
       Print-File $p
-      Report ('🖨️ انطبع: ' + (Split-Path $p -Leaf) + (Printer-Note)) $to
+      Report ('🖨️ انرسل للطابعة: ' + (Split-Path $p -Leaf) + ' (تأكد من خروج الورق)' + (Printer-Note)) $to
     }
     'tender' {
       $tmp = Fetch-File $c
@@ -738,7 +738,7 @@ function Run-Command($c) {
       else { Report ("⏰ تنتهي قريباً:`n" + (($list | ForEach-Object { "• $($_.name) ($($_.company)): $($_.expiry) — باقي $($_.days) يوم" }) -join "`n")) $to }
     }
     'status'   { Report (Status-Text) $to }
-    'print'    { Print-TestPage; Report ('🖨️ انطبعت صفحة التجربة' + (Printer-Note)) $to }
+    'print'    { Print-TestPage; Report ('🖨️ انرسلت صفحة التجربة للطابعة (تأكد من خروج الورقة)' + (Printer-Note)) $to }
     'shutdown' { Report '⏻ اللابتوب ينطفي بعد دقيقة' $to; shutdown.exe /s /t 60 /c 'أمر من مكتب أقصى الفرات' }
     'restart'  { Report '🔄 اللابتوب يعيد التشغيل بعد دقيقة' $to; shutdown.exe /r /t 60 /c 'أمر من مكتب أقصى الفرات' }
     'lock'     { rundll32.exe user32.dll,LockWorkStation; Report '🔒 انقفلت الشاشة' $to }
@@ -812,7 +812,7 @@ function Watch-PrintFolder {
         Print-File $file.FullName
         # ما نحذف شي: الملف المطبوع ينتقل لمجلد «انطبع»
         Move-Item -LiteralPath $file.FullName -Destination (Join-Path $doneDir ((Get-Date -Format 'yyyyMMdd-HHmm-') + $name)) -Force
-        Report ("🖨️ انطبع: $name" + (Printer-Note))
+        Report ("🖨️ انرسل للطابعة: $name (تأكد من خروج الورق)" + (Printer-Note))
       } catch {
         Log "print failed $name : $_"
         # ينتقل لمجلد «ما انطبع» حتى ما يعيد المحاولة كل 5 ثواني
