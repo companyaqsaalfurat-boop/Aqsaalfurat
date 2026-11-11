@@ -19,7 +19,7 @@ const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,driveClientId=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -160,17 +160,9 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
    }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
   }
   if(path==='/api/aqsa/v1/suhail/drive/config'){
+   // طريق Drive الوحيد صار /api/aqsa/v1/archive/drive-*؛ ماكو OAuth ولا client id.
    if(request.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
-   try{
-    const identity=await verifySession(request,{mutation:false});
-    if(!['owner','director'].includes(identity?.role))return json({error:'FORBIDDEN'},403);
-    // OAuth client IDs are public, unlike Google client secrets or user access tokens.
-    // No Google credentials or documents are stored in the Worker.
-    const id=typeof driveClientId==='string'?driveClientId.trim():'';
-    if(!/^\d{5,30}-[a-z0-9-]{8,100}\.apps\.googleusercontent\.com$/.test(id))
-     return json({enabled:false,reason:'GOOGLE_DRIVE_NOT_CONFIGURED'},200);
-    return json({enabled:true,client_id:id,scope:'https://www.googleapis.com/auth/drive.readonly'});
-   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
+   return json({enabled:false,reason:'USE_ARCHIVE_DRIVE'},200);
   }
   if(path.startsWith('/api/aqsa/v1/suhail/voice/')){
    if(!voiceApi)return json({error:'SUHAIL_VOICE_NOT_CONFIGURED'},503);

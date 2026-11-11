@@ -225,6 +225,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **ممنوع:** أي استدعاء مدفوع من الشاشة.
 
 #### DRIVE-ONE 🟢 طريق Drive واحد
+- **الحالة: منفّذة على الفرع card/drive-one، بانتظار الدمج.**
 - **الهدف:** شيل OAuth المتصفح من `files.html`؛ البحث والاستيراد يمرون بباب Apps Script عبر الخادم.
 - **الملفات:** `aqsa-integration/archive.mjs` (أضف `GET /api/aqsa/v1/archive/drive-search?q=` و`.../drive-file?id=` بنفس فحص الجلسة، تستعمل `driveGate(env).search/get`)، `suhail-app/src/files.mjs` (بدّل `mountDriveBrowser`)، احذف `src/drive-browser.mjs` و`src/drive-core.mjs` واختباراتها بعد النقل، `aqsa-integration/worker.mjs` (CSP `files.html` يرجع للافتراضي بلا `accounts.google.com`)، `suhail-v2.mjs` (مسار `/suhail/drive/config` يرجع `enabled:false` أو ينحذف).
 - **قبول:** ماكو `googleapis` أو `accounts.google.com` بأي ملف واجهة؛ اختبار يرفض `id` غير صالح؛ حد حجم مثل الأرشيف (50 MB).
