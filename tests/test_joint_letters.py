@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'bot' / 'laptop' / 'factory'))
 import joint_letters as jl  # noqa: E402
+import preview_pdf  # noqa: E402,F401
 from docx import Document  # noqa: E402
 from docx.oxml.ns import qn  # noqa: E402
 
@@ -114,3 +115,17 @@ class JointLettersTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PreviewFontTest(unittest.TestCase):
+    """المعاينة لازم تطلع بخط النسخ المرفق، مو بالخط العريض البديل."""
+
+    def test_preview_uses_bundled_naskh(self):
+        import shutil
+        if not (shutil.which('soffice') or shutil.which('libreoffice')):
+            self.skipTest('LibreOffice not installed')
+        import preview_pdf
+        with tempfile.TemporaryDirectory() as d:
+            path = jl.build_letter(d + '/x.docx', 'إلى/ جهة', 'تجربة', ['نص الكتاب.'])
+            pdf = preview_pdf.preview(path, d)
+            self.assertIn(b'NotoNaskhArabic', pdf.read_bytes())
