@@ -97,8 +97,21 @@ class JointLettersTest(unittest.TestCase):
             self.assertFalse(bold['استناداً إلى '])
             self.assertNotIn('**', body.text)
             cell = doc.tables[-1].rows[0].cells[0]
-            self.assertGreaterEqual(cell.paragraphs[1].paragraph_format.line_spacing.pt, 40)
+            self.assertEqual([p.text for p in cell.paragraphs[:3]], ['شركة شمس الهمام', 'المدير المفوض', 'قيس مالك احمد'])
+            self.assertGreaterEqual(cell.paragraphs[3].paragraph_format.line_spacing.pt, 50)
+            self.assertNotIn('استشاري', '\n'.join(c.text for c in doc.tables[-1].rows[0].cells))
             self.assertIn('مع الشكر والتقدير', '\n'.join(p.text for p in doc.paragraphs))
+
+    def test_aqsa_only_letter(self):
+        import tempfile as _t
+        with _t.TemporaryDirectory() as d:
+            doc = Document(jl.build_letter(d + '/a.docx', 'إلى/ جهة', 'تجربة', ['نص.'], company='aqsa'))
+            sig = doc.tables[-1].rows[0].cells
+            self.assertEqual(sig[0].text.strip(), '')
+            self.assertIn('حسين حمود عبد', sig[1].text)
+            foot = '\n'.join(c.text for t in doc.sections[0].footer.tables for r in t.rows for c in r.cells)
+            self.assertIn('info@aqsaalfurat.com', foot)
+            self.assertNotIn('shams', foot.lower())
 
 if __name__ == '__main__':
     unittest.main()
