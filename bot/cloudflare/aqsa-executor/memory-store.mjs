@@ -224,6 +224,16 @@ export class MemoryStore {
    const r=normalizeCostRecord(record);
    if(!this.tenderCosts.has(r.requestId))this.tenderCosts.set(r.requestId,r);
  }
+ async holdTenderCost(record,capMicros){
+   const r=normalizeCostRecord(record);
+   if(!Number.isSafeInteger(capMicros)||capMicros<=0)throw new ApiError('TENDER_BUDGET_CAPS_INVALID',503);
+   if(this.tenderCosts.has(r.requestId))return true;
+   const spent=[...this.tenderCosts.values()].filter(x=>x.month===r.month&&x.tenderId===r.tenderId).reduce((a,x)=>a+x.estimatedCostMicros,0);
+   if(spent+r.estimatedCostMicros>capMicros)return false;
+   this.tenderCosts.set(r.requestId,r);return true;
+ }
+ async settleTenderCost(record){const r=normalizeCostRecord(record);this.tenderCosts.set(r.requestId,r);}
+ async releaseTenderCost(requestId){const r=this.tenderCosts.get(requestId);if(r&&!r.inputTokens&&!r.outputTokens)this.tenderCosts.delete(requestId);}
  async tenderSpentMicros(month,tenderId){
    return [...this.tenderCosts.values()].filter(r=>r.month===month&&r.tenderId===tenderId).reduce((a,r)=>a+r.estimatedCostMicros,0);
  }

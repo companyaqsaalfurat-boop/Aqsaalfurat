@@ -114,3 +114,39 @@ test('D1 tenderSpentMicros sums the real ledger for that tender and month only',
  assert.equal(await store.tenderSpentMicros(MONTH,'T-1'),3500);
  assert.equal(await store.tenderSpentMicros(MONTH,'T-none'),0);
 });
+
+// audit #1: the cap check and the provider call were not atomic; concurrent calls all passed the same check.
+for(const [name,mk] of [
+ ['memory',()=>{const s=new MemoryStore();s.provisionBudget(MONTH,5_000_000);return s;}],
+ ['D1',()=>{const {adapter}=sqliteD1();const s=new D1Store(adapter);return s;}]]){
+ test(`audit #1 (${name}): concurrent studies of one tender cannot overrun its cap together`,async()=>{
+  const store=mk();if(store instanceof D1Store)await store.provisionBudget(MONTH,5_000_000);
+  // Every provider call is held open until all requests passed the check, which reproduces the race.
+  let releaseAll;const gate=new Promise(r=>{releaseAll=r;});const calls=[];
+  const env={...baseEnv,SUHAIL_TENDER_BUDGET_CAPS:caps(150000)};
+  const lane=createDocumentLane({env,store,fetchImpl:async(u,o)=>{calls.push(o.body);await gate;return reply();},now:()=>NOW,staticContext:'ثوابت'});
+  const est=(await run(lane,{dryRun:true})).estimate_micros_max;
+  assert.ok(est<150000&&est*2>150000,'the cap fits one worst case, not two');
+  const all=[run(lane,{pdf:pdf('p1')}),run(lane,{pdf:pdf('p2')}),run(lane,{pdf:pdf('p3')})].map(p=>p.then(v=>({ok:v.ok}),e=>({code:e.code})));
+  await new Promise(r=>setTimeout(r,20));releaseAll();
+  const out=await Promise.all(all);
+  assert.equal(out.filter(o=>o.ok).length,1);
+  assert.equal(out.filter(o=>o.code==='TENDER_BUDGET_EXCEEDED').length,2);
+  assert.equal(calls.length,1);
+  // The winning hold was replaced by the real cost (not left at the estimate) and the ledger stays under the cap.
+  assert.equal(await store.tenderSpentMicros(MONTH,'T-1'),80000);
+ });
+}
+
+test('audit #1: a hold whose call was refused by the monthly budget is released; a provider failure keeps it',async()=>{
+ const store=new MemoryStore();store.provisionBudget(MONTH,1);              // monthly cap too small
+ const lane=createDocumentLane({env:{...baseEnv,SUHAIL_TENDER_BUDGET_CAPS:caps(5_000_000)},store,fetchImpl:async()=>assert.fail('not sent'),now:()=>NOW,staticContext:'ثوابت'});
+ const r=await run(lane);
+ assert.deepEqual([r.ok,r.fallback],[false,'rules_only']);
+ assert.equal(await store.tenderSpentMicros(MONTH,'T-1'),0);
+ const s2=new MemoryStore();s2.provisionBudget(MONTH,5_000_000);
+ const lane2=createDocumentLane({env:{...baseEnv,SUHAIL_TENDER_BUDGET_CAPS:caps(5_000_000)},store:s2,
+  fetchImpl:async()=>new Response('{}',{status:500}),now:()=>NOW,staticContext:'ثوابت'});
+ await assert.rejects(run(lane2),e=>e.code==='AI_PROVIDER_UNAVAILABLE');
+ assert.ok(await s2.tenderSpentMicros(MONTH,'T-1')>0,'the provider may bill a failed call: its hold stays');
+});
