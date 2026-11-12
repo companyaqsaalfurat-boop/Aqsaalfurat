@@ -21,7 +21,7 @@ async function sessionCheck(){
  }catch{
   authenticated=false;state.replaceChildren();
   const message=document.createElement('span');message.textContent='يلزم تسجيل الدخول لسُهيل قبل إرسال ملفات الشركة. ';
-  const a=document.createElement('a');a.href='/suhail-app/login.html';a.textContent='تسجيل الدخول';
+  const a=document.createElement('a');a.href='/suhail-app/login.html';a.className='tap-link';a.textContent='تسجيل الدخول';
   state.append(message,a);
  }
  render('inboxfile');render('printfile');roundtripRender();

@@ -19,3 +19,13 @@ body.board-open .tabbar{display:none}
  /* iOS يكبّر الصفحة إذا خط الحقل أصغر من 16px */
  input,select,textarea{font-size:16px!important}
 }
+/* UX-SWEEP: أهداف لمس ≥44px بكل الشاشات الداخلية + زر رجوع موحّد (.nav-back) */
+.nav-back{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;min-width:44px;padding:0 10px;color:#135c8b;font-weight:700;text-decoration:none}
+.back,.nav-back{min-height:44px;display:inline-flex;align-items:center}
+@media(max-width:930px){
+ button:not(.b-close),select,input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),summary{min-height:44px}
+ input[type=file]{min-height:44px;padding-block:10px}
+}
+.tap-link{display:inline-flex;align-items:center;min-height:44px}
+#homeBtn{min-width:44px}
+label.approval,label.finish-choice{display:flex;align-items:center;gap:8px;min-height:44px}
