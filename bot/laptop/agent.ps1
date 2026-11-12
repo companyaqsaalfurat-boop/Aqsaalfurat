@@ -118,7 +118,10 @@ function Print-Watch($snap) {
   try {
     $seen = @()
     $end = (Get-Date).AddSeconds(90)
+    # ما بانت مهمة جديدة خلال 20 ثانية (خلصت قبل أول فحص أو ما انرسلت) = «انرسل للطابعة» بدون انتظار 90 ثانية (تدقيق 12/11، النتيجة 3)
+    $firstBy = (Get-Date).AddSeconds(20)
     while ((Get-Date) -lt $end) {
+      if (-not $seen.Count -and (Get-Date) -gt $firstBy) { break }
       $jobs = @(Get-PrintJob -PrinterName $snap.printer -ErrorAction Stop)
       $new = @($jobs | Where-Object { $snap.ids -notcontains $_.Id })
       foreach ($j in $new) { if ($seen -notcontains $j.Id) { $seen += $j.Id } }
