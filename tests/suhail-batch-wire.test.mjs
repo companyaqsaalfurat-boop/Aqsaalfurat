@@ -250,3 +250,12 @@ test('UI texts are plain Iraqi strings (rendered with textContent only)',()=>{
  assert.match(src,/\$\("p-bstate"\)\.textContent/);
  assert.equal(/p-bstate"\)\.innerHTML/.test(src),false);
 });
+
+test('audit #5: two presses at the same moment on a new tender: one row, both answer ok (no 500)',async()=>{
+ const h=setup({t0:at(9),handler:()=>assert.fail('no provider call on add')});
+ const [a,b]=await Promise.all([h.queue.add({tender:T(7),userId:'harith'}),h.queue.add({tender:T(7),userId:'hussein'})]);
+ assert.deepEqual([a.ok,b.ok],[true,true]);
+ assert.deepEqual([a.already,b.already].sort(),[false,true]);
+ assert.equal(b.nightKey,a.nightKey);
+ assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM suhail_batch_queue WHERE tender_key='itp-7'").get().n,1);
+});

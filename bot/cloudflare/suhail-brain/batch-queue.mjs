@@ -77,8 +77,14 @@ export function createBatchQueue({db,companyId,maxRequests=BATCH_LIMITS.maxReque
       WHERE night_key=? AND tender_key=? AND company_id=? AND status='failed'`,night,JSON.stringify(meta),String(userId).slice(0,60),t,t,last.night_key,meta.key,companyId).run();
     if(!r?.meta?.changes)return {ok:true,already:true,state:last.status,nightKey:last.night_key};
    }else{
-    await q(`INSERT INTO suhail_batch_queue(night_key,tender_key,company_id,meta,added_by,added_at,status,updated_at) VALUES(?,?,?,?,?,?, 'queued',?)`,
+    // Two presses at the same moment both see no row: the second insert is ignored (not a UNIQUE 500) and reads the winner.
+    const r=await q(`INSERT INTO suhail_batch_queue(night_key,tender_key,company_id,meta,added_by,added_at,status,updated_at) VALUES(?,?,?,?,?,?, 'queued',?)
+      ON CONFLICT(night_key,tender_key) DO NOTHING`,
      night,meta.key,companyId,JSON.stringify(meta),String(userId).slice(0,60),t,t).run();
+    if(!r?.meta?.changes){
+     const won=await q('SELECT night_key,status FROM suhail_batch_queue WHERE night_key=? AND tender_key=?',night,meta.key).first();
+     return {ok:true,already:true,state:won?.status??'queued',nightKey:won?.night_key??night};
+    }
    }
    return {ok:true,already:false,state:'queued',nightKey:night};
   });
