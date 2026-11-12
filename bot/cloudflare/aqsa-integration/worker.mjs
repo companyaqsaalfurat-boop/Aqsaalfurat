@@ -10,6 +10,7 @@ import {createReferencePorts} from '../../aqsa-core/src/index.mjs';
 import {AQSA_REFERENCE} from '../../aqsa-core/reference/aqsa-reference.mjs';
 import {createLiveService} from './service.mjs';
 import {json} from './session.mjs';
+import {createAppHomeApi} from './app-home.mjs';
 import {verifyPackageAuthorization,cachedTender} from './decisions.mjs';
 export {SuhailDecisionGate} from './decision-gate.mjs';
 import {gateStub,readGateState} from './decision-gate.mjs';
@@ -28,6 +29,7 @@ import {trustedDeviceConfig} from './trusted-devices.mjs';
 import {filesR2Enabled,createR2FilesStore} from './files-store.mjs';
 import {createEvidenceApi} from './evidence-api.mjs';
 import {createTenderWorkspaceApi} from './tender-workspace.mjs';
+import {createAppV3Api} from './app-v3.mjs';
 import {createD1EvidenceStore} from '../suhail-memory/evidence.mjs';
 // إعداد مسار الوثائق الغلط (مفتاح ناقص أو إعداد خربان) يطفي المسار بس، ما يوكّف بقية سُهيل
 function safeDocumentLane(env,store,resultCache=null){
@@ -301,11 +303,21 @@ export async function outgoingForOwner(env,body,who){
 }
 // OBS wrapper: with SUHAIL_OBS_ENABLED!=='1' it returns the inner handler's result untouched.
 export function liveWorkerFetch(request,env,assets,ctx=null,opts={}){
- return observe(()=>liveWorkerFetchInner(request,env,assets,ctx),request,env,ctx,opts);
+ return observe(()=>liveWorkerFetchInner(request,env,assets,ctx,opts),request,env,ctx,opts);
 }
-async function liveWorkerFetchInner(request,env,assets,ctx=null){
+async function liveWorkerFetchInner(request,env,assets,ctx=null,opts={}){
  const path=new URL(request.url).pathname;
  if(env.AQSA_LIVE_ENABLED!=='1')return json({error:'LIVE_DISABLED'},503);
+ // V3: التطبيق الجديد على /app/ (رابط تجربة) ورا AQSA_APP_V3_ENABLED؛ مطفي = 404 وماكو شي يتغير.
+ if(path==='/app'||path.startsWith('/app/')){
+  if(env.AQSA_APP_V3_ENABLED!=='1')return json({error:'NOT_FOUND'},404);
+  if(path==='/app')return Response.redirect(new URL('/app/',request.url),302);
+  const asset=assets[path];if(!asset||request.method!=='GET')return json({error:'NOT_FOUND'},404);
+  return new Response(asset.encoding==='base64'?Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0)):asset.body,{headers:{'content-type':asset.type,
+   'cache-control':path.startsWith('/app/fonts/')?'public, max-age=31536000, immutable':'no-store','x-content-type-options':'nosniff','x-frame-options':'DENY',
+   'referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()',
+   'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
+ }
  if(path==='/aqsa-live'||path==='/suhail-app')return Response.redirect(new URL(path+'/',request.url),302);
  if(path.startsWith('/aqsa-live/')||path.startsWith('/suhail-app/')){
   const asset=assets[path];if(!asset||request.method!=='GET')return json({error:'NOT_FOUND'},404);
@@ -449,6 +461,11 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
     hasFilesBucket:!!env.SUHAIL_FILES_BUCKET,SUHAIL_EVIDENCE_ENABLED:env.SUHAIL_EVIDENCE_ENABLED,SUHAIL_PRICE_ENGINE_ENABLED:env.SUHAIL_PRICE_ENGINE_ENABLED,
     SUHAIL_ARCHIVE_ENABLED:env.SUHAIL_ARCHIVE_ENABLED,SUHAIL_BATCH_ENABLED:env.SUHAIL_BATCH_ENABLED,AQSA_LIVE_ENABLED:env.AQSA_LIVE_ENABLED,
     AQSA_DECISIONS_FROZEN:env.AQSA_DECISIONS_FROZEN}}):null,
+  // V3 app: manager decision with a normal director session. OFF unless AQSA_APP_V3_ENABLED=1 (and worker.js supplies the shared core).
+  appV3Factory:env.AQSA_APP_V3_ENABLED==='1'&&opts?.appV3?({auth})=>createAppV3Api({verifySession:auth.verify,policyEnv,...opts.appV3}):null,
+  // V3-5b: GET /api/aqsa/v1/app/home (read only), OFF unless AQSA_APP_V3_ENABLED=1.
+  homeFactory:env.AQSA_APP_V3_ENABLED==='1'?({auth})=>createAppHomeApi({verifySession:auth.verify,kv,db,policyEnv,
+   flags:{AQSA_APP_V3_ENABLED:env.AQSA_APP_V3_ENABLED,ITP_RATING_ENABLED:env.ITP_RATING_ENABLED,TENDER_REGISTER_ENABLED:env.TENDER_REGISTER_ENABLED}}):null,
   pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,policyEnv,
    searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null,
    webPriceFinder:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?createWebPriceFinder({apiKey:env.ANTHROPIC_API_KEY,store}):null}),

@@ -1,0 +1,131 @@
+// صفحة المناقصة: الأساس، الدراسة، الخطوة الجاية، وقرار المدير. القرار يمر بنفس بوابة /office/decide بالخادم.
+import {get,post,errorText,AuthRequired,HttpError} from './http.mjs';
+import {createApi} from '/aqsa-live/src/api.mjs';
+import {searchPhrase} from '/suhail-app/src/board.mjs';
+import {seen} from './tenders.mjs';
+import {el,icon,backBar,loading,offNote,toast,confirmSheet,money,whenText,daysUntil} from './ui.mjs';
+
+const DECIDED={enter:{cls:'ok',icon:'check',text:'قرار المدير: ندخل'},skip:{cls:'bad',icon:'x',text:'قرار المدير: ما ندخل'}};
+// نفس جمل أزرار التطبيق القديم (commands.mjs)، تمر بنفس محلل الخادم وصلاحياته.
+const ACTIONS=[
+ {label:'حللها',say:'حللها',icon:'tenders'},{label:'احسب الكلفة',say:'احسب كلفتها',icon:'coin'},
+ {label:'شكد باقي',say:'موعد الغلق',icon:'clock'},{label:'الموردين',say:'الموردين',icon:'factory'},
+ {label:'كتاب تخويل',say:'كتاب تخويل',icon:'pen'},{label:'كتاب تمديد',say:'كتاب تمديد',icon:'pen'},
+ {label:'اطبعها',say:'اطبع المناقصة',icon:'print'},{label:'جهّز حزمة العطاء',say:'جهز حزمة العطاء',icon:'factory',cap:'op.package.build'}
+];
+
+async function workspace(id){
+ try{return {ws:await get('/api/aqsa/v1/tenders/'+encodeURIComponent(id)+'/workspace')};}
+ catch(e){
+  if(e instanceof AuthRequired)throw e;
+  if(e instanceof HttpError&&[404,503].includes(e.status))return {ws:null,why:e.code};
+  return {ws:null,why:'ERROR',error:e};
+ }
+}
+
+function headCard(h){
+ const days=daysUntil(h.closing_date);
+ return el('div',{class:'card mt8'},
+  h.entity?el('p',{class:'entity'},h.entity):null,
+  el('h3',{},h.title||'مناقصة'),
+  h.number?el('p',{class:'meta'},'مناقصة ',h.number):null,
+  el('div',{class:'chips'},
+   days!==null?el('span',{class:'chip '+(days<=7?'warn':'plain')},icon('clock',16),days<0?'انغلقت':'تنغلق '+whenText(days)):null,
+   Number.isFinite(h.estimated_cost_iqd)?el('span',{class:'chip plain'},'التخميني ',money(h.estimated_cost_iqd)):null),
+  h.itp_url?el('p',{class:'meta mt8'},el('a',{class:'tap-link',href:h.itp_url,target:'_blank',rel:'noopener noreferrer'},'افتحها بمنصة المناقصات')):null);
+}
+function studyCard(ctx,study){
+ if(study?.state==='ok'){
+  return el('div',{class:'verdict unclear'},
+   el('div',{class:'head'},icon('tenders',30),el('div',{},el('div',{class:'big'},'الدراسة جاهزة'),el('small',{},study.reviewed?'المدير راجعها':'تنتظر قرار المدير'))),
+   el('div',{class:'by'},study.summary_ar||''),
+   el('div',{class:'by'},'هذا ملخص. الدراسة كاملة وصلت بالتلغرام، وتكدر تطلب «حللها» من تحت.'));
+ }
+ return el('div',{class:'card mt14'},el('h3',{},'ماكو دراسة بعد'),
+  el('p',{class:'meta'},ctx.role==='owner'?'ارفع وثائق المناقصة حتى تندرس.':'حارث يرفع الوثائق ويدرسها، وتوصلك هنا.'),
+  ctx.role==='owner'?el('div',{class:'actions'},el('a',{class:'btn primary',href:'/suhail-app/study.html'},icon('up',22),' ارفع وادرس')):null);
+}
+
+/** تحديد المناقصة بالخادم مثل التطبيق القديم: بحث بعنوانها ثم «افتح المناقصة المحددة». */
+async function selectOnServer(api,conversation,t){
+ const turn=(text,action)=>api.turn({request_id:crypto.randomUUID(),conversation_id:conversation,text,client:'aqsa-live',...(action?{action}:{})});
+ const phrase=searchPhrase(t.title)||searchPhrase(t.issuer||t.entity||'');
+ if(phrase){const found=await turn('دور مناقصات '+phrase);if(!(found?.data?.items||[]).some(x=>x?.id===t.id))return null;}
+ const opened=await turn('افتح المناقصة المحددة',{type:'open_tender',tender_id:t.id});
+ return opened?.data?.kind==='get_tender_details'?turn:null;
+}
+function actionsBlock(ctx,t){
+ const api=createApi({useSessionCsrf:true}),conversation=crypto.randomUUID();
+ const reply=el('div',{class:'note',role:'status','aria-live':'polite',hidden:true});
+ let turn=null,busy=false;
+ const run=async a=>{
+  if(busy)return;busy=true;reply.hidden=false;reply.replaceChildren(icon('clock',20),'دا أشتغل على «'+a.label+'»…');
+  try{
+   turn=turn||await selectOnServer(api,conversation,t);
+   if(!turn){reply.replaceChildren(icon('info',20),'ما گدرت أحدد هالمناقصة بالخادم. جرّب من شاشة المناقصات.');return;}
+   const res=await turn(a.say);
+   reply.replaceChildren(icon('info',20),res?.speech_text||'انطلب. تابع الإشعارات.');
+  }catch(e){if(e?.name==='AuthRequired'||e instanceof AuthRequired)return ctx.onAuthLost();reply.replaceChildren(icon('warn',20),e?.message||errorText(e));}
+  finally{busy=false;}
+ };
+ const shown=ACTIONS.filter(a=>!a.cap||ctx.can(a.cap));
+ return el('details',{class:'mt14'},el('summary',{},icon('tools',22),'شغلات ثانية',icon('go',20,'go')),
+  el('div',{class:'body'},el('div',{class:'tiles'},...shown.map(a=>el('button',{type:'button',class:'tile',on:{click:()=>run(a)}},
+   el('span',{class:'ic'},icon(a.icon,24)),el('b',{},a.label)))),reply));
+}
+
+function decisionBar(ctx,id,title,current,analysis,onDone){
+ if(ctx.role!=='director')return null;
+ const go=async decision=>{
+  const enter=decision==='enter';
+  const ans=await confirmSheet({title:enter?'ندخل بهالمناقصة؟':'ما ندخل بهالمناقصة؟',
+   text:(enter?'حارث يبدي يجهّز الحزمة بعد قرارك.':'المناقصة تتسكّر وما تنجهّز حزمة.')+' القرار يوصل لحارث مباشرة.',
+   okLabel:enter?'نعم، ندخل':'نعم، ما ندخل',okClass:enter?'ok':'bad',note:true,notePlaceholder:'ملاحظة لحارث (اختياري)'});
+  if(!ans.ok)return;
+  try{
+   // «ندخل» ينربط بالدراسة اللي انعرضت هنا (نفس hq): بدونها الخادم يرفض بـ MANAGER_REVIEWED_ANALYSIS_REQUIRED.
+   await post('/api/aqsa/v1/app/decision',{tender_id:id,decision,title:String(title||'').slice(0,200),note:ans.note,
+    ...(analysis?{analysis_job_id:analysis,analysis_reviewed:true}:{})});
+   toast(enter?'انحفظ قرارك: ندخل ✓':'انحفظ قرارك: ما ندخل');onDone();
+  }catch(e){
+   if(e instanceof AuthRequired)return ctx.onAuthLost();
+   toast(e instanceof HttpError&&e.code==='MANAGER_REVIEWED_ANALYSIS_REQUIRED'?'«ندخل» يحتاج دراسة جاهزة ومعروضة هنا أول.':e instanceof HttpError&&e.status===404?'القرار من التطبيق بعده مطفي. استعمل صفحة القرارات القديمة.':'ما انحفظ القرار: '+errorText(e),{bad:true,ms:7000});
+  }
+ };
+ return el('div',{class:'decision'},el('div',{class:'in'},
+  el('div',{class:'q'},current&&current!=='pending'?'تكدر تغيّر قرارك. يوصل لحارث مباشرة.':'قرارك يوصل لحارث مباشرة'),
+  el('div',{class:'actions'},
+   el('button',{type:'button',class:'btn ok big',on:{click:()=>go('enter')}},icon('check',24),' ندخل'),
+   el('button',{type:'button',class:'btn bad big',on:{click:()=>go('skip')}},icon('x',22),' ما ندخل'))));
+}
+
+export async function renderTender(ctx,id){
+ const app=el('div',{class:'app'},backBar('#/tenders'),loading(2));
+ const {ws,why,error}=await workspace(id);
+ const base=seen.get(id);
+ app.lastChild.remove();
+ if(!ws&&!base){
+  app.append(el('div',{class:'state'+(why==='ERROR'?' err':'')},el('b',{},'ما لگينا المناقصة'),why==='ERROR'?errorText(error):'افتحها من قائمة المناقصات.'));
+  return app;
+ }
+ const h=ws?.header?.state==='ok'?ws.header:{title:base?.title,entity:base?.issuer,closing_date:base?.closing_date,
+  itp_url:/^\d{1,20}$/.test(id)?'https://itp.iq/BUSINESS/tenders/'+id:null};
+ app.append(headCard(h));
+ const s=ws?.sections||{};
+ const d=s.decision?.state==='ok'?s.decision:null;
+ if(d&&DECIDED[d.decision])app.append(el('div',{class:'decided'},el('span',{class:'chip '+DECIDED[d.decision].cls},icon(DECIDED[d.decision].icon,16),DECIDED[d.decision].text)));
+ if(ws?.next_step?.text_ar)app.append(el('div',{class:'note'},icon('info',20),ws.next_step.text_ar));
+ if(!ws)app.append(offNote(why==='TENDER_NOT_FOUND'?'هالمناقصة بعدها مو بسجل الشركة، فالدراسة والقرار ما يبينون هنا.':'تفاصيل المناقصة الإضافية مطفية هسة.'));
+ app.append(studyCard(ctx,s.study));
+ app.append(actionsBlock(ctx,{id,title:h.title,issuer:h.entity}));
+ let analysis=null;
+ if(ctx.role==='director'&&s.study?.state==='ok'){
+  try{const r=await get('/api/aqsa/v1/app/decisions');
+   const evals=(r?.evals||[]).filter(e=>String(e.tender)===id&&e.purpose==='tender_analysis'&&e.status==='done'&&e.id);
+   analysis=evals.length?String(evals.reduce((a,b)=>Number(b.upd??b.at??0)>=Number(a.upd??a.at??0)?b:a).id):null;}
+  catch(e){if(e instanceof AuthRequired)throw e;}
+ }
+ const bar=decisionBar(ctx,id,h.title,d?.decision,analysis,()=>ctx.rerender());
+ if(bar){app.classList.add('has-decision');app.append(bar);}
+ return app;
+}
