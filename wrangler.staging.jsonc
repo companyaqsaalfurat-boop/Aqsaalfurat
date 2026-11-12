@@ -9,7 +9,6 @@
     "AQSA_LIVE_ENABLED": "1",
     "AQSA_COMPANY_ID": "aqsa-alfurat",
     "AQSA_LIVE_ORIGIN": "https://suhail-r12-staging-20261026.companyaqsaalfurat.workers.dev",
-    "SUHAIL_REALTIME": "0",
     "SUHAIL_MEMORY_V2_ENABLED": "1",
     "SUHAIL_NOTIFICATIONS_V2_ENABLED": "1",
     "AQSA_LEGACY_QUEUE_ENABLED": "0"

@@ -1,4 +1,3 @@
-import {createVoiceApi} from '../suhail-voice/voice-api.mjs';
 import {createPricingApi} from '../suhail-pricing/api.mjs';
 import {createIraqiCatalogueSearch} from '../suhail-pricing/sources.mjs';
 import {createWebPriceFinder} from '../suhail-pricing/web-search.mjs';
@@ -310,7 +309,7 @@ async function liveWorkerFetchInner(request,env,assets,ctx=null){
  if(path==='/aqsa-live'||path==='/suhail-app')return Response.redirect(new URL(path+'/',request.url),302);
  if(path.startsWith('/aqsa-live/')||path.startsWith('/suhail-app/')){
   const asset=assets[path];if(!asset||request.method!=='GET')return json({error:'NOT_FOUND'},404);
-  return new Response(asset.encoding==='base64'?Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0)):asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(self), geolocation=()','content-security-policy':path==='/suhail-app/finish.html'?
+  return new Response(asset.encoding==='base64'?Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0)):asset.body,{headers:{'content-type':asset.type,'cache-control':'no-store','x-content-type-options':'nosniff','x-frame-options':'SAMEORIGIN','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()','content-security-policy':path==='/suhail-app/finish.html'?
    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:*; frame-src blob:; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":path==='/suhail-app/edit.html'||path==='/suhail-app/archive.html'?
    // the edit page shows the laptop's PDF preview in a blob: frame; nothing else is framed and it talks to this origin only
    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src blob:; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'":
@@ -471,7 +470,6 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    knowledgeStore:env.SUHAIL_KNOWLEDGE_V2_ENABLED==='1'?createCompanyKnowledge(db,{policyEnv}):null,
    procedureStore:env.SUHAIL_R20_PROCEDURES_PILOT==='1'?createApprovedProcedures(db,{policyEnv}):null,
    bridgeToExistingUi:env.SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED==='1',
-   voiceApi:createVoiceApi({env,kv,verifySession:auth.verify}),
    enabledNotifications:env.SUHAIL_NOTIFICATIONS_V2_ENABLED==='1',
    notificationEngine
    // Apply optional D1 migrations in isolated staging before enabling.

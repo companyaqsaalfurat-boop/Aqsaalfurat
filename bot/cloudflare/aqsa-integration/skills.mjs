@@ -129,9 +129,9 @@ export const SKILLS = Object.freeze({
     entry: {intent: ['voice_approval']}, tests: [EXEC, BRAIN], today: {check: 'يرفض دائماً', note: ''}}),
   'chat.turn': S({title: 'نقطة دخول المحادثة', capability: null, effect: 'read',
     entry: {api: [V + 'suhail/turn', V + 'assistant/turn']}, tests: [EXEC, BRAIN], today: {check: 'verifySession', note: 'تحوّل للمهارات أعلاه'}}),
-  'suhail.channels': S({title: 'صوت وذاكرة وإجراءات', capability: null, effect: 'read',
+  'suhail.channels': S({title: 'ذاكرة وإجراءات (الصوت انلغى 2026-11-12)', capability: null, effect: 'read',
     entry: {api: [V + 'suhail/voice', V + 'suhail/memory', V + 'r20/procedures', V + 'suhail/drive/config']}, tests: [],
-    today: {check: 'داخل كل وحدة', note: 'فحوصها داخل voiceApi/memoryApi/procedureApi'}}),
+    today: {check: 'داخل كل وحدة', note: 'suhail/voice يرجّع 410 VOICE_REMOVED؛ الباقي فحوصه داخل memoryApi/procedureApi'}}),
   // ---- MCP
   'mcp.nexus': S({title: 'أدوات MCP للقراءة', capability: null, effect: 'read',
     entry: {mcp: ['nexus_status', 'nexus_tenders_search', 'nexus_ai_task_statuses']}, tests: ['tests/worker.test.mjs'],

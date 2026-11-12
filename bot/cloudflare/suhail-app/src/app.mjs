@@ -1,54 +1,35 @@
-// سُهيل — واجهة الحچي: صورته بس، تسمع وتحچي. شاشة المناقصات (كانت وركر منفصل) صارت جوّاه.
+// الواجهة القديمة: كتابة وأزرار بس. الصوت انلغى كامل بقرار حارث (2026-11-12)، والواجهة كلها تتقاعد عند «حوّل» (V3-8).
 // أوامر الشاشة محلية ومجانية؛ الباقي يروح لخادم الشركة بجلسة موثّقة وCSRF. ماكو تخزين بالمتصفح ولا innerHTML.
 import {createApi,AuthRequired} from '/aqsa-live/src/api.mjs';
-import {createSpeechController,edgeAdvice,playTestTone,NO_ARABIC_VOICE} from '/aqsa-live/src/voice.mjs';
 import {presentationForTurn,sourceLabel} from './screen.mjs';
 import {normalizeSpeech} from './local-controls.mjs';
-import {classifyOfficeCommand,isWakeWord,shouldHandleTranscript} from './office-intents.mjs';
+import {classifyOfficeCommand} from './office-intents.mjs';
 import {greeting} from './dashboard.mjs';
 import {canSeeAllDevices,canSeeOwnDevices} from './devices-core.mjs';
 import {insightModel,jobResultModel} from '/aqsa-live/src/insight.mjs';
 import {boardStats,boardGroups,boardRows,tickerItems,stageCommand,countPhrase,searchPhrase,spokenSummary,MEMORY_GOVERNORATES,initialAutoScroll,scrollAdvance} from './board.mjs';
 import {buildTenderHandoff} from './review-handoff.mjs';
-import {createRealtimeVoice} from './realtime-voice.mjs';
-import {createServerVoice} from './server-voice.mjs';
 import {loadAiPreference} from './ai-preference.mjs';
 import {hasCap} from './caps.mjs';
 
 const $=id=>document.getElementById(id);
 const api=createApi({useSessionCsrf:true});
-// صوت الخادم (OpenAI) إذا مفعّل؛ غيره صوت المتصفح مثل قبل
-const cloud=createServerVoice();
-let realtimeReply=null,voiceReady=Promise.resolve();
-const realtime=createRealtimeVoice({
- onState:state=>{isSpeaking=state==='speaking';face(state==='connecting'?'thinking':state);micStatus(state==='idle'?'المايك مطفي':state==='connecting'?'جاري ربط المحادثة المباشرة…':'محادثة مباشرة · دوس على سهيل حتى تطفي المايك');},
- onText:(text,says)=>caption(text,{says}),
- onCommand:async text=>{
-  if(busy)return 'طلبك السابق بعده دا ينعالج. انتظر لحظة.';
-  realtimeReply=[];
-  try{await handle(text);return realtimeReply.join(' ').slice(0,1200)||'تم تحديث الشاشة.';}
-  finally{realtimeReply=null;}
- },
- onError:code=>caption(code==='REALTIME_END_UNCONFIRMED'?'توقف المايك، لكن ما تأكد إنهاء الجلسة عند المزود.':'تعذّر ربط الصوت المباشر. جرّب مرة ثانية أو اكتبلي.')
-});
 function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=String(text);return x;}
-const ARM_MS=18000; // بعد ما يخلص سُهيل حچيه، تكدر تكمّل بدون ما تنادي «سهيل» من جديد
 const FEED_PAGES=10, FEED_TTL=15*60000, SCROLL_PX_PER_S=22;
 const notificationApi='/api/aqsa/v1/suhail/notifications';
 let role='',capabilities=null,busy=false,conversationId=crypto.randomUUID(),lockTimer=null,syncedId='';
-let mic=null,micRequested=false,micRestartTimer=null,micLocale='ar-IQ',micFailures=0,welcomed=false;
-let voiceArmedUntil=0,isSpeaking=false,speakingText='',lastVoiceCommand='',lastVoiceAt=0,noVoiceWarned=false;
+let welcomed=false,isSpeaking=false; // isSpeaking يبقى false دائماً: ماكو صوت
 let feed=[],feedTotal=0,feedAt=0,feedLoading=null,results=null,filter={governorate:'',query:''},rows=[],selected=null;
 let autoPlaying=false,autoFrame=0,autoFrameAt=0,autoEndAt=0,holdUntil=0,autoCarry=0;
 let feedError='';
 let unreadSeen=null;
 
 // ---------- صورة سُهيل والكلام اللي تحتها ----------
-const FACE_LABELS={idle:'سُهيل ينتظرك — دوس حتى يسمعك',listening:'سُهيل يسمعك',thinking:'سُهيل يفكر',speaking:'سُهيل يحچي'};
+const FACE_LABELS={idle:'سُهيل — دوس حتى تكتب طلبك',listening:'سُهيل يسمعك',thinking:'سُهيل يفكر',speaking:'سُهيل يحچي'};
 function face(state){
  const s=$('suhail');s.className='suhail is-'+state;s.setAttribute('aria-label',FACE_LABELS[state]||'سُهيل');
  const status=$('liveVoiceState');
- if(status)status.textContent=({idle:'جاهز للمحادثة',listening:'دا أسمعك الآن',thinking:'أراجع طلبك',speaking:'دا أرد عليك'})[state]||'جاهز للمحادثة';
+ if(status)status.textContent=({thinking:'أراجع طلبك'})[state]||'جاهز';
 }
 let captionTimer=null;
 function caption(text,{says=false}={}){
@@ -58,56 +39,16 @@ function caption(text,{says=false}={}){
 function restingCaption(){
  if(!role){caption('سجّل دخولك حتى أشتغل وياك.');return;}
  if(document.body.classList.contains('board-open')){caption('');return;}
- caption(micRequested?'سامعك… گول «سهيل» وبعدها أمرك':greeting(role)+' · دوس عليّ وأحچي');
+ caption(greeting(role)+' · اكتب طلبك أو دوس زر');
 }
 const restLater=(ms=7000)=>{if(captionTimer)clearTimeout(captionTimer);captionTimer=setTimeout(restingCaption,ms);};
 
-const speech=createSpeechController({synthesis:globalThis.speechSynthesis,Utterance:globalThis.SpeechSynthesisUtterance,
- onState:state=>{
-  if(state==='speaking'){isSpeaking=true;face('speaking');return;}
-  if(!isSpeaking)return;
-  isSpeaking=false;speakingText='';voiceArmedUntil=Date.now()+ARM_MS;
-  face(micRequested?'listening':'idle');restLater();
- },
- onError:message=>{
-  isSpeaking=false;speakingText='';face(micRequested?'listening':'idle');
-  if(message===NO_ARABIC_VOICE&&!noVoiceWarned){noVoiceWarned=true;explainNoVoice();}
- }});
 function say(text){
  const output=String(text||'').trim().slice(0,1200);
  if(!output)return;
- if(realtimeReply){realtimeReply.push(output);caption(output,{says:true});return;}
- if(realtime.active){caption(output,{says:true});realtime.speak(output);return;}
- stopSpeech();caption(output,{says:true});
- if(cloud.enabled){
-  speakingText=output;isSpeaking=true;face('speaking');
-  const mine=()=>speakingText===output;
-  cloud.speak(output,{onEnd:()=>{
-   if(!mine())return;
-   isSpeaking=false;speakingText='';voiceArmedUntil=Date.now()+ARM_MS;face(micRequested?'listening':'idle');restLater();
-  }}).catch(()=>{if(!mine())return;isSpeaking=false;speakingText='';browserSay(output);});
-  return;
- }
- browserSay(output);
+ caption(output,{says:true});restLater(12000);
 }
-function browserSay(output){
- if(!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance){restLater(12000);return;}
- speech.prime();speakingText=output;
- if(!speech.speak(output)){speakingText='';restLater(12000);}
-}
-function stopSpeech(){
- realtime.interrupt();
- cloud.stop();
- speech.stop();
- if(globalThis.speechSynthesis){try{speechSynthesis.cancel();}catch{}}
- isSpeaking=false;speakingText='';face(micRequested?'listening':'idle');
-}
-// ماكو صوت عربي بالمتصفح (شايع بـ Chrome على ويندوز): الكلام يبقى مكتوب، ونگول الحل.
-function explainNoVoice(){
- const c=$('caption');c.append(el('br'),'ما عندي صوت عربي بهالمتصفح، فالرد مكتوب. ');
- if(edgeAdvice(navigator.userAgent)){const a=el('a','edge-link','افتحني بـ Microsoft Edge');a.href='microsoft-edge:'+location.href;c.append(a);}
- else c.append('نزّل صوت عربي من إعدادات الجهاز.');
-}
+function stopSpeech(){face('idle');}
 
 // ---------- الجلسة ----------
 function updateSessionUi(ready){
@@ -127,7 +68,7 @@ async function showSession(){
  try{
   const s=await api.session();
   if(s.role!=='owner'&&s.role!=='director')throw new AuthRequired();
-  role=s.role;capabilities=s.capabilities;$('ownerHealth').hidden=!hasCap(s,'admin.health');$('ownerCosts').hidden=!hasCap(s,'admin.ai.budget');$('ownerArchive').hidden=!hasCap(s,'op.archive');$('ownerRegister').hidden=!hasCap(s,'op.register');showDevicesLink(s.capabilities);voiceReady=Promise.all([cloud.check(),realtime.check()]);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
+  role=s.role;capabilities=s.capabilities;$('ownerHealth').hidden=!hasCap(s,'admin.health');$('ownerCosts').hidden=!hasCap(s,'admin.ai.budget');$('ownerArchive').hidden=!hasCap(s,'op.archive');$('ownerRegister').hidden=!hasCap(s,'op.register');showDevicesLink(s.capabilities);$('authWall').hidden=true;$('logout').hidden=false;$('controls').hidden=false;updateSessionUi(true);
   if(lockTimer)clearTimeout(lockTimer);
   // مؤقت المتصفح للراحة بس؛ الخادم هو المرجع. عند انتهاء الجلسة القصيرة نسأل الخادم مرة ثانية:
   // الجهاز المتذكَّر يرجع لحاله بدون رمز، وغيره يتقفل مثل قبل.
@@ -136,121 +77,26 @@ async function showSession(){
  }catch{lock();return false;}
 }
 function lock(){
- role='';capabilities=null;$('ownerHealth').hidden=true;$('ownerCosts').hidden=true;$('ownerArchive').hidden=true;$('ownerRegister').hidden=true;$('devicesLink').hidden=true;cloud.finish();stopListening();stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
+ role='';capabilities=null;$('ownerHealth').hidden=true;$('ownerCosts').hidden=true;$('ownerArchive').hidden=true;$('ownerRegister').hidden=true;$('devicesLink').hidden=true;stopSpeech();closeBoard();if(lockTimer)clearTimeout(lockTimer);
  feed=[];feedTotal=0;feedAt=0;results=null;unreadSeen=null;
  $('authWall').hidden=false;$('logout').hidden=true;$('controls').hidden=true;updateSessionUi(false);face('idle');restingCaption();
 }
 
-// ---------- السمع ----------
-function micStatus(text){$('deviceMicStatus').textContent=text;}
-function canListen(){
- return !!(globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition)&&globalThis.isSecureContext===true;
-}
+// ---------- الكتابة (الصوت انلغى 2026-11-12) ----------
 function showTyping(reason){
  $('controls').hidden=false;
  if(reason)caption(reason);
  setTimeout(()=>$('typeInput').focus({preventScroll:true}),30);
 }
-function pauseRecognition(){
- if(micRestartTimer){clearTimeout(micRestartTimer);micRestartTimer=null;}
- const old=mic;mic=null;if(old){try{old.abort();}catch{}}
-}
-function stopListening(){
- realtime.stop();
- micRequested=false;voiceArmedUntil=0;pauseRecognition();micStatus('المايك مطفي');
- if(!isSpeaking)face('idle');
-}
-function planRestart(delay=750){
- if(!micRequested||!role||document.hidden||micRestartTimer||mic)return;
- micRestartTimer=setTimeout(()=>{micRestartTimer=null;runRecognition();},delay);
-}
-function runRecognition(){
- if(!micRequested||!role||document.hidden||mic)return;
- const Recognition=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
- let instance;
- try{instance=new Recognition();}catch{stopListening();showTyping('المتصفح ما شغّل السمع. اكتبلي.');return;}
- mic=instance;instance.lang=micLocale;instance.continuous=true;instance.interimResults=false;instance.maxAlternatives=1;
- instance.onstart=()=>{micFailures=0;if(!isSpeaking)face('listening');micStatus('سُهيل يسمعك');};
- instance.onresult=e=>{
-  for(let i=e.resultIndex;i<e.results.length;i++){
-   if(!e.results[i].isFinal)continue;
-   const words=String(e.results[i][0]?.transcript||'').trim();if(!words)continue;
-   const now=Date.now(),normalized=normalizeSpeech(words);
-   if(isWakeWord(words))voiceArmedUntil=now+ARM_MS;
-   // صوت سُهيل نفسه من السماعات ما ينحسب أمر
-   if(!shouldHandleTranscript(words,{wakeRequired:now>voiceArmedUntil||isSpeaking,spokenText:speakingText,speaking:isSpeaking}))continue;
-   if(normalized===lastVoiceCommand&&now-lastVoiceAt<1700)continue;
-   lastVoiceCommand=normalized;lastVoiceAt=now;
-   if(/^(?:يا\s+)?سهيل$/u.test(normalized)){if(isSpeaking)stopSpeech();face('listening');caption('سامعك، آمرني');continue;}
-   if(isSpeaking)stopSpeech();
-   void handle(words);
-  }
- };
- instance.onerror=e=>{
-  if(mic!==instance)return;
-  const error=String(e.error||'unknown');
-  if(error==='language-not-supported'&&micLocale==='ar-IQ'){micLocale='ar-SA';return;}
-  if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(error)){
-   stopListening();showTyping('ما گدرت أفتح المايك. اسمح للمايك من إعدادات الموقع، أو اكتبلي.');return;
-  }
-  micFailures++;
-  if(error==='network'&&micFailures>2){stopListening();showTyping('خدمة السمع مقطوعة. اكتبلي لحد ما ترجع.');}
- };
- instance.onend=()=>{
-  if(mic!==instance)return;mic=null;
-  if(micRequested&&role&&!document.hidden)planRestart(Math.min(4500,700+micFailures*1000));
- };
- try{instance.start();}catch{mic=null;stopListening();showTyping('المتصفح منع المايك. اكتبلي.');}
-}
-function welcome(){
- say(role==='director'?'هلا بيك أستاذ حسين، نورت المكتب. آني سهيل، حاضر وياك. شتريد نسوي اليوم؟':
-  'هلا حارث، نورت المكتب. آني سهيل، حاضر وياك. شتريد نسوي اليوم؟');
-}
-// دوسة = يسمعك لحد ما تسكت، والنص يروح لنفس طريق الأوامر. ماكو كلمة «سهيل» لازمة.
-async function cloudListen(){
- stopSpeech();face('listening');caption('سامعك… احچي، ولمّا تسكت أفهمك');micStatus('سُهيل يسمعك');
- let words='';
- try{words=await cloud.listen();}
- catch(e){
-  face('idle');micStatus('المايك مطفي');
-  if(e?.name==='NotAllowedError'||e?.name==='SecurityError'){showTyping('ما گدرت أفتح المايك. اسمح للمايك من إعدادات الموقع، أو اكتبلي.');return;}
-  caption('ما وصلني الصوت. دوس عليّ وعيد، أو اكتبلي.');
-  return;
- }
- micStatus('المايك مطفي');
- if(!role)return;
- if(!words){face('idle');caption('ما سمعت شي. دوس عليّ واحچي.');return;}
- face('thinking');caption('«'+words+'»');
- await handle(words);
-}
-async function toggleListening(){
- await voiceReady;
+function openTyping(){
  if(!role){location.assign('/suhail-app/login.html');return;}
- if(realtime.enabled){
-  if(realtime.active){realtime.stop();restingCaption();return;}
-  stopSpeech();cloud.finish();pauseRecognition();micRequested=false;welcomed=true;
-  void realtime.start().catch(e=>{face('idle');micStatus('المايك مطفي');caption('ما گدرت أشغّل المحادثة المباشرة. تأكد من إذن المايك ورصيد API، أو اكتبلي.');});return;
- }
- if(cloud.canRecord()){
-  cloud.prime();
-  if(cloud.recording){cloud.finish();return;}
-  if(!welcomed&&!isSpeaking){welcomed=true;welcome();return;}
-  void cloudListen();return;
- }
- if(isSpeaking){stopSpeech();return;}
- if(micRequested){stopListening();restingCaption();return;}
- if(!canListen()){
-  if(!welcomed){welcomed=true;welcome();}
-  showTyping('هالمتصفح ما يدعم السمع بالعربي. اكتبلي، وآني أحچيلك.');return;
- }
- micRequested=true;micLocale='ar-IQ';micFailures=0;voiceArmedUntil=Date.now()+ARM_MS;
- runRecognition(); // من ضغطة المستخدم مباشرة حتى المتصفح يسمح بالمايك
- if(!welcomed){welcomed=true;welcome();}else{face('listening');restingCaption();}
+ if(!welcomed){welcomed=true;say(greeting(role)+' · اكتب طلبك هنا أو دوس زر.');}
+ showTyping();
 }
 
 // «↩ رجوع»: يطلع من أي حالة (السمع، الحچي، الشاشة، المناقصة المحددة بالخادم) ويبدي محادثة جديدة.
 function goHome(){
- stopListening();stopSpeech();closeBoard();
+ stopSpeech();closeBoard();
  conversationId=crypto.randomUUID();syncedId='';selected=null;results=null;
  $('typeInput').value='';restingCaption();
 }
@@ -282,9 +128,9 @@ async function runLocal(c){
   case 'read_selected':if(selected)readRow(selected);else say('ماكو مناقصة مفتوحة. گول «افتح مناقصة» ورقمها.');return;
   case 'deadline_selected':say(selected?selected.due.label:'ماكو مناقصة مفتوحة بعد.');return;
   case 'download_selected':say(selected&&documentLinks(selected.tender).length?'رابط الملف موجود بالتفاصيل على الشاشة.':'ماكو ملف أصلي متاح بالبيانات، وما أنزّل ملف غير موثّق.');return;
-  case 'print_selected':say('الطباعة ما تصير بالصوت. تحتاج موافقة المدير من التلغرام.');return;
+  case 'print_selected':say('الطباعة ما تصير من هنا. تحتاج موافقة المدير من التلغرام.');return;
   case 'fullscreen':toggleFullscreen();return;
-  case 'sound_check':{const tone=playTestTone();setTimeout(()=>say('هلا بيك، آني سهيل. إذا تسمعني فالصوت تمام.'),tone?650:0);return;}
+  case 'sound_check':say('الصوت انلغى. الرد يطلع مكتوب هنا.');return;
   case 'notifications':await readNotifications();return;
  }
 }
@@ -312,7 +158,7 @@ async function submit(text){
  }catch(e){
   if(e instanceof AuthRequired){lock();return;}
   say('ما گدرت أوصل لخادم الشركة. جرّب مرة ثانية.');
- }finally{busy=false;if(!isSpeaking)face(micRequested?'listening':'idle');}
+ }finally{busy=false;if(!isSpeaking)face('idle');}
 }
 // المناقصة المفتوحة بالشاشة لازم يعرفها الخادم حتى «حللها» تشتغل عليها. الخادم يقبل بس مناقصة طلعت ببحث
 // بنفس المحادثة، فإذا ما طالعة: بحث صامت بقطعة من عنوانها، وبعدين تحديدها. ماكو حچي ولا شي ينحفظ.
@@ -563,10 +409,10 @@ $('bRefresh').addEventListener('click',async()=>{
  try{await loadFeed({force:true});if(boardShown())paintBoard();}
  finally{button.disabled=false;button.textContent='↻ تحديث';}
 });
-$('suhail').addEventListener('click',toggleListening);
+$('suhail').addEventListener('click',openTyping);
 $('typeBox').addEventListener('submit',e=>{e.preventDefault();const t=$('typeInput').value;$('typeInput').value='';void handle(t);});
 $('homeBtn').addEventListener('click',goHome);
-$('logout').addEventListener('click',async()=>{realtime.stop();try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
+$('logout').addEventListener('click',async()=>{try{await api.logout();}finally{location.assign('/suhail-app/login.html');}});
 $('bClose').addEventListener('click',closeBoard);
 $('bFullscreen').addEventListener('click',async()=>{
  try{
@@ -595,10 +441,9 @@ document.addEventListener('keydown',e=>{
  }
 });
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){realtime.stop();stopAuto();if(micRequested)pauseRecognition();}
- else{if(autoPlaying)startAuto();if(micRequested)planRestart(400);if(role)void loadFeed().then(()=>{if(boardShown())paintBoard();});}
+ if(document.hidden){stopAuto();}
+ else{if(autoPlaying)startAuto();if(role)void loadFeed().then(()=>{if(boardShown())paintBoard();});}
 });
-globalThis.addEventListener('pagehide',()=>realtime.stop());
 paintClock();setInterval(paintClock,15000);
 setInterval(()=>{if(role&&boardShown())void loadFeed({force:true}).then(paintBoard);},FEED_TTL);
 setInterval(()=>void checkNotifications(),60000);

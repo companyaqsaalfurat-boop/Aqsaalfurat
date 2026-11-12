@@ -11,7 +11,7 @@ const js=readFileSync(new URL('../bot/cloudflare/suhail-app/src/app.mjs',import.
 const css=readFileSync(new URL('../bot/cloudflare/suhail-app/styles.css',import.meta.url),'utf8');
 
 test('official workspace retains all existing interaction hooks and exposes new controls',()=>{
- for(const id of ['suhail','caption','deviceMicStatus','controls','typeBox','typeInput','homeBtn',
+ for(const id of ['suhail','caption','controls','typeBox','typeInput','homeBtn',
    'logout','board','bClose','bClock','bDate','sOpen','sKirkuk','sWeek','sUrgent',
    'bGovs','bSearch','bTitle','bUpdated','bViewport','bRows','bTicker',
    'bDetail','dClose','dNum','dTitle','dIssuer','dDue','dFields','dLinks','authWall',

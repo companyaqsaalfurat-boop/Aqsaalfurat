@@ -7,7 +7,7 @@ test('Suhail unified PWA assets exist and are served from the same origin',async
  const server=await startDevelopmentServer({port:0,mockLaptop:false});
  try {
    for(const [path,type,text] of [
-     ['/suhail-app/','text/html','احچي ويا سُهيل'],
+     ['/suhail-app/','text/html','اكتب لسُهيل'],
      ['/suhail-app/login.html','text/html','حسابين فقط'],
      ['/suhail-app/manifest.webmanifest','application/manifest+json','standalone'],
      ['/suhail-app/icon.svg','image/svg+xml','<svg'],
@@ -45,7 +45,7 @@ test('Backend has two authenticated accounts and blocks anonymous access',async(
 });
 test('Unified app does not claim upload or printing and does not store credentials in browser',async()=>{
  const src=await readFile(new URL('../bot/cloudflare/suhail-app/src/app.mjs',import.meta.url),'utf8');
- assert.match(src,/الطباعة ما تصير بالصوت/);
+ assert.match(src,/الطباعة ما تصير من هنا/);
  assert.doesNotMatch(src,/localStorage|sessionStorage|\/office\/cmd|\/office\/upload/);
  assert.doesNotMatch(src,/\.innerHTML\s*=|outerHTML\s*=|insertAdjacentHTML/);
  assert.match(src,/createApi\(\{useSessionCsrf:true\}\)/);

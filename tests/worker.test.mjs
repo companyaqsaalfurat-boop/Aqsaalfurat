@@ -27,7 +27,7 @@ async function req(path,{method='GET',pin,body,headers={}}={}) {
 }
 test('root serves Suhail directly with security headers',async()=>{
   const {env}=setup();env.AQSA_LIVE_ENABLED='1';const r=await worker.fetch(await req('/'),env,context());const html=await r.text();
-  assert.equal(r.status,200);assert.match(html,/id="deviceMicStatus"/);assert.match(html,/id="suhail"/);assert.match(html,/id="board"/);assert.doesNotMatch(html,/page-assistants/);
+  assert.equal(r.status,200);assert.doesNotMatch(html,/id="deviceMicStatus"/);assert.match(html,/id="suhail"/);assert.match(html,/id="board"/);assert.doesNotMatch(html,/page-assistants/);
   assert.equal(r.headers.get('X-Frame-Options'),'DENY');assert.match(r.headers.get('Content-Security-Policy'),/frame-ancestors/);
 });
 test('new HQ route exists, legacy routes remain unchanged',async()=>{
