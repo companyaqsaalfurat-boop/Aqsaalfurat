@@ -6188,7 +6188,7 @@ const {interpretDeterministic:interpretDeterministic} = __aqsa_module_28;
 const CANONICAL_TURNS=new Set(['prepare_tender_package','search_suppliers','search_documents',
  'create_authorization_letter_draft','create_extension_request_draft','voice_approval',
  'enter_tender','request_print','get_laptop_status','check_laptop_connection','device_report']);
-function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,evidenceFactory=null,workspaceFactory=null,trustedDevices=null,policyEnv={},stepUp=false}){
+function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,evidenceFactory=null,workspaceFactory=null,homeFactory=null,trustedDevices=null,policyEnv={},stepUp=false}){
  const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,trustedDevices,policyEnv,stepUp,...(now?{now}:{})});
  const devicesApi=createDevicesApi({verifySession:auth.verify,store,policyEnv,enabled:auth.trustedDevicesEnabled,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
@@ -6200,6 +6200,7 @@ function createLiveService({store,businessPorts,secret,origin,resolvePin,current
  const pricing=typeof pricingFactory==='function'?pricingFactory({auth,store}):null;
  const evidence=typeof evidenceFactory==='function'?evidenceFactory({auth}):null;
  const workspace=typeof workspaceFactory==='function'?workspaceFactory({auth}):null;
+ const home=typeof homeFactory==='function'?homeFactory({auth}):null;
  return {executor,auth,async fetch(req){
   try{
    const path=new URL(req.url).pathname;
@@ -6209,6 +6210,8 @@ function createLiveService({store,businessPorts,secret,origin,resolvePin,current
    if(path.startsWith('/api/aqsa/v1/evidence/'))return evidence?(await evidence.fetch(req)??json({error:'NOT_FOUND'},404)):json({error:'EVIDENCE_DISABLED'},404);
    // «مشروع مناقصة» (قراءة فقط): OFF (404) unless SUHAIL_TENDER_WORKSPACE=1.
    if(path.startsWith('/api/aqsa/v1/tenders/')&&path.endsWith('/workspace'))return workspace?(await workspace.fetch(req)??json({error:'NOT_FOUND'},404)):json({error:'NOT_FOUND'},404);
+   // V3-5b: home screen feed (read only). OFF (404) unless AQSA_APP_V3_ENABLED=1.
+   if(path==='/api/aqsa/v1/app/home')return home?(await home.fetch(req)??json({error:'NOT_FOUND'},404)):json({error:'NOT_FOUND'},404);
    if(path.startsWith('/api/aqsa/v1/r19/'))return r19?await r19.fetch(req):json({error:'R19_PILOT_DISABLED'},503);
    if(path==='/api/aqsa/v1/session/login'&&req.method==='POST')return await auth.login(req);
    if(path==='/api/aqsa/v1/session'&&req.method==='GET'){
@@ -6275,6 +6278,180 @@ function createLiveService({store,businessPorts,secret,origin,resolvePin,current
 return {createLiveService};
 })();
 const __aqsa_module_53 = (()=>{
+const {json:json} = __aqsa_module_4;
+const {safeError:safeError} = __aqsa_module_0;
+const {can:can} = __aqsa_module_1;
+/**
+ * V3-5b: GET /api/aqsa/v1/app/home — «شنو لازم أسوي هسة» for the manager's new app. READ ONLY: no writes, no AI calls,
+ * one KV read per KV source (itp, ai:jobs, dec:list) and one D1 query per D1 source. OFF (404, before any session or
+ * read) unless AQSA_APP_V3_ENABLED=1.
+ *
+ * Source -> section -> capability (the same can() table the rest of the site uses, with the env's active policy):
+ *   itp (KV, syncItp + rating)      -> new_green, closing dates in upcoming     op.tenders.read   (owner + director, both policies)
+ *   ai:jobs (KV, tender_analysis)   -> decisions_waiting (study ready)           op.tenders.read
+ *   dec:list (KV) + aqsa_decisions  -> removes tenders already decided / skipped op.tenders.read
+ *   aqsa_tender_register (D1)       -> register closing dates in upcoming        op.register       (legacy: owner only; V2: both)
+ *   aqsa_expiries (D1)              -> guarantee_expiry in upcoming              op.register  (+ TENDER_REGISTER_ENABLED)
+ *   print approvals                 -> print_waiting: «✅ اطبعه» lives in Telegram/Apps Script only -> telegram_only
+ * A role without op.register still gets upcoming (tender closing dates only) and `partial` says what is missing.
+ * Company isolation: D1 sources are filtered by the session company. The KV sources (itp, ai:jobs, dec:list) are
+ * single-company system feeds today (no company key), the same as the existing /tenders and workspace routes.
+ * Output never carries tokens, job/session ids or amounts: only tender ids, titles, entities and dates.
+ */
+
+
+
+const WINDOW_DAYS=30,GREEN_MAX=5,ITEMS_MAX=10,UPCOMING_MAX=20,TENDER=/^[\w-]{1,64}$/;
+const CTRL=/[\u0000-\u001f\u007f]/g;
+const txt=(v,n)=>String(v??'').replace(CTRL,' ').replace(/\s+/g,' ').trim().slice(0,n);
+const unavailable=reason=>({available:false,reason,items:[]});
+const missingTable=e=>/no such table|no such column/i.test(String(e?.message??e));
+
+/** Baghdad (UTC+3) calendar day of an instant, as YYYY-MM-DD. */
+const baghdadDay=nowSec=>new Date((nowSec+3*3600)*1000).toISOString().slice(0,10);
+/** Whole days from the Baghdad today to an ISO date (YYYY-MM-DD...). null when not a date. */
+function daysLeft(date,nowSec){
+ const d=/^(\d{4}-\d{2}-\d{2})/.exec(String(date??''))?.[1];
+ if(!d||Number.isNaN(Date.parse(d+'T00:00:00Z')))return null;
+ return Math.round((Date.parse(d+'T00:00:00Z')-Date.parse(baghdadDay(nowSec)+'T00:00:00Z'))/86400000);
+}
+const closeOf=x=>/^\d{4}-\d{2}-\d{2}/.test(String(x?.close??''))?String(x.close).slice(0,10):null;
+const GOV={Kirkuk:'كركوك'};
+const govOf=x=>txt(GOV[x?.gov]??x?.gov,80);
+const idNum=id=>{const n=Number(id);return Number.isFinite(n)?n:0;};
+
+function parseItp(raw){
+ if(!raw)throw new Error('SOURCE_EMPTY');
+ const c=JSON.parse(raw);if(!c||!Array.isArray(c.items))throw new Error('SOURCE_INVALID');
+ return c.items.filter(x=>x&&TENDER.test(String(x.id??'')));
+}
+function parseJson(raw){if(!raw)return [];const v=JSON.parse(raw);return Array.isArray(v)?v:[];}
+
+/** Tender ids the manager already decided (legacy list) or skipped. */
+function decidedSets(list){
+ const decided=new Set(),skipped=new Set();
+ for(const d of list)if(d&&TENDER.test(String(d.tender??''))){decided.add(String(d.tender));if(d.decision==='skip')skipped.add(String(d.tender));}
+ return {decided,skipped};
+}
+
+/** Explicit verdict only (a line like «الحكم: لا ندخل»); anything else is 'unclear' — we never guess one. */
+function verdictOf(result){
+ const line=/(?:الحكم|القرار|التوصية)[^\n]{0,60}/.exec(String(result??''))?.[0];
+ if(!line)return 'unclear';
+ if(/(?:لا|ما)\s+ندخل/.test(line))return 'skip';
+ return /ندخل/.test(line)?'enter':'unclear';
+}
+function headlineOf(result){
+ const l=String(result??'').split('\n').map(x=>x.replace(/^[\s#>*\-•|]+/,'').replace(/[*_`]/g,'').trim()).find(x=>x.length>3);
+ return l?txt(l,140):null;
+}
+
+function buildDecisions({jobs,itp,decided,now}){
+ const byTender=new Map();
+ for(const j of jobs){
+  if(!j||j.purpose!=='tender_analysis'||j.status!=='done'||typeof j.result!=='string'||!j.result.trim())continue;
+  const id=String(j.ref?.tender??'');if(!TENDER.test(id)||decided.has(id))continue;
+  const at=Number(j.done_at??j.upd??j.at??0),prev=byTender.get(id);
+  if(!prev||at>=prev.at)byTender.set(id,{j,at});
+ }
+ const meta=new Map((itp||[]).map(x=>[String(x.id),x]));
+ const items=[...byTender].map(([id,{j,at}])=>{
+  const m=meta.get(id),verdict=verdictOf(j.result);
+  return {at,item:{tender_id:id,title:txt(m?.title||j.title,200),entity:txt(m?.entity,150),closing:m?closeOf(m):null,
+   study:{ready:true,verdict,headline:headlineOf(j.result)}}};
+ }).sort((a,b)=>b.at-a.at).slice(0,ITEMS_MAX).map(x=>x.item);
+ return items;
+}
+
+function buildNewGreen({itp,skipped,now}){
+ const eligible=itp.filter(x=>x.rating?.color==='green'&&!skipped.has(String(x.id))&&txt(x.title,10)
+  &&(()=>{const d=daysLeft(closeOf(x),now);return d!==null&&d>=0;})());
+ eligible.sort((a,b)=>String(b.publish||'').localeCompare(String(a.publish||''))||idNum(b.id)-idNum(a.id));
+ return {total:eligible.length,items:eligible.slice(0,GREEN_MAX).map(x=>({id:String(x.id),title:txt(x.title,200),entity:txt(x.entity,150),
+  governorate:govOf(x),closing:closeOf(x),rating:'green'}))};
+}
+
+function buildUpcoming({itp,skipped,register,expiries,now}){
+ const out=[],seen=new Set();
+ const push=(kind,date,title,detail,key)=>{
+  const d=daysLeft(date,now);if(d===null||d<0||d>WINDOW_DAYS||seen.has(key))return;
+  seen.add(key);out.push({kind,date:String(date).slice(0,10),days_left:d,title:txt(title,200),detail:txt(detail,200)});
+ };
+ for(const t of register??[])if(!['won','lost','cancelled','submitted','opened'].includes(t.stage)&&!skipped.has(String(t.tender_id)))
+  push('closing',t.closing_date,t.title,t.entity,'c:'+t.tender_id);
+ for(const x of itp??[])if(x.rating?.color!=='red'&&!skipped.has(String(x.id)))push('closing',closeOf(x),x.title,x.entity,'c:'+x.id);
+ for(const e of expiries??[])if(e.kind==='guarantee')push('guarantee_expiry',e.expiry_date,'كفالة '+e.ref,'تنتهي الكفالة','g:'+e.ref);
+ return out.sort((a,b)=>a.days_left-b.days_left||a.kind.localeCompare(b.kind)).slice(0,UPCOMING_MAX);
+}
+
+/**
+ * @param verifySession async (req)=>identity (throws ApiError 401 when invalid; read mode, no CSRF)
+ * @param kv OFFICE_KV   @param db AQSA_LIVE_DB (may be null)   @param flags {AQSA_APP_V3_ENABLED,ITP_RATING_ENABLED,TENDER_REGISTER_ENABLED}
+ */
+function createAppHomeApi({verifySession,kv,db,flags={},policyEnv={},now=()=>Math.floor(Date.now()/1000)}){
+ if(typeof verifySession!=='function')throw Error('APP_HOME_PORTS_REQUIRED');
+ const on=k=>flags[k]==='1';
+ const safely=async fn=>{try{return {ok:true,v:await fn()};}catch{return {ok:false};}};
+ return {async fetch(req){
+  const url=new URL(req.url);
+  if(url.pathname!=='/api/aqsa/v1/app/home')return null;
+  if(!on('AQSA_APP_V3_ENABLED'))return json({error:'NOT_FOUND'},404);
+  try{
+   if(req.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
+   const who=await verifySession(req),t=now(),cap=c=>can(who,c,policyEnv);
+   const readOk=cap('op.tenders.read'),regOk=cap('op.register'),regOn=on('TENDER_REGISTER_ENABLED')&&!!db?.prepare;
+   const company=who.companyId;
+   const kvGet=k=>kv?.get?kv.get(k):Promise.reject(new Error('NO_KV'));
+   const [itpR,jobsR,decR,d1R,regR,expR]=await Promise.all([
+    readOk?safely(async()=>parseItp(await kvGet('itp'))):null,
+    readOk?safely(async()=>parseJson(await kvGet('ai:jobs'))):null,
+    readOk?safely(async()=>parseJson(await kvGet('dec:list'))):null,
+    readOk&&db?.prepare?safely(async()=>(await db.prepare('SELECT DISTINCT tender_id FROM aqsa_decisions WHERE company_id=?').bind(company).all()).results??[]):null,
+    regOk&&regOn?safely(async()=>(await db.prepare(`SELECT tender_id,title,entity,closing_date,stage FROM aqsa_tender_register
+      WHERE company_id=? AND closing_date BETWEEN ? AND date(?,'+30 days') LIMIT 100`).bind(company,baghdadDay(t),baghdadDay(t)).all()).results??[]):null,
+    regOk&&regOn?safely(async()=>(await db.prepare(`SELECT ref,kind,expiry_date FROM aqsa_expiries
+      WHERE company_id=? AND expiry_date BETWEEN ? AND date(?,'+30 days') ORDER BY expiry_date LIMIT 100`).bind(company,baghdadDay(t),baghdadDay(t)).all()).results??[]):null
+   ]);
+   const sections={};
+   const {decided,skipped}=decR?.ok?decidedSets(decR.v):{decided:new Set(),skipped:new Set()};
+   for(const r of d1R?.ok?d1R.v:[])if(r?.tender_id)decided.add(String(r.tender_id));
+   const partial=[];
+
+   if(!readOk)sections.decisions_waiting=unavailable('not_permitted');
+   else if(!jobsR.ok||!decR.ok)sections.decisions_waiting=unavailable('source_unavailable');
+   else{
+    const items=buildDecisions({jobs:jobsR.v,itp:itpR.ok?itpR.v:[],decided,now:t});
+    sections.decisions_waiting={available:true,items,...(d1R&&!d1R.ok?{partial:['decisions_db_unavailable']}:{})};
+   }
+
+   sections.print_waiting={available:false,reason:'telegram_only',items:[]};
+
+   if(!readOk)sections.new_green={...unavailable('not_permitted'),total:0};
+   else if(!on('ITP_RATING_ENABLED'))sections.new_green={...unavailable('flag_off'),total:0};
+   else if(!itpR.ok||!decR.ok)sections.new_green={...unavailable('source_unavailable'),total:0};
+   else sections.new_green={available:true,...buildNewGreen({itp:itpR.v,skipped,now:t})};
+
+   if(!readOk)sections.upcoming=unavailable('not_permitted');
+   else{
+    if(!itpR.ok)partial.push('tender_closings_unavailable');
+    if(!regOk)partial.push('guarantee_expiry:not_permitted');
+    else if(!regOn)partial.push('guarantee_expiry:flag_off');
+    else{if(!regR.ok)partial.push('register_unavailable');if(!expR.ok)partial.push('guarantee_expiry:source_unavailable');}
+    if(!itpR.ok&&(!regR?.ok))sections.upcoming=unavailable('source_unavailable');
+    else sections.upcoming={available:true,items:buildUpcoming({itp:itpR.ok?itpR.v:[],skipped,register:regR?.ok?regR.v:[],expiries:expR?.ok?expR.v:[],now:t}),
+     ...(partial.length?{partial}:{})};
+   }
+
+   const todo=(sections.decisions_waiting.items?.length??0)+(sections.print_waiting.items?.length??0)
+    +(sections.upcoming.items?.filter(x=>x.days_left<=7).length??0);
+   return json({ok:true,role:who.role,now:new Date(t*1000).toISOString(),sections,counts:{todo}});
+  }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
+ }};
+}
+
+return {baghdadDay,daysLeft,parseItp,parseJson,decidedSets,verdictOf,headlineOf,buildDecisions,buildNewGreen,buildUpcoming,createAppHomeApi};
+})();
+const __aqsa_module_54 = (()=>{
 const {fingerprint:fingerprint,sha256:sha256,randomId:randomId} = __aqsa_module_2;
 
 // Binds the EXISTING management decision (/office/decide, MANAGER_PIN) to the exact tender record,
@@ -6414,8 +6591,8 @@ async function decisionStatus(db,kv,ids,now){
 
 return {PACKAGE_PURPOSE,tenderVersion,latestAnalysis,decisionGuardKey,managementGuard,cachedTender,closingSeconds,bindingHash,recordBoundDecision,verifyPackageAuthorization,decisionStatus};
 })();
-const __aqsa_module_54 = (()=>{
-const {recordBoundDecision:recordBoundDecision,verifyPackageAuthorization:verifyPackageAuthorization,latestAnalysis:latestAnalysis} = __aqsa_module_53;
+const __aqsa_module_55 = (()=>{
+const {recordBoundDecision:recordBoundDecision,verifyPackageAuthorization:verifyPackageAuthorization,latestAnalysis:latestAnalysis} = __aqsa_module_54;
 const {D1Store:D1Store} = __aqsa_module_33;
 // REVIEW / STAGING ONLY: authoritative, per-tender serialized decision gate.
 // Durable Object storage is strongly consistent for one (company, tender) actor.
@@ -6569,7 +6746,7 @@ class SuhailDecisionGate {
 
 return {gateStub,readGateState,SuhailDecisionGate};
 })();
-const __aqsa_module_55 = (()=>{
+const __aqsa_module_56 = (()=>{
 const {ApiError:ApiError,isRecord:isRecord} = __aqsa_module_0;
 
 const ACTION_TYPES=Object.freeze([
@@ -6634,7 +6811,7 @@ function freshResponse(){
 
 return {ACTION_TYPES,validateBrainResponse,freshResponse};
 })();
-const __aqsa_module_56 = (()=>{
+const __aqsa_module_57 = (()=>{
 const {validateAIInterpretation:validateAIInterpretation} = __aqsa_module_28;
 const {createBudgetedClassifier:createBudgetedClassifier} = __aqsa_module_34;
 
@@ -6712,7 +6889,7 @@ function createBudgetedOpenAI({env,store,fetchImpl,onUsage,now}={}){
 
 return {createOpenAIAdapter,createBudgetedOpenAI};
 })();
-const __aqsa_module_57 = (()=>{
+const __aqsa_module_58 = (()=>{
 const {createBudgetedClassifier:createBudgetedClassifier} = __aqsa_module_34;
 
 const outputSchema={
@@ -6769,7 +6946,7 @@ function createBudgetedReasoner({env,store,fetchImpl,onUsage,now}={}){
 
 return {createEvidenceReasoner,createBudgetedReasoner};
 })();
-const __aqsa_module_58 = (()=>{
+const __aqsa_module_59 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {geminiUsage:geminiUsage,claudeRequestOptions:claudeRequestOptions} = __aqsa_module_29;
 
@@ -6813,12 +6990,12 @@ function createWordingAdapter({name,apiKey,model,fetchImpl=globalThis.fetch}){
 
 return {createWordingAdapter};
 })();
-const __aqsa_module_59 = (()=>{
-const {createBudgetedOpenAI:createBudgetedOpenAI} = __aqsa_module_56;
-const {createBudgetedReasoner:createBudgetedReasoner} = __aqsa_module_57;
+const __aqsa_module_60 = (()=>{
+const {createBudgetedOpenAI:createBudgetedOpenAI} = __aqsa_module_57;
+const {createBudgetedReasoner:createBudgetedReasoner} = __aqsa_module_58;
 const {createVendorClassifier:createVendorClassifier,createVendorReasoner:createVendorReasoner,consensus:consensus} = __aqsa_module_29;
 const {createBudgetedClassifier:createBudgetedClassifier} = __aqsa_module_34;
-const {createWordingAdapter:createWordingAdapter} = __aqsa_module_58;
+const {createWordingAdapter:createWordingAdapter} = __aqsa_module_59;
 const {can:can} = __aqsa_module_1;
 /**
  * SUHAIL: explicit paid-AI cutover. Every paid lane is OFF unless the operator
@@ -6975,13 +7152,13 @@ function safeToClassifyRemotely(value){
 
 return {createApprovedSuhailAI,safeToClassifyRemotely};
 })();
-const __aqsa_module_60 = (()=>{
+const __aqsa_module_61 = (()=>{
 const {requestBody:requestBody,ApiError:ApiError} = __aqsa_module_0;
 const {requireUser:requireUser} = __aqsa_module_48;
 const {fingerprint:fingerprint} = __aqsa_module_2;
 const {interpretDeterministic:interpretDeterministic,validateAIInterpretation:validateAIInterpretation} = __aqsa_module_28;
-const {freshResponse:freshResponse,validateBrainResponse:validateBrainResponse} = __aqsa_module_55;
-const {safeToClassifyRemotely:safeToClassifyRemotely} = __aqsa_module_59;
+const {freshResponse:freshResponse,validateBrainResponse:validateBrainResponse} = __aqsa_module_56;
+const {safeToClassifyRemotely:safeToClassifyRemotely} = __aqsa_module_60;
 
 
 
@@ -7222,7 +7399,7 @@ function createSuhailBrain({store,registry,provider=null,reasoner=null,
 
 return {createSuhailBrain};
 })();
-const __aqsa_module_61 = (()=>{
+const __aqsa_module_62 = (()=>{
 const {ApiError:ApiError,isRecord:isRecord,validateOperation:validateOperation} = __aqsa_module_0;
 const {requireUser:requireUser} = __aqsa_module_48;
 const {can:can} = __aqsa_module_1;
@@ -7358,7 +7535,7 @@ function createToolRegistry({runBusinessTool=coreTool,businessPorts,store,
 
 return {TOOL_NAMES,createToolRegistry};
 })();
-const __aqsa_module_62 = (()=>{
+const __aqsa_module_63 = (()=>{
 
 // AQSA LIVE v1 — pure, dependency-free presentation model. Never authorizes actions.
 const SCREENS = new Set(['tenders', 'assistant', 'work']);
@@ -7523,9 +7700,9 @@ function abandonPendingView(state,conversationId){
 
 return {SCREENS,STATUSES,JOB_STATES,MAX_TENDERS,limited,validIsoDate,httpsLink,normalizeTender,normalizeTenderList,deadline,readableDate,normalizeJob,normalizeTurn,JOB_LABELS,renderableResult,DISPLAY_ACTIONS,validateDisplayActions,updateTenderView,idleSeconds,abandonPendingView};
 })();
-const __aqsa_module_63 = (()=>{
-const {validateBrainResponse:validateBrainResponse} = __aqsa_module_55;
-const {normalizeTurn:normalizeTurn} = __aqsa_module_62;
+const __aqsa_module_64 = (()=>{
+const {validateBrainResponse:validateBrainResponse} = __aqsa_module_56;
+const {normalizeTurn:normalizeTurn} = __aqsa_module_63;
 
 
 /**
@@ -7580,7 +7757,7 @@ function toAqsaLiveTurn(raw,{request_id,conversation_id}={}){
 
 return {toAqsaLiveTurn};
 })();
-const __aqsa_module_64 = (()=>{
+const __aqsa_module_65 = (()=>{
 
 /** Public contract for trusted, structured notification events. No LLM generation. */
 const EVENT_KIND=Object.freeze({
@@ -7647,8 +7824,8 @@ const publicNotification=e=>({
 
 return {EVENT_KIND,EVENT_TYPES,CLASSIFICATIONS,SEVERITIES,validId,invariant,requireIdentity,allowed,textFor,discreetText,severityFor,publicNotification};
 })();
-const __aqsa_module_65 = (()=>{
-const {requireIdentity:requireIdentity,invariant:invariant,validId:validId,discreetText:discreetText} = __aqsa_module_64;
+const __aqsa_module_66 = (()=>{
+const {requireIdentity:requireIdentity,invariant:invariant,validId:validId,discreetText:discreetText} = __aqsa_module_65;
 
 const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data))),x=>x.toString(16).padStart(2,'0')).join('');
 function nextDelay(attempt){return Math.min(3600000,30000*2**Math.min(attempt-1,6));}
@@ -7757,9 +7934,9 @@ async function getSuhailAudioAlerts({engine,identity,limit=5}){
 
 return {quietNow,deliverTelegramNotification,deliverWebPushNotification,subscribeWebPush,unsubscribeWebPush,getSuhailAudioAlerts};
 })();
-const __aqsa_module_66 = (()=>{
-const {EVENT_KIND:EVENT_KIND,invariant:invariant} = __aqsa_module_64;
-const {subscribeWebPush:subscribeWebPush,unsubscribeWebPush:unsubscribeWebPush} = __aqsa_module_65;
+const __aqsa_module_67 = (()=>{
+const {EVENT_KIND:EVENT_KIND,invariant:invariant} = __aqsa_module_65;
+const {subscribeWebPush:subscribeWebPush,unsubscribeWebPush:unsubscribeWebPush} = __aqsa_module_66;
 /** Standalone authenticated feed adapter. Agent 5 mounts it; never touches production entrypoints. */
 
 
@@ -7821,7 +7998,7 @@ function createSuhailNotificationApi({engine,verifySession,allowPush=false}){
 
 return {createSuhailNotificationApi};
 })();
-const __aqsa_module_67 = (()=>{
+const __aqsa_module_68 = (()=>{
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 
 const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
@@ -7850,7 +8027,7 @@ function createMemoryApi({store,verifySession}){
 
 return {createMemoryApi};
 })();
-const __aqsa_module_68 = (()=>{
+const __aqsa_module_69 = (()=>{
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 
 const prefix='/api/aqsa/v1/suhail/knowledge';
@@ -7884,7 +8061,7 @@ function createKnowledgeApi({knowledge,verifySession}){
 
 return {createKnowledgeApi};
 })();
-const __aqsa_module_69 = (()=>{
+const __aqsa_module_70 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {can:can} = __aqsa_module_1;
 /**
@@ -8019,10 +8196,10 @@ function createApprovedProcedures(db,{now=()=>Math.floor(Date.now()/1000),policy
 
 return {MAX_SOURCE_BYTES,localFirstRoute,createApprovedProcedures};
 })();
-const __aqsa_module_70 = (()=>{
+const __aqsa_module_71 = (()=>{
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 const {can:can} = __aqsa_module_1;
-const {localFirstRoute:localFirstRoute,MAX_SOURCE_BYTES:MAX_SOURCE_BYTES} = __aqsa_module_69;
+const {localFirstRoute:localFirstRoute,MAX_SOURCE_BYTES:MAX_SOURCE_BYTES} = __aqsa_module_70;
 
 
 
@@ -8095,7 +8272,7 @@ function createR20Api({procedures,verifySession,policyEnv={}}={}){
 
 return {createR20Api};
 })();
-const __aqsa_module_71 = (()=>{
+const __aqsa_module_72 = (()=>{
 
 /**
  * «وصفة جهة»: ما يتعلمه المحرك عن جهة وحدة (كلمات التعرّف، الكتب المطلوبة، مواقع الحقول).
@@ -8148,7 +8325,7 @@ function validateRecipe(raw){
 
 return {RECIPE_ID,validateRecipe};
 })();
-const __aqsa_module_72 = (()=>{
+const __aqsa_module_73 = (()=>{
 const {sha256:sha256,stable:stable} = __aqsa_module_2;
 /**
  * ذاكرة نتائج الذكاء (كاش مطابق): نفس الملف بالبايت + نفس المهمة + نفس الموديل + نفس نص التعليمات + نفس الشركة
@@ -8247,7 +8424,7 @@ function createMemoryResultCache({now=()=>Math.floor(Date.now()/1000),ttlSeconds
 
 return {RESULT_CACHE_SCHEMA,RESULT_CACHE_TTL_SECONDS,promptVersion,resultCacheKey,createD1ResultCache,createMemoryResultCache};
 })();
-const __aqsa_module_73 = (()=>{
+const __aqsa_module_74 = (()=>{
 
 /**
  * Study V2 (flag SUHAIL_STUDY_V2=1): a verdict a non-technical manager can check, with page numbers,
@@ -8424,13 +8601,13 @@ function addStudyV2(v1,raw,{pageCount=null,company=COMPANY_FACTS}={}){
 
 return {COMPANY_FACTS,STUDY_V2_RULES,UNCLEAR_RECOMMENDATION,computeLegalChecks,addStudyV2};
 })();
-const __aqsa_module_74 = (()=>{
+const __aqsa_module_75 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {claudeRequestOptions:claudeRequestOptions,isOpusModel:isOpusModel,OPUS_EFFORTS:OPUS_EFFORTS} = __aqsa_module_29;
 const {ANTHROPIC_PRICES:ANTHROPIC_PRICES,validatePriceTable:validatePriceTable,costMicros:costMicros,estimateMicros:estimateMicros,normalizeUsage:normalizeUsage} = __aqsa_module_30;
-const {validateRecipe:validateRecipe} = __aqsa_module_71;
-const {promptVersion:promptVersion,resultCacheKey:resultCacheKey} = __aqsa_module_72;
-const {STUDY_V2_RULES:STUDY_V2_RULES,addStudyV2:addStudyV2} = __aqsa_module_73;
+const {validateRecipe:validateRecipe} = __aqsa_module_72;
+const {promptVersion:promptVersion,resultCacheKey:resultCacheKey} = __aqsa_module_73;
+const {STUDY_V2_RULES:STUDY_V2_RULES,addStudyV2:addStudyV2} = __aqsa_module_74;
 /**
  * مسار الوثائق (المرحلة 2): دراسة مناقصة من PDF مباشرة بدل الأوامر القصيرة.
  * OFF by default (SUHAIL_DOCUMENT_LANE_ENABLED=1 + ANTHROPIC_API_KEY Secret + approved config).
@@ -8893,17 +9070,17 @@ async function recordRulesRun(store,{requestId,tenderId,recipeId,entity,now=()=>
 
 return {DOCUMENT_LANE_LIMITS,parseTenderCaps,STUDY_RULES,REQUEST_SHAPE_VERSION,validateStudy,validateStudyV2,buildStudyRequest,countPages,validateCondensedInput,parseLaneConfig,routeTask,createDocumentLane,recordRulesRun};
 })();
-const __aqsa_module_75 = (()=>{
-const {createSuhailBrain:createSuhailBrain} = __aqsa_module_60;
-const {createToolRegistry:createToolRegistry} = __aqsa_module_61;
-const {toAqsaLiveTurn:toAqsaLiveTurn} = __aqsa_module_63;
-const {createSuhailNotificationApi:createSuhailNotificationApi} = __aqsa_module_66;
+const __aqsa_module_76 = (()=>{
+const {createSuhailBrain:createSuhailBrain} = __aqsa_module_61;
+const {createToolRegistry:createToolRegistry} = __aqsa_module_62;
+const {toAqsaLiveTurn:toAqsaLiveTurn} = __aqsa_module_64;
+const {createSuhailNotificationApi:createSuhailNotificationApi} = __aqsa_module_67;
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 const {runBusinessTool:runBusinessTool} = __aqsa_module_47;
-const {createMemoryApi:createMemoryApi} = __aqsa_module_67;
-const {createKnowledgeApi:createKnowledgeApi} = __aqsa_module_68;
-const {createR20Api:createR20Api} = __aqsa_module_70;
-const {DOCUMENT_LANE_LIMITS:DOCUMENT_LANE_LIMITS,recordRulesRun:recordRulesRun} = __aqsa_module_74;
+const {createMemoryApi:createMemoryApi} = __aqsa_module_68;
+const {createKnowledgeApi:createKnowledgeApi} = __aqsa_module_69;
+const {createR20Api:createR20Api} = __aqsa_module_71;
+const {DOCUMENT_LANE_LIMITS:DOCUMENT_LANE_LIMITS,recordRulesRun:recordRulesRun} = __aqsa_module_75;
 const {canSession:canSession} = __aqsa_module_1;
 /**
  * SUHAIL V2 isolated integration boundary (OFF by default).
@@ -9168,7 +9345,7 @@ function createSuhailV2Routes({verifySession,store,businessPorts,
 
 return {createSuhailV2Routes};
 })();
-const __aqsa_module_76 = (()=>{
+const __aqsa_module_77 = (()=>{
 const {json:json} = __aqsa_module_4;
 const {canSession:canSession} = __aqsa_module_1;
 // أرشيف الدرايف داخل سُهيل: يقرا من باب الدرايف (Apps Script بحساب الشركة)، فالمستخدم ما يحتاج OAuth.
@@ -9294,7 +9471,7 @@ function createArchiveApi({verifySession,drive,queuePrint,readJob,root=ARCHIVE_R
 
 return {ARCHIVE_ROOT,MAX_VIEW,archivePath,createArchiveApi};
 })();
-const __aqsa_module_77 = (()=>{
+const __aqsa_module_78 = (()=>{
 
 // أدوات صغيرة للبوت (نفس دوال Apps Script: escapeHtml_ btn_ rows_ now_ normalize_ ...).
 function esc(s) {
@@ -9339,8 +9516,8 @@ function uniq(list) { return list.map(String).filter((t, i, a) => t && a.indexOf
 
 return {esc,btn,rows,nowText,todayText,dayCode,arabicDigits,normalize,daysLeft,bytesToB64,b64ToBytes,uniq};
 })();
-const __aqsa_module_78 = (()=>{
-const {b64ToBytes:b64ToBytes,bytesToB64:bytesToB64} = __aqsa_module_77;
+const __aqsa_module_79 = (()=>{
+const {b64ToBytes:b64ToBytes,bytesToB64:bytesToB64} = __aqsa_module_78;
 // باب الدرايف: Apps Script الصغير (bot/apps-script-drive/) يسوي شغل الدرايف بس. كل الإرسال لتلغرام من الوسيط.
 
 const FOLDERS_TTL = 6 * 3600; // نفس كاش archive_folders2 بـ Apps Script
@@ -9403,7 +9580,7 @@ function driveGate(env) {
 
 return {driveGate};
 })();
-const __aqsa_module_79 = (()=>{
+const __aqsa_module_80 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {claudeRequestOptions:claudeRequestOptions} = __aqsa_module_29;
 const {ANTHROPIC_PRICES:ANTHROPIC_PRICES,validatePriceTable:validatePriceTable,costMicros:costMicros,estimateMicros:estimateMicros} = __aqsa_module_30;
@@ -9560,11 +9737,11 @@ function createBatchLane({env={},store,fetchImpl=globalThis.fetch,now=()=>Math.f
 
 return {BATCH_LIMITS,SYSTEM,customId,parseBatchConfig,buildBatchRequests,createBatchLane};
 })();
-const __aqsa_module_80 = (()=>{
+const __aqsa_module_81 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {sha256:sha256,stable:stable} = __aqsa_module_2;
-const {resultCacheKey:resultCacheKey,promptVersion:promptVersion} = __aqsa_module_72;
-const {SYSTEM:SYSTEM,BATCH_LIMITS:BATCH_LIMITS} = __aqsa_module_79;
+const {resultCacheKey:resultCacheKey,promptVersion:promptVersion} = __aqsa_module_73;
+const {SYSTEM:SYSTEM,BATCH_LIMITS:BATCH_LIMITS} = __aqsa_module_80;
 /**
  * طابور «ادرسها الليلة»: مناقصات المنصة تنحط بطابور D1، وcron الوسيط يرسلها مرة بالليلة لمسار Batch (نص السعر)
  * ويجمع النتائج. الكل ورا SUHAIL_BATCH_ENABLED=1 (يتحكم بيه الوسيط؛ هذا الملف ما يقرا العلم بنفسه).
@@ -9789,7 +9966,7 @@ function createBatchQueue({db,companyId,maxRequests=BATCH_LIMITS.maxRequests,sch
 
 return {BATCH_TASK,DEFAULT_WINDOW_HOUR_UTC,MIN_POLL_MINUTES,batchSchedule,nightKeyOf,publicMeta,createBatchQueue};
 })();
-const __aqsa_module_81 = (()=>{
+const __aqsa_module_82 = (()=>{
 
 // OBS: trace_id on error replies, a sanitised structured log, and an hourly error counter in D1.
 // Everything is behind env.SUHAIL_OBS_ENABLED==='1'. Off => responses are returned untouched (same object).
@@ -9887,8 +10064,8 @@ async function observe(handler,request,env,ctx,{notify,now=Date.now}={}){
 
 return {OBS_ALERT_THRESHOLD,obsEnabled,traceIdFor,safeRoute,safeCode,hourBucket,logLine,isCountedError,recordError,obsSummary,observe};
 })();
-const __aqsa_module_82 = (()=>{
-const {obsEnabled:obsEnabled,obsSummary:obsSummary} = __aqsa_module_81;
+const __aqsa_module_83 = (()=>{
+const {obsEnabled:obsEnabled,obsSummary:obsSummary} = __aqsa_module_82;
 
 // Owner-only diagnostics: never return secret values.
 const SECRET_KEYS=['TG_TOKEN','OWNER_ID','OFFICE_PIN','MANAGER_PIN','API_KEY','GAS_URL','PC_KEY','AQSA_SESSION_SECRET','AQSA_DEVICE_ID','AQSA_DEVICE_SECRET','AQSA_FACTORY_DEVICE_ID','AQSA_FACTORY_DEVICE_SECRET','ANTHROPIC_API_KEY','OPENAI_API_KEY','CODEX_KEY'];
@@ -9939,7 +10116,7 @@ async function healthAlerts({env={},db,kv,now=Date.now,notify}={}){
 
 return {healthSnapshot,recordCronTick,healthAlerts};
 })();
-const __aqsa_module_83 = (()=>{
+const __aqsa_module_84 = (()=>{
 
 /**
  * Owner-operated tender register (Card F).
@@ -10106,7 +10283,7 @@ function createTenderRegister(db,{now=()=>Math.floor(Date.now()/1000)}={}){
 
 return {createTenderRegister};
 })();
-const __aqsa_module_84 = (()=>{
+const __aqsa_module_85 = (()=>{
 
 /**
  * STORE-R2: durable, content-addressed store for uploaded tender files (behind a flag).
@@ -10395,7 +10572,7 @@ function createR2FilesStore({ bucket, db = null, hasherFactory = defaultHasher, 
 
 return {FILES_LIMITS,filesR2Enabled,createSha256,defaultHasher,FilesError,createR2FilesStore};
 })();
-const __aqsa_module_85 = (()=>{
+const __aqsa_module_86 = (()=>{
 const {sha256:sha256,stable:stable} = __aqsa_module_2;
 const {ApiError:ApiError} = __aqsa_module_0;
 /**
@@ -10595,11 +10772,11 @@ function createD1EvidenceStore(db,{now=()=>Math.floor(Date.now()/1000)}={}){
 
 return {EVIDENCE_SCHEMA,EVIDENCE_KEYS,normalizeAr,keysForQuestion,validateFactoryEvidence,factId,factView,createD1EvidenceStore};
 })();
-const __aqsa_module_86 = (()=>{
+const __aqsa_module_87 = (()=>{
 const {json:json} = __aqsa_module_4;
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 const {requireCapability:requireCapability} = __aqsa_module_1;
-const {validateFactoryEvidence:validateFactoryEvidence,keysForQuestion:keysForQuestion,factView:factView,EVIDENCE_KEYS:EVIDENCE_KEYS} = __aqsa_module_85;
+const {validateFactoryEvidence:validateFactoryEvidence,keysForQuestion:keysForQuestion,factView:factView,EVIDENCE_KEYS:EVIDENCE_KEYS} = __aqsa_module_86;
 /**
  * ذاكرة الأدلة بالصفحة (بطاقة EVIDENCE-MEMORY) — OFF unless SUHAIL_EVIDENCE_ENABLED=1 and migration 011 is applied.
  *
@@ -10704,14 +10881,14 @@ function createEvidenceApi({verifySession,store,readFactoryResult,policyEnv={}})
 
 return {createEvidenceApi};
 })();
-const __aqsa_module_87 = (()=>{
+const __aqsa_module_88 = (()=>{
 const {json:json} = __aqsa_module_4;
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 const {can:can,requireCapability:requireCapability} = __aqsa_module_1;
-const {verifyPackageAuthorization:verifyPackageAuthorization,PACKAGE_PURPOSE:PACKAGE_PURPOSE} = __aqsa_module_53;
-const {readGateState:readGateState} = __aqsa_module_54;
+const {verifyPackageAuthorization:verifyPackageAuthorization,PACKAGE_PURPOSE:PACKAGE_PURPOSE} = __aqsa_module_54;
+const {readGateState:readGateState} = __aqsa_module_55;
 const {summarizeCosts:summarizeCosts} = __aqsa_module_32;
-const {createD1EvidenceStore:createD1EvidenceStore} = __aqsa_module_85;
+const {createD1EvidenceStore:createD1EvidenceStore} = __aqsa_module_86;
 const {createPricingStore:createPricingStore} = __aqsa_module_5;
 /**
  * «مشروع مناقصة» — المرحلة 1 (قراءة فقط) من docs/TENDER_WORKSPACE_DESIGN_AR.md.
@@ -10943,7 +11120,7 @@ function createTenderWorkspaceApi({verifySession,db,kv,gate,policyEnv={},flags={
 
 return {WARN_PCT,clean,deviation,daysLeft,nextStep,createTenderWorkspaceApi};
 })();
-const __aqsa_module_88 = (()=>{
+const __aqsa_module_89 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 /**
  * Minimal secure Memory V2. Explicitly saved user preference ONLY.
@@ -10989,7 +11166,7 @@ function createMemoryStore(db,{now=()=>Math.floor(Date.now()/1000)}={}){
 
 return {ALLOWED_GOVERNORATES,createMemoryStore};
 })();
-const __aqsa_module_89 = (()=>{
+const __aqsa_module_90 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {can:can} = __aqsa_module_1;
 /**
@@ -11069,8 +11246,8 @@ function createCompanyKnowledge(db,{now=()=>Math.floor(Date.now()/1000),policyEn
 
 return {createCompanyKnowledge};
 })();
-const __aqsa_module_90 = (()=>{
-const {invariant:invariant,publicNotification:publicNotification} = __aqsa_module_64;
+const __aqsa_module_91 = (()=>{
+const {invariant:invariant,publicNotification:publicNotification} = __aqsa_module_65;
 /** D1 adapter; migration is REVIEW_ONLY and must be reconciled before adoption. */
 
 const run=async(db,sql,...args)=>db.prepare(sql).bind(...args).run();
@@ -11188,8 +11365,8 @@ class D1NotificationStore {
 
 return {D1NotificationStore};
 })();
-const __aqsa_module_91 = (()=>{
-const {EVENT_KIND:EVENT_KIND,invariant:invariant,validId:validId} = __aqsa_module_64;
+const __aqsa_module_92 = (()=>{
+const {EVENT_KIND:EVENT_KIND,invariant:invariant,validId:validId} = __aqsa_module_65;
 
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Baghdad',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -11261,9 +11438,9 @@ function validateVerifiedRecord(type,subjectId,record,nowMs,preferences={}){
 
 return {baghdadDate,daysUntilBaghdad,deadlineBucket,isHighPriority,validateVerifiedRecord};
 })();
-const __aqsa_module_92 = (()=>{
-const {EVENT_KIND:EVENT_KIND,CLASSIFICATIONS:CLASSIFICATIONS,invariant:invariant,requireIdentity:requireIdentity,textFor:textFor,severityFor:severityFor,validId:validId,discreetText:discreetText} = __aqsa_module_64;
-const {validateVerifiedRecord:validateVerifiedRecord} = __aqsa_module_91;
+const __aqsa_module_93 = (()=>{
+const {EVENT_KIND:EVENT_KIND,CLASSIFICATIONS:CLASSIFICATIONS,invariant:invariant,requireIdentity:requireIdentity,textFor:textFor,severityFor:severityFor,validId:validId,discreetText:discreetText} = __aqsa_module_65;
+const {validateVerifiedRecord:validateVerifiedRecord} = __aqsa_module_92;
 
 
 const sha256=async s=>{
@@ -11352,8 +11529,8 @@ const getUnreadCount=(engine,identity)=>engine.getUnreadCount(identity);
 
 return {createSuhailNotificationEngine,publishSuhailEvent,listUserNotifications,markNotificationRead,getUnreadCount};
 })();
-const __aqsa_module_93 = (()=>{
-const {invariant:invariant,validId:validId} = __aqsa_module_64;
+const __aqsa_module_94 = (()=>{
+const {invariant:invariant,validId:validId} = __aqsa_module_65;
 /**
  * Read-only adapter for existing AQSA executor job rows (Agent 5 hook).
  * Derives state from persisted job, not LLM speech or queued response.
@@ -11392,8 +11569,8 @@ async function notifyJobTransition({engine,job}){
 
 return {createExecutorJobResolver,notifyJobTransition};
 })();
-const __aqsa_module_94 = (()=>{
-const {limited:limited} = __aqsa_module_62;
+const __aqsa_module_95 = (()=>{
+const {limited:limited} = __aqsa_module_63;
 // Pure view-model for assistant results. Text only (rendered with textContent). Never authorizes anything.
 
 const T=Object.freeze({
@@ -11485,7 +11662,7 @@ function jobResultModel(job){
 
 return {label,insightModel,jobResultModel};
 })();
-const __aqsa_module_95 = (()=>{
+const __aqsa_module_96 = (()=>{
 const {sha256:sha256} = __aqsa_module_2;
 // Suhail R19 pilot: isolated, fail-closed job storage. No legacy queue or printer access.
 
@@ -11551,7 +11728,7 @@ class R19D1Store {
 
 return {R19D1Store};
 })();
-const __aqsa_module_96 = (()=>{
+const __aqsa_module_97 = (()=>{
 
 // Browser console is pilot-only and requires the existing AQSA LIVE owner session.
 const consoleHtml = `<!doctype html>
@@ -11624,11 +11801,11 @@ $('approve').addEventListener('click',async()=>{
 
 return {consoleHtml,consoleJs};
 })();
-const __aqsa_module_97 = (()=>{
+const __aqsa_module_98 = (()=>{
 const {sha256:sha256,deviceMessage:deviceMessage,hmacVerify:hmacVerify} = __aqsa_module_2;
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 const {canSession:canSession} = __aqsa_module_1;
-const {consoleHtml:consoleHtml,consoleJs:consoleJs} = __aqsa_module_96;
+const {consoleHtml:consoleHtml,consoleJs:consoleJs} = __aqsa_module_97;
 // R19 opt-in: HMAC authenticated two-device Word handoff, zero server-side printing.
 
 
@@ -11810,7 +11987,7 @@ function createR19Routes({store,auth,bucket,devices,reviewWorkflow=null,policyEn
 
 return {createR19Routes};
 })();
-const __aqsa_module_98 = (()=>{
+const __aqsa_module_99 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 /** Bounded upload-envelope checks only. Every accepted file MUST still pass the
  * local Python validation gate before parsing, editing, rendering or extraction.
@@ -11918,7 +12095,7 @@ function validateReviewFile(bytes,name){
 
 return {validateReviewFile};
 })();
-const __aqsa_module_99 = (()=>{
+const __aqsa_module_100 = (()=>{
 
 const reviewHtml=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>سُهيل | مراجعة المناقصة</title><style>
 :root{font-family:system-ui,Tahoma,sans-serif;color:#19484b;background:#f1f8f3}*{box-sizing:border-box}body{margin:0}main{max-width:1050px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;align-items:center;gap:16px}h1{font-size:clamp(24px,4vw,36px)}section{background:#fffef9;border:1px solid #d0e5d7;border-radius:20px;padding:24px;margin:18px 0;box-shadow:0 15px 40px #387b6812}label{display:grid;gap:8px;margin:14px 0}input,button,select{font:inherit;max-width:100%;padding:11px;border:1px solid #b4d4c2;border-radius:10px}button{background:#246b5e;color:#fff;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}a{color:#286e65}p,small{line-height:1.85;color:#587c76}.actions{display:flex;flex-wrap:wrap;gap:10px}#status{padding:15px;background:#e2f3e8;border-radius:12px;overflow-wrap:anywhere}#status.bad{background:#ffebe5;color:#853d32}li{margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;background:#f0f7f3;border-radius:12px;font:inherit}.versions{display:grid;gap:12px}.version{padding:16px;border:1px solid #d2e6d8;border-radius:14px}.version a{display:inline-block;margin:8px}:focus-visible{outline:3px solid #b68a3c;outline-offset:3px}[hidden]{display:none!important}@media(max-width:600px){main{padding:14px}section{padding:18px}}
@@ -11948,11 +12125,11 @@ try{const session=await fetch('/api/aqsa/v1/session',{credentials:'same-origin',
 
 return {reviewHtml,reviewJs};
 })();
-const __aqsa_module_100 = (()=>{
+const __aqsa_module_101 = (()=>{
 const {sha256:sha256} = __aqsa_module_2;
 const {ApiError:ApiError} = __aqsa_module_0;
-const {validateReviewFile:validateReviewFile} = __aqsa_module_98;
-const {reviewHtml:reviewHtml,reviewJs:reviewJs} = __aqsa_module_99;
+const {validateReviewFile:validateReviewFile} = __aqsa_module_99;
+const {reviewHtml:reviewHtml,reviewJs:reviewJs} = __aqsa_module_100;
 // Opt-in remote review workflow. No AI, official approval, or physical printing.
 
 
@@ -12121,7 +12298,7 @@ class ReviewWorkflow{
 
 return {ReviewStore,ReviewWorkflow};
 })();
-const __aqsa_module_101 = (()=>{
+const __aqsa_module_102 = (()=>{
 const {createPricingApi:createPricingApi} = __aqsa_module_23;
 const {createIraqiCatalogueSearch:createIraqiCatalogueSearch} = __aqsa_module_26;
 const {createWebPriceFinder:createWebPriceFinder} = __aqsa_module_31;
@@ -12134,35 +12311,37 @@ const {createReferencePorts:createReferencePorts} = __aqsa_module_47;
 const {AQSA_REFERENCE:AQSA_REFERENCE} = __aqsa_module_21;
 const {createLiveService:createLiveService} = __aqsa_module_52;
 const {json:json} = __aqsa_module_4;
-const {verifyPackageAuthorization:verifyPackageAuthorization,cachedTender:cachedTender} = __aqsa_module_53;
-const {SuhailDecisionGate:SuhailDecisionGate} = __aqsa_module_54;
-const {gateStub:gateStub,readGateState:readGateState} = __aqsa_module_54;
-const {createSuhailV2Routes:createSuhailV2Routes} = __aqsa_module_75;
-const {createArchiveApi:createArchiveApi} = __aqsa_module_76;
-const {driveGate:driveGate} = __aqsa_module_78;
-const {createApprovedSuhailAI:createApprovedSuhailAI} = __aqsa_module_59;
-const {createDocumentLane:createDocumentLane} = __aqsa_module_74;
-const {createD1ResultCache:createD1ResultCache} = __aqsa_module_72;
-const {createBatchLane:createBatchLane,parseBatchConfig:parseBatchConfig} = __aqsa_module_79;
-const {createBatchQueue:createBatchQueue,batchSchedule:batchSchedule} = __aqsa_module_80;
-const {healthSnapshot:healthSnapshot} = __aqsa_module_82;
-const {observe:observe} = __aqsa_module_81;
-const {createTenderRegister:createTenderRegister} = __aqsa_module_83;
+const {createAppHomeApi:createAppHomeApi} = __aqsa_module_53;
+const {verifyPackageAuthorization:verifyPackageAuthorization,cachedTender:cachedTender} = __aqsa_module_54;
+const {SuhailDecisionGate:SuhailDecisionGate} = __aqsa_module_55;
+const {gateStub:gateStub,readGateState:readGateState} = __aqsa_module_55;
+const {createSuhailV2Routes:createSuhailV2Routes} = __aqsa_module_76;
+const {createArchiveApi:createArchiveApi} = __aqsa_module_77;
+const {driveGate:driveGate} = __aqsa_module_79;
+const {createApprovedSuhailAI:createApprovedSuhailAI} = __aqsa_module_60;
+const {createDocumentLane:createDocumentLane} = __aqsa_module_75;
+const {createD1ResultCache:createD1ResultCache} = __aqsa_module_73;
+const {createBatchLane:createBatchLane,parseBatchConfig:parseBatchConfig} = __aqsa_module_80;
+const {createBatchQueue:createBatchQueue,batchSchedule:batchSchedule} = __aqsa_module_81;
+const {healthSnapshot:healthSnapshot} = __aqsa_module_83;
+const {observe:observe} = __aqsa_module_82;
+const {createTenderRegister:createTenderRegister} = __aqsa_module_84;
 const {trustedDeviceConfig:trustedDeviceConfig} = __aqsa_module_3;
-const {filesR2Enabled:filesR2Enabled,createR2FilesStore:createR2FilesStore} = __aqsa_module_84;
-const {createEvidenceApi:createEvidenceApi} = __aqsa_module_86;
-const {createTenderWorkspaceApi:createTenderWorkspaceApi} = __aqsa_module_87;
-const {createD1EvidenceStore:createD1EvidenceStore} = __aqsa_module_85;
-const {createMemoryStore:createMemoryStore} = __aqsa_module_88;
-const {createCompanyKnowledge:createCompanyKnowledge} = __aqsa_module_89;
-const {createApprovedProcedures:createApprovedProcedures} = __aqsa_module_69;
-const {D1NotificationStore:D1NotificationStore} = __aqsa_module_90;
-const {createSuhailNotificationEngine:createSuhailNotificationEngine} = __aqsa_module_92;
-const {createExecutorJobResolver:createExecutorJobResolver,notifyJobTransition:notifyJobTransition} = __aqsa_module_93;
-const {jobResultModel:jobResultModel} = __aqsa_module_94;
-const {R19D1Store:R19D1Store} = __aqsa_module_95;
-const {createR19Routes:createR19Routes} = __aqsa_module_97;
-const {ReviewStore:ReviewStore,ReviewWorkflow:ReviewWorkflow} = __aqsa_module_100;
+const {filesR2Enabled:filesR2Enabled,createR2FilesStore:createR2FilesStore} = __aqsa_module_85;
+const {createEvidenceApi:createEvidenceApi} = __aqsa_module_87;
+const {createTenderWorkspaceApi:createTenderWorkspaceApi} = __aqsa_module_88;
+const {createD1EvidenceStore:createD1EvidenceStore} = __aqsa_module_86;
+const {createMemoryStore:createMemoryStore} = __aqsa_module_89;
+const {createCompanyKnowledge:createCompanyKnowledge} = __aqsa_module_90;
+const {createApprovedProcedures:createApprovedProcedures} = __aqsa_module_70;
+const {D1NotificationStore:D1NotificationStore} = __aqsa_module_91;
+const {createSuhailNotificationEngine:createSuhailNotificationEngine} = __aqsa_module_93;
+const {createExecutorJobResolver:createExecutorJobResolver,notifyJobTransition:notifyJobTransition} = __aqsa_module_94;
+const {jobResultModel:jobResultModel} = __aqsa_module_95;
+const {R19D1Store:R19D1Store} = __aqsa_module_96;
+const {createR19Routes:createR19Routes} = __aqsa_module_98;
+const {ReviewStore:ReviewStore,ReviewWorkflow:ReviewWorkflow} = __aqsa_module_101;
+
 
 
 
@@ -12614,6 +12793,9 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
     hasFilesBucket:!!env.SUHAIL_FILES_BUCKET,SUHAIL_EVIDENCE_ENABLED:env.SUHAIL_EVIDENCE_ENABLED,SUHAIL_PRICE_ENGINE_ENABLED:env.SUHAIL_PRICE_ENGINE_ENABLED,
     SUHAIL_ARCHIVE_ENABLED:env.SUHAIL_ARCHIVE_ENABLED,SUHAIL_BATCH_ENABLED:env.SUHAIL_BATCH_ENABLED,AQSA_LIVE_ENABLED:env.AQSA_LIVE_ENABLED,
     AQSA_DECISIONS_FROZEN:env.AQSA_DECISIONS_FROZEN}}):null,
+  // V3-5b: GET /api/aqsa/v1/app/home (read only), OFF unless AQSA_APP_V3_ENABLED=1.
+  homeFactory:env.AQSA_APP_V3_ENABLED==='1'?({auth})=>createAppHomeApi({verifySession:auth.verify,kv,db,policyEnv,
+   flags:{AQSA_APP_V3_ENABLED:env.AQSA_APP_V3_ENABLED,ITP_RATING_ENABLED:env.ITP_RATING_ENABLED,TENDER_REGISTER_ENABLED:env.TENDER_REGISTER_ENABLED}}):null,
   pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,policyEnv,
    searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null,
    webPriceFinder:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?createWebPriceFinder({apiKey:env.ANTHROPIC_API_KEY,store}):null}),
@@ -15039,7 +15221,7 @@ function createR2FilesStore({ bucket, db = null, hasherFactory = defaultHasher, 
 
 return {FILES_LIMITS,filesR2Enabled,createSha256,defaultHasher,FilesError,createR2FilesStore};
 })();
-const {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} = __aqsa_module_101;
+const {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} = __aqsa_module_102;
 const {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests} = __aqsa_bot_module_12;
 const {recordCronTick,healthAlerts} = __aqsa_health_1;
 const {rateTender,ratingConfig} = __aqsa_rating_0;
@@ -16736,4 +16918,4 @@ async function nexusMcp(request, env, url, {r0Only=false}={}) {
   return rpcErr(id, -32601, 'Tool not implemented');
 }
 
-export const SuhailDecisionGate = __aqsa_module_101.SuhailDecisionGate;
+export const SuhailDecisionGate = __aqsa_module_102.SuhailDecisionGate;
