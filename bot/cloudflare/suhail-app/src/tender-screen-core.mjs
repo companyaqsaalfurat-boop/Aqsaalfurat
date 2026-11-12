@@ -30,6 +30,7 @@ export function batchStateText(entry){
   const fit=FIT[entry.fit]?'الملاءمة: '+FIT[entry.fit]:'جاهزة';
   return 'جاهزة · '+fit+(entry.reason?' · '+String(entry.reason).slice(0,300):'');
  }
+ if(entry.state==='failed'&&entry.note==='uncertain')return 'ما معروف انرسلت لو لا (ممكن انحسبت). لا تعيدها قبل ما حارث يتأكد';
  if(entry.state==='failed')return 'فشلت الدراسة، دوس الزر حتى تنعاد';
  return '';
 }

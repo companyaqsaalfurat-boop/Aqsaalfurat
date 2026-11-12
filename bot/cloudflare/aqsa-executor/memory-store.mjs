@@ -224,6 +224,16 @@ export class MemoryStore {
    const r=normalizeCostRecord(record);
    if(!this.tenderCosts.has(r.requestId))this.tenderCosts.set(r.requestId,r);
  }
+ async holdTenderCost(record,capMicros){
+   const r=normalizeCostRecord(record);
+   if(!Number.isSafeInteger(capMicros)||capMicros<=0)throw new ApiError('TENDER_BUDGET_CAPS_INVALID',503);
+   if(this.tenderCosts.has(r.requestId))return true;
+   const spent=[...this.tenderCosts.values()].filter(x=>x.month===r.month&&x.tenderId===r.tenderId).reduce((a,x)=>a+x.estimatedCostMicros,0);
+   if(spent+r.estimatedCostMicros>capMicros)return false;
+   this.tenderCosts.set(r.requestId,r);return true;
+ }
+ async settleTenderCost(record){const r=normalizeCostRecord(record);this.tenderCosts.set(r.requestId,r);}
+ async releaseTenderCost(requestId){const r=this.tenderCosts.get(requestId);if(r&&!r.inputTokens&&!r.outputTokens)this.tenderCosts.delete(requestId);}
  async tenderSpentMicros(month,tenderId){
    return [...this.tenderCosts.values()].filter(r=>r.month===month&&r.tenderId===tenderId).reduce((a,r)=>a+r.estimatedCostMicros,0);
  }
@@ -234,10 +244,10 @@ export class MemoryStore {
    const row=this.usage.get(requestId);if(!row||row.started)throw new ApiError('AI_REQUEST_REPLAY',409);
    row.started=true;row.calls=1;return copy(row);
  }
- async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null}){
+ async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null,provisional=false}){
    const r=this.usage.get(requestId);if(!r||!r.started)throw new ApiError('NOT_FOUND',404);
    r.inputTokens=inputTokens;r.outputTokens=outputTokens;r.chargedMicros=chargedMicros;r.audioSeconds=audioSeconds;r.providerError=providerError?String(providerError).slice(0,60):null;
-   if(this.reconcileBudget&&!providerError&&!r.reconciled){const b=this.budgets.get(r.month);if(b)b.reservedMicros=Math.max(0,b.reservedMicros-r.estimateMicros+chargedMicros);r.reconciled=true;}
+   if(this.reconcileBudget&&provisional!==true&&!providerError&&!r.reconciled){const b=this.budgets.get(r.month);if(b)b.reservedMicros=Math.max(0,b.reservedMicros-r.estimateMicros+chargedMicros);r.reconciled=true;}
    return copy(r);
  }
 }
