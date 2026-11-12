@@ -319,6 +319,36 @@ export class D1Store {
      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,r.requestId,r.month,r.tenderId,r.recipeId,r.entity,r.tier,r.task,r.model,
      r.inputTokens,r.outputTokens,r.cacheReadTokens,r.cacheWriteTokens,r.estimatedCostMicros,r.batch?1:0,r.createdAt);
  }
+ /** Per-tender cap hold (audit #1, only with SUHAIL_TENDER_BUDGET_CAPS): one statement inserts this call's row at its
+  *  worst-case estimate only if the tender's month spend (settled rows + other open holds) plus the estimate fits the cap.
+  *  Two concurrent calls can no longer both pass. Returns true when the row is (or already was) there. */
+ async holdTenderCost(record,capMicros){
+   const r=normalizeCostRecord(record);
+   if(!Number.isSafeInteger(capMicros)||capMicros<=0)throw new ApiError('TENDER_BUDGET_CAPS_INVALID',503);
+   await run(this.db,`INSERT INTO aqsa_tender_costs(request_id,month,tender_id,recipe_id,entity,tier,task,model,
+     input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,estimated_cost_micros,batch,created_at)
+     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+     WHERE (SELECT COALESCE(SUM(estimated_cost_micros),0) FROM aqsa_tender_costs WHERE month=? AND tender_id=?)+?<=?
+     ON CONFLICT(request_id) DO NOTHING`,r.requestId,r.month,r.tenderId,r.recipeId,r.entity,r.tier,r.task,r.model,
+     r.inputTokens,r.outputTokens,r.cacheReadTokens,r.cacheWriteTokens,r.estimatedCostMicros,r.batch?1:0,r.createdAt,
+     r.month,r.tenderId,r.estimatedCostMicros,capMicros);
+   return !!await first(this.db,'SELECT 1 AS x FROM aqsa_tender_costs WHERE request_id=?',r.requestId);
+ }
+ /** Replaces a hold with the real usage of that call (or writes it when there was no hold). */
+ async settleTenderCost(record){
+   const r=normalizeCostRecord(record);
+   await run(this.db,`INSERT INTO aqsa_tender_costs(request_id,month,tender_id,recipe_id,entity,tier,task,model,
+     input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,estimated_cost_micros,batch,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(request_id) DO UPDATE SET recipe_id=excluded.recipe_id,entity=excluded.entity,
+     input_tokens=excluded.input_tokens,output_tokens=excluded.output_tokens,cache_read_tokens=excluded.cache_read_tokens,
+     cache_write_tokens=excluded.cache_write_tokens,estimated_cost_micros=excluded.estimated_cost_micros`,
+     r.requestId,r.month,r.tenderId,r.recipeId,r.entity,r.tier,r.task,r.model,
+     r.inputTokens,r.outputTokens,r.cacheReadTokens,r.cacheWriteTokens,r.estimatedCostMicros,r.batch?1:0,r.createdAt);
+ }
+ /** Drops a hold whose call was never sent (e.g. the monthly cap refused it). Only an untouched hold row matches. */
+ async releaseTenderCost(requestId){
+   await run(this.db,'DELETE FROM aqsa_tender_costs WHERE request_id=? AND input_tokens=0 AND output_tokens=0',requestId);
+ }
  /** Real recorded spend of one tender in one month (per-tender cap). */
  async tenderSpentMicros(month,tenderId){
    const r=await first(this.db,'SELECT COALESCE(SUM(estimated_cost_micros),0) AS s FROM aqsa_tender_costs WHERE month=? AND tender_id=?',month,tenderId);
@@ -335,12 +365,14 @@ export class D1Store {
    const r=await first(this.db,'UPDATE aqex_usage SET started=1,calls=1 WHERE request_id=? AND started=0 RETURNING *',requestId);
    if(!r)throw new ApiError('AI_REQUEST_REPLAY',409);return r;
  }
- async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null}){
+ /** provisional:true records an interim charge (e.g. a batch at its estimate) without spending the one-time
+  *  reconciliation (reconciled_at): the later final report reconciles against the real cost (audit #2). */
+ async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null,provisional=false}){
    const r=await first(this.db,`UPDATE aqex_usage SET input_tokens=?,output_tokens=?,charged_micros=?,audio_seconds=?,provider_error=?
      WHERE request_id=? AND started=1 RETURNING *`,inputTokens,outputTokens,chargedMicros,audioSeconds,providerError,requestId);
    if(!r)throw new ApiError('NOT_FOUND',404);
    // A failed call keeps its full reservation (the provider may still bill it). Once only: reconciled_at guards replays.
-   if(this.reconcileBudget&&!providerError&&Number.isSafeInteger(chargedMicros)&&chargedMicros>=0){
+   if(this.reconcileBudget&&provisional!==true&&!providerError&&Number.isSafeInteger(chargedMicros)&&chargedMicros>=0){
      // Best effort: the paid answer is already in hand; a reconciliation problem (e.g. migration 009 missing)
      // only leaves the old, more conservative reservation in place.
      try{await this.db.batch([

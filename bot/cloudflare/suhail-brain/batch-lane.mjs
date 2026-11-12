@@ -95,15 +95,22 @@ export function createBatchLane({env={},store,fetchImpl=globalThis.fetch,now=()=
   }
   if(!reservation.invoke)throw new ApiError('AI_REQUEST_REPLAY',409);
   await store.startAI(requestId);
-  let batch;
-  try{batch=await (await call(BASE,{method:'POST',body:JSON.stringify({requests})})).json();}
-  catch(e){await store.reportAI(requestId,{providerError:'PROVIDER_ERROR'});throw e;}
+  // A provider HTTP error status is a confirmed refusal (no batch was made): the queue may retry next night.
+  // A timeout, network drop or unreadable answer is UNCERTAIN: the provider may have made (and will bill) the batch,
+  // so the error carries uncertain=true and the queue never resends it on its own (audit #6).
+  const uncertain=code=>Object.assign(new ApiError('AI_PROVIDER_UNCERTAIN',502),{uncertain:true,providerCode:code});
+  let batch,r;
+  try{r=await fetchImpl(BASE,{method:'POST',body:JSON.stringify({requests}),headers,signal:AbortSignal.timeout(60000)});}
+  catch{await store.reportAI(requestId,{providerError:'PROVIDER_UNCERTAIN'});throw uncertain('NO_ANSWER');}
+  if(!r.ok){await store.reportAI(requestId,{providerError:'PROVIDER_ERROR'});throw new ApiError('AI_PROVIDER_UNAVAILABLE',502);}
+  try{batch=await r.json();}catch{batch=null;}
   if(typeof batch?.id!=='string'||!/^msgbatch_[A-Za-z0-9]+$/.test(batch.id)){
    await store.reportAI(requestId,{providerError:'BAD_BATCH_RESPONSE'});
-   throw new ApiError('AI_PROVIDER_UNAVAILABLE',502);
+   throw uncertain('BAD_BATCH_RESPONSE');
   }
-  // Charged at the estimate until collect() reports the real usage.
-  await store.reportAI(requestId,{chargedMicros:estimate});
+  // Charged at the estimate until collect() reports the real usage. Provisional: the one-time budget
+  // reconciliation is kept for collect(), which settles the reservation on the real cost (audit #2).
+  await store.reportAI(requestId,{chargedMicros:estimate,provisional:true});
   return {ok:true,batchId:batch.id,requestId,count:requests.length,estimateMicros:estimate};
  }
 

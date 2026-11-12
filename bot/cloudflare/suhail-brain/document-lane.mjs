@@ -324,10 +324,28 @@ export function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=
     ...(caps?.perTenderMicros?{tender_cap_micros:caps.perTenderMicros,tender_spent_micros:tenderSpent,
      would_exceed_tender_cap:tenderSpent+estimate>caps.perTenderMicros}:{})};
   }
+  // Per-tender cap, atomic part (audit #1): the check above alone let two concurrent calls both pass. This call's
+  // worst case is held in the tender ledger in one conditional write; other open holds count against the cap.
+  // A hold whose call is never sent is released; a sent call's hold is replaced by its real cost (a provider failure
+  // keeps the hold at the estimate, like the monthly reservation, since the provider may still bill it).
+  let held=false;
+  const costRecord=(c,u={promptTokens:0,output:0,cacheRead:0,cacheWrite:0})=>({requestId,month,tenderId,
+   recipeId:rec?.recipe_id??baseStudy?.recipe_id??null,entity:entity??rec?.entity??baseStudy?.tender?.entity??null,tier:t.tier,task,model,
+   inputTokens:u.promptTokens,outputTokens:u.output,cacheReadTokens:u.cacheRead,cacheWriteTokens:u.cacheWrite,
+   estimatedCostMicros:c,batch:false,createdAt:now()});
+  if(caps?.perTenderMicros){
+   if(typeof store.holdTenderCost!=='function'||typeof store.settleTenderCost!=='function'||typeof store.releaseTenderCost!=='function')
+    throw new ApiError('TENDER_BUDGET_UNAVAILABLE',503);
+   try{held=await store.holdTenderCost(costRecord(estimate),caps.perTenderMicros);}
+   catch(e){if(e instanceof ApiError)throw e;throw new ApiError('TENDER_BUDGET_UNAVAILABLE',503);}
+   if(!held)throw new ApiError('TENDER_BUDGET_EXCEEDED',429);
+  }
+  const release=async()=>{if(held){try{await store.releaseTenderCost(requestId);}catch{/* a stale hold only blocks more spend */}}};
   let reservation;
   try{
    reservation=await store.reserveAI({month,requestId,estimateMicros:estimate,provider:'claude-document',model,now:now()});
   }catch(e){
+   await release();
    if(e instanceof ApiError&&['BUDGET_EXCEEDED','BUDGET_NOT_CONFIGURED'].includes(e.code??e.message))
     return {ok:false,fallback:'rules_only',reason:e.code??e.message,notify:true,tier:t.tier,model};
    throw e;
@@ -364,7 +382,8 @@ export function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=
    inputTokens:usage.promptTokens,outputTokens:usage.output,cacheReadTokens:usage.cacheRead,
    cacheWriteTokens:usage.cacheWrite,estimatedCostMicros:cost,batch:false,createdAt:now()};
   // A charged call is logged even when its output is later rejected.
-  if(typeof store.recordTenderCost==='function')await store.recordTenderCost(record);
+  if(held)await store.settleTenderCost(record);
+  else if(typeof store.recordTenderCost==='function')await store.recordTenderCost(record);
   const meta={tier:t.tier,model,usage:{inputTokens:usage.promptTokens,outputTokens:usage.output,
    cacheReadTokens:usage.cacheRead,cacheWriteTokens:usage.cacheWrite},cost:{estimatedCostMicros:cost},
    documentMode:localClassify?'first_page':condensedText===null?'pdf':'condensed'};

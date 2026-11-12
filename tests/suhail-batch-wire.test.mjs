@@ -250,3 +250,77 @@ test('UI texts are plain Iraqi strings (rendered with textContent only)',()=>{
  assert.match(src,/\$\("p-bstate"\)\.textContent/);
  assert.equal(/p-bstate"\)\.innerHTML/.test(src),false);
 });
+
+test('audit #5: two presses at the same moment on a new tender: one row, both answer ok (no 500)',async()=>{
+ const h=setup({t0:at(9),handler:()=>assert.fail('no provider call on add')});
+ const [a,b]=await Promise.all([h.queue.add({tender:T(7),userId:'harith'}),h.queue.add({tender:T(7),userId:'hussein'})]);
+ assert.deepEqual([a.ok,b.ok],[true,true]);
+ assert.deepEqual([a.already,b.already].sort(),[false,true]);
+ assert.equal(b.nightKey,a.nightKey);
+ assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM suhail_batch_queue WHERE tender_key='itp-7'").get().n,1);
+});
+
+test('audit #6: a submit timeout/unreadable answer is UNCERTAIN: rows are not moved to the next night, never resent automatically',async()=>{
+ for(const handler of [()=>{throw new Error('timeout');},()=>new Response('not json',{status:200}),()=>new Response('{}',{status:200})]){
+  const h=setup({handler});
+  await h.queue.add({tender:T(1),userId:'harith'});
+  const logs=[];
+  const out=await h.queue.tick(h.lane,{log:(...a)=>logs.push(a)});
+  assert.deepEqual([out.submit.error,out.submit.uncertain],['AI_PROVIDER_UNCERTAIN',true]);
+  const st=(await h.queue.status())['itp-1'];
+  assert.deepEqual([st.state,st.note,st.night_key],['failed','uncertain','n20261112']);
+  assert.match(batchStateText(st),/ما معروف انرسلت/);
+  assert.equal(h.db.prepare("SELECT status FROM suhail_batch_runs").get().status,'failed');
+  // The next night does not pick it up by itself.
+  h.calls.length=0;h.clock.t=at(20,10,13);
+  assert.equal((await h.queue.tick(h.lane)).submit.sent,0);assert.equal(h.calls.length,0);
+  // The reservation stays whole (the provider may bill it).
+  assert.equal(h.mem.usage.get('batch-n20261112').providerError!==null,true);
+ }
+});
+
+test('audit #6: a confirmed provider refusal (4xx) still moves the rows to the next night and they are sent then',async()=>{
+ let refuse=true;
+ const h=setup({handler:(url,o)=>refuse?new Response('{"error":{"type":"invalid_request_error"}}',{status:400}):okSubmit()});
+ await h.queue.add({tender:T(1),userId:'harith'});
+ const out=await h.queue.tick(h.lane,{log:()=>{}});
+ assert.equal(out.submit.error,'AI_PROVIDER_UNAVAILABLE');assert.equal(out.submit.uncertain,undefined);
+ const st=(await h.queue.status())['itp-1'];
+ assert.deepEqual([st.state,st.night_key],['queued','n20261113']);
+ refuse=false;h.clock.t=at(20,10,13);
+ assert.equal((await h.queue.tick(h.lane)).submit.sent,1);
+});
+
+// audit #2: submit charges the estimate provisionally; the single reconciliation happens at collect on the real cost.
+import {D1Store} from '../bot/cloudflare/aqsa-executor/d1-store.mjs';
+for(const [name,mk] of [
+ ['D1',o=>{const {db,adapter}=sqliteD1();db.exec(mig('aqsa_executor_009_budget_reconcile_REVIEW_ONLY.sql'));return new D1Store(adapter,o);}],
+ ['memory',o=>new MemoryStore(o)]]){
+ for(const reconcile of [true,false]){
+  test(`audit #2 (${name}, SUHAIL_BUDGET_RECONCILE=${reconcile?1:0}): the batch reservation is settled on the real cost at collect`,async()=>{
+   const store=mk({reconcileBudget:reconcile});
+   await store.provisionBudget(MONTH,5_000_000);
+   let ended=false;
+   const results=[line('itp-1',verdict()),line('itp-2',verdict())].join('\n');
+   const fetchImpl=async(url,o={})=>{
+    if(o.method==='POST')return okSubmit();
+    if(url.endsWith('/results'))return new Response(results,{status:200});
+    return new Response(JSON.stringify({id:'msgbatch_01ABC',processing_status:ended?'ended':'in_progress',
+     results_url:'https://api.anthropic.com/v1/messages/batches/msgbatch_01ABC/results'}),{status:200});
+   };
+   const lane=createBatchLane({env,store,fetchImpl,now:()=>at(20)});
+   const sub=await lane.submit({nightKey:'n20261112',tenders:[publicMeta(T(1)),publicMeta(T(2))]});
+   assert.equal(sub.ok,true);
+   const afterSubmit=(await store.monthTotal(MONTH)).reservedMicros;
+   assert.equal(afterSubmit,sub.estimateMicros,'the worst-case estimate is held until collect');
+   ended=true;
+   const got=await lane.collect({batchId:sub.batchId,nightKey:'n20261112',keys:['itp-1','itp-2']});
+   assert.ok(got.costMicros>0&&got.costMicros<sub.estimateMicros);
+   const reserved=(await store.monthTotal(MONTH)).reservedMicros;
+   assert.equal(reserved,reconcile?got.costMicros:sub.estimateMicros);
+   // A second collect (replay) never reconciles twice.
+   await lane.collect({batchId:sub.batchId,nightKey:'n20261112',keys:['itp-1','itp-2']});
+   assert.equal((await store.monthTotal(MONTH)).reservedMicros,reserved);
+  });
+ }
+}
