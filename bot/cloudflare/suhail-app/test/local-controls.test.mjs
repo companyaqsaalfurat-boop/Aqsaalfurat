@@ -24,16 +24,16 @@ test('Use a native Arabic voice when the platform provides one, prefer Iraqi',()
  assert.equal(selectArabicVoice([{lang:'en-US'}]),null);
  assert.equal(selectArabicVoice([{lang:'ar-SA',name:'SA'},{lang:'ar-IQ',name:'IQ'}]).name,'IQ');
 });
-test('Tenders board inside Suhail numbers rows in screen order with stable server IDs; voice and typing share the free local path',async()=>{
+test('Tenders board inside Suhail numbers rows in screen order with stable server IDs; typed commands and buttons share the free local path',async()=>{
  const {readFile}=await import('node:fs/promises');
  const app=await readFile(new URL('../src/app.mjs',import.meta.url),'utf8');
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
  assert.match(app,/rows=boardRows\(source,filter\)/);
  assert.match(app,/li\.dataset\.tenderId=row\.tender\.id/);
- // Spoken and typed commands both go through the safe office classifier before any server call.
+ // Typed commands and buttons both go through the safe office classifier before any server call.
  assert.match(app,/const local=classifyOfficeCommand\(command\)\|\|stageCommand\(command\);/);
  assert.doesNotMatch(app,/const local=parseScreenCommand\(command\);/);
- assert.match(app,/instance\.continuous=true/);
+ assert.doesNotMatch(app,/SpeechRecognition|speechSynthesis/,'voice removed 2026-11-12');
  assert.match(app,/SCROLL_PX_PER_S=22/);
  assert.match(html,/id="bViewport"/);
  assert.ok(html.indexOf('id="suhail"')<html.indexOf('id="board"'),'Suhail first; the board lives inside his page');

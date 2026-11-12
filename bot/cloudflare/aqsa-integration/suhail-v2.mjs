@@ -20,7 +20,7 @@ const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,voiceApi=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null,filesStore=null,batchQueue=null,policyEnv={}}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null,filesStore=null,batchQueue=null,policyEnv={}}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -197,10 +197,8 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
    if(request.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
    return json({enabled:false,reason:'USE_ARCHIVE_DRIVE'},200);
   }
-  if(path.startsWith('/api/aqsa/v1/suhail/voice/')){
-   if(!voiceApi)return json({error:'SUHAIL_VOICE_NOT_CONFIGURED'},503);
-   return await voiceApi.fetch(request)??json({error:'NOT_FOUND'},404);
-  }
+  // الصوت انلغى كامل (حارث 2026-11-12): أي نسخة قديمة بالمتصفح تاخذ جواب واضح بدل خطأ غامض.
+  if(path.startsWith('/api/aqsa/v1/suhail/voice/'))return json({error:'VOICE_REMOVED'},410);
   if(path.startsWith('/api/aqsa/v1/suhail/memory/')){
    if(!memoryApi)return json({error:'SUHAIL_MEMORY_NOT_ENABLED'},503);
    return await memoryApi.fetch(request)??json({error:'NOT_FOUND'},404);

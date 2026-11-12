@@ -33,7 +33,6 @@ export const COMMAND_GROUPS=Object.freeze([
  {id:'suhail',title:'سُهيل',items:[
   {label:'🎙 احچي وياه',action:'listen'},
   {label:'🔔 الإشعارات',say:'شنو الاشعارات'},
-  {label:'🔊 افحص الصوت',say:'افحص الصوت'},
   {label:'⏹ وكّف الكلام',say:'وقف'},
   {label:'⛶ ملء الشاشة',say:'ملء الشاشة'},
   {label:'📂 دوّر بالمستندات…',fill:'دور مستندات '}

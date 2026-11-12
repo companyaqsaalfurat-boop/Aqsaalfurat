@@ -7,7 +7,7 @@ test('AQSA LIVE is disabled without explicit environment flag',async()=>{
 });
 test('mounted UI assets are lightweight, same-origin and microphone opt-in',async()=>{
  const r=await worker.fetch(new Request('https://office.test/aqsa-live/'),{AQSA_LIVE_ENABLED:'1'},ctx);
- assert.equal(r.status,200);assert.match(await r.text(),/سُهيل/);assert.match(r.headers.get('Permissions-Policy'),/microphone=\(self\)/);
+ assert.equal(r.status,200);assert.match(await r.text(),/سُهيل/);assert.match(r.headers.get('Permissions-Policy'),/microphone=\(\)/);
  const js=await worker.fetch(new Request('https://office.test/aqsa-live/src/app.mjs'),{AQSA_LIVE_ENABLED:'1'},ctx);assert.equal(js.status,200);
 });
 test('missing durable queue and auth configuration fail closed with JSON',async()=>{
@@ -74,5 +74,5 @@ test('Suhail may be framed only by the same app origin',async()=>{
  const r=await worker.fetch(new Request('https://office.test/aqsa-live/'),{AQSA_LIVE_ENABLED:'1'},ctx);
  assert.equal(r.headers.get('x-frame-options'),'SAMEORIGIN');assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'self'/);
  const hq=await worker.fetch(new Request('https://office.test/hq'),{},ctx);
- assert.match(hq.headers.get('Content-Security-Policy'),/frame-src 'self'/);assert.match(hq.headers.get('Permissions-Policy'),/microphone=\(self\)/);
+ assert.match(hq.headers.get('Content-Security-Policy'),/frame-src 'self'/);assert.match(hq.headers.get('Permissions-Policy'),/microphone=\(\)/);
 });

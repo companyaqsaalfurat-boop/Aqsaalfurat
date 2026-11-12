@@ -15,7 +15,7 @@ const expected={
  'جهز حزمة العطاء':'server:prepare_tender_package','كتاب تخويل':'server:create_authorization_letter_draft',
  'كتاب تمديد':'server:create_extension_request_draft','اطبع المناقصة':'local:print_selected',
  'تقرير حالة اللابتوب':'server:device_report','وين اللابتوب':'server:get_laptop_status','الطابعات':'server:device_report',
- 'حالة الطلب':'server:get_job_status','شنو الاشعارات':'local:notifications','افحص الصوت':'local:sound_check',
+ 'حالة الطلب':'server:get_job_status','شنو الاشعارات':'local:notifications',
  'وقف':'local:stop','ملء الشاشة':'local:fullscreen'
 };
 function route(text){
