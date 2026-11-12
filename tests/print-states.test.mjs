@@ -110,6 +110,8 @@ test('agent.ps1: Print-File watches the Windows spooler (≤90 s, try/catch) and
  const snap=fn('Print-QueueSnapshot'),watch=fn('Print-Watch'),file=fn('Print-File');
  assert.match(snap,/Get-PrintJob/);assert.match(snap,/try \{/);assert.match(snap,/catch \{ return \$null \}/);
  assert.match(watch,/Get-PrintJob/);assert.match(watch,/AddSeconds\(90\)/);assert.match(watch,/Start-Sleep -Seconds 2/);
+ // No job seen within 20 s = give up early as sent_to_printer (night audit finding 3), not a silent 90 s wait.
+ assert.match(watch,/AddSeconds\(20\)/);assert.match(watch,/if \(-not \$seen\.Count -and \(Get-Date\) -gt \$firstBy\) \{ break \}/);
  assert.match(watch,/try \{[\s\S]*\} catch \{ \}/);
  for(const s of ['sent_to_printer','spooler_done','printer_error'])assert.match(watch,new RegExp(`'${s}'`));
  assert.match(watch,/PaperOut/);assert.match(watch,/PaperJam/);assert.match(watch,/Offline/);assert.match(watch,/UserIntervention/);
