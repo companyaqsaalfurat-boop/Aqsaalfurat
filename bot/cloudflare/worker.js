@@ -170,7 +170,7 @@ export default {
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302);
     if(env.LEGACY_UI_REDIRECT==='1'&&request.method==='GET'&&['/office','/office/','/nexus','/nexus/','/hq','/hq/'].includes(url.pathname))
       return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
-    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg)});
+    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg),appV3:{decide:d=>recordManagerDecision(env,d),read:()=>readDecisionsData(env)}});
     // بطلب حارث (2026-10-23): الرابط الرئيسي يفتح سُهيل وهو يحچي، ومن زر «☰ كلشي» يطلع لباقي التطبيق (/hq).
     // الصفحة نفسها عامة؛ كل البيانات تحتاج جلسة.
     if (request.method === 'GET' && url.pathname === '/') {
@@ -1395,17 +1395,31 @@ async function officeDecide(request, env) {
   const gate = await pinGate(request, env, pin);
   if (gate) return gate;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
-  const kv = env.OFFICE_KV;
-  const list = JSON.parse((await kv.get('dec:list')) || '[]');
-  if (request.method === 'GET') {
-    const evals = (await aiJobs(env)).filter(j => j.ref && j.ref.tender && j.status !== 'cancel')
-      .map(j => ({ id: j.id, tender: j.ref.tender, title: j.title, purpose: j.purpose || 'general', status: j.status, result: String(j.result || '').slice(0, j.purpose === 'tender_analysis' ? 20000 : 3000), at: j.at, upd: j.upd }));
-    return json({ ok: true, decisions: list, evals });
-  }
+  if (request.method === 'GET') return json(await readDecisionsData(env));
   if (request.method !== 'POST') return new Response('method', { status: 405 });
   if (pinRole(env, pin) !== 'manager') return json({ ok: false, error: 'القرار للمدير بس' }, 403);
   let d;
   try { d = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+  return recordManagerDecision(env, d);
+}
+
+/** GET core shared by the legacy PIN route and the V3 session route: decisions (newest first) + Claude tender evaluations. */
+async function readDecisionsData(env) {
+  const list = JSON.parse((await env.OFFICE_KV.get('dec:list')) || '[]');
+  const evals = (await aiJobs(env)).filter(j => j.ref && j.ref.tender && j.status !== 'cancel')
+    .map(j => ({ id: j.id, tender: j.ref.tender, title: j.title, purpose: j.purpose || 'general', status: j.status, result: String(j.result || '').slice(0, j.purpose === 'tender_analysis' ? 20000 : 3000), at: j.at, upd: j.upd }));
+  return { ok: true, decisions: list, evals };
+}
+
+/**
+ * The ONE place a manager decision is validated, bound (AQSA LIVE gate, fail-closed), stored and announced.
+ * Authentication/authorization is the caller's job (PIN route: MANAGER_PIN; V3 route: director session).
+ * d = {tender, title, decision, note, company, analysis_job_id, analysis_reviewed}. Returns a Response.
+ */
+async function recordManagerDecision(env, d) {
+  if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  const kv = env.OFFICE_KV;
+  const list = JSON.parse((await kv.get('dec:list')) || '[]');
   const tender = String((d && d.tender) || '');
   if (!/^[\w-]{1,64}$/.test(tender) || !DECISIONS[d.decision]) return json({ ok: false, error: 'bad decision' }, 400);
   const rec = { tender, title: String(d.title || '').trim().slice(0, 200), decision: d.decision,

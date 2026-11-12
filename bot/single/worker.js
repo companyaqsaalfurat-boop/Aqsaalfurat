@@ -6188,7 +6188,7 @@ const {interpretDeterministic:interpretDeterministic} = __aqsa_module_28;
 const CANONICAL_TURNS=new Set(['prepare_tender_package','search_suppliers','search_documents',
  'create_authorization_letter_draft','create_extension_request_draft','voice_approval',
  'enter_tender','request_print','get_laptop_status','check_laptop_connection','device_report']);
-function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,evidenceFactory=null,workspaceFactory=null,trustedDevices=null,policyEnv={},stepUp=false}){
+function createLiveService({store,businessPorts,secret,origin,resolvePin,currentFp,companies,secure=true,deviceSecrets={},deviceRoles={},enabledOperations=null,development=false,executorPorts={},now,addonFactory=null,archiveFactory=null,onJobTransition=null,verifyDraftStart=null,blobs=null,r19Factory=null,outgoing=null,outgoingCompanyId=null,r2CancelPilot=false,pricingFactory=null,evidenceFactory=null,workspaceFactory=null,appV3Factory=null,trustedDevices=null,policyEnv={},stepUp=false}){
  const auth=createSessionAuth({secret,origin,resolvePin,currentFp,companies,store,secure,trustedDevices,policyEnv,stepUp,...(now?{now}:{})});
  const devicesApi=createDevicesApi({verifySession:auth.verify,store,policyEnv,enabled:auth.trustedDevicesEnabled,...(now?{now}:{})});
  const ops=enabledOperations??(development?['mock_noop']:[]);
@@ -6200,6 +6200,7 @@ function createLiveService({store,businessPorts,secret,origin,resolvePin,current
  const pricing=typeof pricingFactory==='function'?pricingFactory({auth,store}):null;
  const evidence=typeof evidenceFactory==='function'?evidenceFactory({auth}):null;
  const workspace=typeof workspaceFactory==='function'?workspaceFactory({auth}):null;
+ const appV3=typeof appV3Factory==='function'?appV3Factory({auth}):null;
  return {executor,auth,async fetch(req){
   try{
    const path=new URL(req.url).pathname;
@@ -6209,6 +6210,8 @@ function createLiveService({store,businessPorts,secret,origin,resolvePin,current
    if(path.startsWith('/api/aqsa/v1/evidence/'))return evidence?(await evidence.fetch(req)??json({error:'NOT_FOUND'},404)):json({error:'EVIDENCE_DISABLED'},404);
    // «مشروع مناقصة» (قراءة فقط): OFF (404) unless SUHAIL_TENDER_WORKSPACE=1.
    if(path.startsWith('/api/aqsa/v1/tenders/')&&path.endsWith('/workspace'))return workspace?(await workspace.fetch(req)??json({error:'NOT_FOUND'},404)):json({error:'NOT_FOUND'},404);
+   // V3 app routes (manager decision): OFF (404 like any unknown route) unless AQSA_APP_V3_ENABLED=1.
+   if(path.startsWith('/api/aqsa/v1/app/'))return appV3?(await appV3.fetch(req)??json({error:'NOT_FOUND'},404)):json({error:'NOT_FOUND'},404);
    if(path.startsWith('/api/aqsa/v1/r19/'))return r19?await r19.fetch(req):json({error:'R19_PILOT_DISABLED'},503);
    if(path==='/api/aqsa/v1/session/login'&&req.method==='POST')return await auth.login(req);
    if(path==='/api/aqsa/v1/session'&&req.method==='GET'){
@@ -10944,6 +10947,64 @@ function createTenderWorkspaceApi({verifySession,db,kv,gate,policyEnv={},flags={
 return {WARN_PCT,clean,deviation,daysLeft,nextStep,createTenderWorkspaceApi};
 })();
 const __aqsa_module_88 = (()=>{
+const {json:json} = __aqsa_module_4;
+const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
+const {canSession:canSession} = __aqsa_module_1;
+/**
+ * V3 app routes (OFF unless AQSA_APP_V3_ENABLED=1; the factory is then not even built, so every path is 404).
+ *
+ *   POST /api/aqsa/v1/app/decision   {tender_id, decision:'enter'|'skip', title?, note?, company?, analysis_job_id?, analysis_reviewed?}
+ *   GET  /api/aqsa/v1/app/decisions  -> {ok, decisions:[...], evals:[...]} (safe fields only)
+ *
+ * The decision uses the SAME core as the legacy PIN route /office/decide (worker.js recordManagerDecision): same validation,
+ * same fail-closed D1/gate binding, same KV record (by:'manager'), same notifications. Only the authentication differs:
+ * a normal login session in mutation mode (Origin + CSRF). Only role 'director' may decide (legacy: «القرار للمدير بس»),
+ * on top of capability op.tenders.decide; owner + director may read (op.tenders.read). policy.mjs is not changed.
+ */
+
+
+
+const BODY_MAX=8*1024;
+const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>o?.[k]!==undefined).map(k=>[k,o[k]]));
+
+async function readJson(req){
+ if(req.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()!=='application/json')throw new ApiError('JSON_REQUIRED',415);
+ const text=await req.text();
+ if(text.length>BODY_MAX)throw new ApiError('PAYLOAD_TOO_LARGE',413);
+ try{const v=JSON.parse(text);if(!v||typeof v!=='object'||Array.isArray(v))throw 0;return v;}catch{throw new ApiError('BAD_JSON',400);}
+}
+
+function createAppV3Api({verifySession,policyEnv={},decide,read}){
+ if(typeof verifySession!=='function'||typeof decide!=='function'||typeof read!=='function')throw new Error('APP_V3_DEPENDENCIES_REQUIRED');
+ return {async fetch(req){
+  const path=new URL(req.url).pathname;
+  try{
+   if(path==='/api/aqsa/v1/app/decision'){
+    if(req.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);
+    const who=await verifySession(req,{mutation:true});
+    if(who.role!=='director'||!canSession(who,'op.tenders.decide',policyEnv))return json({ok:false,error:'القرار للمدير بس'},403);
+    const b=await readJson(req);
+    return await decide({tender:b.tender_id,title:b.title,decision:b.decision,note:b.note,company:b.company,
+     analysis_job_id:b.analysis_job_id,analysis_reviewed:b.analysis_reviewed});
+   }
+   if(path==='/api/aqsa/v1/app/decisions'){
+    if(req.method!=='GET')return json({error:'METHOD_NOT_ALLOWED'},405);
+    const who=await verifySession(req,{mutation:false});
+    if(!canSession(who,'op.tenders.read',policyEnv))return json({error:'NOT_AUTHORIZED'},403);
+    const data=await read();
+    return json({ok:true,
+     decisions:(data.decisions||[]).map(r=>({...pick(r,['tender','title','decision','note','by','at']),
+      ...(r.bound?{bound:pick(r.bound,['ok','why'])}:{})})),
+     evals:(data.evals||[]).map(e=>pick(e,['tender','title','purpose','status','result','at','upd']))});
+   }
+   return null;
+  }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
+ }};
+}
+
+return {createAppV3Api};
+})();
+const __aqsa_module_89 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 /**
  * Minimal secure Memory V2. Explicitly saved user preference ONLY.
@@ -10989,7 +11050,7 @@ function createMemoryStore(db,{now=()=>Math.floor(Date.now()/1000)}={}){
 
 return {ALLOWED_GOVERNORATES,createMemoryStore};
 })();
-const __aqsa_module_89 = (()=>{
+const __aqsa_module_90 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {can:can} = __aqsa_module_1;
 /**
@@ -11069,7 +11130,7 @@ function createCompanyKnowledge(db,{now=()=>Math.floor(Date.now()/1000),policyEn
 
 return {createCompanyKnowledge};
 })();
-const __aqsa_module_90 = (()=>{
+const __aqsa_module_91 = (()=>{
 const {invariant:invariant,publicNotification:publicNotification} = __aqsa_module_64;
 /** D1 adapter; migration is REVIEW_ONLY and must be reconciled before adoption. */
 
@@ -11188,7 +11249,7 @@ class D1NotificationStore {
 
 return {D1NotificationStore};
 })();
-const __aqsa_module_91 = (()=>{
+const __aqsa_module_92 = (()=>{
 const {EVENT_KIND:EVENT_KIND,invariant:invariant,validId:validId} = __aqsa_module_64;
 
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
@@ -11261,9 +11322,9 @@ function validateVerifiedRecord(type,subjectId,record,nowMs,preferences={}){
 
 return {baghdadDate,daysUntilBaghdad,deadlineBucket,isHighPriority,validateVerifiedRecord};
 })();
-const __aqsa_module_92 = (()=>{
+const __aqsa_module_93 = (()=>{
 const {EVENT_KIND:EVENT_KIND,CLASSIFICATIONS:CLASSIFICATIONS,invariant:invariant,requireIdentity:requireIdentity,textFor:textFor,severityFor:severityFor,validId:validId,discreetText:discreetText} = __aqsa_module_64;
-const {validateVerifiedRecord:validateVerifiedRecord} = __aqsa_module_91;
+const {validateVerifiedRecord:validateVerifiedRecord} = __aqsa_module_92;
 
 
 const sha256=async s=>{
@@ -11352,7 +11413,7 @@ const getUnreadCount=(engine,identity)=>engine.getUnreadCount(identity);
 
 return {createSuhailNotificationEngine,publishSuhailEvent,listUserNotifications,markNotificationRead,getUnreadCount};
 })();
-const __aqsa_module_93 = (()=>{
+const __aqsa_module_94 = (()=>{
 const {invariant:invariant,validId:validId} = __aqsa_module_64;
 /**
  * Read-only adapter for existing AQSA executor job rows (Agent 5 hook).
@@ -11392,7 +11453,7 @@ async function notifyJobTransition({engine,job}){
 
 return {createExecutorJobResolver,notifyJobTransition};
 })();
-const __aqsa_module_94 = (()=>{
+const __aqsa_module_95 = (()=>{
 const {limited:limited} = __aqsa_module_62;
 // Pure view-model for assistant results. Text only (rendered with textContent). Never authorizes anything.
 
@@ -11485,7 +11546,7 @@ function jobResultModel(job){
 
 return {label,insightModel,jobResultModel};
 })();
-const __aqsa_module_95 = (()=>{
+const __aqsa_module_96 = (()=>{
 const {sha256:sha256} = __aqsa_module_2;
 // Suhail R19 pilot: isolated, fail-closed job storage. No legacy queue or printer access.
 
@@ -11551,7 +11612,7 @@ class R19D1Store {
 
 return {R19D1Store};
 })();
-const __aqsa_module_96 = (()=>{
+const __aqsa_module_97 = (()=>{
 
 // Browser console is pilot-only and requires the existing AQSA LIVE owner session.
 const consoleHtml = `<!doctype html>
@@ -11624,11 +11685,11 @@ $('approve').addEventListener('click',async()=>{
 
 return {consoleHtml,consoleJs};
 })();
-const __aqsa_module_97 = (()=>{
+const __aqsa_module_98 = (()=>{
 const {sha256:sha256,deviceMessage:deviceMessage,hmacVerify:hmacVerify} = __aqsa_module_2;
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 const {canSession:canSession} = __aqsa_module_1;
-const {consoleHtml:consoleHtml,consoleJs:consoleJs} = __aqsa_module_96;
+const {consoleHtml:consoleHtml,consoleJs:consoleJs} = __aqsa_module_97;
 // R19 opt-in: HMAC authenticated two-device Word handoff, zero server-side printing.
 
 
@@ -11810,7 +11871,7 @@ function createR19Routes({store,auth,bucket,devices,reviewWorkflow=null,policyEn
 
 return {createR19Routes};
 })();
-const __aqsa_module_98 = (()=>{
+const __aqsa_module_99 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 /** Bounded upload-envelope checks only. Every accepted file MUST still pass the
  * local Python validation gate before parsing, editing, rendering or extraction.
@@ -11918,7 +11979,7 @@ function validateReviewFile(bytes,name){
 
 return {validateReviewFile};
 })();
-const __aqsa_module_99 = (()=>{
+const __aqsa_module_100 = (()=>{
 
 const reviewHtml=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>سُهيل | مراجعة المناقصة</title><style>
 :root{font-family:system-ui,Tahoma,sans-serif;color:#19484b;background:#f1f8f3}*{box-sizing:border-box}body{margin:0}main{max-width:1050px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;align-items:center;gap:16px}h1{font-size:clamp(24px,4vw,36px)}section{background:#fffef9;border:1px solid #d0e5d7;border-radius:20px;padding:24px;margin:18px 0;box-shadow:0 15px 40px #387b6812}label{display:grid;gap:8px;margin:14px 0}input,button,select{font:inherit;max-width:100%;padding:11px;border:1px solid #b4d4c2;border-radius:10px}button{background:#246b5e;color:#fff;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}a{color:#286e65}p,small{line-height:1.85;color:#587c76}.actions{display:flex;flex-wrap:wrap;gap:10px}#status{padding:15px;background:#e2f3e8;border-radius:12px;overflow-wrap:anywhere}#status.bad{background:#ffebe5;color:#853d32}li{margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;background:#f0f7f3;border-radius:12px;font:inherit}.versions{display:grid;gap:12px}.version{padding:16px;border:1px solid #d2e6d8;border-radius:14px}.version a{display:inline-block;margin:8px}:focus-visible{outline:3px solid #b68a3c;outline-offset:3px}[hidden]{display:none!important}@media(max-width:600px){main{padding:14px}section{padding:18px}}
@@ -11948,11 +12009,11 @@ try{const session=await fetch('/api/aqsa/v1/session',{credentials:'same-origin',
 
 return {reviewHtml,reviewJs};
 })();
-const __aqsa_module_100 = (()=>{
+const __aqsa_module_101 = (()=>{
 const {sha256:sha256} = __aqsa_module_2;
 const {ApiError:ApiError} = __aqsa_module_0;
-const {validateReviewFile:validateReviewFile} = __aqsa_module_98;
-const {reviewHtml:reviewHtml,reviewJs:reviewJs} = __aqsa_module_99;
+const {validateReviewFile:validateReviewFile} = __aqsa_module_99;
+const {reviewHtml:reviewHtml,reviewJs:reviewJs} = __aqsa_module_100;
 // Opt-in remote review workflow. No AI, official approval, or physical printing.
 
 
@@ -12121,7 +12182,7 @@ class ReviewWorkflow{
 
 return {ReviewStore,ReviewWorkflow};
 })();
-const __aqsa_module_101 = (()=>{
+const __aqsa_module_102 = (()=>{
 const {createPricingApi:createPricingApi} = __aqsa_module_23;
 const {createIraqiCatalogueSearch:createIraqiCatalogueSearch} = __aqsa_module_26;
 const {createWebPriceFinder:createWebPriceFinder} = __aqsa_module_31;
@@ -12152,17 +12213,19 @@ const {trustedDeviceConfig:trustedDeviceConfig} = __aqsa_module_3;
 const {filesR2Enabled:filesR2Enabled,createR2FilesStore:createR2FilesStore} = __aqsa_module_84;
 const {createEvidenceApi:createEvidenceApi} = __aqsa_module_86;
 const {createTenderWorkspaceApi:createTenderWorkspaceApi} = __aqsa_module_87;
+const {createAppV3Api:createAppV3Api} = __aqsa_module_88;
 const {createD1EvidenceStore:createD1EvidenceStore} = __aqsa_module_85;
-const {createMemoryStore:createMemoryStore} = __aqsa_module_88;
-const {createCompanyKnowledge:createCompanyKnowledge} = __aqsa_module_89;
+const {createMemoryStore:createMemoryStore} = __aqsa_module_89;
+const {createCompanyKnowledge:createCompanyKnowledge} = __aqsa_module_90;
 const {createApprovedProcedures:createApprovedProcedures} = __aqsa_module_69;
-const {D1NotificationStore:D1NotificationStore} = __aqsa_module_90;
-const {createSuhailNotificationEngine:createSuhailNotificationEngine} = __aqsa_module_92;
-const {createExecutorJobResolver:createExecutorJobResolver,notifyJobTransition:notifyJobTransition} = __aqsa_module_93;
-const {jobResultModel:jobResultModel} = __aqsa_module_94;
-const {R19D1Store:R19D1Store} = __aqsa_module_95;
-const {createR19Routes:createR19Routes} = __aqsa_module_97;
-const {ReviewStore:ReviewStore,ReviewWorkflow:ReviewWorkflow} = __aqsa_module_100;
+const {D1NotificationStore:D1NotificationStore} = __aqsa_module_91;
+const {createSuhailNotificationEngine:createSuhailNotificationEngine} = __aqsa_module_93;
+const {createExecutorJobResolver:createExecutorJobResolver,notifyJobTransition:notifyJobTransition} = __aqsa_module_94;
+const {jobResultModel:jobResultModel} = __aqsa_module_95;
+const {R19D1Store:R19D1Store} = __aqsa_module_96;
+const {createR19Routes:createR19Routes} = __aqsa_module_98;
+const {ReviewStore:ReviewStore,ReviewWorkflow:ReviewWorkflow} = __aqsa_module_101;
+
 
 
 
@@ -12466,9 +12529,9 @@ async function outgoingForOwner(env,body,who){
 }
 // OBS wrapper: with SUHAIL_OBS_ENABLED!=='1' it returns the inner handler's result untouched.
 function liveWorkerFetch(request,env,assets,ctx=null,opts={}){
- return observe(()=>liveWorkerFetchInner(request,env,assets,ctx),request,env,ctx,opts);
+ return observe(()=>liveWorkerFetchInner(request,env,assets,ctx,opts),request,env,ctx,opts);
 }
-async function liveWorkerFetchInner(request,env,assets,ctx=null){
+async function liveWorkerFetchInner(request,env,assets,ctx=null,opts={}){
  const path=new URL(request.url).pathname;
  if(env.AQSA_LIVE_ENABLED!=='1')return json({error:'LIVE_DISABLED'},503);
  if(path==='/aqsa-live'||path==='/suhail-app')return Response.redirect(new URL(path+'/',request.url),302);
@@ -12614,6 +12677,8 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
     hasFilesBucket:!!env.SUHAIL_FILES_BUCKET,SUHAIL_EVIDENCE_ENABLED:env.SUHAIL_EVIDENCE_ENABLED,SUHAIL_PRICE_ENGINE_ENABLED:env.SUHAIL_PRICE_ENGINE_ENABLED,
     SUHAIL_ARCHIVE_ENABLED:env.SUHAIL_ARCHIVE_ENABLED,SUHAIL_BATCH_ENABLED:env.SUHAIL_BATCH_ENABLED,AQSA_LIVE_ENABLED:env.AQSA_LIVE_ENABLED,
     AQSA_DECISIONS_FROZEN:env.AQSA_DECISIONS_FROZEN}}):null,
+  // V3 app: manager decision with a normal director session. OFF unless AQSA_APP_V3_ENABLED=1 (and worker.js supplies the shared core).
+  appV3Factory:env.AQSA_APP_V3_ENABLED==='1'&&opts?.appV3?({auth})=>createAppV3Api({verifySession:auth.verify,policyEnv,...opts.appV3}):null,
   pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,policyEnv,
    searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null,
    webPriceFinder:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?createWebPriceFinder({apiKey:env.ANTHROPIC_API_KEY,store}):null}),
@@ -15039,7 +15104,7 @@ function createR2FilesStore({ bucket, db = null, hasherFactory = defaultHasher, 
 
 return {FILES_LIMITS,filesR2Enabled,createSha256,defaultHasher,FilesError,createR2FilesStore};
 })();
-const {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} = __aqsa_module_101;
+const {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} = __aqsa_module_102;
 const {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests} = __aqsa_bot_module_12;
 const {recordCronTick,healthAlerts} = __aqsa_health_1;
 const {rateTender,ratingConfig} = __aqsa_rating_0;
@@ -15211,7 +15276,7 @@ export default {
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302);
     if(env.LEGACY_UI_REDIRECT==='1'&&request.method==='GET'&&['/office','/office/','/nexus','/nexus/','/hq','/hq/'].includes(url.pathname))
       return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
-    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg)});
+    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg),appV3:{decide:d=>recordManagerDecision(env,d),read:()=>readDecisionsData(env)}});
     // بطلب حارث (2026-10-23): الرابط الرئيسي يفتح سُهيل وهو يحچي، ومن زر «☰ كلشي» يطلع لباقي التطبيق (/hq).
     // الصفحة نفسها عامة؛ كل البيانات تحتاج جلسة.
     if (request.method === 'GET' && url.pathname === '/') {
@@ -16436,17 +16501,31 @@ async function officeDecide(request, env) {
   const gate = await pinGate(request, env, pin);
   if (gate) return gate;
   if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
-  const kv = env.OFFICE_KV;
-  const list = JSON.parse((await kv.get('dec:list')) || '[]');
-  if (request.method === 'GET') {
-    const evals = (await aiJobs(env)).filter(j => j.ref && j.ref.tender && j.status !== 'cancel')
-      .map(j => ({ id: j.id, tender: j.ref.tender, title: j.title, purpose: j.purpose || 'general', status: j.status, result: String(j.result || '').slice(0, j.purpose === 'tender_analysis' ? 20000 : 3000), at: j.at, upd: j.upd }));
-    return json({ ok: true, decisions: list, evals });
-  }
+  if (request.method === 'GET') return json(await readDecisionsData(env));
   if (request.method !== 'POST') return new Response('method', { status: 405 });
   if (pinRole(env, pin) !== 'manager') return json({ ok: false, error: 'القرار للمدير بس' }, 403);
   let d;
   try { d = await request.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400); }
+  return recordManagerDecision(env, d);
+}
+
+/** GET core shared by the legacy PIN route and the V3 session route: decisions (newest first) + Claude tender evaluations. */
+async function readDecisionsData(env) {
+  const list = JSON.parse((await env.OFFICE_KV.get('dec:list')) || '[]');
+  const evals = (await aiJobs(env)).filter(j => j.ref && j.ref.tender && j.status !== 'cancel')
+    .map(j => ({ id: j.id, tender: j.ref.tender, title: j.title, purpose: j.purpose || 'general', status: j.status, result: String(j.result || '').slice(0, j.purpose === 'tender_analysis' ? 20000 : 3000), at: j.at, upd: j.upd }));
+  return { ok: true, decisions: list, evals };
+}
+
+/**
+ * The ONE place a manager decision is validated, bound (AQSA LIVE gate, fail-closed), stored and announced.
+ * Authentication/authorization is the caller's job (PIN route: MANAGER_PIN; V3 route: director session).
+ * d = {tender, title, decision, note, company, analysis_job_id, analysis_reviewed}. Returns a Response.
+ */
+async function recordManagerDecision(env, d) {
+  if (!env.OFFICE_KV) return json({ ok: false, error: 'OFFICE_KV not bound' }, 503);
+  const kv = env.OFFICE_KV;
+  const list = JSON.parse((await kv.get('dec:list')) || '[]');
   const tender = String((d && d.tender) || '');
   if (!/^[\w-]{1,64}$/.test(tender) || !DECISIONS[d.decision]) return json({ ok: false, error: 'bad decision' }, 400);
   const rec = { tender, title: String(d.title || '').trim().slice(0, 200), decision: d.decision,
@@ -16736,4 +16815,4 @@ async function nexusMcp(request, env, url, {r0Only=false}={}) {
   return rpcErr(id, -32601, 'Tool not implemented');
 }
 
-export const SuhailDecisionGate = __aqsa_module_101.SuhailDecisionGate;
+export const SuhailDecisionGate = __aqsa_module_102.SuhailDecisionGate;
