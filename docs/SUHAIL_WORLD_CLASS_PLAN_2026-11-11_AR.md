@@ -339,6 +339,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - تصحيح متكرر (تنسيق/سعر/صيغة) ← اقتراح «احفظها قاعدة؟» ← اعتماد صريح (`op.knowledge.approve`) ← نسخة مرقمة قابلة للتراجع. **ماكو قاعدة تنحفظ لحالها.** المعرفة المعتمدة تفصل «موثّق» عن «اقتراح».
 
 #### SKILLS-REGISTRY 🟡 سجل مهارات موحّد
+- **الحالة (2026-11-11):** وثيقة الجرد والتصميم جاهزة للمراجعة: `docs/SKILLS_REGISTRY_DESIGN_AR.md`.
 - كل مهارة: اسم، إصدار، schema مدخلات/مخرجات، القدرة المطلوبة (`policy.mjs`)، الحدود، الاختبارات. المحادثة والأزرار وMCP يستدعون نفس السجل ونفس `can()`. ابدأ بجرد `suhail-brain/registry.mjs` و`suhail-app/src/commands.mjs` و`aqsa-executor/validation.mjs` قبل أي كود.
 
 ---
