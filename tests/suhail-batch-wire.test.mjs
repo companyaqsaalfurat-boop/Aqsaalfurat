@@ -259,3 +259,34 @@ test('audit #5: two presses at the same moment on a new tender: one row, both an
  assert.equal(b.nightKey,a.nightKey);
  assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM suhail_batch_queue WHERE tender_key='itp-7'").get().n,1);
 });
+
+test('audit #6: a submit timeout/unreadable answer is UNCERTAIN: rows are not moved to the next night, never resent automatically',async()=>{
+ for(const handler of [()=>{throw new Error('timeout');},()=>new Response('not json',{status:200}),()=>new Response('{}',{status:200})]){
+  const h=setup({handler});
+  await h.queue.add({tender:T(1),userId:'harith'});
+  const logs=[];
+  const out=await h.queue.tick(h.lane,{log:(...a)=>logs.push(a)});
+  assert.deepEqual([out.submit.error,out.submit.uncertain],['AI_PROVIDER_UNCERTAIN',true]);
+  const st=(await h.queue.status())['itp-1'];
+  assert.deepEqual([st.state,st.note,st.night_key],['failed','uncertain','n20261112']);
+  assert.match(batchStateText(st),/ما معروف انرسلت/);
+  assert.equal(h.db.prepare("SELECT status FROM suhail_batch_runs").get().status,'failed');
+  // The next night does not pick it up by itself.
+  h.calls.length=0;h.clock.t=at(20,10,13);
+  assert.equal((await h.queue.tick(h.lane)).submit.sent,0);assert.equal(h.calls.length,0);
+  // The reservation stays whole (the provider may bill it).
+  assert.equal(h.mem.usage.get('batch-n20261112').providerError!==null,true);
+ }
+});
+
+test('audit #6: a confirmed provider refusal (4xx) still moves the rows to the next night and they are sent then',async()=>{
+ let refuse=true;
+ const h=setup({handler:(url,o)=>refuse?new Response('{"error":{"type":"invalid_request_error"}}',{status:400}):okSubmit()});
+ await h.queue.add({tender:T(1),userId:'harith'});
+ const out=await h.queue.tick(h.lane,{log:()=>{}});
+ assert.equal(out.submit.error,'AI_PROVIDER_UNAVAILABLE');assert.equal(out.submit.uncertain,undefined);
+ const st=(await h.queue.status())['itp-1'];
+ assert.deepEqual([st.state,st.night_key],['queued','n20261113']);
+ refuse=false;h.clock.t=at(20,10,13);
+ assert.equal((await h.queue.tick(h.lane)).submit.sent,1);
+});

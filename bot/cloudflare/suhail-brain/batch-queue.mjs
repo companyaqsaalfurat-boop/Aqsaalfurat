@@ -165,6 +165,12 @@ export function createBatchQueue({db,companyId,maxRequests=BATCH_LIMITS.maxReque
   catch(e){
    log?.('SUHAIL_BATCH_SUBMIT_FAILED',e?.code??e?.message);
    await setRun('failed');
+   if(e?.uncertain===true){
+    // The provider may already hold (and bill) this batch: never resend automatically. The rows are marked
+    // failed/'uncertain'; a person pressing «ادرسها الليلة» again is the decision to resend (audit #6).
+    await q(`UPDATE suhail_batch_queue SET status='failed',note='uncertain',updated_at=? WHERE company_id=? AND status='queued' AND night_key=?`).bind(now(),companyId,night).run();
+    return {phase:'submit',error:e.code??'SUBMIT_UNCERTAIN',uncertain:true};
+   }
    await q(`UPDATE suhail_batch_queue SET night_key=?,note='error',updated_at=? WHERE company_id=? AND status='queued' AND night_key=?`).bind(nextNight(night),now(),companyId,night).run();
    return {phase:'submit',error:e?.code??'SUBMIT_FAILED'};
   }
