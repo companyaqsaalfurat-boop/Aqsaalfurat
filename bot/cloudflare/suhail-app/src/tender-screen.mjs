@@ -4,7 +4,7 @@ import {SCREEN_GOVS,toScreenItem,screenStart,batchStateText,batchReplyText} from
 const $ = function(id){ return document.getElementById(id); };
 var GOVS = SCREEN_GOVS;
 var START = screenStart(location.search);
-var S = { items:[], gov:START.gov, q:"", at:0, auto:true, batch:null, cur:null, csrf:"" };
+var S = { items:[], gov:START.gov, q:"", at:0, auto:true, batch:null, batchOff:false, cur:null, csrf:"" };
 
 function store(k,v){ try{ if(v===undefined) return localStorage.getItem(k)||""; if(v) localStorage.setItem(k,v); else localStorage.removeItem(k); }catch(e){ return ""; } }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
@@ -50,11 +50,13 @@ async function fetchTenders(){
   return items;
 }
 // «ادرسها الليلة»: الخادم هو اللي يقرر. أي رد غير 200 (مطفية، ما عندك صلاحية، الجدول ناقص) = الزر ما يبين.
+// 404 = الميزة مطفية بالخادم: ما نعيد السؤال لحد ما تنفتح الصفحة من جديد (تدقيق ليلة 12/11، النتيجة 4).
 function loadBatch(){
+  if (S.batchOff) return Promise.resolve();
   return fetch("/api/aqsa/v1/session", { credentials:"same-origin", cache:"no-store" })
     .then(function(r){ return r.ok ? r.json() : {}; }).then(function(ses){ S.csrf = ses.csrf_token || ""; })
     .then(function(){ return fetch("/api/aqsa/v1/suhail/batch/queue", { credentials:"same-origin", cache:"no-store" })
-    .then(function(r){ return r.ok ? r.json() : null; }); })
+    .then(function(r){ if (r.status === 404) S.batchOff = true; return r.ok ? r.json() : null; }); })
     .then(function(d){ S.batch = d && d.enabled === true && d.items ? d.items : null; })
     .catch(function(){ S.batch = null; });
 }
