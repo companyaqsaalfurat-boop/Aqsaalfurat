@@ -198,7 +198,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 ### الموجة 1 — يربط اللي انبنى (P1)
 
 #### AUTH-UI 🟢 شاشة «الأجهزة وسجل التدقيق»
-- **الحالة: منفّذة على الفرع card/auth-ui، بانتظار الدمج.**
+- **الحالة: مدموجة بـ main (#72)، تشتغل بعد `AQSA_TRUSTED_DEVICES_ENABLED`.**
 - **الهدف:** حارث يشوف ويلغي أجهزة الكل، ويشوف «منو سوّى شنو ومتى». المدير يشوف ويلغي أجهزته فقط.
 - **يعتمد على:** D0-2 (موجود).
 - **الملفات:** جديد `bot/cloudflare/suhail-app/devices.html` + `src/devices.mjs` + `src/devices-core.mjs` (دوال تنسيق نقية للاختبار)، رابط من `index.html` (زر مثل `ownerHealth`، للمالك «الأجهزة والسجل»، وللمدير «أجهزتي»)، اختبار `bot/cloudflare/suhail-app/test/devices-core.test.mjs`.
@@ -209,7 +209,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **ممنوع:** عرض أي hash أو بصمة؛ تخزين CSRF بـ localStorage.
 
 #### RBAC-2 🟢 (مراجعة 🟡) نقل الفحوص المبعثرة إلى `policy.mjs`
-- **الحالة: منفّذة على الفرع card/rbac-2، بانتظار مراجعة Opus والدمج**
+- **الحالة: مراجَعة ومدموجة بـ main (#73)؛ `SUHAIL_RBAC_V2` مطفي = السلوك القديم حرفياً**
 - **الجدول (موقع ← القدرة):** `tests/rbac-matrix.test.mjs` يغطيها بالحالتين (legacy/v2).
 
 | الموقع | القدرة |
@@ -247,7 +247,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **ممنوع:** تغيير سلوك legacy؛ فتح `admin.*` للمدير؛ لمس موافقات التلغرام.
 
 #### COST-DASH 🟢 شاشة «كلفة الذكاء»
-- **الحالة:** منفّذة على الفرع card/cost-dash، بانتظار الدمج.
+- **الحالة:** مدموجة بـ main (#69).
 - **الهدف:** المالك يشوف الشهر: السقف، المصروف الفعلي المقدّر، المحجوز، عدد الاستدعاءات، الأخطاء، التوفير من الذاكرة، وكلفة كل مناقصة/جهة/طبقة.
 - **العقد:** `GET /api/aqsa/v1/suhail/ai/budget` (يرجع `result_cache` إذا مفعّل) و`GET /api/aqsa/v1/suhail/ai/tender-costs?month=YYYY-MM` (شكل `summarizeCosts` بـ `aqsa-executor/tender-costs.mjs`). micro-USD = دولار × 10⁶.
 - **الملفات:** `suhail-app/costs.html` + `src/costs.mjs` + `src/costs-core.mjs` + اختبار.
@@ -255,27 +255,27 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **ممنوع:** أي استدعاء مدفوع من الشاشة.
 
 #### DRIVE-ONE 🟢 طريق Drive واحد
-- **الحالة: منفّذة على الفرع card/drive-one، بانتظار الدمج.**
+- **الحالة: مدموجة بـ main (#70).**
 - **الهدف:** شيل OAuth المتصفح من `files.html`؛ البحث والاستيراد يمرون بباب Apps Script عبر الخادم.
 - **الملفات:** `aqsa-integration/archive.mjs` (أضف `GET /api/aqsa/v1/archive/drive-search?q=` و`.../drive-file?id=` بنفس فحص الجلسة، تستعمل `driveGate(env).search/get`)، `suhail-app/src/files.mjs` (بدّل `mountDriveBrowser`)، احذف `src/drive-browser.mjs` و`src/drive-core.mjs` واختباراتها بعد النقل، `aqsa-integration/worker.mjs` (CSP `files.html` يرجع للافتراضي بلا `accounts.google.com`)، `suhail-v2.mjs` (مسار `/suhail/drive/config` يرجع `enabled:false` أو ينحذف).
 - **قبول:** ماكو `googleapis` أو `accounts.google.com` بأي ملف واجهة؛ اختبار يرفض `id` غير صالح؛ حد حجم مثل الأرشيف (50 MB).
 - **ممنوع:** تخزين أي توكن Google بالـ Worker أو المتصفح.
 
 #### PRINT-STATES 🟡 حالات طباعة صادقة (يحتاج تجربة حارث على لابتوب المكتب)
-- **الحالة: منفّذة على الفرع card/print-states، بانتظار الدمج** (بلا علم جديد: نصوص + حقل اختياري). انبنى: `PRINT_STATES` بـ `aqsa-executor/validation.mjs` (`validateResult` يرفض حالة غريبة أو `print_detail` >120 أو بيه محارف تحكم لأوامر print/printpath/printfile/print_test، والنتيجة القديمة بلا حالة مقبولة)؛ `agent.ps1` (نسخة 2.2): `Print-File` ياخذ صورة `Get-PrintJob` للطابعة الافتراضية قبل التشغيل ويراقب كل ثانيتين لحد **90 ثانية** (مو 120) ← `spooler_done` / `printer_error` ويه سبب / `sent_to_printer` (كل المراقبة بـ try/catch، ما تمس الطابور)، وأوامر print وprintpath والأزرار ترجّع `print_state` و`print_detail`؛ `archive/print-status` يمرّر الحالة، و`printStateText` بـ `suhail-app/src/archive-core.mjs` هو النص الوحيد بالأرشيف ومركز الملفات (`textContent`). اختبارات `tests/print-states.test.mjs`. **ما انجرب:** PowerShell ماكو بالجلسة، و**تجربة حارث اليدوية (ورقة وحدة) على لابتوب المكتب ما صارت**؛ و`agent.ps1` يوصل للابتوب بس بأمر `update` بموافقة حارث.
+- **الحالة: مدموجة بـ main (#68 النص، #78 الحالات؛ agent.ps1 2.2 يوصل للابتوب بأمر `update` بموافقة حارث، وتجربة الورقة الوحدة ما صارت)** (بلا علم جديد: نصوص + حقل اختياري). انبنى: `PRINT_STATES` بـ `aqsa-executor/validation.mjs` (`validateResult` يرفض حالة غريبة أو `print_detail` >120 أو بيه محارف تحكم لأوامر print/printpath/printfile/print_test، والنتيجة القديمة بلا حالة مقبولة)؛ `agent.ps1` (نسخة 2.2): `Print-File` ياخذ صورة `Get-PrintJob` للطابعة الافتراضية قبل التشغيل ويراقب كل ثانيتين لحد **90 ثانية** (مو 120) ← `spooler_done` / `printer_error` ويه سبب / `sent_to_printer` (كل المراقبة بـ try/catch، ما تمس الطابور)، وأوامر print وprintpath والأزرار ترجّع `print_state` و`print_detail`؛ `archive/print-status` يمرّر الحالة، و`printStateText` بـ `suhail-app/src/archive-core.mjs` هو النص الوحيد بالأرشيف ومركز الملفات (`textContent`). اختبارات `tests/print-states.test.mjs`. **ما انجرب:** PowerShell ماكو بالجلسة، و**تجربة حارث اليدوية (ورقة وحدة) على لابتوب المكتب ما صارت**؛ و`agent.ps1` يوصل للابتوب بس بأمر `update` بموافقة حارث.
 - **الهدف:** `queued` → `accepted` (اللابتوب سحب) → `sent_to_printer` (أمر الطباعة انطلق) → `spooler_done` (المهمة دخلت طابور ويندوز وخرجت بلا خطأ) / `printer_error` (PaperOut، PaperJam، Offline، Error).
 - **الملفات:** `bot/laptop/agent.ps1` (`Print-File`: قبل التشغيل خذ قائمة `Get-PrintJob` للطابعة الافتراضية، بعده راقب لحد 120 ثانية ظهور مهمة جديدة واختفائها، واقرأ `JobStatus`)، `aqsa-executor/validation.mjs` (`validateResult` يقبل `print_state` من قائمة ثابتة)، `suhail-app/src/archive.mjs` (نصوص الحالات).
 - **قبول:** اختبار Node لـ `validateResult`؛ اختبار يمنع كلمة «انطبع» بأي حالة غير `spooler_done`؛ **تجربة يدوية من حارث** (ورقة واحدة) مسجّلة بالتقرير.
 - **ممنوع:** طباعة تلقائية؛ تغيير الطابعة الافتراضية؛ `clear_queue`.
 
 #### AI-CLASSIFY-LOCAL 🟢 التصنيف بصفر كلفة
-- **الحالة: منفّذة على الفرع card/ai-classify-local، بانتظار الدمج** (علم الخادم `SUHAIL_CLASSIFY_LOCAL`، مطفي).
+- **الحالة: مدموجة بـ main (#71)** (علم الخادم `SUHAIL_CLASSIFY_LOCAL`، مطفي).
 - **الهدف:** «شنو هالوثيقة ولأي جهة» من قواعد الوصفات (`engine/recipe_store.py` → `recognition`) على اللابتوب أولاً؛ Haiku فقط إذا ماكو وصفة تطابق، وعلى **نص الصفحة الأولى المكثّف**، مو الـ PDF الكامل.
 - **الملفات:** `bot/laptop/factory/tender_engine.py` (أمر `classify`)، `suhail-brain/document-lane.mjs` (`routeTask`: `classify` ← `rules` إذا `recipeKnown`)، اختبارات Python وNode.
 - **قبول:** 3 وصفات معروفة تتصنف بلا شبكة؛ مجهول ← Haiku بمدخل < 4,000 توكن (اختبار على حجم الطلب).
 
 #### BUDGET-CAPS 🟢 سقوف لكل مناقصة/مستخدم + تقدير قبل الدفع
-- **الحالة: منفّذة على الفرع card/budget-caps، بانتظار الدمج** (علم الخادم `SUHAIL_TENDER_BUDGET_CAPS='{"per_tender_micros":500000,"per_user_month_micros":3000000}'`، غايب = بلا سقف إضافي، غلط = الاستدعاء المدفوع يترفض). سقف المناقصة منفّذ (مجموع `aqsa_tender_costs` لنفس المناقصة والشهر + تقدير الطلب؛ التجاوز `TENDER_BUDGET_EXCEEDED` 429)، و`dry_run:true` يرجع نطاق التقدير بلا موافقة ولا صرف. **سقف المستخدم مقروء ومتحقق منه بس مو مطبّق**: `aqsa_tender_costs` ما بيه عمود مستخدم، فتطبيقه يحتاج هجرة لاحقة (عمود `user_id`) وبقرار حارث. ملاحظة: الاستدعاء الفاشل ما ينسجل بـ `aqsa_tender_costs`، فسقف المناقصة يقيس الاستدعاءات الناجحة بس؛ وطلبين متزامنين على نفس المناقصة ممكن يمرّون سوا.
+- **الحالة: مدموجة بـ main (#74)** (علم الخادم `SUHAIL_TENDER_BUDGET_CAPS='{"per_tender_micros":500000,"per_user_month_micros":3000000}'`، غايب = بلا سقف إضافي، غلط = الاستدعاء المدفوع يترفض). سقف المناقصة منفّذ (مجموع `aqsa_tender_costs` لنفس المناقصة والشهر + تقدير الطلب؛ التجاوز `TENDER_BUDGET_EXCEEDED` 429)، و`dry_run:true` يرجع نطاق التقدير بلا موافقة ولا صرف. **سقف المستخدم مقروء ومتحقق منه بس مو مطبّق**: `aqsa_tender_costs` ما بيه عمود مستخدم، فتطبيقه يحتاج هجرة لاحقة (عمود `user_id`) وبقرار حارث. ملاحظة: الاستدعاء الفاشل ما ينسجل بـ `aqsa_tender_costs`، فسقف المناقصة يقيس الاستدعاءات الناجحة بس؛ وطلبين متزامنين على نفس المناقصة ممكن يمرّون سوا.
 - **الهدف:** سقف لكل مناقصة بالشهر (افتراضي 0.50$) ولكل مستخدم؛ الواجهة تعرض نطاق الكلفة المتوقع قبل `I_APPROVE_PAID_AI_REQUEST`.
 - **الملفات:** `document-lane.mjs` (يرجع `estimate_micros` بمسار «تقدير فقط» بلا استدعاء)، `d1-store.mjs` (مجموع `aqsa_tender_costs` للمناقصة بالشهر قبل الحجز)، `suhail-app/src/tender-study.mjs`.
 - **قبول:** تجاوز سقف المناقصة ← `TENDER_BUDGET_EXCEEDED` بلا استدعاء؛ الإعداد JSON بمتغير بيئة يتحقق منه، والقيمة الغلط تطفي الميزة (fail-closed للدفع).
@@ -283,7 +283,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 ### الموجة 2 — المتانة والذاكرة (P1/P2)
 
 #### STORE-R2 🟡 مخزن دائم للأصول (يحتاج موافقة حارث على إنشاء Bucket)
-- **الحالة:** كود منفّذ على الفرع card/store-r2، ينتظر موافقة حارث على الـ Bucket.
+- **الحالة:** الكود مدموج بـ main (#71) ورا `SUHAIL_FILES_R2_ENABLED` + ربط مقترح بتعليق بـ `wrangler.jsonc`؛ ينتظر موافقة حارث على الـ Bucket.
 - **الهدف:** أي ملف مناقصة مرفوع ينحفظ بـ R2 بمفتاح `sha256`، ويه سجل D1 (`suhail_files`: id، sha256، الاسم، الحجم، النوع، الرافع، الشركة، tender_id، created_at، retention). مسار الوثائق ياخذ `file_id` بدل base64 بالـ JSON (يحل الذاكرة نهائياً). اللابتوب يسحب من R2. الأرشفة لـ Drive تبقى عبر اللابتوب.
 - **قبل التنفيذ:** تحقق من حدود وأسعار R2 الحالية بوثائق Cloudflare (الطبقة المجانية والعمليات) واكتبها بالتقرير.
 - **الملفات:** `wrangler.jsonc` (ربط R2 **مقترح بتعليق** لحد موافقة حارث)، `aqsa-integration/files-store.mjs` (جديد)، `worker.js` `/office/part|commit` (مسار R2 ورا علم)، هجرة `010_files_REVIEW_ONLY.sql`.
@@ -295,7 +295,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - **الجداول (هجرة):** `suhail_doc_pages(source_sha256, page, text_sha256, chars, ocr, created_at)`، `suhail_doc_facts(source_sha256, key, value, page, quote, origin CHECK IN ('rules','ai','human'), verified_by, created_at)`.
 - **المصدر:** ناتج `condense.py` على لابتوب حارث كنتيجة مهمة مصنع موقّعة (نفس قناة `factory_agent`).
 - **قبول:** تغيير بايت بالمصدر = بصمة جديدة = حقائق جديدة (القديمة ما تنرجع)؛ كل حقيقة AI معلّمة `origin='ai'` وغير موثقة لحد ما بشر يعتمدها؛ الواجهة تفرق بين «من الوثيقة صفحة N» و«اقتراح الذكاء».
-- **الحالة:** منفّذة على الفرع card/evidence-memory، بانتظار الدمج.
+- **الحالة:** مدموجة بـ main (#71).
 - **العقد النهائي (ورا `SUHAIL_EVIDENCE_ENABLED=1` + هجرة 011؛ غيرها = 404 `EVIDENCE_DISABLED`):** `POST /api/aqsa/v1/evidence/ingest {job_id,tender_id?}` (مهمة `tender_condense` مكتملة من المصنع فقط، `op.tenders.read`)، `GET /api/aqsa/v1/evidence/sources?tender_id=` و`GET /api/aqsa/v1/evidence/ask?(source=<sha256>|tender_id=)&(q=|key=)` (قواعد فقط، `ai_used:false`، المناقصة تجاوب من أحدث مصدر بس، `op.tenders.read`).
   `POST /api/aqsa/v1/evidence/approve {fact_id}` (`op.knowledge.approve`)؛ كل جواب `{key,label,value,page,quote,origin,verified,kind:'document'|'ai_suggestion',display}`، وجهة اللابتوب: `condense.py` يضيف `evidence:{schema:1,source_sha256,pages[{page,text_sha256,chars,ocr,readable}],facts[{key,value,page,quote,origin:'rules'}]}` لنتيجة `tender_condense`.
 
@@ -307,11 +307,11 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 
 #### BATCH-WIRE 🟢 ربط مسار Batch (خصم 50%) للدراسات غير المستعجلة
 - `suhail-brain/batch-lane.mjs` موجود وغير مربوط. اربطه بزر «ادرسها الليلة» ومهمة cron، ورا علم، ويه نفس الكاش ونفس السقف.
-- **الحالة: مربوطة (2026-11-12) ورا `SUHAIL_BATCH_ENABLED` (مطفي) + هجرة 014 `aqsa_executor_014_batch_queue_REVIEW_ONLY.sql`.** زر «🌙 ادرسها الليلة» بتفاصيل المناقصة (`tenders.html`)؛ `GET/POST /api/aqsa/v1/suhail/batch/queue` بصلاحية جديدة `op.tenders.batch` (المالك والمدير)؛ الطابور والقفل والنتائج بـ D1 (`suhail-brain/batch-queue.mjs`)؛ الإرسال مرة بالليلة بنافذة `windowHourUtc` (افتراضي 20 = 11 بالليل بغداد) داخل `scheduled` الموجود بدون cron جديد، والجمع كل 30 دقيقة كحد أدنى (`pollMinutes`)؛ الكاش أول (بس إذا `SUHAIL_AI_RESULT_CACHE=1`)؛ رفض السقف = تبقى بالطابور للّيلة الجاية؛ الجدول الناقص = «الميزة ما مفعّلة بعد». الاختبارات: `tests/suhail-batch-wire.test.mjs`.
+- **الحالة: مربوطة ومدموجة (#77، 2026-11-12) ورا `SUHAIL_BATCH_ENABLED` (مطفي) + هجرة 014 `aqsa_executor_014_batch_queue_REVIEW_ONLY.sql`.** زر «🌙 ادرسها الليلة» بتفاصيل المناقصة (`tenders.html`)؛ `GET/POST /api/aqsa/v1/suhail/batch/queue` بصلاحية جديدة `op.tenders.batch` (المالك والمدير)؛ الطابور والقفل والنتائج بـ D1 (`suhail-brain/batch-queue.mjs`)؛ الإرسال مرة بالليلة بنافذة `windowHourUtc` (افتراضي 20 = 11 بالليل بغداد) داخل `scheduled` الموجود بدون cron جديد، والجمع كل 30 دقيقة كحد أدنى (`pollMinutes`)؛ الكاش أول (بس إذا `SUHAIL_AI_RESULT_CACHE=1`)؛ رفض السقف = تبقى بالطابور للّيلة الجاية؛ الجدول الناقص = «الميزة ما مفعّلة بعد». الاختبارات: `tests/suhail-batch-wire.test.mjs`.
 - **ما انجرب:** مفتاح Anthropic حقيقي وBatch حقيقي (كل الاختبارات بـ fetch وهمي)، تطبيق الهجرة 014 على D1 حقيقي (جُرّبت على SQLite محلي بس)، الزر بمتصفح على الموبايل، وكلفة الدراسة الفعلية.
 
 #### OBS 🟢 تتبع الأعطال
-- **الحالة: مبني (2026-11-11) ورا `SUHAIL_OBS_ENABLED` مطفي + هجرة 013 REVIEW_ONLY (`aqsa_executor_013_obs_errors_REVIEW_ONLY.sql`).** وحدة `aqsa-integration/obs.mjs` تلف `liveWorkerFetch`: `trace_id` بكل رد JSON فيه خطأ (من `cf-ray`)، سجل JSON منظم بلا أسرار، عدّاد 5xx بالساعة بـ D1، قسم «أخطاء آخر 24 ساعة» بشاشة الصحة، وتنبيه تلغرام لحارث عند 5 تكرارات بالساعة (مرة وحدة، المنع بعمود `alerted_at`). اختبارات: `tests/suhail-obs.test.mjs`. **ما انجرب:** الهجرة على D1 حقيقي (فقط SQLite محلي)، `cf-ray` الحقيقي، وصول تنبيه تلغرام فعلي، الشاشة بمتصفح حقيقي. العدّاد يعدّ 5xx والاستثناءات بس (مو 4xx).
+- **الحالة: مبني ومدموج (#76، 2026-11-11) ورا `SUHAIL_OBS_ENABLED` مطفي + هجرة 013 REVIEW_ONLY (`aqsa_executor_013_obs_errors_REVIEW_ONLY.sql`).** وحدة `aqsa-integration/obs.mjs` تلف `liveWorkerFetch`: `trace_id` بكل رد JSON فيه خطأ (من `cf-ray`)، سجل JSON منظم بلا أسرار، عدّاد 5xx بالساعة بـ D1، قسم «أخطاء آخر 24 ساعة» بشاشة الصحة، وتنبيه تلغرام لحارث عند 5 تكرارات بالساعة (مرة وحدة، المنع بعمود `alerted_at`). اختبارات: `tests/suhail-obs.test.mjs`. **ما انجرب:** الهجرة على D1 حقيقي (فقط SQLite محلي)، `cf-ray` الحقيقي، وصول تنبيه تلغرام فعلي، الشاشة بمتصفح حقيقي. العدّاد يعدّ 5xx والاستثناءات بس (مو 4xx).
 - كل رد خطأ JSON يحمل `trace_id` (من `cf-ray`)؛ سجل منظم `console.log(JSON)` بلا محتوى سري؛ شاشة الصحة تعرض عدّاد أخطاء آخر 24 ساعة؛ تنبيه تلغرام لحارث عند تكرار نفس الخطأ 5 مرات بساعة (عبر `notify` الموجود).
 
 #### UX-SWEEP 🟢 مراجعة الشاشات الـ 12
@@ -326,8 +326,8 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 #### TENDER-WORKSPACE 🟡 تصميم + 🟢 تنفيذ «مشروع مناقصة»
 - صفحة وحدة لكل مناقصة تربط: الأصول (STORE-R2)، الحقائق والمراجع (EVIDENCE)، الدراسة (مفتاح الكاش)، قرار «ندخل» (بوابة DO)، نسخة التسعير، الحزمة ونتيجة المدقق، الموافقات، مهام الطباعة، مسار الأرشيف، والمواعيد/الكفالات (السجل). **سجل المناقصات الحالي هو المرساة**؛ لا جدول مكرر.
 - يبدأ بوثيقة تصميم قصيرة (عقد API + حالات) يراجعها Opus قبل أي كود.
-- **الحالة (2026-11-11): وثيقة التصميم جاهزة للمراجعة** — `docs/TENDER_WORKSPACE_DESIGN_AR.md`. ماكو كود.
-- **الحالة (2026-11-12): المرحلة 1 (قراءة فقط) مبنية ورا `SUHAIL_TENDER_WORKSPACE` (مطفي).** `GET /api/aqsa/v1/tenders/<id>/workspace` (`aqsa-integration/tender-workspace.mjs`) وصفحة `/suhail-app/tender.html?id=` (رابط من صفحة السجل). ماكو هجرة ولا POST. الاختبارات `tests/aqsa-tender-workspace.test.mjs`. **ما انجرب:** على D1 الحقيقي ولا ويه بوابة القرار (DO) الحقيقية بـ staging، ولا الصفحة بمتصفح فعلي على 360px، ولا ويه بيانات مناقصة حقيقية. أقسام الحزمة/الطباعة/الأرشيف/الكفالات ترجع «مو مربوط» لحد هجرة الروابط 015 (المرحلة 2).
+- **الحالة (2026-11-12): وثيقة التصميم مراجَعة ومدموجة (#79)** — `docs/TENDER_WORKSPACE_DESIGN_AR.md`.
+- **الحالة (2026-11-12): المرحلة 1 (قراءة فقط) مدموجة (#80) ورا `SUHAIL_TENDER_WORKSPACE` (مطفي).** `GET /api/aqsa/v1/tenders/<id>/workspace` (`aqsa-integration/tender-workspace.mjs`) وصفحة `/suhail-app/tender.html?id=` (رابط من صفحة السجل). ماكو هجرة ولا POST. الاختبارات `tests/aqsa-tender-workspace.test.mjs`. **ما انجرب:** على D1 الحقيقي ولا ويه بوابة القرار (DO) الحقيقية بـ staging، ولا الصفحة بمتصفح فعلي على 360px، ولا ويه بيانات مناقصة حقيقية. أقسام الحزمة/الطباعة/الأرشيف/الكفالات ترجع «مو مربوط» لحد هجرة الروابط 015 (المرحلة 2).
 
 #### STEP-UP 🔴 تأكيد إضافي للعمليات الحساسة
 - **الحالة: منفّذة (2026-11-12) ورا `AQSA_STEP_UP_ENABLED` + هجرة 010.** `POST /api/aqsa/v1/session/step-up {pin}`: رمز **نفس الحساب** على **نفس الجلسة**، صالح 5 دقايق (`STEP_UP_SECONDS`)، يشارك عدّاد قفل الدخول، ويتسجل `step_up` بالتدقيق. `verify()` يرجع `stepUpVerified`/`stepUpAt` الحقيقيين (الدخول واستئناف الجهاز ما يحسبون). `policy.requireFreshStepUp` مطبّق على: إلغاء جهاز شخص ثاني، و«اطلع الكل». الاختبارات: `tests/aqsa-step-up.test.mjs`.
@@ -346,6 +346,8 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 ---
 
 ## 8) قرارات تنتظر حارث (بالترتيب المقترح)
+
+> **الخطوات بالتفصيل (الأوامر، التحقق، الرجوع): `docs/ACTIVATION_CHECKLIST_AR.md`** — صارت تغطي الهجرات 007→014 وأعلام OBS و«مشروع مناقصة» و«ادرسها الليلة». الهجرة الجاية 015.
 
 1. **هجرات D1 007 و008 و009 و010** على Staging أولاً ثم الإنتاج (أمر من حارث فقط):
    `wrangler d1 execute suhail-live --remote --file bot/cloudflare/aqsa-executor/aqsa_executor_00X_..._REVIEW_ONLY.sql`
