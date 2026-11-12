@@ -13,6 +13,7 @@ import {claudeRequestOptions,isOpusModel,OPUS_EFFORTS} from './multi-provider.mj
 import {ANTHROPIC_PRICES,validatePriceTable,costMicros,estimateMicros,normalizeUsage} from './anthropic-pricing.mjs';
 import {validateRecipe} from './recipe-schema.mjs';
 import {promptVersion,resultCacheKey} from './result-cache.mjs';
+import {STUDY_V2_RULES,addStudyV2} from './study-v2.mjs';
 
 export const DOCUMENT_LANE_LIMITS=Object.freeze({
  maxFirstPageChars:8000, // classify input: first page text only (~4k tokens worst case for Arabic), never the whole PDF
@@ -122,6 +123,11 @@ export function validateStudy(raw,{source}={}){
    'تحقق من المستند الأصلي والأهلية والسيولة والعمل المماثل قبل قرار المدير.']};
 }
 
+/** V2 = validateStudy (throws exactly like v1) + strict V2 parts; see study-v2.mjs. */
+export function validateStudyV2(raw,{source,pageCount=null,company}={}){
+ return addStudyV2(validateStudy(raw,{source}),raw,{pageCount,...(company?{company}:{})});
+}
+
 function parseJson(response){
  if(['refusal','max_tokens','model_context_window_exceeded'].includes(response?.stop_reason))throw Error('CLAUDE_RESPONSE_INCOMPLETE');
  const raw=response?.content?.find(p=>p.type==='text')?.text;
@@ -138,10 +144,10 @@ function parseJson(response){
  * block, so a second tender from the same entity reads it from cache. Per-document content comes after.
  */
 export function buildStudyRequest({model,task,pdfBase64,name,condensedText=null,firstPageText=null,staticContext='',recipe=null,missingFields=[],
-  maxOutputTokens,effort}){
+  maxOutputTokens,effort,studyV2=false}){
  const t=TASKS[task];
  if(!t)throw Error('DOCUMENT_TASK_INVALID');
- const rules=task==='new_study'?STUDY_RULES:task==='fill_fields'?FILL_RULES:CLASSIFY_RULES;
+ const rules=task==='new_study'?(studyV2===true?STUDY_RULES+STUDY_V2_RULES:STUDY_RULES):task==='fill_fields'?FILL_RULES:CLASSIFY_RULES;
  const context=[staticContext&&`Company context (verified, from the operator):\n${staticContext}`,
   recipe&&`Entity recipe (approved):\n${JSON.stringify(recipe)}`].filter(Boolean).join('\n\n')||'No extra context.';
  const ask=task==='fill_fields'
@@ -240,13 +246,15 @@ export function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=
   if(typeof store?.[k]!=='function')throw Error('DURABLE_AI_BUDGET_STORE_REQUIRED');
  if(resultCache&&!['get','put'].every(k=>typeof resultCache[k]==='function'))throw Error('RESULT_CACHE_INVALID');
  const versions=new Map();
+ const studyV2=env.SUHAIL_STUDY_V2==='1'; // off = prompt bytes, cache keys and output exactly as before
+ const rulesFor=task=>task==='new_study'&&studyV2?STUDY_RULES+STUDY_V2_RULES:RULES[task];
  // Opus: thinking shares max_tokens, so never send less than 16000; effort defaults to 'high' for study, 'medium' otherwise.
  const outTokensFor=model=>isOpusModel(model)?Math.max(cfg.maxOutputTokens,DOCUMENT_LANE_LIMITS.opusMinOutputTokens):cfg.maxOutputTokens;
  const effortFor=(model,key)=>isOpusModel(model)?(cfg.effort??(key==='study'?'high':'medium')):undefined;
  const timeoutFor=model=>timeoutMs??cfg.timeoutMs??(isOpusModel(model)?DOCUMENT_LANE_LIMITS.opusTimeoutMs:120000);
  const versionFor=async(task,model)=>{
   const k=task+'|'+model;
-  if(!versions.has(k))versions.set(k,await promptVersion({rules:RULES[task],staticContext,
+  if(!versions.has(k))versions.set(k,await promptVersion({rules:rulesFor(task),staticContext,
    requestShape:REQUEST_SHAPE_VERSION+JSON.stringify(claudeRequestOptions(model,{effort:effortFor(model,TASKS[task].key)}))}));
   return versions.get(k);
  };
@@ -307,7 +315,7 @@ export function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=
     }
    }
   }
-  const staticTokens=Math.ceil((staticContext.length+(rec?JSON.stringify(rec).length:0)+STUDY_RULES.length)/2.5)+STATIC_MARGIN_TOKENS;
+  const staticTokens=Math.ceil((staticContext.length+(rec?JSON.stringify(rec).length:0)+(studyV2?STUDY_RULES.length+STUDY_V2_RULES.length:STUDY_RULES.length))/2.5)+STATIC_MARGIN_TOKENS;
   // Conservative estimate for Arabic text. The D1 ledger records actual provider usage.
   const promptTokens=localClassify?Math.ceil(firstPageText.length/2)+staticTokens:condensedText===null
    ?Math.min(cfg.maxInputTokens,pages?pages*TOKENS_PER_PAGE+staticTokens:cfg.maxInputTokens)
@@ -364,7 +372,7 @@ export function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=
   // The route already holds the base64 it decoded `pdf` from; re-encoding 20 MB would only double the memory.
   const body=buildStudyRequest({model,task,pdfBase64:localClassify||condensedText!==null?null:(typeof pdfBase64==='string'?pdfBase64:toBase64(pdf)),
    condensedText,firstPageText:localClassify?firstPageText:null,name:source.name,staticContext,recipe:rec,
-   missingFields,maxOutputTokens:maxOut,effort:effortFor(model,t.key)});
+   missingFields,maxOutputTokens:maxOut,effort:effortFor(model,t.key),studyV2:studyV2&&task==='new_study'});
   let data;
   try{
    // No server-side `fallbacks` param: failover cost accounting would need usage.iterations. Fallback stays in our own code.
@@ -406,7 +414,7 @@ export function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=
   function validateOutput(parsed){
   try{
    if(task==='new_study'){
-    const study=validateStudy(parsed.study,{source});
+    const study=studyV2?validateStudyV2(parsed.study,{source,pageCount:pages}):validateStudy(parsed.study,{source});
     let proposal=null,proposalNote=null;
     if(parsed.recipe_proposal){
      try{proposal=validateRecipe(parsed.recipe_proposal);}catch{proposalNote='recipe_proposal_rejected';}

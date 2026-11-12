@@ -8248,11 +8248,189 @@ function createMemoryResultCache({now=()=>Math.floor(Date.now()/1000),ttlSeconds
 return {RESULT_CACHE_SCHEMA,RESULT_CACHE_TTL_SECONDS,promptVersion,resultCacheKey,createD1ResultCache,createMemoryResultCache};
 })();
 const __aqsa_module_73 = (()=>{
+
+/**
+ * Study V2 (flag SUHAIL_STUDY_V2=1): a verdict a non-technical manager can check, with page numbers,
+ * plus deterministic legal checks (no AI) against Public Contracts Instructions 1/2025.
+ * The verdict is advice only: the manager decides (authority flags stay forced by validateStudy).
+ */
+
+/**
+ * Company facts used by the checks. SOURCE OF TRUTH: bot/laptop/factory/data/aqsa_facts.json (similar_works).
+ * Copied as a constant because the Worker bundle does not import the laptop data file;
+ * test/study-v2.test.mjs fails if this drifts from that file.
+ */
+const COMPANY_FACTS=Object.freeze({
+ similar_works:Object.freeze([Object.freeze({key:'mishraq_hydroxide',title:'عقد هيدروكسيد الألمنيوم – كبريت المشراق',
+  value:830000000,completed:false})])
+});
+
+const STUDY_V2_RULES=`
+
+ADDITIONAL OUTPUT (study V2). Inside the "study" object also return these three keys, taken ONLY from the document:
+"recommendation":{"verdict":"enter"|"skip"|"unclear","headline":string (max 140 chars, short simple Iraqi Arabic a non-technical manager understands),
+"reasons":[up to 6 x {"text":string (max 300 chars),"kind":"ok"|"warn"|"block","pages":[1-based page numbers of the PDF where it is stated; [] if you cannot find it]}]},
+"facts":{"bid_security_pct":number|null,"bid_security_amount":number|null,"performance_pct":number|null,"penalty_max_pct":number|null,
+"duration_days":number|null,"payment_terms":string|null (max 300 chars),"objection_days":number|null},
+"facts_pages":{<fact key>:[1-based page numbers]} for each fact you filled.
+Rules: every number comes from the document, never from memory or estimation; use null when the document does not state it;
+NEVER guess a page number, use [] instead. The verdict is advice only, the manager decides. «unclear» is the right answer when information is missing.`;
+
+const CTRL=/[\u0000-\u0008\u000b-\u001f]/;
+const FACT_KEYS=['bid_security_pct','bid_security_amount','performance_pct','penalty_max_pct','duration_days','payment_terms','objection_days'];
+const NUM_MAX={bid_security_pct:100,bid_security_amount:1e15,performance_pct:100,penalty_max_pct:100,duration_days:20000,objection_days:365};
+const KINDS=['ok','warn','block'],VERDICTS=['enter','skip','unclear'];
+const MAX_PAGES_PER_ITEM=12,MAX_PAGE_CEILING=10000;
+const UNCLEAR_RECOMMENDATION=Object.freeze({verdict:'unclear',headline:'الدراسة ناقصة، راجع الوثيقة',reasons:Object.freeze([])});
+
+const str=(v,max,min=1)=>typeof v==='string'&&v.trim().length>=min&&v.length<=max&&!CTRL.test(v);
+
+/** Keep only integer pages inside 1..pageCount (or the ceiling when unknown); out-of-range ones are dropped, never kept. */
+function cleanPages(v,pageCount){
+ if(!Array.isArray(v)||v.length>50)throw Error('PAGES');
+ const top=pageCount??MAX_PAGE_CEILING;
+ const ok=[...new Set(v.filter(p=>Number.isSafeInteger(p)&&p>=1&&p<=top))].sort((a,b)=>a-b);
+ return ok.slice(0,MAX_PAGES_PER_ITEM);
+}
+function validateRecommendation(r,pageCount){
+ if(!r||typeof r!=='object'||Array.isArray(r))throw Error('REC');
+ if(!VERDICTS.includes(r.verdict)||!str(r.headline,140))throw Error('REC');
+ if(!Array.isArray(r.reasons)||r.reasons.length>6)throw Error('REC');
+ return {verdict:r.verdict,headline:r.headline.trim(),reasons:r.reasons.map(x=>{
+  if(!x||typeof x!=='object'||!str(x.text,300)||!KINDS.includes(x.kind))throw Error('REC');
+  return {text:x.text.trim(),kind:x.kind,pages:cleanPages(x.pages,pageCount)};
+ })};
+}
+function validateFacts(f,fp,pageCount){
+ if(!f||typeof f!=='object'||Array.isArray(f))throw Error('FACTS');
+ const facts={};
+ for(const k of FACT_KEYS){
+  const v=f[k]??null;
+  if(v===null){facts[k]=null;continue;}
+  if(k==='payment_terms'){if(!str(v,300))throw Error('FACTS');facts[k]=v.trim();continue;}
+  if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>NUM_MAX[k])throw Error('FACTS');
+  if((k==='duration_days'||k==='objection_days')&&!Number.isInteger(v))throw Error('FACTS');
+  facts[k]=v;
+ }
+ const pages={};
+ if(fp!==undefined&&fp!==null){
+  if(typeof fp!=='object'||Array.isArray(fp))throw Error('FACTS');
+  for(const k of Object.keys(fp)){
+   if(!FACT_KEYS.includes(k))continue; // unknown key: dropped (whitelist)
+   const p=cleanPages(fp[k],pageCount);
+   if(facts[k]!==null&&p.length)pages[k]=p; // pages only for a fact that exists
+  }
+ }
+ return {facts,facts_pages:pages};
+}
+
+// ---- exact arithmetic helpers (BigInt; percentages scaled by 1e6) ----
+const PS=1000000n;
+const pctScaled=p=>BigInt(Math.round(p*1e6));
+function money(v){
+ if(typeof v==='number'&&Number.isFinite(v)&&v>=0)return BigInt(Math.round(v));
+ if(typeof v==='string'){const s=v.replace(/[,\s]/g,'');if(/^\d{1,15}$/.test(s))return BigInt(s);}
+ return null;
+}
+const num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
+const fmt=n=>n.toString().replace(/\B(?=(\d{3})+(?!\d))/g,',');
+const pctText=s=>{const w=s/PS,f=(s%PS).toString().padStart(6,'0').replace(/0+$/,'');return f?`${w}.${f}`:`${w}`;};
+
+/** Deterministic checks. Inputs: validated facts + study.tender + company facts. Never throws. */
+function computeLegalChecks({facts={},tender={},company=COMPANY_FACTS}={}){
+ const est=money(tender.estimated_cost);
+ const out=[];
+ const add=(id,rule,status,text_ar)=>out.push({id,rule,status,text_ar});
+
+ // 1) bid security 1-3% of the estimated cost (م27/أولاً/أ)
+ {
+  let s=null; // scaled percentage
+  const amt=money(facts.bid_security_amount);
+  if(amt!==null&&est!==null&&est>0n)s=amt*100n*PS/est; // truncated; boundary tested with cross-multiplication below
+  let inRange,lowFail,exactKnown=false;
+  if(amt!==null&&est!==null&&est>0n){
+   exactKnown=true;
+   inRange=amt*100n>=est&&amt*100n<=est*3n;
+   lowFail=amt*100n<est;
+  }else if(num(facts.bid_security_pct)!==null){
+   s=pctScaled(facts.bid_security_pct);exactKnown=true;
+   inRange=s>=PS&&s<=3n*PS;lowFail=s<PS;
+  }
+  if(!exactKnown)add('bid_security','م27/أولاً/أ','unknown','التأمينات الأولية: ماكو نسبة أو مبلغ واضح بالوثيقة أو التخميني ناقص. راجع الإعلان.');
+  else if(inRange)add('bid_security','م27/أولاً/أ','ok',`التأمينات الأولية${s!==null?` (${pctText(s)}%)`:''} ضمن الحد القانوني من 1% إلى 3% من التخميني.`);
+  else add('bid_security','م27/أولاً/أ','fail',`التأمينات الأولية${s!==null?` (${pctText(s)}%)`:''} ${lowFail?'أقل من':'أكثر من'} الحد القانوني (1% إلى 3% من التخميني). هذا مخالف، لازم اعتراض أو استفسار.`);
+ }
+ // 2) performance bond 5% (م27/ثانياً/أ)
+ {
+  const p=num(facts.performance_pct)??num(tender.performance_pct);
+  if(p===null)add('performance_bond','م27/ثانياً/أ','unknown','حسن التنفيذ: النسبة مو مذكورة. القانون 5% وتنقدم بعد التبلغ بالإحالة وقبل توقيع العقد.');
+  else if(pctScaled(p)===5n*PS)add('performance_bond','م27/ثانياً/أ','ok','حسن التنفيذ 5% مثل القانون، وتنقدم بعد التبلغ بالإحالة وقبل توقيع العقد.');
+  else add('performance_bond','م27/ثانياً/أ','warn',`حسن التنفيذ بالوثيقة ${pctText(pctScaled(p))}% والقانون 5%. راجع. وتنقدم بعد التبلغ بالإحالة وقبل توقيع العقد.`);
+ }
+ // 3) delay penalty cap 10-25% (م28)
+ {
+  const p=num(facts.penalty_max_pct);
+  if(p===null)add('penalty','م28','unknown','الغرامة التأخيرية: الحد الأعلى مو مذكور. القانون يسمح من 10% إلى 25% من مبلغ العقد.');
+  else{
+   const s=pctScaled(p);
+   if(s>=10n*PS&&s<=25n*PS)add('penalty','م28','ok',`الغرامة التأخيرية (${pctText(s)}%) ضمن الحد القانوني من 10% إلى 25%.`);
+   else if(s>25n*PS)add('penalty','م28','fail',`الغرامة التأخيرية (${pctText(s)}%) أكثر من الحد القانوني 25%. مخالف.`);
+   else add('penalty','م28','warn',`الغرامة التأخيرية (${pctText(s)}%) أقل من 10%. مو مألوف، راجع الوثيقة.`);
+  }
+ }
+ // 4) objection window 7 working days (م19)
+ {
+  const d=num(facts.objection_days);
+  if(d===null)add('objection','م19','unknown','مدة الاعتراض مو مذكورة بالوثيقة. القانون 7 أيام عمل من التبلغ بكتاب الإحالة.');
+  else if(d===7)add('objection','م19','ok','مدة الاعتراض 7 أيام عمل مثل القانون.');
+  else add('objection','م19','warn',`مدة الاعتراض بالوثيقة ${d} يوم والقانون 7 أيام عمل. راجع.`);
+ }
+ // 5) similar work (م13 / شروط الأهلية): required = similar_pct% of the estimate, single work, not summed
+ {
+  const sp=num(typeof tender.similar_pct==='string'?Number(tender.similar_pct):tender.similar_pct);
+  const works=company?.similar_works??[];
+  const best=works.reduce((m,w)=>m===null||w.value>m.value?w:m,null);
+  if(sp===null||est===null||!best)
+   add('similar_work','شروط الأهلية','unknown','العمل المماثل: نسبة العمل المطلوب أو التخميني مو واضحين. راجع شرط الأهلية بالوثيقة.');
+  else{
+   const ours=BigInt(best.value),sps=pctScaled(sp);
+   const required=est*sps/(100n*PS);
+   if(ours*100n*PS<est*sps)
+    add('similar_work','شروط الأهلية','fail',`المطلوب عمل مماثل بحدود ${fmt(required)} دينار (${pctText(sps)}% من التخميني) وأكبر عمل عندنا ${fmt(ours)}. ما نغطي الشرط.`);
+   else if(!best.completed)
+    add('similar_work','شروط الأهلية','warn',`المطلوب بحدود ${fmt(required)} دينار وعقدنا (${fmt(ours)}) يغطيه بالقيمة، لكن العقد «قيد التنفيذ» مو منجز. إذا الوثيقة تشترط عمل منجز ما ينفع.`);
+   else add('similar_work','شروط الأهلية','ok',`المطلوب بحدود ${fmt(required)} دينار وعندنا عمل منجز بقيمة ${fmt(ours)}.`);
+  }
+ }
+ return out;
+}
+
+/**
+ * Strict V2 validation on top of a validated v1 study. Bad V2 parts never discard a valid v1 study:
+ * a bad recommendation becomes the «unclear» one, bad facts become all-null.
+ */
+function addStudyV2(v1,raw,{pageCount=null,company=COMPANY_FACTS}={}){
+ // v1 = the already validated v1 study (document-lane.validateStudy; kept out of this file to avoid an import cycle)
+ const pc=Number.isSafeInteger(pageCount)&&pageCount>0?pageCount:null;
+ let recommendation;
+ try{recommendation=validateRecommendation(raw.recommendation,pc);}
+ catch{recommendation={verdict:UNCLEAR_RECOMMENDATION.verdict,headline:UNCLEAR_RECOMMENDATION.headline,reasons:[]};}
+ let facts,facts_pages;
+ try{({facts,facts_pages}=validateFacts(raw.facts,raw.facts_pages,pc));}
+ catch{facts=Object.fromEntries(FACT_KEYS.map(k=>[k,null]));facts_pages={};}
+ const legal_checks=computeLegalChecks({facts,tender:v1.tender,company});
+ return {...v1,schema_version:2,recommendation,facts,facts_pages,legal_checks};
+}
+
+return {COMPANY_FACTS,STUDY_V2_RULES,UNCLEAR_RECOMMENDATION,computeLegalChecks,addStudyV2};
+})();
+const __aqsa_module_74 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {claudeRequestOptions:claudeRequestOptions,isOpusModel:isOpusModel,OPUS_EFFORTS:OPUS_EFFORTS} = __aqsa_module_29;
 const {ANTHROPIC_PRICES:ANTHROPIC_PRICES,validatePriceTable:validatePriceTable,costMicros:costMicros,estimateMicros:estimateMicros,normalizeUsage:normalizeUsage} = __aqsa_module_30;
 const {validateRecipe:validateRecipe} = __aqsa_module_71;
 const {promptVersion:promptVersion,resultCacheKey:resultCacheKey} = __aqsa_module_72;
+const {STUDY_V2_RULES:STUDY_V2_RULES,addStudyV2:addStudyV2} = __aqsa_module_73;
 /**
  * مسار الوثائق (المرحلة 2): دراسة مناقصة من PDF مباشرة بدل الأوامر القصيرة.
  * OFF by default (SUHAIL_DOCUMENT_LANE_ENABLED=1 + ANTHROPIC_API_KEY Secret + approved config).
@@ -8263,6 +8441,7 @@ const {promptVersion:promptVersion,resultCacheKey:resultCacheKey} = __aqsa_modul
  * The paid call goes through the existing D1 budget ledger; on BUDGET_EXCEEDED the caller keeps
  * the rules-only result and is told so (never a silent failure).
  */
+
 
 
 
@@ -8376,6 +8555,11 @@ function validateStudy(raw,{source}={}){
    'تحقق من المستند الأصلي والأهلية والسيولة والعمل المماثل قبل قرار المدير.']};
 }
 
+/** V2 = validateStudy (throws exactly like v1) + strict V2 parts; see study-v2.mjs. */
+function validateStudyV2(raw,{source,pageCount=null,company}={}){
+ return addStudyV2(validateStudy(raw,{source}),raw,{pageCount,...(company?{company}:{})});
+}
+
 function parseJson(response){
  if(['refusal','max_tokens','model_context_window_exceeded'].includes(response?.stop_reason))throw Error('CLAUDE_RESPONSE_INCOMPLETE');
  const raw=response?.content?.find(p=>p.type==='text')?.text;
@@ -8392,10 +8576,10 @@ function parseJson(response){
  * block, so a second tender from the same entity reads it from cache. Per-document content comes after.
  */
 function buildStudyRequest({model,task,pdfBase64,name,condensedText=null,firstPageText=null,staticContext='',recipe=null,missingFields=[],
-  maxOutputTokens,effort}){
+  maxOutputTokens,effort,studyV2=false}){
  const t=TASKS[task];
  if(!t)throw Error('DOCUMENT_TASK_INVALID');
- const rules=task==='new_study'?STUDY_RULES:task==='fill_fields'?FILL_RULES:CLASSIFY_RULES;
+ const rules=task==='new_study'?(studyV2===true?STUDY_RULES+STUDY_V2_RULES:STUDY_RULES):task==='fill_fields'?FILL_RULES:CLASSIFY_RULES;
  const context=[staticContext&&`Company context (verified, from the operator):\n${staticContext}`,
   recipe&&`Entity recipe (approved):\n${JSON.stringify(recipe)}`].filter(Boolean).join('\n\n')||'No extra context.';
  const ask=task==='fill_fields'
@@ -8494,13 +8678,15 @@ function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=()=>Mat
   if(typeof store?.[k]!=='function')throw Error('DURABLE_AI_BUDGET_STORE_REQUIRED');
  if(resultCache&&!['get','put'].every(k=>typeof resultCache[k]==='function'))throw Error('RESULT_CACHE_INVALID');
  const versions=new Map();
+ const studyV2=env.SUHAIL_STUDY_V2==='1'; // off = prompt bytes, cache keys and output exactly as before
+ const rulesFor=task=>task==='new_study'&&studyV2?STUDY_RULES+STUDY_V2_RULES:RULES[task];
  // Opus: thinking shares max_tokens, so never send less than 16000; effort defaults to 'high' for study, 'medium' otherwise.
  const outTokensFor=model=>isOpusModel(model)?Math.max(cfg.maxOutputTokens,DOCUMENT_LANE_LIMITS.opusMinOutputTokens):cfg.maxOutputTokens;
  const effortFor=(model,key)=>isOpusModel(model)?(cfg.effort??(key==='study'?'high':'medium')):undefined;
  const timeoutFor=model=>timeoutMs??cfg.timeoutMs??(isOpusModel(model)?DOCUMENT_LANE_LIMITS.opusTimeoutMs:120000);
  const versionFor=async(task,model)=>{
   const k=task+'|'+model;
-  if(!versions.has(k))versions.set(k,await promptVersion({rules:RULES[task],staticContext,
+  if(!versions.has(k))versions.set(k,await promptVersion({rules:rulesFor(task),staticContext,
    requestShape:REQUEST_SHAPE_VERSION+JSON.stringify(claudeRequestOptions(model,{effort:effortFor(model,TASKS[task].key)}))}));
   return versions.get(k);
  };
@@ -8561,7 +8747,7 @@ function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=()=>Mat
     }
    }
   }
-  const staticTokens=Math.ceil((staticContext.length+(rec?JSON.stringify(rec).length:0)+STUDY_RULES.length)/2.5)+STATIC_MARGIN_TOKENS;
+  const staticTokens=Math.ceil((staticContext.length+(rec?JSON.stringify(rec).length:0)+(studyV2?STUDY_RULES.length+STUDY_V2_RULES.length:STUDY_RULES.length))/2.5)+STATIC_MARGIN_TOKENS;
   // Conservative estimate for Arabic text. The D1 ledger records actual provider usage.
   const promptTokens=localClassify?Math.ceil(firstPageText.length/2)+staticTokens:condensedText===null
    ?Math.min(cfg.maxInputTokens,pages?pages*TOKENS_PER_PAGE+staticTokens:cfg.maxInputTokens)
@@ -8618,7 +8804,7 @@ function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=()=>Mat
   // The route already holds the base64 it decoded `pdf` from; re-encoding 20 MB would only double the memory.
   const body=buildStudyRequest({model,task,pdfBase64:localClassify||condensedText!==null?null:(typeof pdfBase64==='string'?pdfBase64:toBase64(pdf)),
    condensedText,firstPageText:localClassify?firstPageText:null,name:source.name,staticContext,recipe:rec,
-   missingFields,maxOutputTokens:maxOut,effort:effortFor(model,t.key)});
+   missingFields,maxOutputTokens:maxOut,effort:effortFor(model,t.key),studyV2:studyV2&&task==='new_study'});
   let data;
   try{
    // No server-side `fallbacks` param: failover cost accounting would need usage.iterations. Fallback stays in our own code.
@@ -8660,7 +8846,7 @@ function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=()=>Mat
   function validateOutput(parsed){
   try{
    if(task==='new_study'){
-    const study=validateStudy(parsed.study,{source});
+    const study=studyV2?validateStudyV2(parsed.study,{source,pageCount:pages}):validateStudy(parsed.study,{source});
     let proposal=null,proposalNote=null;
     if(parsed.recipe_proposal){
      try{proposal=validateRecipe(parsed.recipe_proposal);}catch{proposalNote='recipe_proposal_rejected';}
@@ -8705,9 +8891,9 @@ async function recordRulesRun(store,{requestId,tenderId,recipeId,entity,now=()=>
  return true;
 }
 
-return {DOCUMENT_LANE_LIMITS,parseTenderCaps,STUDY_RULES,REQUEST_SHAPE_VERSION,validateStudy,buildStudyRequest,countPages,validateCondensedInput,parseLaneConfig,routeTask,createDocumentLane,recordRulesRun};
+return {DOCUMENT_LANE_LIMITS,parseTenderCaps,STUDY_RULES,REQUEST_SHAPE_VERSION,validateStudy,validateStudyV2,buildStudyRequest,countPages,validateCondensedInput,parseLaneConfig,routeTask,createDocumentLane,recordRulesRun};
 })();
-const __aqsa_module_74 = (()=>{
+const __aqsa_module_75 = (()=>{
 const {createSuhailBrain:createSuhailBrain} = __aqsa_module_60;
 const {createToolRegistry:createToolRegistry} = __aqsa_module_61;
 const {toAqsaLiveTurn:toAqsaLiveTurn} = __aqsa_module_63;
@@ -8717,7 +8903,7 @@ const {runBusinessTool:runBusinessTool} = __aqsa_module_47;
 const {createMemoryApi:createMemoryApi} = __aqsa_module_67;
 const {createKnowledgeApi:createKnowledgeApi} = __aqsa_module_68;
 const {createR20Api:createR20Api} = __aqsa_module_70;
-const {DOCUMENT_LANE_LIMITS:DOCUMENT_LANE_LIMITS,recordRulesRun:recordRulesRun} = __aqsa_module_73;
+const {DOCUMENT_LANE_LIMITS:DOCUMENT_LANE_LIMITS,recordRulesRun:recordRulesRun} = __aqsa_module_74;
 const {canSession:canSession} = __aqsa_module_1;
 /**
  * SUHAIL V2 isolated integration boundary (OFF by default).
@@ -8982,7 +9168,7 @@ function createSuhailV2Routes({verifySession,store,businessPorts,
 
 return {createSuhailV2Routes};
 })();
-const __aqsa_module_75 = (()=>{
+const __aqsa_module_76 = (()=>{
 const {json:json} = __aqsa_module_4;
 const {canSession:canSession} = __aqsa_module_1;
 // أرشيف الدرايف داخل سُهيل: يقرا من باب الدرايف (Apps Script بحساب الشركة)، فالمستخدم ما يحتاج OAuth.
@@ -9108,7 +9294,7 @@ function createArchiveApi({verifySession,drive,queuePrint,readJob,root=ARCHIVE_R
 
 return {ARCHIVE_ROOT,MAX_VIEW,archivePath,createArchiveApi};
 })();
-const __aqsa_module_76 = (()=>{
+const __aqsa_module_77 = (()=>{
 
 // أدوات صغيرة للبوت (نفس دوال Apps Script: escapeHtml_ btn_ rows_ now_ normalize_ ...).
 function esc(s) {
@@ -9153,8 +9339,8 @@ function uniq(list) { return list.map(String).filter((t, i, a) => t && a.indexOf
 
 return {esc,btn,rows,nowText,todayText,dayCode,arabicDigits,normalize,daysLeft,bytesToB64,b64ToBytes,uniq};
 })();
-const __aqsa_module_77 = (()=>{
-const {b64ToBytes:b64ToBytes,bytesToB64:bytesToB64} = __aqsa_module_76;
+const __aqsa_module_78 = (()=>{
+const {b64ToBytes:b64ToBytes,bytesToB64:bytesToB64} = __aqsa_module_77;
 // باب الدرايف: Apps Script الصغير (bot/apps-script-drive/) يسوي شغل الدرايف بس. كل الإرسال لتلغرام من الوسيط.
 
 const FOLDERS_TTL = 6 * 3600; // نفس كاش archive_folders2 بـ Apps Script
@@ -9217,7 +9403,7 @@ function driveGate(env) {
 
 return {driveGate};
 })();
-const __aqsa_module_78 = (()=>{
+const __aqsa_module_79 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {claudeRequestOptions:claudeRequestOptions} = __aqsa_module_29;
 const {ANTHROPIC_PRICES:ANTHROPIC_PRICES,validatePriceTable:validatePriceTable,costMicros:costMicros,estimateMicros:estimateMicros} = __aqsa_module_30;
@@ -9374,11 +9560,11 @@ function createBatchLane({env={},store,fetchImpl=globalThis.fetch,now=()=>Math.f
 
 return {BATCH_LIMITS,SYSTEM,customId,parseBatchConfig,buildBatchRequests,createBatchLane};
 })();
-const __aqsa_module_79 = (()=>{
+const __aqsa_module_80 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {sha256:sha256,stable:stable} = __aqsa_module_2;
 const {resultCacheKey:resultCacheKey,promptVersion:promptVersion} = __aqsa_module_72;
-const {SYSTEM:SYSTEM,BATCH_LIMITS:BATCH_LIMITS} = __aqsa_module_78;
+const {SYSTEM:SYSTEM,BATCH_LIMITS:BATCH_LIMITS} = __aqsa_module_79;
 /**
  * طابور «ادرسها الليلة»: مناقصات المنصة تنحط بطابور D1، وcron الوسيط يرسلها مرة بالليلة لمسار Batch (نص السعر)
  * ويجمع النتائج. الكل ورا SUHAIL_BATCH_ENABLED=1 (يتحكم بيه الوسيط؛ هذا الملف ما يقرا العلم بنفسه).
@@ -9603,7 +9789,7 @@ function createBatchQueue({db,companyId,maxRequests=BATCH_LIMITS.maxRequests,sch
 
 return {BATCH_TASK,DEFAULT_WINDOW_HOUR_UTC,MIN_POLL_MINUTES,batchSchedule,nightKeyOf,publicMeta,createBatchQueue};
 })();
-const __aqsa_module_80 = (()=>{
+const __aqsa_module_81 = (()=>{
 
 // OBS: trace_id on error replies, a sanitised structured log, and an hourly error counter in D1.
 // Everything is behind env.SUHAIL_OBS_ENABLED==='1'. Off => responses are returned untouched (same object).
@@ -9701,8 +9887,8 @@ async function observe(handler,request,env,ctx,{notify,now=Date.now}={}){
 
 return {OBS_ALERT_THRESHOLD,obsEnabled,traceIdFor,safeRoute,safeCode,hourBucket,logLine,isCountedError,recordError,obsSummary,observe};
 })();
-const __aqsa_module_81 = (()=>{
-const {obsEnabled:obsEnabled,obsSummary:obsSummary} = __aqsa_module_80;
+const __aqsa_module_82 = (()=>{
+const {obsEnabled:obsEnabled,obsSummary:obsSummary} = __aqsa_module_81;
 
 // Owner-only diagnostics: never return secret values.
 const SECRET_KEYS=['TG_TOKEN','OWNER_ID','OFFICE_PIN','MANAGER_PIN','API_KEY','GAS_URL','PC_KEY','AQSA_SESSION_SECRET','AQSA_DEVICE_ID','AQSA_DEVICE_SECRET','AQSA_FACTORY_DEVICE_ID','AQSA_FACTORY_DEVICE_SECRET','ANTHROPIC_API_KEY','OPENAI_API_KEY','CODEX_KEY'];
@@ -9753,7 +9939,7 @@ async function healthAlerts({env={},db,kv,now=Date.now,notify}={}){
 
 return {healthSnapshot,recordCronTick,healthAlerts};
 })();
-const __aqsa_module_82 = (()=>{
+const __aqsa_module_83 = (()=>{
 
 /**
  * Owner-operated tender register (Card F).
@@ -9920,7 +10106,7 @@ function createTenderRegister(db,{now=()=>Math.floor(Date.now()/1000)}={}){
 
 return {createTenderRegister};
 })();
-const __aqsa_module_83 = (()=>{
+const __aqsa_module_84 = (()=>{
 
 /**
  * STORE-R2: durable, content-addressed store for uploaded tender files (behind a flag).
@@ -10209,7 +10395,7 @@ function createR2FilesStore({ bucket, db = null, hasherFactory = defaultHasher, 
 
 return {FILES_LIMITS,filesR2Enabled,createSha256,defaultHasher,FilesError,createR2FilesStore};
 })();
-const __aqsa_module_84 = (()=>{
+const __aqsa_module_85 = (()=>{
 const {sha256:sha256,stable:stable} = __aqsa_module_2;
 const {ApiError:ApiError} = __aqsa_module_0;
 /**
@@ -10409,11 +10595,11 @@ function createD1EvidenceStore(db,{now=()=>Math.floor(Date.now()/1000)}={}){
 
 return {EVIDENCE_SCHEMA,EVIDENCE_KEYS,normalizeAr,keysForQuestion,validateFactoryEvidence,factId,factView,createD1EvidenceStore};
 })();
-const __aqsa_module_85 = (()=>{
+const __aqsa_module_86 = (()=>{
 const {json:json} = __aqsa_module_4;
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 const {requireCapability:requireCapability} = __aqsa_module_1;
-const {validateFactoryEvidence:validateFactoryEvidence,keysForQuestion:keysForQuestion,factView:factView,EVIDENCE_KEYS:EVIDENCE_KEYS} = __aqsa_module_84;
+const {validateFactoryEvidence:validateFactoryEvidence,keysForQuestion:keysForQuestion,factView:factView,EVIDENCE_KEYS:EVIDENCE_KEYS} = __aqsa_module_85;
 /**
  * ذاكرة الأدلة بالصفحة (بطاقة EVIDENCE-MEMORY) — OFF unless SUHAIL_EVIDENCE_ENABLED=1 and migration 011 is applied.
  *
@@ -10518,14 +10704,14 @@ function createEvidenceApi({verifySession,store,readFactoryResult,policyEnv={}})
 
 return {createEvidenceApi};
 })();
-const __aqsa_module_86 = (()=>{
+const __aqsa_module_87 = (()=>{
 const {json:json} = __aqsa_module_4;
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 const {can:can,requireCapability:requireCapability} = __aqsa_module_1;
 const {verifyPackageAuthorization:verifyPackageAuthorization,PACKAGE_PURPOSE:PACKAGE_PURPOSE} = __aqsa_module_53;
 const {readGateState:readGateState} = __aqsa_module_54;
 const {summarizeCosts:summarizeCosts} = __aqsa_module_32;
-const {createD1EvidenceStore:createD1EvidenceStore} = __aqsa_module_84;
+const {createD1EvidenceStore:createD1EvidenceStore} = __aqsa_module_85;
 const {createPricingStore:createPricingStore} = __aqsa_module_5;
 /**
  * «مشروع مناقصة» — المرحلة 1 (قراءة فقط) من docs/TENDER_WORKSPACE_DESIGN_AR.md.
@@ -10757,7 +10943,7 @@ function createTenderWorkspaceApi({verifySession,db,kv,gate,policyEnv={},flags={
 
 return {WARN_PCT,clean,deviation,daysLeft,nextStep,createTenderWorkspaceApi};
 })();
-const __aqsa_module_87 = (()=>{
+const __aqsa_module_88 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 /**
  * Minimal secure Memory V2. Explicitly saved user preference ONLY.
@@ -10803,7 +10989,7 @@ function createMemoryStore(db,{now=()=>Math.floor(Date.now()/1000)}={}){
 
 return {ALLOWED_GOVERNORATES,createMemoryStore};
 })();
-const __aqsa_module_88 = (()=>{
+const __aqsa_module_89 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 const {can:can} = __aqsa_module_1;
 /**
@@ -10883,7 +11069,7 @@ function createCompanyKnowledge(db,{now=()=>Math.floor(Date.now()/1000),policyEn
 
 return {createCompanyKnowledge};
 })();
-const __aqsa_module_89 = (()=>{
+const __aqsa_module_90 = (()=>{
 const {invariant:invariant,publicNotification:publicNotification} = __aqsa_module_64;
 /** D1 adapter; migration is REVIEW_ONLY and must be reconciled before adoption. */
 
@@ -11002,7 +11188,7 @@ class D1NotificationStore {
 
 return {D1NotificationStore};
 })();
-const __aqsa_module_90 = (()=>{
+const __aqsa_module_91 = (()=>{
 const {EVENT_KIND:EVENT_KIND,invariant:invariant,validId:validId} = __aqsa_module_64;
 
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
@@ -11075,9 +11261,9 @@ function validateVerifiedRecord(type,subjectId,record,nowMs,preferences={}){
 
 return {baghdadDate,daysUntilBaghdad,deadlineBucket,isHighPriority,validateVerifiedRecord};
 })();
-const __aqsa_module_91 = (()=>{
+const __aqsa_module_92 = (()=>{
 const {EVENT_KIND:EVENT_KIND,CLASSIFICATIONS:CLASSIFICATIONS,invariant:invariant,requireIdentity:requireIdentity,textFor:textFor,severityFor:severityFor,validId:validId,discreetText:discreetText} = __aqsa_module_64;
-const {validateVerifiedRecord:validateVerifiedRecord} = __aqsa_module_90;
+const {validateVerifiedRecord:validateVerifiedRecord} = __aqsa_module_91;
 
 
 const sha256=async s=>{
@@ -11166,7 +11352,7 @@ const getUnreadCount=(engine,identity)=>engine.getUnreadCount(identity);
 
 return {createSuhailNotificationEngine,publishSuhailEvent,listUserNotifications,markNotificationRead,getUnreadCount};
 })();
-const __aqsa_module_92 = (()=>{
+const __aqsa_module_93 = (()=>{
 const {invariant:invariant,validId:validId} = __aqsa_module_64;
 /**
  * Read-only adapter for existing AQSA executor job rows (Agent 5 hook).
@@ -11206,7 +11392,7 @@ async function notifyJobTransition({engine,job}){
 
 return {createExecutorJobResolver,notifyJobTransition};
 })();
-const __aqsa_module_93 = (()=>{
+const __aqsa_module_94 = (()=>{
 const {limited:limited} = __aqsa_module_62;
 // Pure view-model for assistant results. Text only (rendered with textContent). Never authorizes anything.
 
@@ -11299,7 +11485,7 @@ function jobResultModel(job){
 
 return {label,insightModel,jobResultModel};
 })();
-const __aqsa_module_94 = (()=>{
+const __aqsa_module_95 = (()=>{
 const {sha256:sha256} = __aqsa_module_2;
 // Suhail R19 pilot: isolated, fail-closed job storage. No legacy queue or printer access.
 
@@ -11365,7 +11551,7 @@ class R19D1Store {
 
 return {R19D1Store};
 })();
-const __aqsa_module_95 = (()=>{
+const __aqsa_module_96 = (()=>{
 
 // Browser console is pilot-only and requires the existing AQSA LIVE owner session.
 const consoleHtml = `<!doctype html>
@@ -11438,11 +11624,11 @@ $('approve').addEventListener('click',async()=>{
 
 return {consoleHtml,consoleJs};
 })();
-const __aqsa_module_96 = (()=>{
+const __aqsa_module_97 = (()=>{
 const {sha256:sha256,deviceMessage:deviceMessage,hmacVerify:hmacVerify} = __aqsa_module_2;
 const {ApiError:ApiError,safeError:safeError} = __aqsa_module_0;
 const {canSession:canSession} = __aqsa_module_1;
-const {consoleHtml:consoleHtml,consoleJs:consoleJs} = __aqsa_module_95;
+const {consoleHtml:consoleHtml,consoleJs:consoleJs} = __aqsa_module_96;
 // R19 opt-in: HMAC authenticated two-device Word handoff, zero server-side printing.
 
 
@@ -11624,7 +11810,7 @@ function createR19Routes({store,auth,bucket,devices,reviewWorkflow=null,policyEn
 
 return {createR19Routes};
 })();
-const __aqsa_module_97 = (()=>{
+const __aqsa_module_98 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
 /** Bounded upload-envelope checks only. Every accepted file MUST still pass the
  * local Python validation gate before parsing, editing, rendering or extraction.
@@ -11732,7 +11918,7 @@ function validateReviewFile(bytes,name){
 
 return {validateReviewFile};
 })();
-const __aqsa_module_98 = (()=>{
+const __aqsa_module_99 = (()=>{
 
 const reviewHtml=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>سُهيل | مراجعة المناقصة</title><style>
 :root{font-family:system-ui,Tahoma,sans-serif;color:#19484b;background:#f1f8f3}*{box-sizing:border-box}body{margin:0}main{max-width:1050px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;align-items:center;gap:16px}h1{font-size:clamp(24px,4vw,36px)}section{background:#fffef9;border:1px solid #d0e5d7;border-radius:20px;padding:24px;margin:18px 0;box-shadow:0 15px 40px #387b6812}label{display:grid;gap:8px;margin:14px 0}input,button,select{font:inherit;max-width:100%;padding:11px;border:1px solid #b4d4c2;border-radius:10px}button{background:#246b5e;color:#fff;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}a{color:#286e65}p,small{line-height:1.85;color:#587c76}.actions{display:flex;flex-wrap:wrap;gap:10px}#status{padding:15px;background:#e2f3e8;border-radius:12px;overflow-wrap:anywhere}#status.bad{background:#ffebe5;color:#853d32}li{margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;background:#f0f7f3;border-radius:12px;font:inherit}.versions{display:grid;gap:12px}.version{padding:16px;border:1px solid #d2e6d8;border-radius:14px}.version a{display:inline-block;margin:8px}:focus-visible{outline:3px solid #b68a3c;outline-offset:3px}[hidden]{display:none!important}@media(max-width:600px){main{padding:14px}section{padding:18px}}
@@ -11762,11 +11948,11 @@ try{const session=await fetch('/api/aqsa/v1/session',{credentials:'same-origin',
 
 return {reviewHtml,reviewJs};
 })();
-const __aqsa_module_99 = (()=>{
+const __aqsa_module_100 = (()=>{
 const {sha256:sha256} = __aqsa_module_2;
 const {ApiError:ApiError} = __aqsa_module_0;
-const {validateReviewFile:validateReviewFile} = __aqsa_module_97;
-const {reviewHtml:reviewHtml,reviewJs:reviewJs} = __aqsa_module_98;
+const {validateReviewFile:validateReviewFile} = __aqsa_module_98;
+const {reviewHtml:reviewHtml,reviewJs:reviewJs} = __aqsa_module_99;
 // Opt-in remote review workflow. No AI, official approval, or physical printing.
 
 
@@ -11935,7 +12121,7 @@ class ReviewWorkflow{
 
 return {ReviewStore,ReviewWorkflow};
 })();
-const __aqsa_module_100 = (()=>{
+const __aqsa_module_101 = (()=>{
 const {createPricingApi:createPricingApi} = __aqsa_module_23;
 const {createIraqiCatalogueSearch:createIraqiCatalogueSearch} = __aqsa_module_26;
 const {createWebPriceFinder:createWebPriceFinder} = __aqsa_module_31;
@@ -11951,32 +12137,32 @@ const {json:json} = __aqsa_module_4;
 const {verifyPackageAuthorization:verifyPackageAuthorization,cachedTender:cachedTender} = __aqsa_module_53;
 const {SuhailDecisionGate:SuhailDecisionGate} = __aqsa_module_54;
 const {gateStub:gateStub,readGateState:readGateState} = __aqsa_module_54;
-const {createSuhailV2Routes:createSuhailV2Routes} = __aqsa_module_74;
-const {createArchiveApi:createArchiveApi} = __aqsa_module_75;
-const {driveGate:driveGate} = __aqsa_module_77;
+const {createSuhailV2Routes:createSuhailV2Routes} = __aqsa_module_75;
+const {createArchiveApi:createArchiveApi} = __aqsa_module_76;
+const {driveGate:driveGate} = __aqsa_module_78;
 const {createApprovedSuhailAI:createApprovedSuhailAI} = __aqsa_module_59;
-const {createDocumentLane:createDocumentLane} = __aqsa_module_73;
+const {createDocumentLane:createDocumentLane} = __aqsa_module_74;
 const {createD1ResultCache:createD1ResultCache} = __aqsa_module_72;
-const {createBatchLane:createBatchLane,parseBatchConfig:parseBatchConfig} = __aqsa_module_78;
-const {createBatchQueue:createBatchQueue,batchSchedule:batchSchedule} = __aqsa_module_79;
-const {healthSnapshot:healthSnapshot} = __aqsa_module_81;
-const {observe:observe} = __aqsa_module_80;
-const {createTenderRegister:createTenderRegister} = __aqsa_module_82;
+const {createBatchLane:createBatchLane,parseBatchConfig:parseBatchConfig} = __aqsa_module_79;
+const {createBatchQueue:createBatchQueue,batchSchedule:batchSchedule} = __aqsa_module_80;
+const {healthSnapshot:healthSnapshot} = __aqsa_module_82;
+const {observe:observe} = __aqsa_module_81;
+const {createTenderRegister:createTenderRegister} = __aqsa_module_83;
 const {trustedDeviceConfig:trustedDeviceConfig} = __aqsa_module_3;
-const {filesR2Enabled:filesR2Enabled,createR2FilesStore:createR2FilesStore} = __aqsa_module_83;
-const {createEvidenceApi:createEvidenceApi} = __aqsa_module_85;
-const {createTenderWorkspaceApi:createTenderWorkspaceApi} = __aqsa_module_86;
-const {createD1EvidenceStore:createD1EvidenceStore} = __aqsa_module_84;
-const {createMemoryStore:createMemoryStore} = __aqsa_module_87;
-const {createCompanyKnowledge:createCompanyKnowledge} = __aqsa_module_88;
+const {filesR2Enabled:filesR2Enabled,createR2FilesStore:createR2FilesStore} = __aqsa_module_84;
+const {createEvidenceApi:createEvidenceApi} = __aqsa_module_86;
+const {createTenderWorkspaceApi:createTenderWorkspaceApi} = __aqsa_module_87;
+const {createD1EvidenceStore:createD1EvidenceStore} = __aqsa_module_85;
+const {createMemoryStore:createMemoryStore} = __aqsa_module_88;
+const {createCompanyKnowledge:createCompanyKnowledge} = __aqsa_module_89;
 const {createApprovedProcedures:createApprovedProcedures} = __aqsa_module_69;
-const {D1NotificationStore:D1NotificationStore} = __aqsa_module_89;
-const {createSuhailNotificationEngine:createSuhailNotificationEngine} = __aqsa_module_91;
-const {createExecutorJobResolver:createExecutorJobResolver,notifyJobTransition:notifyJobTransition} = __aqsa_module_92;
-const {jobResultModel:jobResultModel} = __aqsa_module_93;
-const {R19D1Store:R19D1Store} = __aqsa_module_94;
-const {createR19Routes:createR19Routes} = __aqsa_module_96;
-const {ReviewStore:ReviewStore,ReviewWorkflow:ReviewWorkflow} = __aqsa_module_99;
+const {D1NotificationStore:D1NotificationStore} = __aqsa_module_90;
+const {createSuhailNotificationEngine:createSuhailNotificationEngine} = __aqsa_module_92;
+const {createExecutorJobResolver:createExecutorJobResolver,notifyJobTransition:notifyJobTransition} = __aqsa_module_93;
+const {jobResultModel:jobResultModel} = __aqsa_module_94;
+const {R19D1Store:R19D1Store} = __aqsa_module_95;
+const {createR19Routes:createR19Routes} = __aqsa_module_97;
+const {ReviewStore:ReviewStore,ReviewWorkflow:ReviewWorkflow} = __aqsa_module_100;
 
 
 
@@ -14853,7 +15039,7 @@ function createR2FilesStore({ bucket, db = null, hasherFactory = defaultHasher, 
 
 return {FILES_LIMITS,filesR2Enabled,createSha256,defaultHasher,FilesError,createR2FilesStore};
 })();
-const {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} = __aqsa_module_100;
+const {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} = __aqsa_module_101;
 const {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests} = __aqsa_bot_module_12;
 const {recordCronTick,healthAlerts} = __aqsa_health_1;
 const {rateTender,ratingConfig} = __aqsa_rating_0;
@@ -16550,4 +16736,4 @@ async function nexusMcp(request, env, url, {r0Only=false}={}) {
   return rpcErr(id, -32601, 'Tool not implemented');
 }
 
-export const SuhailDecisionGate = __aqsa_module_100.SuhailDecisionGate;
+export const SuhailDecisionGate = __aqsa_module_101.SuhailDecisionGate;
