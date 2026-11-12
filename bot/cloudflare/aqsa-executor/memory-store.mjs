@@ -234,10 +234,10 @@ export class MemoryStore {
    const row=this.usage.get(requestId);if(!row||row.started)throw new ApiError('AI_REQUEST_REPLAY',409);
    row.started=true;row.calls=1;return copy(row);
  }
- async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null}){
+ async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null,provisional=false}){
    const r=this.usage.get(requestId);if(!r||!r.started)throw new ApiError('NOT_FOUND',404);
    r.inputTokens=inputTokens;r.outputTokens=outputTokens;r.chargedMicros=chargedMicros;r.audioSeconds=audioSeconds;r.providerError=providerError?String(providerError).slice(0,60):null;
-   if(this.reconcileBudget&&!providerError&&!r.reconciled){const b=this.budgets.get(r.month);if(b)b.reservedMicros=Math.max(0,b.reservedMicros-r.estimateMicros+chargedMicros);r.reconciled=true;}
+   if(this.reconcileBudget&&provisional!==true&&!providerError&&!r.reconciled){const b=this.budgets.get(r.month);if(b)b.reservedMicros=Math.max(0,b.reservedMicros-r.estimateMicros+chargedMicros);r.reconciled=true;}
    return copy(r);
  }
 }

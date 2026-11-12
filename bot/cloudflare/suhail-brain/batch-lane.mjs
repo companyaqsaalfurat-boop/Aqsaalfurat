@@ -108,8 +108,9 @@ export function createBatchLane({env={},store,fetchImpl=globalThis.fetch,now=()=
    await store.reportAI(requestId,{providerError:'BAD_BATCH_RESPONSE'});
    throw uncertain('BAD_BATCH_RESPONSE');
   }
-  // Charged at the estimate until collect() reports the real usage.
-  await store.reportAI(requestId,{chargedMicros:estimate});
+  // Charged at the estimate until collect() reports the real usage. Provisional: the one-time budget
+  // reconciliation is kept for collect(), which settles the reservation on the real cost (audit #2).
+  await store.reportAI(requestId,{chargedMicros:estimate,provisional:true});
   return {ok:true,batchId:batch.id,requestId,count:requests.length,estimateMicros:estimate};
  }
 

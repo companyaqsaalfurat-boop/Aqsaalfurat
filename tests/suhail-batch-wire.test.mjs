@@ -290,3 +290,37 @@ test('audit #6: a confirmed provider refusal (4xx) still moves the rows to the n
  refuse=false;h.clock.t=at(20,10,13);
  assert.equal((await h.queue.tick(h.lane)).submit.sent,1);
 });
+
+// audit #2: submit charges the estimate provisionally; the single reconciliation happens at collect on the real cost.
+import {D1Store} from '../bot/cloudflare/aqsa-executor/d1-store.mjs';
+for(const [name,mk] of [
+ ['D1',o=>{const {db,adapter}=sqliteD1();db.exec(mig('aqsa_executor_009_budget_reconcile_REVIEW_ONLY.sql'));return new D1Store(adapter,o);}],
+ ['memory',o=>new MemoryStore(o)]]){
+ for(const reconcile of [true,false]){
+  test(`audit #2 (${name}, SUHAIL_BUDGET_RECONCILE=${reconcile?1:0}): the batch reservation is settled on the real cost at collect`,async()=>{
+   const store=mk({reconcileBudget:reconcile});
+   await store.provisionBudget(MONTH,5_000_000);
+   let ended=false;
+   const results=[line('itp-1',verdict()),line('itp-2',verdict())].join('\n');
+   const fetchImpl=async(url,o={})=>{
+    if(o.method==='POST')return okSubmit();
+    if(url.endsWith('/results'))return new Response(results,{status:200});
+    return new Response(JSON.stringify({id:'msgbatch_01ABC',processing_status:ended?'ended':'in_progress',
+     results_url:'https://api.anthropic.com/v1/messages/batches/msgbatch_01ABC/results'}),{status:200});
+   };
+   const lane=createBatchLane({env,store,fetchImpl,now:()=>at(20)});
+   const sub=await lane.submit({nightKey:'n20261112',tenders:[publicMeta(T(1)),publicMeta(T(2))]});
+   assert.equal(sub.ok,true);
+   const afterSubmit=(await store.monthTotal(MONTH)).reservedMicros;
+   assert.equal(afterSubmit,sub.estimateMicros,'the worst-case estimate is held until collect');
+   ended=true;
+   const got=await lane.collect({batchId:sub.batchId,nightKey:'n20261112',keys:['itp-1','itp-2']});
+   assert.ok(got.costMicros>0&&got.costMicros<sub.estimateMicros);
+   const reserved=(await store.monthTotal(MONTH)).reservedMicros;
+   assert.equal(reserved,reconcile?got.costMicros:sub.estimateMicros);
+   // A second collect (replay) never reconciles twice.
+   await lane.collect({batchId:sub.batchId,nightKey:'n20261112',keys:['itp-1','itp-2']});
+   assert.equal((await store.monthTotal(MONTH)).reservedMicros,reserved);
+  });
+ }
+}

@@ -335,12 +335,14 @@ export class D1Store {
    const r=await first(this.db,'UPDATE aqex_usage SET started=1,calls=1 WHERE request_id=? AND started=0 RETURNING *',requestId);
    if(!r)throw new ApiError('AI_REQUEST_REPLAY',409);return r;
  }
- async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null}){
+ /** provisional:true records an interim charge (e.g. a batch at its estimate) without spending the one-time
+  *  reconciliation (reconciled_at): the later final report reconciles against the real cost (audit #2). */
+ async reportAI(requestId,{inputTokens=0,outputTokens=0,chargedMicros=0,audioSeconds=0,providerError=null,provisional=false}){
    const r=await first(this.db,`UPDATE aqex_usage SET input_tokens=?,output_tokens=?,charged_micros=?,audio_seconds=?,provider_error=?
      WHERE request_id=? AND started=1 RETURNING *`,inputTokens,outputTokens,chargedMicros,audioSeconds,providerError,requestId);
    if(!r)throw new ApiError('NOT_FOUND',404);
    // A failed call keeps its full reservation (the provider may still bill it). Once only: reconciled_at guards replays.
-   if(this.reconcileBudget&&!providerError&&Number.isSafeInteger(chargedMicros)&&chargedMicros>=0){
+   if(this.reconcileBudget&&provisional!==true&&!providerError&&Number.isSafeInteger(chargedMicros)&&chargedMicros>=0){
      // Best effort: the paid answer is already in hand; a reconciliation problem (e.g. migration 009 missing)
      // only leaves the old, more conservative reservation in place.
      try{await this.db.batch([
