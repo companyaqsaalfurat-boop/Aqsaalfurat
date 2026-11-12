@@ -306,6 +306,16 @@ export function liveWorkerFetch(request,env,assets,ctx=null,opts={}){
 async function liveWorkerFetchInner(request,env,assets,ctx=null){
  const path=new URL(request.url).pathname;
  if(env.AQSA_LIVE_ENABLED!=='1')return json({error:'LIVE_DISABLED'},503);
+ // V3: التطبيق الجديد على /app/ (رابط تجربة) ورا AQSA_APP_V3_ENABLED؛ مطفي = 404 وماكو شي يتغير.
+ if(path==='/app'||path.startsWith('/app/')){
+  if(env.AQSA_APP_V3_ENABLED!=='1')return json({error:'NOT_FOUND'},404);
+  if(path==='/app')return Response.redirect(new URL('/app/',request.url),302);
+  const asset=assets[path];if(!asset||request.method!=='GET')return json({error:'NOT_FOUND'},404);
+  return new Response(asset.encoding==='base64'?Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0)):asset.body,{headers:{'content-type':asset.type,
+   'cache-control':path.startsWith('/app/fonts/')?'public, max-age=31536000, immutable':'no-store','x-content-type-options':'nosniff','x-frame-options':'DENY',
+   'referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()',
+   'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
+ }
  if(path==='/aqsa-live'||path==='/suhail-app')return Response.redirect(new URL(path+'/',request.url),302);
  if(path.startsWith('/aqsa-live/')||path.startsWith('/suhail-app/')){
   const asset=assets[path];if(!asset||request.method!=='GET')return json({error:'NOT_FOUND'},404);

@@ -7,7 +7,7 @@ import {filesR2Enabled,createR2FilesStore} from './aqsa-integration/files-store.
 import {createTenderRegister} from './aqsa-executor/tender-register.mjs';
 const LIVE_ASSETS = '/*LIVE_ASSETS*/';
 // صفحات يفتحها الناس بالمتصفح (مو API): هذني بس تتحول للدومين الرسمي
-const PAGE_PATHS = new Set(['/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
+const PAGE_PATHS = new Set(['/', '/app', '/app/', '/admin', '/admin/', '/hq', '/hq/', '/office', '/office/', '/nexus', '/nexus/', '/suhail', '/suhail/', '/aqsa-live', '/aqsa-live/', '/aqsa-live/login.html', '/suhail-app', '/suhail-app/', '/suhail-app/login.html']);
 /**
  * وسيط Cloudflare لبوت أقصى الفرات.
  *
@@ -170,7 +170,7 @@ export default {
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302);
     if(env.LEGACY_UI_REDIRECT==='1'&&request.method==='GET'&&['/office','/office/','/nexus','/nexus/','/hq','/hq/'].includes(url.pathname))
       return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
-    if(url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg)});
+    if(url.pathname==='/app'||url.pathname.startsWith('/app/')||url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg)});
     // بطلب حارث (2026-10-23): الرابط الرئيسي يفتح سُهيل وهو يحچي، ومن زر «☰ كلشي» يطلع لباقي التطبيق (/hq).
     // الصفحة نفسها عامة؛ كل البيانات تحتاج جلسة.
     if (request.method === 'GET' && url.pathname === '/') {

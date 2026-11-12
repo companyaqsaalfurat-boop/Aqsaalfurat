@@ -27,15 +27,17 @@ types = {
     '.mjs':'text/javascript; charset=utf-8',
     '.webmanifest':'application/manifest+json; charset=utf-8',
     '.svg':'image/svg+xml',
-    '.png':'image/png'
+    '.png':'image/png',
+    '.woff2':'font/woff2'
 }
-for app_folder in ('aqsa-live', 'suhail-app'):
+# V3 (2026-11-12): التطبيق الجديد بـ bot/cloudflare/app ينخدم على /app/ (ورا AQSA_APP_V3_ENABLED).
+for app_folder in ('aqsa-live', 'suhail-app', 'app'):
     for f in sorted((here / app_folder).rglob('*')):
         if not f.is_file() or f.suffix not in types or (f.suffix == '.mjs' and f.parent.name != 'src'):
             continue
         relative = f.relative_to(here / app_folder).as_posix()
         key = '/' + app_folder + '/' + ('' if relative == 'index.html' else relative)
-        if f.suffix == '.png':
+        if f.suffix in ('.png', '.woff2'):
             assets[key] = {'body': base64.b64encode(f.read_bytes()).decode('ascii'), 'type': types[f.suffix], 'encoding': 'base64'}
             continue
         assets[key] = {'body': f.read_text(encoding='utf-8'), 'type': types[f.suffix]}
