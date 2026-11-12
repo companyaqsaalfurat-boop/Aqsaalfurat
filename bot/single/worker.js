@@ -3947,10 +3947,18 @@ function extractJSON(raw){
  return interpretation;
 }
 const int=n=>Number.isSafeInteger(n)&&n>=0;
-function claudeRequestOptions(model){
+const OPUS_EFFORTS=Object.freeze(['low','medium','high','xhigh','max']);
+const isOpusModel=model=>/^claude-opus-/.test(model??'');
+/**
+ * Opus: thinking is always on (adaptive); `thinking`, `temperature`, `top_p`, `top_k` and forced tool_choice all return 400,
+ * so depth is steered only by output_config.effort. Haiku/Sonnet output must stay byte-identical (prompt-cache keys hash it).
+ * Unknown future models get no sampling parameters at all.
+ */
+function claudeRequestOptions(model,{effort}={}){
  if(model==='claude-haiku-5-5')return {output_config:{effort:'low'}};
  if(model==='claude-sonnet-5-5')return {thinking:{type:'between_tools'}};
- return {temperature:0};
+ if(isOpusModel(model))return {output_config:{effort:OPUS_EFFORTS.includes(effort)?effort:'medium'}};
+ return {};
 }
 function geminiUsage(data){
  const u=data?.usageMetadata,inputTokens=u?.promptTokenCount,visible=u?.candidatesTokenCount,thoughts=u?.thoughtsTokenCount??0;
@@ -4076,7 +4084,7 @@ function createVendorReasoner({name,apiKey,model,fetchImpl=globalThis.fetch}={})
  return Object.freeze({enabled:true,invoke});
 }
 
-return {claudeRequestOptions,geminiUsage,createVendorClassifier,consensus,createVendorReasoner};
+return {OPUS_EFFORTS,isOpusModel,claudeRequestOptions,geminiUsage,createVendorClassifier,consensus,createVendorReasoner};
 })();
 const __aqsa_module_32 = (()=>{
 
@@ -4094,7 +4102,10 @@ const ANTHROPIC_PRICES=Object.freeze({
   // A prompt over 100,000 tokens (cache reads and writes included) is billed at the long-prompt row.
   long:row(500000,2500000,625000,1000000,50000),longAbove:100000}),
  'claude-sonnet-5-5':Object.freeze({
-  standard:row(2000000,10000000,2500000,4000000,100000),long:null,longAbove:null})
+  standard:row(2000000,10000000,2500000,4000000,100000),long:null,longAbove:null}),
+ // Opus 5.5 (1M context, flat price). Not in wrangler.jsonc: it is opt-in via the lane config, never the production study model.
+ 'claude-opus-5-5':Object.freeze({
+  standard:row(4000000,20000000,5000000,8000000,200000),long:null,longAbove:null})
 });
 const BATCH_DISCOUNT_PERCENT=50;
 const int=n=>Number.isSafeInteger(n)&&n>=0;
@@ -8391,7 +8402,7 @@ return {RESULT_CACHE_SCHEMA,RESULT_CACHE_TTL_SECONDS,promptVersion,resultCacheKe
 })();
 const __aqsa_module_75 = (()=>{
 const {ApiError:ApiError} = __aqsa_module_0;
-const {claudeRequestOptions:claudeRequestOptions} = __aqsa_module_31;
+const {claudeRequestOptions:claudeRequestOptions,isOpusModel:isOpusModel,OPUS_EFFORTS:OPUS_EFFORTS} = __aqsa_module_31;
 const {ANTHROPIC_PRICES:ANTHROPIC_PRICES,validatePriceTable:validatePriceTable,costMicros:costMicros,estimateMicros:estimateMicros,normalizeUsage:normalizeUsage} = __aqsa_module_32;
 const {validateRecipe:validateRecipe} = __aqsa_module_73;
 const {promptVersion:promptVersion,resultCacheKey:resultCacheKey} = __aqsa_module_74;
@@ -8414,7 +8425,9 @@ const DOCUMENT_LANE_LIMITS=Object.freeze({
  maxFirstPageChars:8000, // classify input: first page text only (~4k tokens worst case for Arabic), never the whole PDF
  maxPdfBytes:20*1024*1024, // the API accepts 32 MB; stay well under it
  maxInputTokensCeiling:200000,
- maxOutputTokensCeiling:8000,
+ maxOutputTokensCeiling:32000, // Opus thinking tokens count against max_tokens
+ opusMinOutputTokens:16000,
+ opusTimeoutMs:300000,
  maxStudyChars:12000
 });
 const ENDPOINT='https://api.anthropic.com/v1/messages';
@@ -8532,7 +8545,7 @@ function parseJson(response){
  * block, so a second tender from the same entity reads it from cache. Per-document content comes after.
  */
 function buildStudyRequest({model,task,pdfBase64,name,condensedText=null,firstPageText=null,staticContext='',recipe=null,missingFields=[],
-  maxOutputTokens}){
+  maxOutputTokens,effort}){
  const t=TASKS[task];
  if(!t)throw Error('DOCUMENT_TASK_INVALID');
  const rules=task==='new_study'?STUDY_RULES:task==='fill_fields'?FILL_RULES:CLASSIFY_RULES;
@@ -8541,7 +8554,7 @@ function buildStudyRequest({model,task,pdfBase64,name,condensedText=null,firstPa
  const ask=task==='fill_fields'
   ?`Extract these keys: ${JSON.stringify(missingFields)}`
   :task==='classify'?'Classify this document.':'Study this tender document.';
- return {model,max_tokens:maxOutputTokens,...claudeRequestOptions(model),
+ return {model,max_tokens:maxOutputTokens,...claudeRequestOptions(model,{effort}),
   system:[{type:'text',text:rules},{type:'text',text:context,cache_control:{type:'ephemeral'}}],
   messages:[{role:'user',content:[
    ...(firstPageText!==null
@@ -8609,10 +8622,12 @@ function parseLaneConfig(env={}){
  const L=DOCUMENT_LANE_LIMITS,m=cfg?.models;
  if(!m||![m.study,m.light].every(x=>typeof x==='string'&&MODEL.test(x)&&prices[x])||
     !int(cfg.maxInputTokens)||cfg.maxInputTokens<2000||cfg.maxInputTokens>L.maxInputTokensCeiling||
-    !int(cfg.maxOutputTokens)||cfg.maxOutputTokens<200||cfg.maxOutputTokens>L.maxOutputTokensCeiling)
+    !int(cfg.maxOutputTokens)||cfg.maxOutputTokens<200||cfg.maxOutputTokens>L.maxOutputTokensCeiling||
+    (cfg.effort!==undefined&&!OPUS_EFFORTS.includes(cfg.effort))||
+    (cfg.timeoutMs!==undefined&&(!int(cfg.timeoutMs)||cfg.timeoutMs<10000||cfg.timeoutMs>600000)))
   throw Error('DOCUMENT_LANE_CONFIG_INVALID');
  return Object.freeze({apiKey:key,models:Object.freeze({study:m.study,light:m.light}),
-  maxInputTokens:cfg.maxInputTokens,maxOutputTokens:cfg.maxOutputTokens,prices});
+  maxInputTokens:cfg.maxInputTokens,maxOutputTokens:cfg.maxOutputTokens,effort:cfg.effort,timeoutMs:cfg.timeoutMs,prices});
 }
 
 /** What to run for one tender. Cheapest sufficient tier wins; an unknown form is the only reason to pay for Sonnet. */
@@ -8625,17 +8640,21 @@ function routeTask({recipeKnown=false,missingFields=[],task}={}){
 }
 
 function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=()=>Math.floor(Date.now()/1000),
-  staticContext='',timeoutMs=120000,resultCache=null}={}){
+  staticContext='',timeoutMs,resultCache=null}={}){
  const cfg=parseLaneConfig(env);
  if(!cfg)return Object.freeze({enabled:false});
  for(const k of ['reserveAI','startAI','reportAI'])
   if(typeof store?.[k]!=='function')throw Error('DURABLE_AI_BUDGET_STORE_REQUIRED');
  if(resultCache&&!['get','put'].every(k=>typeof resultCache[k]==='function'))throw Error('RESULT_CACHE_INVALID');
  const versions=new Map();
+ // Opus: thinking shares max_tokens, so never send less than 16000; effort defaults to 'high' for study, 'medium' otherwise.
+ const outTokensFor=model=>isOpusModel(model)?Math.max(cfg.maxOutputTokens,DOCUMENT_LANE_LIMITS.opusMinOutputTokens):cfg.maxOutputTokens;
+ const effortFor=(model,key)=>isOpusModel(model)?(cfg.effort??(key==='study'?'high':'medium')):undefined;
+ const timeoutFor=model=>timeoutMs??cfg.timeoutMs??(isOpusModel(model)?DOCUMENT_LANE_LIMITS.opusTimeoutMs:120000);
  const versionFor=async(task,model)=>{
   const k=task+'|'+model;
   if(!versions.has(k))versions.set(k,await promptVersion({rules:RULES[task],staticContext,
-   requestShape:REQUEST_SHAPE_VERSION+JSON.stringify(claudeRequestOptions(model))}));
+   requestShape:REQUEST_SHAPE_VERSION+JSON.stringify(claudeRequestOptions(model,{effort:effortFor(model,TASKS[task].key)}))}));
   return versions.get(k);
  };
  // A cache problem is a miss, never an outage: the paid path (budget ledger included) is unchanged.
@@ -8702,7 +8721,8 @@ function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=()=>Mat
    :Math.ceil(condensedText.length/2)+staticTokens;
   if(promptTokens>cfg.maxInputTokens||(!localClassify&&condensedText===null&&pages&&pages*TOKENS_PER_PAGE+staticTokens>cfg.maxInputTokens))
    throw new ApiError('DOCUMENT_TOO_LARGE',413);
-  const estimate=estimateMicros(model,{promptTokens,maxOutputTokens:cfg.maxOutputTokens},{table:cfg.prices});
+  const maxOut=outTokensFor(model);
+  const estimate=estimateMicros(model,{promptTokens,maxOutputTokens:maxOut},{table:cfg.prices});
   const source={name:String(name).slice(0,200),sha256:sha};
   const month=new Date(now()*1000).toISOString().slice(0,7);
   // Per-tender monthly cap: checked before any reservation or provider call. Spent comes from the real cost ledger.
@@ -8715,7 +8735,7 @@ function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=()=>Mat
   }
   if(dryRun===true){
    // Estimate only: no reservation, no ledger write, no provider call. Min = a short answer, max = the reservation worst case.
-   const min=Math.min(estimate,estimateMicros(model,{promptTokens,maxOutputTokens:Math.min(cfg.maxOutputTokens,1500)},{table:cfg.prices}));
+   const min=Math.min(estimate,estimateMicros(model,{promptTokens,maxOutputTokens:Math.min(maxOut,1500)},{table:cfg.prices}));
    return {ok:true,dry_run:true,estimate_micros_min:min,estimate_micros_max:estimate,model,tier:t.tier,cached:false,
     ...(caps?.perTenderMicros?{tender_cap_micros:caps.perTenderMicros,tender_spent_micros:tenderSpent,
      would_exceed_tender_cap:tenderSpent+estimate>caps.perTenderMicros}:{})};
@@ -8751,10 +8771,11 @@ function createDocumentLane({env={},store,fetchImpl=globalThis.fetch,now=()=>Mat
   // The route already holds the base64 it decoded `pdf` from; re-encoding 20 MB would only double the memory.
   const body=buildStudyRequest({model,task,pdfBase64:localClassify||condensedText!==null?null:(typeof pdfBase64==='string'?pdfBase64:toBase64(pdf)),
    condensedText,firstPageText:localClassify?firstPageText:null,name:source.name,staticContext,recipe:rec,
-   missingFields,maxOutputTokens:cfg.maxOutputTokens});
+   missingFields,maxOutputTokens:maxOut,effort:effortFor(model,t.key)});
   let data;
   try{
-   const response=await fetchImpl(ENDPOINT,{method:'POST',signal:AbortSignal.timeout(timeoutMs),
+   // No server-side `fallbacks` param: failover cost accounting would need usage.iterations. Fallback stays in our own code.
+   const response=await fetchImpl(ENDPOINT,{method:'POST',signal:AbortSignal.timeout(timeoutFor(model)),
     headers:{'x-api-key':cfg.apiKey,'anthropic-version':'2023-06-01','content-type':'application/json'},
     body:JSON.stringify(body)});
    if(!response.ok)throw Error('API_FAILURE');
