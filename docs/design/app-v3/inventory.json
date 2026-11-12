@@ -1,0 +1,3810 @@
+[
+ {
+  "id": "login-pin",
+  "name_ar": "دخول برمز الحساب",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "login.html",
+   "element": "نموذج الرمز login.mjs:16"
+  },
+  "api": [
+   "POST /api/aqsa/v1/session/login",
+   "GET /api/aqsa/v1/session"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "AQSA_LIVE_ENABLED"
+  },
+  "markers": [],
+  "v3": "account",
+  "v3_screen": "تسجيل الدخول"
+ },
+ {
+  "id": "login-remember-device",
+  "name_ar": "تذكّر هذا الجهاز",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "login.html",
+   "element": "خانة remember login.mjs:5,21"
+  },
+  "api": [
+   "POST /api/aqsa/v1/session/login",
+   "POST /api/aqsa/v1/session/resume"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "AQSA_TRUSTED_DEVICES_ENABLED"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "account",
+  "v3_screen": "تسجيل الدخول"
+ },
+ {
+  "id": "logout",
+  "name_ar": "تسجيل الخروج",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "زر logout app.mjs:569 / index.html:50"
+  },
+  "api": [
+   "POST /api/aqsa/v1/session/logout"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "account",
+  "v3_screen": "القائمة / الحساب"
+ },
+ {
+  "id": "session-auto-resume",
+  "name_ar": "دخول تلقائي من جهاز متذكَّر",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "كل الصفحات",
+   "element": "GET /session يرجّع الجلسة لحاله session.mjs:90"
+  },
+  "api": [
+   "GET /api/aqsa/v1/session"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "AQSA_TRUSTED_DEVICES_ENABLED"
+  },
+  "markers": [],
+  "v3": "account",
+  "v3_screen": "تلقائي"
+ },
+ {
+  "id": "step-up-pin",
+  "name_ar": "تأكيد بالرمز للإجراء الحساس",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "devices.html",
+   "element": "نافذة pinBox devices.mjs:34 (403 STEP_UP_REQUIRED)"
+  },
+  "api": [
+   "POST /api/aqsa/v1/session/step-up"
+  ],
+  "gate": {
+   "cap": "admin.devices",
+   "flag": "AQSA_STEP_UP_ENABLED"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "account",
+  "v3_screen": "الأجهزة"
+ },
+ {
+  "id": "my-devices",
+  "name_ar": "أجهزتي المتذكَّرة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "devices.html",
+   "element": "قائمة الأجهزة devices.mjs:98"
+  },
+  "api": [
+   "GET /api/aqsa/v1/session/devices"
+  ],
+  "gate": {
+   "cap": "op.devices.self",
+   "flag": "AQSA_TRUSTED_DEVICES_ENABLED"
+  },
+  "markers": [],
+  "v3": "account",
+  "v3_screen": "أجهزتي"
+ },
+ {
+  "id": "my-device-revoke",
+  "name_ar": "إلغاء جهاز واحد",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "devices.html",
+   "element": "زر «إلغاء الجهاز» devices.mjs:76"
+  },
+  "api": [
+   "POST /api/aqsa/v1/session/devices/revoke"
+  ],
+  "gate": {
+   "cap": "op.devices.self",
+   "flag": "AQSA_TRUSTED_DEVICES_ENABLED"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "account",
+  "v3_screen": "أجهزتي"
+ },
+ {
+  "id": "my-devices-revoke-others",
+  "name_ar": "اطلع من أجهزتي الثانية",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "devices.html",
+   "element": "زر revokeAll devices.mjs:143"
+  },
+  "api": [
+   "POST /api/aqsa/v1/session/devices/revoke-all"
+  ],
+  "gate": {
+   "cap": "op.devices.self",
+   "flag": "AQSA_TRUSTED_DEVICES_ENABLED"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "account",
+  "v3_screen": "أجهزتي"
+ },
+ {
+  "id": "theme-toggle",
+  "name_ar": "فاتح / غامق",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "زر theme tender-screen.mjs:206 (localStorage)"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "account",
+  "v3_screen": "القائمة / الحساب"
+ },
+ {
+  "id": "pwa-install",
+  "name_ar": "نزّل التطبيق للجهاز",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "زر install tender-screen.mjs:214"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "account",
+  "v3_screen": "القائمة / الحساب"
+ },
+ {
+  "id": "all-devices",
+  "name_ar": "أجهزة وجلسات كل الحسابات",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "devices.html",
+   "element": "نفس القائمة بنطاق everyone devices.mjs:98"
+  },
+  "api": [
+   "GET /api/aqsa/v1/session/devices?all=1"
+  ],
+  "gate": {
+   "cap": "admin.devices",
+   "flag": "AQSA_TRUSTED_DEVICES_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "أجهزة وتدقيق"
+ },
+ {
+  "id": "all-devices-revoke",
+  "name_ar": "اطلع الكل إلا هذا الجهاز",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "devices.html",
+   "element": "زر revokeAll (نطاق everyone) devices.mjs:143"
+  },
+  "api": [
+   "POST /api/aqsa/v1/session/devices/revoke-all"
+  ],
+  "gate": {
+   "cap": "admin.devices",
+   "flag": "AQSA_TRUSTED_DEVICES_ENABLED + AQSA_STEP_UP_ENABLED"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "أجهزة وتدقيق"
+ },
+ {
+  "id": "audit-log",
+  "name_ar": "سجل التدقيق (منو سوّى شنو)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "devices.html",
+   "element": "قائمة audit + «عرض الأقدم» devices.mjs:120"
+  },
+  "api": [
+   "GET /api/aqsa/v1/admin/audit"
+  ],
+  "gate": {
+   "cap": "admin.audit",
+   "flag": "AQSA_TRUSTED_DEVICES_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "أجهزة وتدقيق"
+ },
+ {
+  "id": "health-check",
+  "name_ar": "فحص المنظومة",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "health.html",
+   "element": "health.mjs:20 + زر refresh :42"
+  },
+  "api": [
+   "GET /api/aqsa/v1/owner/health"
+  ],
+  "gate": {
+   "cap": "admin.health",
+   "flag": null
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "فحص المنظومة"
+ },
+ {
+  "id": "health-recent-errors",
+  "name_ar": "آخر أخطاء المنظومة",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "health.html",
+   "element": "renderErrors health.mjs:12"
+  },
+  "api": [
+   "GET /api/aqsa/v1/owner/health"
+  ],
+  "gate": {
+   "cap": "admin.health",
+   "flag": "SUHAIL_OBS_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "فحص المنظومة"
+ },
+ {
+  "id": "ai-cost-budget",
+  "name_ar": "سقف الذكاء والمصروف الشهري",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "costs.html",
+   "element": "costs.mjs:20"
+  },
+  "api": [
+   "GET /api/aqsa/v1/suhail/ai/budget"
+  ],
+  "gate": {
+   "cap": "admin.ai.budget",
+   "flag": "SUHAIL_BUDGET_RECONCILE"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "كلفة الذكاء"
+ },
+ {
+  "id": "ai-cost-by-tender",
+  "name_ar": "كلفة الذكاء حسب المناقصة والجهة",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "costs.html",
+   "element": "جداول tenders/entities costs.mjs:26"
+  },
+  "api": [
+   "GET /api/aqsa/v1/suhail/ai/tender-costs?month="
+  ],
+  "gate": {
+   "cap": "admin.ai.budget",
+   "flag": "SUHAIL_TENDER_BUDGET_CAPS"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "كلفة الذكاء"
+ },
+ {
+  "id": "ai-cache-savings",
+  "name_ar": "التوفير من ذاكرة النتائج",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "costs.html",
+   "element": "stat saved costs.mjs:35"
+  },
+  "api": [
+   "GET /api/aqsa/v1/suhail/ai/budget"
+  ],
+  "gate": {
+   "cap": "admin.ai.budget",
+   "flag": "SUHAIL_AI_RESULT_CACHE"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "كلفة الذكاء"
+ },
+ {
+  "id": "ai-provider-pick",
+  "name_ar": "اختيار خدمة الذكاء",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "ai-providers.html",
+   "element": "قائمة provider + حفظ ai-providers.mjs:30 (localStorage)"
+  },
+  "api": [
+   "GET /api/aqsa/v1/suhail/ai/providers"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "SUHAIL_BRAIN_V2_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "الذكاء"
+ },
+ {
+  "id": "ai-provider-test",
+  "name_ar": "جرّب سؤال على الخدمة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "ai-providers.html",
+   "element": "زر send ai-providers.mjs:46"
+  },
+  "api": [
+   "POST /api/aqsa/v1/suhail/turn"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "SUHAIL_BRAIN_V2_ENABLED"
+  },
+  "markers": [
+   "paid_ai"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "الذكاء"
+ },
+ {
+  "id": "ai-provider-compare",
+  "name_ar": "قارن ثلاث خدمات",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": true,
+  "today": {
+   "screen": "ai-providers.html",
+   "element": "خيار «all» ai-providers.mjs:49"
+  },
+  "api": [
+   "POST /api/aqsa/v1/suhail/turn"
+  ],
+  "gate": {
+   "cap": "admin.ai.compare",
+   "flag": "SUHAIL_AI_COMPARE_ENABLED"
+  },
+  "markers": [
+   "paid_ai"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "الذكاء"
+ },
+ {
+  "id": "tenders-list",
+  "name_ar": "شاشة المناقصات المفتوحة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "الشاشة كلها + load() src/tender-screen.mjs:40,75"
+  },
+  "api": [
+   "GET /api/aqsa/v1/tenders?page=&page_size="
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "AQSA_LIVE_ENABLED"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "tenders-counters",
+  "name_ar": "عدّادات مفتوحة/كركوك/أسبوع/3 أيام",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "بطاقات c-all..c-urgent tenders.html:175-180"
+  },
+  "api": [
+   "GET /api/aqsa/v1/tenders"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "tenders-gov-filter",
+  "name_ar": "فلتر المحافظة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "أزرار govs src/tender-screen.mjs:148"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "tenders-search",
+  "name_ar": "بحث بالعنوان أو الجهة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "مربع q tenders.html:187 / src/tender-screen.mjs:152"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "tenders-refresh",
+  "name_ar": "تحديث القائمة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "زر ref src/tender-screen.mjs:153 (وعند عودة التبويب :224)"
+  },
+  "api": [
+   "GET /api/aqsa/v1/tenders"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "tenders-detail-popup",
+  "name_ar": "تفاصيل مناقصة (نافذة)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "open() src/tender-screen.mjs:162, tenders.html:197"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "tenders-open-platform",
+  "name_ar": "فتح صفحة المنصة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "رابط p-link src/tender-screen.mjs:175"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "tenders-open-pdf",
+  "name_ar": "فتح إعلان PDF",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "رابط p-pdf src/tender-screen.mjs:176"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "tender-night-study",
+  "name_ar": "ادرسها الليلة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "زر p-night tenders.html:202 / src/tender-screen.mjs:181"
+  },
+  "api": [
+   "GET /api/aqsa/v1/suhail/batch/queue",
+   "POST /api/aqsa/v1/suhail/batch/queue"
+  ],
+  "gate": {
+   "cap": "op.tenders.batch",
+   "flag": "SUHAIL_BATCH_ENABLED"
+  },
+  "markers": [
+   "paid_ai"
+  ],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "tenders-wall-display",
+  "name_ar": "عرض شاشة المكتب (تمرير/ملء الشاشة)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tenders.html",
+   "element": "أزرار auto/full src/tender-screen.mjs:155-156 + الشريط الإخباري"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "board-results",
+  "name_ar": "نتائج طلب سُهيل بالمرصد",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "قسم board index.html:162 / openBoard app.mjs"
+  },
+  "api": [
+   "GET /api/aqsa/v1/tenders",
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "AQSA_LIVE_ENABLED"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "board-gov-chips",
+  "name_ar": "أزرار المحافظات بالمرصد",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "bGovs index.html:179 / app.mjs paintBoard"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "board-search",
+  "name_ar": "بحث المرصد",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "bSearch index.html:186 / app.mjs:~583"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "board-sort",
+  "name_ar": "ترتيب (الأقرب إغلاقاً/عنوان/محافظة)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "bSort index.html:187 / app.mjs:557"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "board-rating-filter",
+  "name_ar": "فلتر تقييم الفرصة 🟢🟡🔴",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "bColor index.html:188 / app.mjs:558"
+  },
+  "api": [
+   "GET /api/aqsa/v1/tenders"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "board-detail-panel",
+  "name_ar": "لوحة تفاصيل المرصد + روابط الوثيقة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "bDetail index.html:198 / app.mjs showDetail"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "board-autoscroll-fullscreen",
+  "name_ar": "تمرير تلقائي وملء الشاشة بالمرصد",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "bAuto/bFullscreen index.html:166,193 / app.mjs:559,571"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "board-handoff-export",
+  "name_ar": "نزّل ملف تسليم للاستوديو المحلي",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "زر dHandoff index.html:203 / app.mjs:479 + review-handoff.mjs"
+  },
+  "api": [
+   "GET /api/aqsa/v1/session"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "المصنع والحزم"
+ },
+ {
+  "id": "tender-workspace",
+  "name_ar": "صفحة مشروع المناقصة (قراءة)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "tender.html",
+   "element": "tender.mjs:68 (تنفتح من روابط register.html بس)"
+  },
+  "api": [
+   "GET /api/aqsa/v1/tenders/:id/workspace"
+  ],
+  "gate": {
+   "cap": "op.tenders.read (+op.register للسجل الزمني)",
+   "flag": "SUHAIL_TENDER_WORKSPACE"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "study-rules",
+  "name_ar": "ادرس PDF بالقواعد",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "study.html",
+   "element": "زر studyGo study.html:32 / tender-study.mjs:77"
+  },
+  "api": [
+   "POST /office/pc (target factory, tender_study)",
+   "GET /office/pc?id="
+  ],
+  "gate": {
+   "cap": "op.tenders.study (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "upload",
+  "v3_screen": "ارفع وادرس"
+ },
+ {
+  "id": "study-condense",
+  "name_ar": "كثّف الوثيقة محلياً (مجاني)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "study.html",
+   "element": "زر condenseGo study.html:32 / tender-study.mjs:183"
+  },
+  "api": [
+   "POST /office/pc (target factory, tender_condense)",
+   "GET /office/pc?id="
+  ],
+  "gate": {
+   "cap": "op.tenders.study (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "upload",
+  "v3_screen": "ارفع وادرس"
+ },
+ {
+  "id": "study-paid-condensed",
+  "name_ar": "حلّل الملخص بـ Claude",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "study.html",
+   "element": "زر sendCondensedGo study.html:40 / tender-study.mjs:109"
+  },
+  "api": [
+   "POST /api/aqsa/v1/suhail/documents/study (dry_run ثم consent)"
+  ],
+  "gate": {
+   "cap": "op.tenders.study",
+   "flag": "SUHAIL_DOCUMENT_LANE_ENABLED"
+  },
+  "markers": [
+   "paid_ai"
+  ],
+  "v3": "upload",
+  "v3_screen": "ارفع وادرس"
+ },
+ {
+  "id": "study-copy-text",
+  "name_ar": "انسخ نص الدراسة",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "study.html",
+   "element": "زر copyStudy tender-study.mjs:189"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "upload",
+  "v3_screen": "ارفع وادرس"
+ },
+ {
+  "id": "evidence-index",
+  "name_ar": "فهرسة أدلة الوثيقة بعد الدراسة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "study.html",
+   "element": "indexEvidence tender-study.mjs:140 (تلقائي)"
+  },
+  "api": [
+   "POST /api/aqsa/v1/evidence/ingest"
+  ],
+  "gate": {
+   "cap": "op.tenders.read",
+   "flag": "SUHAIL_EVIDENCE_ENABLED"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "evidence-ask",
+  "name_ar": "اسأل الوثيقة (بالقواعد، مجاني)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "study.html",
+   "element": "evidenceAsk study.html:44 / tender-study.mjs:170"
+  },
+  "api": [
+   "GET /api/aqsa/v1/evidence/ask"
+  ],
+  "gate": {
+   "cap": "op.tenders.read",
+   "flag": "SUHAIL_EVIDENCE_ENABLED"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "evidence-approve",
+  "name_ar": "اعتمد معلومة بعد مراجعة الأصل",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "study.html",
+   "element": "زر ok tender-study.mjs:161"
+  },
+  "api": [
+   "POST /api/aqsa/v1/evidence/approve"
+  ],
+  "gate": {
+   "cap": "op.knowledge.approve",
+   "flag": "SUHAIL_EVIDENCE_ENABLED"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "register-view",
+  "name_ar": "سجل المناقصات والملخص",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "register.html",
+   "element": "register.mjs:14-36"
+  },
+  "api": [
+   "GET /api/aqsa/v1/owner/tender-register"
+  ],
+  "gate": {
+   "cap": "op.register",
+   "flag": "TENDER_REGISTER_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "السجل والكفالات"
+ },
+ {
+  "id": "register-outcome",
+  "name_ar": "سجّل نتيجة مناقصة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "register.html",
+   "element": "نموذج outcome register.html:6 / register.mjs:44"
+  },
+  "api": [
+   "POST /api/aqsa/v1/owner/tender-register/outcome"
+  ],
+  "gate": {
+   "cap": "op.register",
+   "flag": "TENDER_REGISTER_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "السجل والكفالات"
+ },
+ {
+  "id": "register-expiry",
+  "name_ar": "أضف / حدّث كفالة أو مستمسك",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "register.html",
+   "element": "نموذج expiry register.html:8 / register.mjs:44"
+  },
+  "api": [
+   "POST /api/aqsa/v1/owner/tender-register/expiry"
+  ],
+  "gate": {
+   "cap": "op.register",
+   "flag": "TENDER_REGISTER_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "السجل والكفالات"
+ },
+ {
+  "id": "register-expiries-list",
+  "name_ar": "قائمة الكفالات وتواريخ انتهائها",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "register.html",
+   "element": "جدول expiries register.html:7 / register.mjs:27"
+  },
+  "api": [
+   "GET /api/aqsa/v1/owner/tender-register"
+  ],
+  "gate": {
+   "cap": "op.register",
+   "flag": "TENDER_REGISTER_ENABLED"
+  },
+  "markers": [],
+  "v3": "home",
+  "v3_screen": "قريباً ينتهي"
+ },
+ {
+  "id": "register-history-hint",
+  "name_ar": "مقارنة تاريخية حسب الجهة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "register.html",
+   "element": "suggestions register.html:4 / register.mjs:30"
+  },
+  "api": [
+   "GET /api/aqsa/v1/owner/tender-register"
+  ],
+  "gate": {
+   "cap": "op.register",
+   "flag": "TENDER_REGISTER_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "السجل والكفالات"
+ },
+ {
+  "id": "pricing-status",
+  "name_ar": "حالة خدمة التسعير",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": true,
+  "today": {
+   "screen": "pricing.html",
+   "element": "start() pricing-page.mjs:44"
+  },
+  "api": [
+   "GET /api/aqsa/v1/pricing/status"
+  ],
+  "gate": {
+   "cap": "op.pricing",
+   "flag": "SUHAIL_PRICE_ENGINE_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "التسعير"
+ },
+ {
+  "id": "pricing-new",
+  "name_ar": "سجّل مناقصة جديدة بجدول كميات",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": true,
+  "today": {
+   "screen": "pricing.html",
+   "element": "نموذج pricingNew pricing.html:14 / pricing-page.mjs:25"
+  },
+  "api": [
+   "POST /api/aqsa/v1/pricing/drafts"
+  ],
+  "gate": {
+   "cap": "op.pricing",
+   "flag": "SUHAIL_PRICE_ENGINE_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "التسعير"
+ },
+ {
+  "id": "pricing-import",
+  "name_ar": "استورد بنود من JSON",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": true,
+  "today": {
+   "screen": "pricing.html",
+   "element": "نموذج pricingImport pricing.html:22 / pricing-page.mjs:37"
+  },
+  "api": [
+   "POST /api/aqsa/v1/pricing/drafts"
+  ],
+  "gate": {
+   "cap": "op.pricing",
+   "flag": "SUHAIL_PRICE_ENGINE_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "التسعير"
+ },
+ {
+  "id": "pricing-open",
+  "name_ar": "افتح مناقصة مسعّرة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": true,
+  "today": {
+   "screen": "pricing.html",
+   "element": "قائمة pricingTender pricing.html:24 / pricing-page.mjs:15"
+  },
+  "api": [
+   "GET /api/aqsa/v1/pricing/drafts",
+   "GET /api/aqsa/v1/pricing/tenders/:id"
+  ],
+  "gate": {
+   "cap": "op.pricing",
+   "flag": "SUHAIL_PRICE_ENGINE_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "التسعير"
+ },
+ {
+  "id": "pricing-settings",
+  "name_ar": "كلف وهامش وأسعار صرف",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": true,
+  "today": {
+   "screen": "pricing.html (pricing-workbook)",
+   "element": "احفظ الكلف pricing-workbook.mjs:135"
+  },
+  "api": [
+   "POST /api/aqsa/v1/pricing/tenders/:id/workbook"
+  ],
+  "gate": {
+   "cap": "op.pricing",
+   "flag": "SUHAIL_PRICE_ENGINE_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "التسعير"
+ },
+ {
+  "id": "pricing-offer-add",
+  "name_ar": "أضف سعر مجهز لبند",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": true,
+  "today": {
+   "screen": "pricing.html (pricing-workbook)",
+   "element": "احفظ السعر pricing-workbook.mjs:170"
+  },
+  "api": [
+   "POST /api/aqsa/v1/pricing/tenders/:id/workbook"
+  ],
+  "gate": {
+   "cap": "op.pricing",
+   "flag": "SUHAIL_PRICE_ENGINE_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "التسعير"
+ },
+ {
+  "id": "pricing-offer-decide",
+  "name_ar": "اعتمد أو ارفض سعر",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": true,
+  "today": {
+   "screen": "pricing.html (pricing-workbook)",
+   "element": "أزرار القرار pricing-workbook.mjs:157"
+  },
+  "api": [
+   "POST /api/aqsa/v1/pricing/tenders/:id/select",
+   "POST /api/aqsa/v1/pricing/tenders/:id/review"
+  ],
+  "gate": {
+   "cap": "op.pricing",
+   "flag": "SUHAIL_PRICE_ENGINE_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "التسعير"
+ },
+ {
+  "id": "pricing-find-prices",
+  "name_ar": "ابحث عن سعر بالإنترنت",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": true,
+  "today": {
+   "screen": "pricing.html (pricing-workbook)",
+   "element": "زر pricing-workbook.mjs:182"
+  },
+  "api": [
+   "POST /api/aqsa/v1/pricing/tenders/:id/find",
+   "POST /api/aqsa/v1/pricing/tenders/:id/search"
+  ],
+  "gate": {
+   "cap": "op.pricing",
+   "flag": "SUHAIL_PRICING_SOURCES_ENABLED"
+  },
+  "markers": [
+   "paid_ai"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "التسعير"
+ },
+ {
+  "id": "pricing-export",
+  "name_ar": "نزّل جدول الكلفة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": true,
+  "today": {
+   "screen": "pricing.html (pricing-workbook)",
+   "element": "نزّل جدول الكلفة pricing-workbook.mjs:100"
+  },
+  "api": [
+   "GET /api/aqsa/v1/pricing/tenders/:id/export"
+  ],
+  "gate": {
+   "cap": "op.pricing",
+   "flag": "SUHAIL_PRICE_ENGINE_ENABLED"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "التسعير"
+ },
+ {
+  "id": "ask-search-tenders",
+  "name_ar": "اطلب مناقصات (محافظة أو كلمة)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259 ؛ بطاقات data-command :130,131"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "ask-open-tender-number",
+  "name_ar": "افتح مناقصة برقمها",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "محلي office-intents.mjs / local-controls.mjs parseScreenCommand"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "ask-analyze",
+  "name_ar": "حللها",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "SUHAIL_ASSISTANT_V2_BRIDGE_ENABLED"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "ask-cost",
+  "name_ar": "احسب كلفتها",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "ask-suppliers",
+  "name_ar": "الموردين",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "ask-search-documents",
+  "name_ar": "دوّر بالمستندات",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "archive",
+  "v3_screen": "بحث الأرشيف"
+ },
+ {
+  "id": "ask-enter-tender",
+  "name_ar": "ندخل بيها؟ (يوجّه للقرار فقط)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": "MATRIX enter_tender",
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "ask-authorization-letter",
+  "name_ar": "كتاب تخويل (مسودة)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": "MATRIX (owner,director)",
+   "flag": "AQSA_DEVICE_OPS"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "ask-extension-letter",
+  "name_ar": "كتاب تمديد (مسودة)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": "MATRIX (owner,director)",
+   "flag": "AQSA_DEVICE_OPS"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "ask-prepare-package",
+  "name_ar": "جهّز حزمة العطاء",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": "op.package.build + قرار «ندخل» موقّع",
+   "flag": "AQSA_DEVICE_OPS"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "المصنع والحزم"
+ },
+ {
+  "id": "ask-print",
+  "name_ar": "اطبع (وثيقة محفوظة)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": "MATRIX request_print (owner,director)",
+   "flag": "AQSA_DEVICE_OPS"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "طباعة"
+ },
+ {
+  "id": "ask-laptop-report",
+  "name_ar": "تقرير حالة اللابتوب",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "بطاقة data-command index.html:150 + index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": "op.laptop.basic",
+   "flag": "AQSA_DEVICE_OPS"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "ask-printers",
+  "name_ar": "الطابعات",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": "op.laptop.basic",
+   "flag": "AQSA_DEVICE_OPS"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "ask-laptop-online",
+  "name_ar": "وين اللابتوب (متصل؟)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "ask-laptop-connection-test",
+  "name_ar": "افحص اتصال اللابتوب",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "AQSA_DEVICE_OPS"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "ask-job-status",
+  "name_ar": "حالة آخر طلب",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259 ؛ متابعة تلقائية watchJob app.mjs:334"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn",
+   "GET /api/aqsa/v1/jobs/:id"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "home",
+  "v3_screen": "طلباتي"
+ },
+ {
+  "id": "ask-free-text",
+  "name_ar": "سؤال حر لسُهيل",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "index.html typeBox (:104) / app.mjs:567 -> handle :259"
+  },
+  "api": [
+   "POST /api/aqsa/v1/assistant/turn -> POST /api/aqsa/v1/suhail/turn?format=live"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "SUHAIL_BRAIN_V2_ENABLED + SUHAIL_PAID_ROUTINE_ENABLED"
+  },
+  "markers": [
+   "paid_ai"
+  ],
+  "v3": "tenders",
+  "v3_screen": "اسأل"
+ },
+ {
+  "id": "ask-deadline-selected",
+  "name_ar": "شكد باقي على الغلق",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "محلي office-intents.mjs:32 -> app.mjs:280"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "ask-scroll-pause-resume",
+  "name_ar": "وقف / كمل تمرير القائمة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "محلي local-controls.mjs parseScreenCommand -> app.mjs:273"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "ask-return-home",
+  "name_ar": "رجعني لسُهيل",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "زر homeBtn index.html:109 / محلي app.mjs:252"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "home",
+  "v3_screen": "الرئيسية"
+ },
+ {
+  "id": "ask-fullscreen",
+  "name_ar": "ملء الشاشة بالأمر",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "محلي office-intents.mjs:38 -> app.mjs:285"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "notifications-unread-count",
+  "name_ar": "عدّاد الإشعارات الجديدة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "checkNotifications app.mjs:357 (كل دقيقة)"
+  },
+  "api": [
+   "GET /api/aqsa/v1/suhail/notifications/unread-count"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "SUHAIL_NOTIFICATIONS_V2_ENABLED"
+  },
+  "markers": [],
+  "v3": "home",
+  "v3_screen": "الرئيسية"
+ },
+ {
+  "id": "notifications-read",
+  "name_ar": "قراءة الإشعارات",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "بطاقة data-command index.html:149 / readNotifications app.mjs:345"
+  },
+  "api": [
+   "GET /api/aqsa/v1/suhail/notifications?limit=5"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "SUHAIL_NOTIFICATIONS_V2_ENABLED"
+  },
+  "markers": [],
+  "v3": "home",
+  "v3_screen": "الرئيسية"
+ },
+ {
+  "id": "archive-browse",
+  "name_ar": "تصفح مجلدات الأرشيف",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "archive.html",
+   "element": "open() src/archive.mjs:33, مسار trail :26"
+  },
+  "api": [
+   "GET /api/aqsa/v1/archive/list"
+  ],
+  "gate": {
+   "cap": "op.archive",
+   "flag": "SUHAIL_ARCHIVE_ENABLED"
+  },
+  "markers": [],
+  "v3": "archive",
+  "v3_screen": "الأرشيف"
+ },
+ {
+  "id": "archive-search",
+  "name_ar": "بحث باسم الملف بالأرشيف",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "archive.html",
+   "element": "searchForm archive.html:62 / src/archive.mjs:46"
+  },
+  "api": [
+   "GET /api/aqsa/v1/archive/search"
+  ],
+  "gate": {
+   "cap": "op.archive",
+   "flag": "SUHAIL_ARCHIVE_ENABLED"
+  },
+  "markers": [],
+  "v3": "archive",
+  "v3_screen": "الأرشيف"
+ },
+ {
+  "id": "archive-preview",
+  "name_ar": "معاينة ملف (PDF/صورة/Word نص)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "archive.html",
+   "element": "viewer archive.html:70 / src/archive.mjs:81-105"
+  },
+  "api": [
+   "GET /api/aqsa/v1/archive/file?id="
+  ],
+  "gate": {
+   "cap": "op.archive",
+   "flag": "SUHAIL_ARCHIVE_ENABLED"
+  },
+  "markers": [],
+  "v3": "archive",
+  "v3_screen": "الأرشيف"
+ },
+ {
+  "id": "archive-download",
+  "name_ar": "نزّل الملف",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "archive.html",
+   "element": "رابط download archive.html:72 / src/archive.mjs:90"
+  },
+  "api": [
+   "GET /api/aqsa/v1/archive/file?id="
+  ],
+  "gate": {
+   "cap": "op.archive",
+   "flag": "SUHAIL_ARCHIVE_ENABLED"
+  },
+  "markers": [],
+  "v3": "archive",
+  "v3_screen": "الأرشيف"
+ },
+ {
+  "id": "archive-share",
+  "name_ar": "شارك الملف (واتساب / تلغرام / مشاركة الجهاز)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "archive.html",
+   "element": "shareWa/shareTg/shareFile archive.html:73-75 / src/archive.mjs:64-69"
+  },
+  "api": [
+   "GET /api/aqsa/v1/archive/file?id="
+  ],
+  "gate": {
+   "cap": "op.archive",
+   "flag": "SUHAIL_ARCHIVE_ENABLED"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "archive",
+  "v3_screen": "الأرشيف"
+ },
+ {
+  "id": "archive-open-tab",
+  "name_ar": "افتحه كامل بتبويب",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "archive.html",
+   "element": "newTab archive.html:76 / src/archive.mjs:95"
+  },
+  "api": [
+   "GET /api/aqsa/v1/archive/file?id="
+  ],
+  "gate": {
+   "cap": "op.archive",
+   "flag": "SUHAIL_ARCHIVE_ENABLED"
+  },
+  "markers": [],
+  "v3": "archive",
+  "v3_screen": "الأرشيف"
+ },
+ {
+  "id": "archive-print",
+  "name_ar": "اطبع من الأرشيف (ضغطتين)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "archive.html",
+   "element": "زر print archive.html:71 / src/archive.mjs:126"
+  },
+  "api": [
+   "POST /api/aqsa/v1/archive/print",
+   "GET /api/aqsa/v1/archive/print-status?job="
+  ],
+  "gate": {
+   "cap": "op.archive + op.print",
+   "flag": "SUHAIL_ARCHIVE_ENABLED"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "archive",
+  "v3_screen": "الأرشيف"
+ },
+ {
+  "id": "drive-search-import",
+  "name_ar": "بحث الدرايف وإضافة الملف للوارد أو للتعديل",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "files.html",
+   "element": "قسم driveTitle files.html:39 / drive-archive.mjs:60-100"
+  },
+  "api": [
+   "GET /api/aqsa/v1/archive/drive-search",
+   "GET /api/aqsa/v1/archive/drive-file"
+  ],
+  "gate": {
+   "cap": "op.archive",
+   "flag": "SUHAIL_ARCHIVE_ENABLED"
+  },
+  "markers": [],
+  "v3": "archive",
+  "v3_screen": "الأرشيف"
+ },
+ {
+  "id": "files-upload-inbox",
+  "name_ar": "ارفع ملفات المناقصة للمراجعة (لحد 150MB)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "files.html",
+   "element": "inboxSend files.html:101 / src/files.mjs:147"
+  },
+  "api": [
+   "POST /office/part",
+   "POST /office/commit (cmd inboxfile)"
+  ],
+  "gate": {
+   "cap": "op.files (الخادم القديم: جلسة المالك أو رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "upload",
+  "v3_screen": "ارفع وادرس"
+ },
+ {
+  "id": "files-job-status",
+  "name_ar": "فحص حالة مهام الرفع والطباعة",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "files.html",
+   "element": "refreshJobs files.html:117 / src/files.mjs:150"
+  },
+  "api": [
+   "GET /office/pc?id=job-..."
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "upload",
+  "v3_screen": "ارفع وادرس"
+ },
+ {
+  "id": "files-print-direct",
+  "name_ar": "اطبع ملف مباشرة (تأكيد مرتين)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "files.html",
+   "element": "printSend files.html:112 / src/files.mjs:148"
+  },
+  "api": [
+   "POST /office/part",
+   "POST /office/commit (cmd printfile)"
+  ],
+  "gate": {
+   "cap": "op.print (الخادم القديم: مالك)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "طباعة"
+ },
+ {
+  "id": "roundtrip-original",
+  "name_ar": "اختر الأصل وانزله للتعديل",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "files.html",
+   "element": "roundtripOriginal files.html:58,61 / src/files.mjs:250,256"
+  },
+  "api": [],
+  "gate": {
+   "cap": "op.files",
+   "flag": null
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "roundtrip-edited",
+  "name_ar": "ارجع النسخة المعدّلة وعاينها",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "files.html",
+   "element": "roundtripEdited files.html:68-72 / src/files.mjs:253,258"
+  },
+  "api": [],
+  "gate": {
+   "cap": "op.files",
+   "flag": null
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "roundtrip-send",
+  "name_ar": "أرسل الأصل أو المعدّل للوارد",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "files.html",
+   "element": "roundtripSave* files.html:62,81 / src/files.mjs:259-260"
+  },
+  "api": [
+   "POST /office/part",
+   "POST /office/commit (cmd inboxfile)"
+  ],
+  "gate": {
+   "cap": "op.files",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "roundtrip-print",
+  "name_ar": "اطبع النسخة المعدّلة",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "files.html",
+   "element": "roundtripPrint files.html:82 / src/files.mjs:261"
+  },
+  "api": [
+   "POST /office/part",
+   "POST /office/commit (cmd printfile)"
+  ],
+  "gate": {
+   "cap": "op.print",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "طباعة"
+ },
+ {
+  "id": "roundtrip-receipt",
+  "name_ar": "نزّل سجل نسخ المستند JSON",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "files.html",
+   "element": "roundtripReceipt files.html:86 / src/files.mjs:269"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "edit-browse",
+  "name_ar": "تصفح مجلدات الكتب بلابتوب المصنع",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "edit.html",
+   "element": "pathBox/browseGo edit.html:33 / src/doc-edit.mjs:82-94"
+  },
+  "api": [
+   "POST /office/pc (target factory, roots/ls)",
+   "GET /office/pc?id="
+  ],
+  "gate": {
+   "cap": "op.documents.edit (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "edit-open-paragraphs",
+  "name_ar": "افتح كتاب واعرض فقراته",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "edit.html",
+   "element": "openDoc src/doc-edit.mjs:101-103"
+  },
+  "api": [
+   "POST /office/pc (office doc_paras/doc_versions)"
+  ],
+  "gate": {
+   "cap": "op.documents.edit (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "edit-replace-paragraph",
+  "name_ar": "غيّر فقرة أو احذفها",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "edit.html",
+   "element": "paraReplace/paraDelete edit.html:53 / src/doc-edit.mjs:221,228"
+  },
+  "api": [
+   "POST /office/pc (office doc_edit dry)"
+  ],
+  "gate": {
+   "cap": "op.documents.edit (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "edit-sentence-command",
+  "name_ar": "اطلب تعديل بجملة (تاريخ/مبلغ/استبدال/سعر بند)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "edit.html",
+   "element": "sentence edit.html:55 / src/doc-edit.mjs:232 + doc-edit-core.mjs:24"
+  },
+  "api": [
+   "POST /office/pc (office doc_edit dry)"
+  ],
+  "gate": {
+   "cap": "op.documents.edit (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "edit-apply",
+  "name_ar": "اعتمد وسوّي نسخة جديدة",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "edit.html",
+   "element": "applyEdit edit.html:61 / src/doc-edit.mjs:153,240"
+  },
+  "api": [
+   "POST /office/pc (office doc_edit)"
+  ],
+  "gate": {
+   "cap": "op.documents.edit (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "edit-revert",
+  "name_ar": "ارجع للنسخة السابقة",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "edit.html",
+   "element": "revertDoc edit.html:39 / src/doc-edit.mjs:167"
+  },
+  "api": [
+   "POST /office/pc (office doc_revert)"
+  ],
+  "gate": {
+   "cap": "op.documents.edit (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "edit-preview-pdf",
+  "name_ar": "حوّل النسخة الحالية لـ PDF وعاينها",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "edit.html",
+   "element": "previewBtn edit.html:68 / src/doc-edit.mjs:180"
+  },
+  "api": [
+   "POST /office/pc (office doc_preview, get)"
+  ],
+  "gate": {
+   "cap": "op.documents.edit (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "edit-download",
+  "name_ar": "نزّل النسخة الحالية",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "edit.html",
+   "element": "downloadDoc edit.html:39 / src/doc-edit.mjs:191"
+  },
+  "api": [
+   "POST /office/pc (get)"
+  ],
+  "gate": {
+   "cap": "op.documents.edit (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "edit-pdf-tools",
+  "name_ar": "أدوات PDF (مسح صفحات/تدوير/قص/دمج)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "edit.html",
+   "element": "pdfGo edit.html:79-90 / src/doc-edit.mjs:207"
+  },
+  "api": [
+   "POST /office/pc (office pdf_*)"
+  ],
+  "gate": {
+   "cap": "op.documents.edit (ويحتاج رمز المكتب)",
+   "flag": null
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "finish-connect-local",
+  "name_ar": "اربط محرك التنسيق المحلي",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "finish.html",
+   "element": "finishConnect finish.html:30 / src/finish-file.mjs:138"
+  },
+  "api": [
+   "(محلي) GET http://127.0.0.1:port/api/documents/capabilities"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "finish-format",
+  "name_ar": "رتّب الملف وطلّع Word / PDF",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "finish.html",
+   "element": "finishForm finish.html:45 / src/finish-file.mjs:204"
+  },
+  "api": [
+   "(محلي) POST 127.0.0.1/api/documents/format"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "finish-save-preset",
+  "name_ar": "احفظ التنسيق للمرة الجاية",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "finish.html",
+   "element": "finishSavePreset finish.html:46 / src/finish-file.mjs:231"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "finish-ai-wording",
+  "name_ar": "اقتراح صياغة بالذكاء (فقرة)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "finish.html",
+   "element": "finishAiSuggest finish.html:56 / src/finish-file.mjs:170"
+  },
+  "api": [
+   "POST /api/aqsa/v1/suhail/wording/suggest"
+  ],
+  "gate": {
+   "cap": "role owner/director يدوي",
+   "flag": "SUHAIL_BRAIN_V2_ENABLED + SUHAIL_PAID_ROUTINE_ENABLED"
+  },
+  "markers": [
+   "paid_ai"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "finish-ai-approve",
+  "name_ar": "اعتمد الصياغة المقترحة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "finish.html",
+   "element": "finishAiApprove finish.html:59 / src/finish-file.mjs:196"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "كتب وتعديل"
+ },
+ {
+  "id": "voice-mic-toggle",
+  "name_ar": "دوس على وجه سُهيل ويسمعك",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "voice-only",
+   "element": "زر suhail index.html:75 / app.mjs:226,566"
+  },
+  "api": [
+   "POST /api/aqsa/v1/suhail/voice/listen"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "OPENAI_API_KEY + SUHAIL_VOICE"
+  },
+  "markers": [
+   "paid_ai"
+  ],
+  "v3": "removed",
+  "v3_screen": "يتشال: الكتابة + الأزرار"
+ },
+ {
+  "id": "voice-wake-word",
+  "name_ar": "كلمة «سهيل» للانتباه",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "voice-only",
+   "element": "isWakeWord office-intents.mjs:11 / app.mjs:181"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "removed",
+  "v3_screen": "يتشال: الكتابة + الأزرار"
+ },
+ {
+  "id": "voice-realtime-chat",
+  "name_ar": "محادثة مباشرة بالصوت",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "voice-only",
+   "element": "realtime-voice.mjs / app.mjs:229"
+  },
+  "api": [
+   "GET /api/aqsa/v1/suhail/voice/realtime/status",
+   "POST /api/aqsa/v1/suhail/voice/realtime/call",
+   "POST /api/aqsa/v1/suhail/voice/realtime/end"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "SUHAIL_REALTIME + OPENAI_API_KEY"
+  },
+  "markers": [
+   "paid_ai"
+  ],
+  "v3": "removed",
+  "v3_screen": "يتشال: الكتابة + الأزرار"
+ },
+ {
+  "id": "voice-server-tts",
+  "name_ar": "نطق الردود بصوت الخادم",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "voice-only",
+   "element": "server-voice.mjs:46 / app.mjs:82"
+  },
+  "api": [
+   "POST /api/aqsa/v1/suhail/voice/speak",
+   "GET /api/aqsa/v1/suhail/voice/status"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "OPENAI_API_KEY + SUHAIL_VOICE"
+  },
+  "markers": [
+   "paid_ai"
+  ],
+  "v3": "removed",
+  "v3_screen": "يتشال: الرد يطلع نص"
+ },
+ {
+  "id": "voice-browser-tts",
+  "name_ar": "نطق الردود بصوت المتصفح",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "voice-only",
+   "element": "speech controller app.mjs:65,94"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "removed",
+  "v3_screen": "يتشال: الرد يطلع نص"
+ },
+ {
+  "id": "voice-read-tender-aloud",
+  "name_ar": "اقرا تفاصيل المناقصة بصوت",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "readRow app.mjs:455 (أمر «اقرا»)"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "removed",
+  "v3_screen": "يتشال: التفاصيل بالصفحة"
+ },
+ {
+  "id": "voice-sound-check",
+  "name_ar": "افحص الصوت",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "board.mjs:93 / app.mjs:287 (أمر «افحص الصوت»)"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "removed",
+  "v3_screen": "يتشال"
+ },
+ {
+  "id": "voice-stop-speaking",
+  "name_ar": "وقّف الكلام",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "index.html",
+   "element": "stopSpeech app.mjs:99 (أمر «وقف»)"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "removed",
+  "v3_screen": "يتشال"
+ },
+ {
+  "id": "voice-notification-alert",
+  "name_ar": "تنبيه صوتي «عندك إشعار جديد»",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "voice-only",
+   "element": "checkNotifications app.mjs:365"
+  },
+  "api": [
+   "GET /api/aqsa/v1/suhail/notifications/unread-count"
+  ],
+  "gate": {
+   "cap": null,
+   "flag": "SUHAIL_NOTIFICATIONS_V2_ENABLED"
+  },
+  "markers": [],
+  "v3": "removed",
+  "v3_screen": "يرجع: شارة إشعارات بالرئيسية"
+ },
+ {
+  "id": "avatar-face-states",
+  "name_ar": "وجه سُهيل وحالاته (يسمع/يفكر/يحچي)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "voice-only",
+   "element": "svg suhail index.html:75-94 / face() app.mjs:47"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "removed",
+  "v3_screen": "يتشال"
+ },
+ {
+  "id": "avatar-greeting",
+  "name_ar": "ترحيب صوتي باسم المستخدم",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "voice-only",
+   "element": "welcome app.mjs:205 + greeting dashboard.mjs:10"
+  },
+  "api": [],
+  "gate": {
+   "cap": null,
+   "flag": null
+  },
+  "markers": [],
+  "v3": "removed",
+  "v3_screen": "يرجع: ترحيب نصي بالرئيسية"
+ },
+ {
+  "id": "legacy-manager-decision",
+  "name_ar": "قرار المدير: ندخل / لا ندخل",
+  "roles": [
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "decide() hq.html:508-535, أزرار :495"
+  },
+  "api": [
+   "POST /office/decide (X-Office-Pin=MANAGER_PIN)"
+  ],
+  "gate": {
+   "cap": "رمز المدير بس",
+   "flag": "LEGACY (/office/decide)"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "legacy-decisions-list",
+  "name_ar": "قرارات وتقييمات تنتظر المدير",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "page-decisions hq.html:365 / renderDecisions :610"
+  },
+  "api": [
+   "GET /office/decide"
+  ],
+  "gate": {
+   "cap": "رمز المكتب أو المدير",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "home",
+  "v3_screen": "قرارات تنتظر"
+ },
+ {
+  "id": "legacy-evaluate-tender",
+  "name_ar": "قيّم مناقصة (مهمة تحليل لـ Claude)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "evaluate() hq.html:506"
+  },
+  "api": [
+   "POST /office/ai (create, to claude, tender_analysis)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "صفحة المناقصة"
+ },
+ {
+  "id": "legacy-pending-approvals",
+  "name_ar": "موافقات اللابتوب المعلّقة بالتلغرام",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "S.approvals hq.html:595,605"
+  },
+  "api": [
+   "GET /office/api"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "home",
+  "v3_screen": "طلبات تنتظر"
+ },
+ {
+  "id": "legacy-ai-jobs-board",
+  "name_ar": "طابور مهام المساعدين (Claude/ChatGPT/Codex)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم] + nexus.html [قديم]",
+   "element": "page-assistants hq.html:357 / nexus.html:234; newJob :559, pasteResult :556, confirmCancel :557"
+  },
+  "api": [
+   "GET /office/ai",
+   "POST /office/ai (create/result/status)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "مهام الذكاء"
+ },
+ {
+  "id": "legacy-itp-fresh-pull",
+  "name_ar": "اسحب المناقصات من المنصة هسة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم] + nexus.html [قديم]",
+   "element": "itp-fresh hq.html:347 / nexus.html:219"
+  },
+  "api": [
+   "GET /office/data?what=itp&fresh=1"
+  ],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "legacy-new-and-soon-chips",
+  "name_ar": "فلتر «جديد» و«يغلق خلال أسبوع»",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم] + nexus.html [قديم]",
+   "element": "t-quick hq.html:350 / nexus.html:225"
+  },
+  "api": [],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "legacy-sort-by-cost",
+  "name_ar": "ترتيب بالأعلى كلفة / الأحدث نشراً",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "t-sort hq.html:349"
+  },
+  "api": [],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "legacy-export-csv",
+  "name_ar": "تصدير المناقصات CSV",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "export-itp hq.html:347"
+  },
+  "api": [],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "legacy-hide-not-ours",
+  "name_ar": "«ما تهمنا» (إخفاء مناقصة)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "toggleHidden hq.html:501,504 (localStorage)"
+  },
+  "api": [],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "legacy-star-saved",
+  "name_ar": "نجمة حفظ مناقصة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "toggleSaved hq.html:503 (localStorage)"
+  },
+  "api": [],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "legacy-selected-pipeline",
+  "name_ar": "الفرص المنتقاة (قائمة الشركة) + تصدير",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "page-selected hq.html:355"
+  },
+  "api": [
+   "GET /office/data?what=tenders"
+  ],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "tenders",
+  "v3_screen": "قائمة المناقصات"
+ },
+ {
+  "id": "legacy-bot-requests",
+  "name_ar": "طلبات البوت: عرض وبحث وتقرير",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم] + office.html [قديم] + nexus.html [قديم]",
+   "element": "page-requests hq.html:356 / office.html:519 / nexus.html:283"
+  },
+  "api": [
+   "GET /office/data?what=requests"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "طلبات البوت"
+ },
+ {
+  "id": "legacy-inbox-feed",
+  "name_ar": "صندوق النشاط: مناقصات جديدة، نتائج اللابتوب، موافقات",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "page-inbox hq.html:366, renderInbox :603, فلاتر INBOX_F"
+  },
+  "api": [
+   "GET /office/api"
+  ],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "home",
+  "v3_screen": "الرئيسية"
+ },
+ {
+  "id": "legacy-mark-read",
+  "name_ar": "اعتبرها مقروءة",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "mark-read hq.html:604"
+  },
+  "api": [
+   "POST /office/read"
+  ],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "home",
+  "v3_screen": "الرئيسية"
+ },
+ {
+  "id": "legacy-browser-notify",
+  "name_ar": "تنبيه بالمتصفح",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "notify-perm hq.html:366"
+  },
+  "api": [],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "account",
+  "v3_screen": "القائمة / الحساب"
+ },
+ {
+  "id": "legacy-activity-csv",
+  "name_ar": "تصدير سجل النشاط CSV",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "export-activity hq.html:366"
+  },
+  "api": [],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "سجل النشاط"
+ },
+ {
+  "id": "legacy-reports-bi",
+  "name_ar": "تقارير جاهزة للقرار (طباعة/تصدير)",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "page-reports hq.html:363, renderReports :591"
+  },
+  "api": [],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "تقارير"
+ },
+ {
+  "id": "legacy-services-status",
+  "name_ar": "حالة الخدمات ومعلومات الجلسة",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "page-settings hq.html:367"
+  },
+  "api": [
+   "GET /office/api"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "فحص المنظومة"
+ },
+ {
+  "id": "legacy-laptop-status-hero",
+  "name_ar": "حالة اللابتوب وآخر اتصال + فحص",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم] + office.html [قديم] + nexus.html [قديم]",
+   "element": "pc-check hq.html:358 / hero-status office.html:408 / nexus.html:257"
+  },
+  "api": [
+   "POST /office/pc (status)",
+   "GET /office/api"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-docs-expiry",
+  "name_ar": "فحص المستمسكات الي تنتهي (60 يوم)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم] + office.html [قديم]",
+   "element": "PC_QUICK hq.html:561 / office.html:427 (cmd docs)"
+  },
+  "api": [
+   "POST /office/pc (docs)",
+   "POST /office/cmd (docs)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-roots",
+  "name_ar": "المجلدات المسموحة باللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "PC_QUICK hq.html:561"
+  },
+  "api": [
+   "POST /office/pc (roots)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-log",
+  "name_ar": "سجل برنامج اللابتوب (لا يُستعمل من الجلسة)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "PC_QUICK hq.html:561"
+  },
+  "api": [
+   "POST /office/pc (log)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-clear-queue",
+  "name_ar": "صفّي طابور الطباعة العالق",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "PC_QUICK hq.html:561"
+  },
+  "api": [
+   "POST /office/pc (clear_queue)"
+  ],
+  "gate": {
+   "cap": "رمز المالك + موافقة تلغرام",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-screenshot",
+  "name_ar": "صورة شاشة اللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "PC_QUICK hq.html:561"
+  },
+  "api": [
+   "POST /office/pc (screenshot)"
+  ],
+  "gate": {
+   "cap": "رمز المالك + موافقة تلغرام",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-file-browser",
+  "name_ar": "تصفح ملفات اللابتوب (دوّر/نزّل/ارفع/انسخ/ضغط/PDF)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم] + nexus.html [قديم]",
+   "element": "page-documents hq.html:360, fileAction :584; nexus.html:265"
+  },
+  "api": [
+   "POST /office/pc (roots/ls/find/get/put/mkdir/copy/zip/pdf)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "archive",
+  "v3_screen": "الأرشيف"
+ },
+ {
+  "id": "legacy-printer-card",
+  "name_ar": "حالة طابعة EPSON",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم]",
+   "element": "page-print hq.html:417, renderPrint :671"
+  },
+  "api": [
+   "POST /office/pc (printers)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-print-test-page",
+  "name_ar": "اطبع صفحة تجربة",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "data-cmd=print office.html:429,454"
+  },
+  "api": [
+   "POST /office/cmd (print)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "طباعة"
+ },
+ {
+  "id": "legacy-laptop-lock",
+  "name_ar": "اقفل شاشة اللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "data-cmd=lock office.html:471-474"
+  },
+  "api": [
+   "POST /office/cmd (lock)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-sleep",
+  "name_ar": "نوّم اللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "data-cmd=sleep office.html:471-474"
+  },
+  "api": [
+   "POST /office/cmd (sleep)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-restart",
+  "name_ar": "أعد تشغيل اللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "data-cmd=restart office.html:471-474"
+  },
+  "api": [
+   "POST /office/cmd (restart)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-shutdown",
+  "name_ar": "طفّي اللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "data-cmd=shutdown office.html:471-474"
+  },
+  "api": [
+   "POST /office/cmd (shutdown)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-screen-text",
+  "name_ar": "رسالة تطلع على شاشة اللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "askf office.html:468 (cmd text)"
+  },
+  "api": [
+   "POST /office/cmd (text)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-volup",
+  "name_ar": "علّي صوت اللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "data-cmd=volup office.html:485-487"
+  },
+  "api": [
+   "POST /office/cmd (volup)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-voldown",
+  "name_ar": "نزّل صوت اللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "data-cmd=voldown office.html:485-487"
+  },
+  "api": [
+   "POST /office/cmd (voldown)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-volmute",
+  "name_ar": "سكّت / شغّل صوت اللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "data-cmd=volmute office.html:485-487"
+  },
+  "api": [
+   "POST /office/cmd (volmute)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "اللابتوب والطابعة"
+ },
+ {
+  "id": "legacy-laptop-push-to-talk",
+  "name_ar": "اتكلم من اللابتوب (تسجيل صوت للسماعات)",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "talk office.html:481 (cmd voice)"
+  },
+  "api": [
+   "POST /office/upload (voice)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "removed",
+  "v3_screen": "يتشال: بديله «رسالة للشاشة» نصية"
+ },
+ {
+  "id": "legacy-tender-request-xlsx",
+  "name_ar": "دز طلب مناقصة xlsx للمصنع",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم]",
+   "element": "drop-tender office.html:459-464 (cmd tender)"
+  },
+  "api": [
+   "POST /office/upload (tender)",
+   "POST /office/commit (tender)"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [
+   "sensitive"
+  ],
+  "v3": "owner-tools",
+  "v3_screen": "المصنع والحزم"
+ },
+ {
+  "id": "legacy-laptop-feed",
+  "name_ar": "سجل أوامر ونتائج اللابتوب",
+  "roles": [
+   "owner"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "office.html [قديم] + hq.html [قديم] + nexus.html [قديم]",
+   "element": "feed-laptop office.html:491 / pc-feed hq.html:358 / nexus.html:276"
+  },
+  "api": [
+   "GET /office/api"
+  ],
+  "gate": {
+   "cap": "رمز المالك",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "owner-tools",
+  "v3_screen": "سجل النشاط"
+ },
+ {
+  "id": "legacy-office-3d",
+  "name_ar": "المكتب ثلاثي الأبعاد",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم] + office.html [قديم]",
+   "element": "page-office hq.html:368 / v-office3d office.html:529 / office3d.js"
+  },
+  "api": [],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "removed",
+  "v3_screen": "يتشال (عرض فقط)"
+ },
+ {
+  "id": "legacy-overview-attention",
+  "name_ar": "ملخص «شنو يحتاج انتباه اليوم»",
+  "roles": [
+   "owner",
+   "director"
+  ],
+  "flag_off": false,
+  "today": {
+   "screen": "hq.html [قديم] + nexus.html [قديم]",
+   "element": "renderAttention hq.html:616 / page-overview hq.html:327; nexus.html:185"
+  },
+  "api": [
+   "GET /office/api",
+   "GET /office/data?what=itp",
+   "GET /office/decide"
+  ],
+  "gate": {
+   "cap": "رمز المكتب",
+   "flag": "LEGACY"
+  },
+  "markers": [],
+  "v3": "home",
+  "v3_screen": "الرئيسية"
+ }
+]

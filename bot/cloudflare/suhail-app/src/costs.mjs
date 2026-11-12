@@ -39,7 +39,9 @@ async function load(){
   $('bar').value=Math.min(100,Math.round((st.ratio??0)*100));
   $('barText').textContent=st.ratio===null?'السقف غير معروف':Math.round(st.ratio*100)+'% من السقف ('+ESTIMATE_NOTE+')';
   const shares=tierShares(report,budget);
-  fillTable('tiers',Object.entries(shares.tiers).map(([k,v])=>[k,v.runs,v.pct+'%',usd4(v.cost_micros)]));
+  // اسم الطبقة 'sonnet' بالسجل يعني «الدراسة الكاملة» (من 2026-11-12 تشتغل على Opus)؛ نعرض اسم مفهوم بدل الرمز.
+  const TIER_NAMES={rules:'القواعد (ببلاش)',haiku:'فرز سريع (Haiku)',sonnet:'دراسة كاملة (Opus)',cache:'من الذاكرة (ببلاش)'};
+  fillTable('tiers',Object.entries(shares.tiers).map(([k,v])=>[TIER_NAMES[k]??k,v.runs,v.pct+'%',usd4(v.cost_micros)]));
   fillTable('tenders',(report?.tenders??[]).map(t=>[t.tender_id,t.entity??'—',t.runs,usd4(t.cost_micros)]));
   fillTable('entities',(report?.entities??[]).map(e=>[e.entity,e.tenders,usd4(e.average_micros),usd4(e.total_micros)]));
   $('status').textContent='شهر '+month+' · '+ESTIMATE_NOTE+' · التحقق من فاتورة المزوّد.';

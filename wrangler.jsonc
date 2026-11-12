@@ -49,7 +49,9 @@
     "SUHAIL_TENDER_BUDGET_CAPS": "{\"per_tender_micros\":2000000,\"per_user_month_micros\":5000000}",
     "SUHAIL_BATCH_ENABLED": "1",
     "SUHAIL_BATCH_CONFIG": "{\"model\":\"claude-haiku-5-5\",\"maxRequests\":50,\"maxOutputTokens\":300,\"windowHourUtc\":20}",
-    "SUHAIL_DOCUMENT_LANE_CONFIG": "{\"models\":{\"study\":\"claude-sonnet-5-5\",\"light\":\"claude-haiku-5-5\"},\"maxInputTokens\":200000,\"maxOutputTokens\":6000}",
+    // V3-3 (حارث 2026-11-12 «خلي Opus ضمن الـ API»): Opus 5.5 يدرس المناقصات ويحكم، وHaiku للفرز. Opus يرسل 16000 توكن على الأقل (التفكير منها) بجهد high.
+    // الرجوع: رجّع "study" لـ claude-sonnet-5-5 بطلب دمج. السقف العام والسقف لكل مناقصة يبقون يحمون الصرف.
+    "SUHAIL_DOCUMENT_LANE_CONFIG": "{\"models\":{\"study\":\"claude-opus-5-5\",\"light\":\"claude-haiku-5-5\"},\"maxInputTokens\":200000,\"maxOutputTokens\":6000}",
     "SUHAIL_CLAUDE_MODEL": "claude-haiku-5-5",
     "SUHAIL_CLAUDE_REASONING_MODEL": "claude-sonnet-5-5",
     "SUHAIL_CLAUDE_BUDGET_CONFIG": "{\"provider\":\"claude\",\"model\":\"claude-haiku-5-5\",\"prices\":{\"inputMicrosPerMillionTokens\":100000,\"outputMicrosPerMillionTokens\":500000},\"maxInputTokens\":1024,\"maxOutputTokens\":220}",

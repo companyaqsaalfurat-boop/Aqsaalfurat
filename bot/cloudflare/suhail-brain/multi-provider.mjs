@@ -26,10 +26,18 @@ function extractJSON(raw){
  return interpretation;
 }
 const int=n=>Number.isSafeInteger(n)&&n>=0;
-export function claudeRequestOptions(model){
+export const OPUS_EFFORTS=Object.freeze(['low','medium','high','xhigh','max']);
+export const isOpusModel=model=>/^claude-opus-/.test(model??'');
+/**
+ * Opus: thinking is always on (adaptive); `thinking`, `temperature`, `top_p`, `top_k` and forced tool_choice all return 400,
+ * so depth is steered only by output_config.effort. Haiku/Sonnet output must stay byte-identical (prompt-cache keys hash it).
+ * Unknown future models get no sampling parameters at all.
+ */
+export function claudeRequestOptions(model,{effort}={}){
  if(model==='claude-haiku-5-5')return {output_config:{effort:'low'}};
  if(model==='claude-sonnet-5-5')return {thinking:{type:'between_tools'}};
- return {temperature:0};
+ if(isOpusModel(model))return {output_config:{effort:OPUS_EFFORTS.includes(effort)?effort:'medium'}};
+ return {};
 }
 export function geminiUsage(data){
  const u=data?.usageMetadata,inputTokens=u?.promptTokenCount,visible=u?.candidatesTokenCount,thoughts=u?.thoughtsTokenCount??0;

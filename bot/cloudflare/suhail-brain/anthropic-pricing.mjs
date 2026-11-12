@@ -12,7 +12,10 @@ export const ANTHROPIC_PRICES=Object.freeze({
   // A prompt over 100,000 tokens (cache reads and writes included) is billed at the long-prompt row.
   long:row(500000,2500000,625000,1000000,50000),longAbove:100000}),
  'claude-sonnet-5-5':Object.freeze({
-  standard:row(2000000,10000000,2500000,4000000,100000),long:null,longAbove:null})
+  standard:row(2000000,10000000,2500000,4000000,100000),long:null,longAbove:null}),
+ // Opus 5.5 (1M context, flat price). Not in wrangler.jsonc: it is opt-in via the lane config, never the production study model.
+ 'claude-opus-5-5':Object.freeze({
+  standard:row(4000000,20000000,5000000,8000000,200000),long:null,longAbove:null})
 });
 export const BATCH_DISCOUNT_PERCENT=50;
 const int=n=>Number.isSafeInteger(n)&&n>=0;
