@@ -74,7 +74,7 @@ function actionsBlock(ctx,t){
    el('span',{class:'ic'},icon(a.icon,24)),el('b',{},a.label)))),reply));
 }
 
-function decisionBar(ctx,id,title,current,onDone){
+function decisionBar(ctx,id,title,current,analysis,onDone){
  if(ctx.role!=='director')return null;
  const go=async decision=>{
   const enter=decision==='enter';
@@ -83,11 +83,13 @@ function decisionBar(ctx,id,title,current,onDone){
    okLabel:enter?'نعم، ندخل':'نعم، ما ندخل',okClass:enter?'ok':'bad',note:true,notePlaceholder:'ملاحظة لحارث (اختياري)'});
   if(!ans.ok)return;
   try{
-   await post('/api/aqsa/v1/app/decision',{tender_id:id,decision,title:String(title||'').slice(0,200),note:ans.note});
+   // «ندخل» ينربط بالدراسة اللي انعرضت هنا (نفس hq): بدونها الخادم يرفض بـ MANAGER_REVIEWED_ANALYSIS_REQUIRED.
+   await post('/api/aqsa/v1/app/decision',{tender_id:id,decision,title:String(title||'').slice(0,200),note:ans.note,
+    ...(analysis?{analysis_job_id:analysis,analysis_reviewed:true}:{})});
    toast(enter?'انحفظ قرارك: ندخل ✓':'انحفظ قرارك: ما ندخل');onDone();
   }catch(e){
    if(e instanceof AuthRequired)return ctx.onAuthLost();
-   toast(e instanceof HttpError&&e.status===404?'القرار من التطبيق بعده مطفي. استعمل صفحة القرارات القديمة.':'ما انحفظ القرار: '+errorText(e),{bad:true,ms:7000});
+   toast(e instanceof HttpError&&e.code==='MANAGER_REVIEWED_ANALYSIS_REQUIRED'?'«ندخل» يحتاج دراسة جاهزة ومعروضة هنا أول.':e instanceof HttpError&&e.status===404?'القرار من التطبيق بعده مطفي. استعمل صفحة القرارات القديمة.':'ما انحفظ القرار: '+errorText(e),{bad:true,ms:7000});
   }
  };
  return el('div',{class:'decision'},el('div',{class:'in'},
@@ -116,7 +118,14 @@ export async function renderTender(ctx,id){
  if(!ws)app.append(offNote(why==='TENDER_NOT_FOUND'?'هالمناقصة بعدها مو بسجل الشركة، فالدراسة والقرار ما يبينون هنا.':'تفاصيل المناقصة الإضافية مطفية هسة.'));
  app.append(studyCard(ctx,s.study));
  app.append(actionsBlock(ctx,{id,title:h.title,issuer:h.entity}));
- const bar=decisionBar(ctx,id,h.title,d?.decision,()=>ctx.rerender());
+ let analysis=null;
+ if(ctx.role==='director'&&s.study?.state==='ok'){
+  try{const r=await get('/api/aqsa/v1/app/decisions');
+   const evals=(r?.evals||[]).filter(e=>String(e.tender)===id&&e.purpose==='tender_analysis'&&e.status==='done'&&e.id);
+   analysis=evals.length?String(evals.reduce((a,b)=>Number(b.upd??b.at??0)>=Number(a.upd??a.at??0)?b:a).id):null;}
+  catch(e){if(e instanceof AuthRequired)throw e;}
+ }
+ const bar=decisionBar(ctx,id,h.title,d?.decision,analysis,()=>ctx.rerender());
  if(bar){app.classList.add('has-decision');app.append(bar);}
  return app;
 }

@@ -1,5 +1,6 @@
 // الرئيسية: «شنو لازم أسوي هسة». كل قسم يگول الحقيقة: فيه شي، ماكو، أو مطفي وليش.
 import {get,errorText,AuthRequired,HttpError} from './http.mjs';
+import {createApi} from '/aqsa-live/src/api.mjs';
 import {el,icon,section,offNote,loading,errorBox,longDate,greeting,num,money,whenText,daysUntil,dateBox} from './ui.mjs';
 
 const VERDICT={enter:{cls:'ok',icon:'check',text:'الدراسة تگول: ندخل'},skip:{cls:'bad',icon:'x',text:'الدراسة تگول: ما ندخل'},
@@ -48,6 +49,25 @@ function upcomingRow(u){
   el('div',{class:'txt'},el('div',{class:'t'},u.title||''),el('div',{class:'s'},[whenText(days),u.detail].filter(Boolean).join(' · '))));
 }
 
+function askBox(ctx){
+ const api=createApi({useSessionCsrf:true}),conversation=crypto.randomUUID();
+ const input=el('input',{type:'text',placeholder:'مثلاً: دوّر مستندات المرمر، حالة الطلب، شنو الإشعارات','aria-label':'اطلب أي شي',maxlength:240});
+ const reply=el('div',{class:'note',role:'status','aria-live':'polite',hidden:true});
+ let busy=false;
+ const send=async e=>{
+  e?.preventDefault();const text=input.value.trim();if(!text||busy)return;busy=true;input.value='';
+  reply.hidden=false;reply.replaceChildren(icon('clock',20),'«'+text+'»… لحظة');
+  try{const r=await api.turn({request_id:crypto.randomUUID(),conversation_id:conversation,text,client:'aqsa-live'});
+   const items=Array.isArray(r?.data?.items)?r.data.items.filter(x=>x&&typeof x.id==='string').slice(0,5):[];
+   reply.replaceChildren(icon('info',20),el('div',{},r?.speech_text||'ماكو جواب.',
+    items.length?el('div',{class:'list mt8'},...items.map(x=>el('a',{class:'row',href:'#/tender/'+encodeURIComponent(x.id)},el('div',{class:'txt'},el('div',{class:'t'},String(x.title||x.id).slice(0,200))),icon('go',22,'go')))):null));}
+  catch(x){if(x?.name==='AuthRequired'||x instanceof AuthRequired)return ctx.onAuthLost();reply.replaceChildren(icon('warn',20),x?.message||errorText(x));}
+  finally{busy=false;}
+ };
+ return el('section',{class:'section'},el('div',{class:'section-head'},el('h2',{},'تريد شي ثاني؟')),
+  el('form',{class:'askbox',on:{submit:send}},input,el('button',{class:'send',type:'submit','aria-label':'دز'},icon('send',22))),reply);
+}
+
 export async function renderHome(ctx){
  const app=el('div',{class:'app'},header(ctx));
  let data;
@@ -55,7 +75,7 @@ export async function renderHome(ctx){
  catch(e){
   if(e instanceof AuthRequired)throw e;
   if(e instanceof HttpError&&e.status===404){
-   app.append(el('div',{class:'state'},el('b',{},'الرئيسية بعدها تنجهّز'),'افتح المناقصات من الشريط تحت.'));return app;
+   app.append(el('div',{class:'state'},el('b',{},'الرئيسية بعدها تنجهّز'),'افتح المناقصات من الشريط تحت.'),askBox(ctx));return app;
   }
   app.append(errorBox(errorText(e),()=>renderHome(ctx).then(v=>{v.classList.add('view');app.replaceWith(v);})));return app;
  }
@@ -70,6 +90,7 @@ export async function renderHome(ctx){
  else if(off(gr))app.append(el('section',{class:'section'},greenHead,off(gr)));
  if(up?.items?.length)app.append(section('مواعيد قريبة',0,el('div',{class:'list'},...up.items.map(upcomingRow))));
  else if(off(up))app.append(section('مواعيد قريبة',0,off(up)));
+ app.append(askBox(ctx));
  return app;
 }
 export {loading,money};

@@ -12,7 +12,10 @@ const TOOLS=[
  {label:'تعديل الكتب',note:'Word على اللابتوب',href:'/suhail-app/edit.html',icon:'pen',cap:'op.documents.edit'},
  {label:'كلفة الذكاء',note:'الصرف والسقف',href:'/suhail-app/costs.html',icon:'coin',cap:'admin.ai.budget'},
  {label:'الأجهزة والدخول',note:'الأجهزة المتذكَّرة والسجل',href:'/suhail-app/devices.html',icon:'phone'},
- {label:'فحص المنظومة',note:'الخدمات والأخطاء',href:'/suhail-app/health.html',icon:'pulse',cap:'admin.health'}
+ {label:'فحص المنظومة',note:'الخدمات والأخطاء',href:'/suhail-app/health.html',icon:'pulse',cap:'admin.health'},
+ {label:'تكملة ملف وتسليمه',note:'ملف من الأرشيف للمراجعة',href:'/suhail-app/finish.html',icon:'check',cap:'op.files'},
+ {label:'خدمات الذكاء',note:'الخدمة المفعّلة وتجربتها',href:'/suhail-app/ai-providers.html',icon:'gear',cap:'admin.integrations'},
+ {label:'الصفحات القديمة',note:'شغلات بعدها ما انتقلت (لابتوب، طلبات البوت، تقارير)',href:'/hq',icon:'tools'}
 ];
 const LAPTOP=[
  {label:'حالة اللابتوب',say:'تقرير حالة اللابتوب'},{label:'متصل لو لا؟',say:'وين اللابتوب'},

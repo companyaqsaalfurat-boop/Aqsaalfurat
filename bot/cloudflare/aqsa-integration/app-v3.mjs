@@ -44,7 +44,8 @@ export function createAppV3Api({verifySession,policyEnv={},decide,read}){
     return json({ok:true,
      decisions:(data.decisions||[]).map(r=>({...pick(r,['tender','title','decision','note','by','at']),
       ...(r.bound?{bound:pick(r.bound,['ok','why'])}:{})})),
-     evals:(data.evals||[]).map(e=>pick(e,['tender','title','purpose','status','result','at','upd']))});
+     // id = رقم مهمة الدراسة: «ندخل» ينربط بيه (analysis_job_id) مثل hq القديم بالضبط.
+     evals:(data.evals||[]).map(e=>({...pick(e,['id','tender','title','purpose','status','at','upd']),result:String(e.result??'').slice(0,300)}))});
    }
    return null;
   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}

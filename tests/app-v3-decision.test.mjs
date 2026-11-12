@@ -78,7 +78,7 @@ test('GET decisions: owner and director read safe fields; no session rejected',a
  for(const s of [m,o]){
   const r=await k.get(s);assert.equal(r.status,200);const j=await r.json();
   assert.equal(j.decisions[0].tender,'T100');assert.equal(j.decisions[0].by,'manager');assert.deepEqual(Object.keys(j.decisions[0].bound).sort(),['ok','why']);
-  assert.equal(j.evals[0].tender,'T100');assert.equal(j.evals[0].id,undefined);}
+  assert.equal(j.evals[0].tender,'T100');assert.equal(j.evals[0].id,'a1');} /* رقم مهمة الدراسة يطلع: «ندخل» ينربط بيه مثل hq */
 });
 test('legacy PIN route unchanged: owner 403, bad 400, GET shape',async t=>{
  const k=setup();t.after(()=>k.done());

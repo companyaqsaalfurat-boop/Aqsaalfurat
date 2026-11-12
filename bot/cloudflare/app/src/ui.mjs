@@ -1,4 +1,4 @@
-// أدوات الواجهة: كل النص يدخل بـ textContent (ماكو innerHTML لبيانات الخادم).
+// أدوات الواجهة: كل النص يدخل بـ textContent أو كعقد نص (ماكو HTML من بيانات الخادم).
 export const $=id=>document.getElementById(id);
 const SVG='http://www.w3.org/2000/svg';
 
