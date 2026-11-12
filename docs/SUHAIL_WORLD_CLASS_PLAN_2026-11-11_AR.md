@@ -318,6 +318,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - Playwright (مثبّت بالجلسة، `chromium.launch()`) على 360×740 و390×844 و1280×800، للمالك والمدير (جلسة وهمية عبر `scripts/aqsa-one-dev.mjs`).
 - **قائمة الفحص لكل شاشة:** `dir="rtl"`؛ أهداف لمس ≥44px؛ حالة فارغة/تحميل/خطأ صادقة وبالعراقي؛ ماكو تمرير أفقي؛ `label` لكل حقل؛ تباين نص مقروء بالوضع الليلي؛ زر رجوع موحّد؛ الخطوة التالية واضحة.
 - **المخرج:** لقطات قبل/بعد + قائمة إصلاحات مطبقة، وكل إصلاح صغير ومستقل.
+- **الحالة (2026-11-12): منفّذة بفرع `card/ux-sweep` (لموبايل حقيقي ما انجرب).** `scripts/ux_sweep.mjs` + اختبار ثابت `suhail-app/test/screens-a11y.test.mjs`؛ التفاصيل `docs/UX_SWEEP_2026-11-12_AR.md`.
 - **ممنوع:** إعادة تصميم شاملة أو مكتبة واجهة جديدة.
 
 ### الموجة 3 — رحلة المناقصة الكاملة والتعلم (P2)
@@ -339,7 +340,7 @@ Cloudflare Worker «aqsa-bot» (bot/single/worker.js ← build.py)
 - تصحيح متكرر (تنسيق/سعر/صيغة) ← اقتراح «احفظها قاعدة؟» ← اعتماد صريح (`op.knowledge.approve`) ← نسخة مرقمة قابلة للتراجع. **ماكو قاعدة تنحفظ لحالها.** المعرفة المعتمدة تفصل «موثّق» عن «اقتراح».
 
 #### SKILLS-REGISTRY 🟡 سجل مهارات موحّد
-- **الحالة (2026-11-11):** وثيقة الجرد والتصميم جاهزة للمراجعة: `docs/SKILLS_REGISTRY_DESIGN_AR.md`.
+- **الحالة:** المرحلة 1 (سجل وصفي `aqsa-integration/skills.mjs` + اختبار `tests/skills-registry.test.mjs`) مدموجة؛ المرحلة 2 ورا `SUHAIL_SKILLS_GUARD` تنتظر أجوبة حارث (`docs/SKILLS_REGISTRY_DESIGN_AR.md` §5).
 - كل مهارة: اسم، إصدار، schema مدخلات/مخرجات، القدرة المطلوبة (`policy.mjs`)، الحدود، الاختبارات. المحادثة والأزرار وMCP يستدعون نفس السجل ونفس `can()`. ابدأ بجرد `suhail-brain/registry.mjs` و`suhail-app/src/commands.mjs` و`aqsa-executor/validation.mjs` قبل أي كود.
 
 ---
