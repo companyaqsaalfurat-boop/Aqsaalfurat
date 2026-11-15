@@ -5,7 +5,8 @@ import {errorText,AuthRequired} from './http.mjs';
 import {el,icon,offNote} from './ui.mjs';
 
 const TOOLS=[
- {label:'ارفع مناقصة وادرسها',note:'الدراسة بـ Opus',href:'/suhail-app/study.html',icon:'up',cap:'op.tenders.study'},
+ {label:'ارفع مناقصة وادرسها',note:'الدراسة بـ Opus',href:'#/upload',icon:'up',cap:'op.tenders.study'},
+ {label:'الدراسة (الشاشة القديمة)',note:'نفس الدراسة بالتطبيق القديم',href:'/suhail-app/study.html',icon:'up',cap:'op.tenders.study'},
  {label:'سجل المناقصات',note:'من ما تنشاف لحد النتيجة',href:'/suhail-app/register.html',icon:'book',cap:'op.register'},
  {label:'التسعير',note:'دفتر التسعير',href:'/suhail-app/pricing.html',icon:'calc',cap:'op.pricing'},
  {label:'الملفات والمراجعة',note:'رفع وتسليم الملفات',href:'/suhail-app/files.html',icon:'folder',cap:'op.files'},

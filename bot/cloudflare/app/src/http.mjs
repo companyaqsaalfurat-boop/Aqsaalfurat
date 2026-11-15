@@ -33,7 +33,7 @@ export async function session(){
 }
 export const get=(path,opts)=>call(path,opts);
 /** طلب يغيّر شي: إذا رمز CSRF انتهى نجيب جديد ونعيد مرة وحدة بس. */
-export async function post(path,body,opts={}){
+export async function post(path,body,opts={}){ // opts: {timeoutMs}
  try{return await call(path,{...opts,method:'POST',body});}
  catch(e){
   if(e instanceof HttpError&&e.status===403&&/CSRF/.test(e.code)){csrf='';return call(path,{...opts,method:'POST',body});}

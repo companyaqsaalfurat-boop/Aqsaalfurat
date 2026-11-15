@@ -233,3 +233,9 @@ a.me{text-decoration:none}
 /* شريط القرار فوك الشريط السفلي، مو فوكه بالضبط */
 .decision{bottom:calc(75px + env(safe-area-inset-bottom));padding-bottom:12px;box-shadow:0 -6px 18px rgba(20,33,47,.06)}
 .app.has-decision{padding-bottom:calc(250px + env(safe-area-inset-bottom))}
+ul.plain{margin:0;padding:6px 20px 12px 0;font-size:17px;line-height:1.6}
+ul.plain li{padding:4px 0}
+.picked{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:var(--r-sm);background:#f8f6f1;font-size:17px}
+.progress{height:10px;border-radius:99px;background:#ece8df;overflow:hidden;margin-top:10px}
+.progress i{display:block;height:100%;width:40%;background:var(--brand);border-radius:99px;animation:slide 1.4s ease-in-out infinite alternate}
+@keyframes slide{from{margin-inline-start:0}to{margin-inline-start:60%}}
