@@ -55,7 +55,6 @@ export async function renderAccount(ctx,{logout}){
   el('div',{class:'backbar'},el('a',{class:'back',href:'#/'},icon('back',20),' رجوع')),
   el('div',{class:'title'},el('h1',{},'حسابي'),el('p',{},'داخل باسم: '+who)),
   el('div',{class:'list mt14'},
-   el('a',{class:'row',href:'/suhail-app/devices.html'},icon('phone',24),el('div',{class:'txt'},el('div',{class:'t'},'أجهزتي'),el('div',{class:'s'},'الموبايلات المتذكَّرة، وتكدر تطلّع أي واحد')),icon('go',22,'go')),
-   el('a',{class:'row',href:'/suhail-app/'},icon('home',24),el('div',{class:'txt'},el('div',{class:'t'},'الواجهة القديمة'),el('div',{class:'s'},'تبقى لحد ما ننقل كلشي')),icon('go',22,'go'))),
+   el('a',{class:'row',href:'/suhail-app/devices.html'},icon('phone',24),el('div',{class:'txt'},el('div',{class:'t'},'أجهزتي'),el('div',{class:'s'},'الموبايلات المتذكَّرة، وتكدر تطلّع أي واحد')),icon('go',22,'go'))),
   el('div',{class:'actions mt14'},el('button',{class:'btn bad big',type:'button',on:{click:logout}},'اطلع من الحساب')));
 }

@@ -2,7 +2,9 @@
 import {get,post,errorText,AuthRequired,HttpError} from './http.mjs';
 import {createApi} from '/aqsa-live/src/api.mjs';
 import {searchPhrase} from '/suhail-app/src/board.mjs';
-import {seen} from './tenders.mjs';
+import {findTender,ratingInfo} from './tenders.mjs';
+import {detailRows,docLinks,itpUrl} from './tender-model.mjs';
+import {batchStateText,batchReplyText} from '/suhail-app/src/tender-screen-core.mjs';
 import {el,icon,backBar,loading,offNote,toast,confirmSheet,money,whenText,daysUntil} from './ui.mjs';
 
 const DECIDED={enter:{cls:'ok',icon:'check',text:'قرار المدير: ندخل'},skip:{cls:'bad',icon:'x',text:'قرار المدير: ما ندخل'}};
@@ -31,8 +33,45 @@ function headCard(h){
   h.number?el('p',{class:'meta'},'مناقصة ',h.number):null,
   el('div',{class:'chips'},
    days!==null?el('span',{class:'chip '+(days<=7?'warn':'plain')},icon('clock',16),days<0?'انغلقت':'تنغلق '+whenText(days)):null,
-   Number.isFinite(h.estimated_cost_iqd)?el('span',{class:'chip plain'},'التخميني ',money(h.estimated_cost_iqd)):null),
-  h.itp_url?el('p',{class:'meta mt8'},el('a',{class:'tap-link',href:h.itp_url,target:'_blank',rel:'noopener noreferrer'},'افتحها بمنصة المناقصات')):null);
+   Number.isFinite(h.estimated_cost_iqd)?el('span',{class:'chip plain'},'التخميني ',money(h.estimated_cost_iqd)):null));
+}
+
+// «ادرسها الليلة»: الخادم يقرر. أي رد غير ناجح (مطفية، ما عندك صلاحية) = الزر ما يبين. 404 = مطفية: ما نعيد السؤال بهالجلسة.
+let batchOff=false;
+async function batchQueue(){
+ if(batchOff)return null;
+ try{const d=await get('/api/aqsa/v1/suhail/batch/queue');return d&&d.enabled===true&&d.items?d.items:null;}
+ catch(e){if(e instanceof AuthRequired)throw e;if(e instanceof HttpError&&e.status===404)batchOff=true;return null;}
+}
+async function batchBlock(ctx,id){
+ if(!ctx.can('op.tenders.batch'))return null;
+ let items=await batchQueue();if(!items)return null;
+ const stateEl=el('p',{class:'meta',role:'status','aria-live':'polite'}),btn=el('button',{class:'btn big',type:'button'},icon('clock',24),' ادرسها الليلة');
+ const paint=(extra='')=>{const e=items[id];stateEl.textContent=[extra,batchStateText(e)].filter(Boolean).join(' — ');btn.disabled=!!e&&e.state!=='failed';};
+ paint();
+ btn.addEventListener('click',async()=>{
+  btn.disabled=true;let msg;
+  try{msg=batchReplyText(await post('/api/aqsa/v1/suhail/batch/queue',{tender_id:id}));}
+  catch(e){if(e instanceof AuthRequired)return ctx.onAuthLost();msg=batchReplyText(e instanceof HttpError?{error:e.code}:null);}
+  items=(await batchQueue().catch(()=>null))||items;paint(msg);if(!items[id])btn.disabled=false;
+ });
+ return el('div',{class:'night'},btn,stateEl);
+}
+/** تفاصيل مناقصة المنصة (نفس لوحة الشاشة القديمة + التقييم وأسبابه) وأزرارها. */
+async function platformBlock(ctx,id,t,uploadHere){
+ const r=ratingInfo(t.rating?.color),link=itpUrl(id),docs=docLinks(t);
+ const rows=detailRows(t,{money});
+ const night=await batchBlock(ctx,id);
+ return el('div',{class:'card mt14'},
+  el('h3',{},'تفاصيل المناقصة'),
+  r?el('p',{class:'rating'},el('span',{class:'dot '+r.cls}),el('b',{},r.label)):null,
+  t.rating?.reasons?.length?el('ul',{class:'plain'},...t.rating.reasons.map(x=>el('li',{},x))):null,
+  rows.length?el('dl',{class:'kv'},...rows.flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)])):null,
+  el('div',{class:'actions'},
+   link?el('a',{class:'btn ghost big',href:link,target:'_blank',rel:'noopener noreferrer'},'افتحها بالمنصة'):null,
+   ...docs.map(d=>el('a',{class:'btn ghost big',href:d.url,target:'_blank',rel:'noopener noreferrer'},d.label)),
+   uploadHere&&ctx.can('op.tenders.study')?el('a',{class:'btn primary big',href:'#/upload/'+encodeURIComponent(id)},icon('up',22),' ارفع وادرس'):null),
+  night);
 }
 const VERDICT={enter:{cls:'',icon:'check',text:'ندخل'},skip:{cls:' skip',icon:'x',text:'ما ندخل'},unclear:{cls:' unclear',icon:'info',text:'مو واضح'}};
 const CHECK={ok:{cls:'c-ok',icon:'check'},warn:{cls:'c-warn',icon:'warn'},bad:{cls:'c-bad',icon:'x'}};
@@ -133,7 +172,7 @@ export async function renderTender(ctx,id){
  const app=el('div',{class:'app'},backBar('#/tenders'),loading(2));
  // الدراسة المحفوظة تكفي لحالها: مناقصة من «ينتظر قرارك» ممكن ما تكون بالسجل ولا بقائمة الشاشة.
  const [{ws,why,error},stored]=await Promise.all([workspace(id),storedStudy(id)]);
- const base=seen.get(id),st=stored?.study?.tender||null;
+ const base=await findTender(id),st=stored?.study?.tender||null;
  app.lastChild.remove();
  if(!ws&&!base&&!st){
   app.append(el('div',{class:'state'+(why==='ERROR'?' err':'')},el('b',{},'ما لگينا المناقصة'),why==='ERROR'?errorText(error):'افتحها من قائمة المناقصات.'));
@@ -145,6 +184,8 @@ export async function renderTender(ctx,id){
   closing_date:base?.closing_date||isoDay(st?.closing),estimated_cost_iqd:iqd(st?.estimated_cost),
   itp_url:/^\d{1,20}$/.test(id)?'https://itp.iq/BUSINESS/tenders/'+id:null};
  app.append(headCard(h));
+ if(base)app.append(await platformBlock(ctx,id,base,!!stored?.study));
+ else if(h.itp_url)app.append(el('p',{class:'meta mt8'},el('a',{class:'btn ghost big',href:h.itp_url,target:'_blank',rel:'noopener noreferrer'},'افتحها بالمنصة')));
  const s=ws?.sections||{};
  const d=s.decision?.state==='ok'?s.decision:null;
  if(d&&DECIDED[d.decision])app.append(el('div',{class:'decided'},el('span',{class:'chip '+DECIDED[d.decision].cls},icon(DECIDED[d.decision].icon,16),DECIDED[d.decision].text)));
