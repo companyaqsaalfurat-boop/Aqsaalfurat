@@ -3,6 +3,7 @@
 import {createApi} from '/aqsa-live/src/api.mjs';
 import {errorText,AuthRequired} from './http.mjs';
 import {el,icon,offNote} from './ui.mjs';
+export {renderArchive} from './archive.mjs';
 
 const TOOLS=[
  {label:'ارفع مناقصة وادرسها',note:'الدراسة بـ Opus',href:'/suhail-app/study.html',icon:'up',cap:'op.tenders.study'},
@@ -45,14 +46,6 @@ export async function renderTools(ctx){
   el('div',{class:'title'},el('h1',{},'أدواتي'),el('p',{},'هاي الشاشة إلك بس، المدير ما يشوفها')),
   el('div',{class:'tiles'},...tools.map(t=>el('a',{class:'tile',href:t.href},el('span',{class:'ic'},icon(t.icon,26)),el('b',{},t.label),el('span',{},t.note)))),
   ctx.can('op.laptop.basic')?laptopBlock(ctx):null);
-}
-
-export async function renderArchive(ctx){
- return el('div',{class:'app'},
-  el('div',{class:'title'},el('h1',{},'الأرشيف'),el('p',{},'كل ملفات الشركة بالدرايف')),
-  ctx.can('op.archive')?el('div',{class:'actions'},el('a',{class:'btn primary big',href:'/suhail-app/archive.html'},icon('search',24),' افتح الأرشيف ودوّر'))
-   :offNote('الأرشيف مو من صلاحية حسابك.'),
-  el('div',{class:'note'},icon('info',20),'الطباعة تروح للابتوب المكتب، وتگلك «انطبع» بس إذا الطابعة أكّدت.'));
 }
 
 export async function renderAccount(ctx,{logout}){
