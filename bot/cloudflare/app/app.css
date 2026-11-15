@@ -271,3 +271,19 @@ html{-webkit-tap-highlight-color:transparent}
  .title{padding-top:calc(14px + env(safe-area-inset-top))}
  .login{padding-top:calc(24px + env(safe-area-inset-top))}
 }
+/* V3 المناقصات */
+.filters button .cnt{font-style:normal;font-weight:700;color:var(--ink3);margin-inline-start:8px;font-size:14px}
+.filters button.on .cnt{color:#fff}
+.updbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.updbar .meta{margin:0;flex:1;min-width:0}
+.updbar .btn{min-height:44px}
+.newb{display:inline-block;background:var(--gold);color:#fff;font-size:13px;font-weight:700;border-radius:99px;padding:1px 10px;margin-inline-end:8px;vertical-align:middle}
+.row .rt.ok{color:var(--ok)}.row .rt.warn{color:var(--warn)}.row .rt.bad{color:var(--bad)}
+.row .cl.warn{color:var(--warn);font-weight:700}.row .cl.bad{color:var(--bad);font-weight:700}
+.rating{display:flex;align-items:center;gap:10px;font-size:18px;margin:8px 0 0}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:14px 0;font-size:17px}
+dl.kv dt{color:var(--ink2)}dl.kv dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.night{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.night .btn:disabled{opacity:.6}
+.card .actions a.btn{text-decoration:none}
+.status.four{grid-template-columns:repeat(4,1fr)}.status.four div{padding:10px 4px;font-size:12px}
