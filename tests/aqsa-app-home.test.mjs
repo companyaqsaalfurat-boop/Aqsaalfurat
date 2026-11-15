@@ -132,10 +132,11 @@ test('register flag off: guarantee gap is flag_off',async()=>{
  assert.deepEqual(u.partial,['guarantee_expiry:flag_off']);
 });
 
-test('counts.todo = decisions + print + upcoming within 7 days; response is read only and leaks nothing',async()=>{
+test('counts.todo = decisions + print + OUR dates (register/guarantees) within 7 days, not every platform tender; read only, leaks nothing',async()=>{
  const s=setup({items:[item(1,{close:day(3)}),item(2,{close:day(20)})],jobs:[job(1)]});
  const r=await s.get('owner');
- assert.equal(r.body.counts.todo,2);assert.equal(r.body.ok,true);assert.equal(r.body.role,'owner');
+ assert.equal(r.body.counts.todo,1); // قرار واحد؛ غلق مناقصة من المنصة مو «شغلة» (كان يطلع 20 غلط)
+ assert.equal(r.body.ok,true);assert.equal(r.body.role,'owner');
  assert.equal(s.writes.length,0);
  assert.ok(!/j1|secret|token|pin|cookie|csrf|sid|"id":"j/i.test(r.text.replace(/tender_id/g,'')),r.text);
  assert.ok(r.text.length<8000);

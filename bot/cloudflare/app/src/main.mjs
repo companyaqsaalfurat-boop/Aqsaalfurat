@@ -60,7 +60,8 @@ async function route(){
 // ---------- الدخول ----------
 function showLogin(message=''){
  $('tabbar').hidden=true;
- const pin=el('input',{id:'pin',class:'pin',type:'password',inputmode:'numeric',autocomplete:'current-password','aria-label':'الرمز',required:true,maxlength:64});
+ // الرمز ممكن بيه حروف (رمز المدير)، فالكيبورد عادي مو أرقام.
+ const pin=el('input',{id:'pin',class:'pin',type:'password',autocomplete:'current-password',autocapitalize:'off',autocorrect:'off',spellcheck:'false','aria-label':'الرمز',required:true,maxlength:64});
  const remember=el('input',{type:'checkbox',id:'remember',checked:true,class:'visually-native'});
  const err=el('p',{class:'err-inline',role:'alert'},message);
  const btn=el('button',{class:'btn primary big',type:'submit'},'ادخل');
