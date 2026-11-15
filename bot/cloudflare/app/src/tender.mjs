@@ -34,7 +34,37 @@ function headCard(h){
    Number.isFinite(h.estimated_cost_iqd)?el('span',{class:'chip plain'},'التخميني ',money(h.estimated_cost_iqd)):null),
   h.itp_url?el('p',{class:'meta mt8'},el('a',{class:'tap-link',href:h.itp_url,target:'_blank',rel:'noopener noreferrer'},'افتحها بمنصة المناقصات')):null);
 }
-function studyCard(ctx,study){
+const VERDICT={enter:{cls:'',icon:'check',text:'ندخل'},skip:{cls:' skip',icon:'x',text:'ما ندخل'},unclear:{cls:' unclear',icon:'info',text:'مو واضح'}};
+const CHECK={ok:{cls:'c-ok',icon:'check'},warn:{cls:'c-warn',icon:'warn'},bad:{cls:'c-bad',icon:'x'}};
+async function storedStudy(id){
+ try{return await get('/api/aqsa/v1/app/study/'+encodeURIComponent(id));}
+ catch(e){if(e instanceof AuthRequired)throw e;return null;}
+}
+const list=(title,arr)=>Array.isArray(arr)&&arr.length?el('details',{class:'mt14'},el('summary',{},title,icon('go',20,'go')),
+ el('div',{class:'body'},el('ul',{class:'plain'},...arr.map(x=>el('li',{},String(x)))))):null;
+/** بطاقة الحكم من الدراسة المخزونة (Opus). كل سبب ويه رقم صفحته. */
+function verdictCard(rec){
+ const st=rec.study||{},r=st.recommendation,v=r&&VERDICT[r.verdict]||null;
+ const date=rec.at?new Date(rec.at).toLocaleDateString('ar-IQ'):'';
+ const nodes=[];
+ if(v){
+  nodes.push(el('div',{class:'verdict'+v.cls},
+   el('div',{class:'head'},icon(v.icon,30),el('div',{},el('div',{class:'big'},v.text),el('small',{},r.headline))),
+   (r.reasons||[]).length?el('ul',{class:'reasons'},...r.reasons.map(x=>el('li',{},el('div',{},x.text),
+    ...(x.pages||[]).map(p=>el('span',{class:'page'},'ص '+p))))):null,
+   el('div',{class:'by'},'درسها Opus من الوثيقة كاملة · '+date+' · كل سبب عليه رقم صفحته')));
+ }else{
+  nodes.push(el('div',{class:'verdict unclear'},el('div',{class:'head'},icon('tenders',30),el('div',{},el('div',{class:'big'},'الدراسة جاهزة'),el('small',{},'بدون حكم صريح'))),
+   el('div',{class:'by'},'درسها Opus من الوثيقة كاملة · '+date)));
+ }
+ const checks=Array.isArray(st.legal_checks)?st.legal_checks:[];
+ if(checks.length)nodes.push(el('div',{class:'card mt14'},el('h3',{},'فحوص التعليمات 1/2025'),
+  el('ul',{class:'reasons'},...checks.map(c=>{const k=CHECK[c.status]||{cls:'c-ink3',icon:'info'};
+   return el('li',{},el('span',{class:k.cls},icon(k.icon,22)),el('div',{},c.text_ar),c.rule?el('span',{class:'page'},c.rule):null);}))));
+ nodes.push(list('الأهلية',st.eligibility_notes),list('التناقضات',st.contradictions),list('الناقص',st.missing_information));
+ return el('div',{},...nodes.filter(Boolean));
+}
+function studyCard(ctx,study,id){
  if(study?.state==='ok'){
   return el('div',{class:'verdict unclear'},
    el('div',{class:'head'},icon('tenders',30),el('div',{},el('div',{class:'big'},'الدراسة جاهزة'),el('small',{},study.reviewed?'المدير راجعها':'تنتظر قرار المدير'))),
@@ -43,7 +73,7 @@ function studyCard(ctx,study){
  }
  return el('div',{class:'card mt14'},el('h3',{},'ماكو دراسة بعد'),
   el('p',{class:'meta'},ctx.role==='owner'?'ارفع وثائق المناقصة حتى تندرس.':'حارث يرفع الوثائق ويدرسها، وتوصلك هنا.'),
-  ctx.role==='owner'?el('div',{class:'actions'},el('a',{class:'btn primary',href:'/suhail-app/study.html'},icon('up',22),' ارفع وادرس')):null);
+  ctx.role==='owner'?el('div',{class:'actions'},el('a',{class:'btn primary',href:'#/upload/'+encodeURIComponent(id)},icon('up',22),' ارفع وادرس')):null);
 }
 
 /** تحديد المناقصة بالخادم مثل التطبيق القديم: بحث بعنوانها ثم «افتح المناقصة المحددة». */
@@ -116,15 +146,17 @@ export async function renderTender(ctx,id){
  if(d&&DECIDED[d.decision])app.append(el('div',{class:'decided'},el('span',{class:'chip '+DECIDED[d.decision].cls},icon(DECIDED[d.decision].icon,16),DECIDED[d.decision].text)));
  if(ws?.next_step?.text_ar)app.append(el('div',{class:'note'},icon('info',20),ws.next_step.text_ar));
  if(!ws)app.append(offNote(why==='TENDER_NOT_FOUND'?'هالمناقصة بعدها مو بسجل الشركة، فالدراسة والقرار ما يبينون هنا.':'تفاصيل المناقصة الإضافية مطفية هسة.'));
- app.append(studyCard(ctx,s.study));
+ const stored=await storedStudy(id);
+ app.append(stored?.study?verdictCard(stored):studyCard(ctx,s.study,id));
  app.append(actionsBlock(ctx,{id,title:h.title,issuer:h.entity}));
  let analysis=null;
- if(ctx.role==='director'&&s.study?.state==='ok'){
+ if(ctx.role==='director'&&s.study?.state==='ok'&&!stored?.study){
   try{const r=await get('/api/aqsa/v1/app/decisions');
    const evals=(r?.evals||[]).filter(e=>String(e.tender)===id&&e.purpose==='tender_analysis'&&e.status==='done'&&e.id);
    analysis=evals.length?String(evals.reduce((a,b)=>Number(b.upd??b.at??0)>=Number(a.upd??a.at??0)?b:a).id):null;}
   catch(e){if(e instanceof AuthRequired)throw e;}
  }
+ if(stored?.study&&stored.job_id)analysis=String(stored.job_id); // نفس الدراسة اللي انعرضت
  const bar=decisionBar(ctx,id,h.title,d?.decision,analysis,()=>ctx.rerender());
  if(bar){app.classList.add('has-decision');app.append(bar);}
  return app;

@@ -5,6 +5,7 @@ import {$,el,icon,toast} from './ui.mjs';
 import {renderHome} from './home.mjs';
 import {renderTenders} from './tenders.mjs';
 import {renderTender} from './tender.mjs';
+import {renderUpload} from './upload.mjs';
 import {renderTools,renderArchive,renderAccount} from './tools.mjs';
 
 const state={session:null};
@@ -33,6 +34,7 @@ const ROUTES=[
  [/^#?\/?$/,'home',()=>renderHome(ctx)],
  [/^#\/tenders$/,'tenders',()=>renderTenders(ctx)],
  [/^#\/tender\/([^/]+)$/,'tenders',m=>renderTender(ctx,decodeURIComponent(m[1]))],
+ [/^#\/upload(?:\/([^/]+))?$/,'tools',m=>renderUpload(ctx,m[1]?decodeURIComponent(m[1]):'')],
  [/^#\/archive$/,'archive',()=>renderArchive(ctx)],
  [/^#\/tools$/,'tools',()=>renderTools(ctx)],
  [/^#\/account$/,'home',()=>renderAccount(ctx,{logout:doLogout})]

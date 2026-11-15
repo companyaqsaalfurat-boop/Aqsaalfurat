@@ -29,7 +29,7 @@ import {trustedDeviceConfig} from './trusted-devices.mjs';
 import {filesR2Enabled,createR2FilesStore} from './files-store.mjs';
 import {createEvidenceApi} from './evidence-api.mjs';
 import {createTenderWorkspaceApi} from './tender-workspace.mjs';
-import {createAppV3Api} from './app-v3.mjs';
+import {createAppV3Api,makeStudyPersister} from './app-v3.mjs';
 import {createD1EvidenceStore} from '../suhail-memory/evidence.mjs';
 // إعداد مسار الوثائق الغلط (مفتاح ناقص أو إعداد خربان) يطفي المسار بس، ما يوكّف بقية سُهيل
 function safeDocumentLane(env,store,resultCache=null){
@@ -462,7 +462,7 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
     SUHAIL_ARCHIVE_ENABLED:env.SUHAIL_ARCHIVE_ENABLED,SUHAIL_BATCH_ENABLED:env.SUHAIL_BATCH_ENABLED,AQSA_LIVE_ENABLED:env.AQSA_LIVE_ENABLED,
     AQSA_DECISIONS_FROZEN:env.AQSA_DECISIONS_FROZEN}}):null,
   // V3 app: manager decision with a normal director session. OFF unless AQSA_APP_V3_ENABLED=1 (and worker.js supplies the shared core).
-  appV3Factory:env.AQSA_APP_V3_ENABLED==='1'&&opts?.appV3?({auth})=>createAppV3Api({verifySession:auth.verify,policyEnv,...opts.appV3}):null,
+  appV3Factory:env.AQSA_APP_V3_ENABLED==='1'&&opts?.appV3?({auth})=>createAppV3Api({verifySession:auth.verify,policyEnv,kv,...opts.appV3}):null,
   // V3-5b: GET /api/aqsa/v1/app/home (read only), OFF unless AQSA_APP_V3_ENABLED=1.
   homeFactory:env.AQSA_APP_V3_ENABLED==='1'?({auth})=>createAppHomeApi({verifySession:auth.verify,kv,db,policyEnv,
    flags:{AQSA_APP_V3_ENABLED:env.AQSA_APP_V3_ENABLED,ITP_RATING_ENABLED:env.ITP_RATING_ENABLED,TENDER_REGISTER_ENABLED:env.TENDER_REGISTER_ENABLED}}):null,
@@ -481,6 +481,7 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
    documentLane:env.SUHAIL_DOCUMENT_LANE_ENABLED==='1'?safeDocumentLane(env,store,aiResultCache(env)):null,
    resultCache:aiResultCache(env),
    batchQueue:batchQueueFor(env,{resultCache:aiResultCache(env)}),
+   studyPersist:env.AQSA_APP_V3_ENABLED==='1'&&opts?.appV3?.jobs?makeStudyPersister({kv,jobs:opts.appV3.jobs,notifyManager:opts.appV3.notifyManager}):null,
    filesStore:filesR2Enabled(env)?createR2FilesStore({bucket:env.SUHAIL_FILES_BUCKET,db}):null,
    aiCapabilities:{available:paid.provider?.available??[],default:paid.provider?.name??null,compareEnabled:paid.provider?.compareEnabled===true},
    memoryStore:env.SUHAIL_MEMORY_V2_ENABLED==='1'?createMemoryStore(db):null,
