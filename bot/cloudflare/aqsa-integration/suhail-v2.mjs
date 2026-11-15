@@ -20,7 +20,7 @@ const json=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{
  'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
 }});
 export function createSuhailV2Routes({verifySession,store,businessPorts,
- enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null,filesStore=null,batchQueue=null,policyEnv={}}={}){
+ enabledBrain=false,enabledNotifications=false,bridgeToExistingUi=false,notificationEngine=null,now,memoryStore=null,knowledgeStore=null,procedureStore=null,provider=null,reasoner=null,aiCapabilities=null,wording=null,documentLane=null,resultCache=null,healthProvider=null,registerProvider=null,filesStore=null,batchQueue=null,studyPersist=null,policyEnv={}}={}){
  if(typeof verifySession!=='function'||!store)throw new Error('CANONICAL_AUTH_AND_STORE_REQUIRED');
  const registry=enabledBrain?createToolRegistry({
   store,businessPorts,runBusinessTool,
@@ -189,7 +189,14 @@ export function createSuhailV2Routes({verifySession,store,businessPorts,
      name:b.name,recipe:b.recipe??null,entity:b.entity??null,missingFields:b.missing_fields??[],baseStudy:b.base_study??null,condensed:b.condensed??null,firstPageText:b.first_page_text??null,
      companyId:who.companyId,pdfBase64,dryRun});
     // Never an authorisation: the study only goes to the manager, whose «ندخل» is a separate, bound decision.
-    return json({...result,requires_human_approval:true});
+    // V3-7c (only when AQSA_APP_V3_ENABLED supplies studyPersist): a real, paid new_study is saved where the manager's app reads it.
+    // A save failure never loses the study for the caller: it is returned with persisted:false.
+    let persisted;
+    if(studyPersist&&!dryRun&&result?.ok&&result.study&&typeof result.study==='object'&&typeof b.tender_id==='string'&&/^[\w-]{1,64}$/.test(b.tender_id)){
+     try{persisted=await studyPersist({requestId:'doc-'+String(b.request_id),tenderId:b.tender_id,companyId:who.companyId,study:result.study});}
+     catch(e){console.warn('STUDY_PERSIST_FAILED',e?.message);persisted={persisted:false};}
+    }
+    return json({...result,requires_human_approval:true,...(persisted?{persisted:persisted.persisted===true,...(persisted.job_id?{job_id:persisted.job_id}:{})}:{})});
    }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
   }
   if(path==='/api/aqsa/v1/suhail/drive/config'){

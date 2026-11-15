@@ -14,7 +14,7 @@ async function sessionCheck(){
   if(!hasCap(d,'op.tenders.study'))throw Error('SESSION_REQUIRED');
   authenticated=true;csrf=d.csrf_token||'';$('sessionNotice').textContent='✓ جلسة موثقة. الدراسة تحتاج رمز المكتب أيضاً.';
  }catch{
-  $('sessionNotice').textContent='دراسة المناقصات لحارث بس: سجّل دخول سُهيل أول.';
+  $('sessionNotice').textContent='دراسة المناقصات لحارث بس: سجّل الدخول أول.';
  }
 }
 async function api(path,options={}){
@@ -39,7 +39,7 @@ function show(data){
  $('missingList').replaceChildren(...(data.missing_information||[]).map(m=>{const li=document.createElement('li');li.textContent='• '+m;return li;}));
 }
 function selectedPdf(){
- if(!authenticated)throw Error('سجّل دخول سُهيل أول.');
+ if(!authenticated)throw Error('سجّل الدخول أول.');
  const file=$('pdfFile').files?.[0];
  if(!file||!file.name.toLowerCase().endsWith('.pdf')||file.size>MAX)throw Error('اختار PDF حجمه لحد 11 ميغا.');
  return file;

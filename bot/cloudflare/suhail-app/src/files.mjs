@@ -20,7 +20,7 @@ async function sessionCheck(){
   ownerSession=data.role==='owner'; // مو صلاحية: يعني «بدون رمز المكتب» حسب قاعدة الخادم القديمة، فيبقى حسب الدور
  }catch{
   authenticated=false;state.replaceChildren();
-  const message=document.createElement('span');message.textContent='يلزم تسجيل الدخول لسُهيل قبل إرسال ملفات الشركة. ';
+  const message=document.createElement('span');message.textContent='يلزم تسجيل الدخول للتطبيق قبل إرسال ملفات الشركة. ';
   const a=document.createElement('a');a.href='/suhail-app/login.html';a.className='tap-link';a.textContent='تسجيل الدخول';
   state.append(message,a);
  }
@@ -41,7 +41,7 @@ function render(mode){
  if(mode==='printfile'){
   if(!armed)$('printSend').textContent='تأكيد إرسال أمر الطباعة';
   const hint=$('printHint');
-  if(hint)hint.textContent=!authenticated?'سجّل دخول سُهيل أول.':!queued[mode].length?'1) اختار ملف للطباعة.':!$('printApproval').checked?'2) علّم «راجعت الملفات».':'3) اضغط «تأكيد إرسال أمر الطباعة» مرتين.';
+  if(hint)hint.textContent=!authenticated?'سجّل الدخول أول.':!queued[mode].length?'1) اختار ملف للطباعة.':!$('printApproval').checked?'2) علّم «راجعت الملفات».':'3) اضغط «تأكيد إرسال أمر الطباعة» مرتين.';
  }
 }
 function paintReceipts(){
@@ -54,7 +54,7 @@ function paintReceipts(){
  }
 }
 async function refreshJobs(){
- if(!authenticated||(!ownerSession&&!pin.value.trim())){status('افتح جلسة سُهيل وأدخل رمز المكتب لفحص المهام.',true);return;}
+ if(!authenticated||(!ownerSession&&!pin.value.trim())){status('افتح الجلسة وأدخل رمز المكتب لفحص المهام.',true);return;}
  for(const item of recent){
   if(!item.id)continue;
   try{

@@ -167,10 +167,15 @@ export default {
     if (env.CANONICAL_ORIGIN && request.method === 'GET' && url.origin !== env.CANONICAL_ORIGIN && PAGE_PATHS.has(url.pathname)) {
       return Response.redirect(env.CANONICAL_ORIGIN + url.pathname + url.search, 301);
     }
+    // V3-8 «حوّل» (2026-11-15): AQSA_APP_V3_HOME=1 يخلي / وواجهة سُهيل القديمة (الصفحة الرئيسية ودخولها بس) تفتح التطبيق الجديد.
+    // الشاشات الفرعية (/suhail-app/study.html وغيرها) تبقى شغالة لأن «أدواتي» يربطها. الرجوع: "0".
+    if (request.method === 'GET' && env.AQSA_APP_V3_ENABLED === '1' && env.AQSA_APP_V3_HOME === '1' &&
+        ['/', '/suhail-app', '/suhail-app/', '/suhail-app/index.html', '/suhail-app/login.html', '/suhail', '/suhail/'].includes(url.pathname))
+      return Response.redirect(new URL('/app/', request.url), 302);
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302);
     if(env.LEGACY_UI_REDIRECT==='1'&&request.method==='GET'&&['/office','/office/','/nexus','/nexus/','/hq','/hq/'].includes(url.pathname))
       return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
-    if(url.pathname==='/app'||(url.pathname.startsWith('/app/')&&url.pathname!=='/app/office3d.js')||url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg),appV3:{decide:d=>recordManagerDecision(env,d),read:()=>readDecisionsData(env)}});
+    if(url.pathname==='/app'||(url.pathname.startsWith('/app/')&&url.pathname!=='/app/office3d.js')||url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg),appV3:{decide:d=>recordManagerDecision(env,d),read:()=>readDecisionsData(env),jobs:{get:()=>aiJobs(env),save:l=>aiSave(env,l)},notifyManager:t=>tellManagerViaBot(env,t)}});
     // بطلب حارث (2026-10-23): الرابط الرئيسي يفتح سُهيل وهو يحچي، ومن زر «☰ كلشي» يطلع لباقي التطبيق (/hq).
     // الصفحة نفسها عامة؛ كل البيانات تحتاج جلسة.
     if (request.method === 'GET' && url.pathname === '/') {
