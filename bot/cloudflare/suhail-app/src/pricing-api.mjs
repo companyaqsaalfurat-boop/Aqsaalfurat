@@ -1,5 +1,5 @@
 const ROOT='/api/aqsa/v1/pricing';
-const messages={UNAUTHENTICATED:'سجّل الدخول إلى سُهيل أولاً.',NOT_AUTHORIZED:'التسعير متاح لصاحب الشركة فقط.',
+const messages={UNAUTHENTICATED:'سجّل الدخول أولاً.',NOT_AUTHORIZED:'التسعير متاح لصاحب الشركة فقط.',
  PRICING_DISABLED:'خدمة التسعير غير مفعّلة بهذه البيئة.',STALE_PRICING_VERSION:'تغيرت النسخة. حدّث الصفحة قبل التعديل.',
  PRICING_SOURCES_DISABLED:'البحث الخارجي غير مفعّل بهذه البيئة.',SOURCE_SEARCH_RATE_LIMITED:'انتظر دقيقة بين عمليتَي بحث للمناقصة نفسها.',
  approval_blocked_incomplete_evidence:'الاعتماد محجوب لأن الأدلة غير مكتملة أو البيانات تجريبية.',

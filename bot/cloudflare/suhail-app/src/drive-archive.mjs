@@ -17,7 +17,7 @@ export const driveMessage={
  ARCHIVE_UNAVAILABLE:'باب الدرايف ما رد. جرّب بعد شوي.',
  EMPTY_OR_LARGE_DRIVE_FILE:'الملف فارغ أو أكبر من الحد.',
  BAD_QUERY:'اكتب جزء من اسم الملف.',
- NETWORK:'تعذّر الاتصال بسُهيل.'
+ NETWORK:'تعذّر الاتصال بالخادم.'
 };
 export function driveErrorText(e){return driveMessage[e?.message]||driveMessage.ARCHIVE_UNAVAILABLE;}
 export function searchUrl(term){
@@ -72,7 +72,7 @@ export function mountDriveBrowser({onImport}){
     const b=document.createElement('button');b.type='button';b.textContent=label;
     b.addEventListener('click',()=>void importFile(item,mode,b));actions.append(b);
    };
-   add('أضف لوارد سُهيل','inbox');
+   add('أضف للوارد','inbox');
    if(/\.(docx?|pdf)$/i.test(item.name))add('اختاره كأصل للتعديل','original');
    li.append(left,actions);ul.append(li);
   }

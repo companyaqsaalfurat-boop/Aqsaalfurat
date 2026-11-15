@@ -1,0 +1,16 @@
+{
+  "name": "أقصى الفرات",
+  "short_name": "أقصى الفرات",
+  "description": "المناقصات والقرارات والأرشيف بمكان واحد",
+  "lang": "ar-IQ",
+  "dir": "rtl",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "background_color": "#f5f3ee",
+  "theme_color": "#0e1e2d",
+  "icons": [
+    {"src": "/suhail-app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/suhail-app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}

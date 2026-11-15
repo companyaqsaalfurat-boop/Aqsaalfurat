@@ -167,6 +167,11 @@ export default {
     if (env.CANONICAL_ORIGIN && request.method === 'GET' && url.origin !== env.CANONICAL_ORIGIN && PAGE_PATHS.has(url.pathname)) {
       return Response.redirect(env.CANONICAL_ORIGIN + url.pathname + url.search, 301);
     }
+    // V3-8 «حوّل» (2026-11-15): AQSA_APP_V3_HOME=1 يخلي / وواجهة سُهيل القديمة (الصفحة الرئيسية ودخولها بس) تفتح التطبيق الجديد.
+    // الشاشات الفرعية (/suhail-app/study.html وغيرها) تبقى شغالة لأن «أدواتي» يربطها. الرجوع: "0".
+    if (request.method === 'GET' && env.AQSA_APP_V3_ENABLED === '1' && env.AQSA_APP_V3_HOME === '1' &&
+        ['/', '/suhail-app', '/suhail-app/', '/suhail-app/index.html', '/suhail-app/login.html', '/suhail', '/suhail/'].includes(url.pathname))
+      return Response.redirect(new URL('/app/', request.url), 302);
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302);
     if(env.LEGACY_UI_REDIRECT==='1'&&request.method==='GET'&&['/office','/office/','/nexus','/nexus/','/hq','/hq/'].includes(url.pathname))
       return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
