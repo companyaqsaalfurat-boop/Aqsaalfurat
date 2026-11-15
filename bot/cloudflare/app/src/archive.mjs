@@ -110,5 +110,5 @@ export async function renderArchive(ctx){
   el('div',{class:'title'},el('h1',{},'الأرشيف'),el('p',{},'كل ملفات الشركة بالدرايف')),
   el('div',{class:'search'},icon('search',24),input),chips,crumbs,list,status,
   offNote('الطباعة تروح للابتوب المكتب، وتگلك «انطبع» بس إذا ويندوز أكّد.'),
-  el('p',{class:'mt14'},el('a',{href:'/suhail-app/archive.html'},'الأرشيف بالشاشة القديمة')));
+  el('p',{class:'mt14'},el('a',{class:'tap-link',href:'/suhail-app/archive.html'},'الأرشيف بالشاشة القديمة')));
 }

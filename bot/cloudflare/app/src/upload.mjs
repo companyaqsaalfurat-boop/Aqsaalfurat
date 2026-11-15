@@ -23,7 +23,9 @@ const studyError=e=>e instanceof HttpError?({
 export async function renderUpload(ctx,presetId=''){
  if(!ctx.can('op.tenders.study'))return el('div',{class:'app'},el('div',{class:'state'},el('b',{},'الدراسة لحارث بس'),'هالشاشة مو من صلاحيتك.'));
  const st={file:null,tender:presetId?{id:presetId,title:''}:null,estimate:null,busy:false};
- const fileInput=el('input',{type:'file',accept:'application/pdf,.pdf','aria-label':'اختار ملف PDF',class:'file-in'});
+ const fileInput=el('input',{type:'file',accept:'application/pdf,.pdf',id:'upFile',class:'visually-hidden'});
+ // زر كبير بالعربي بدل زر المتصفح الإنگليزي «Choose File».
+ const fileLabel=el('label',{for:'upFile',class:'drop'},el('div',{class:'circle'},icon('up',34)),el('b',{},'اختار ملف PDF من الموبايل'),el('span',{},'لحد 20 ميغا'));
  const fileInfo=el('p',{class:'meta mt8',role:'status'});
  const picked=el('div',{class:'mt8'});
  const q=el('input',{type:'search',placeholder:'دوّر بعنوان المناقصة أو جهتها','aria-label':'دوّر بالمناقصات',maxlength:200});
@@ -97,7 +99,7 @@ export async function renderUpload(ctx,presetId=''){
  });
  const app=el('div',{class:'app'},
   el('div',{class:'title'},el('h1',{},'ارفع مناقصة وادرسها'),el('p',{},'Opus يقرا الوثيقة كاملة ويطلع حكم ويه أرقام الصفحات')),
-  el('div',{class:'card mt14'},el('h3',{},'1. ملف المناقصة'),fileInput,fileInfo),
+  el('div',{class:'card mt14'},el('h3',{},'1. ملف المناقصة'),fileInput,fileLabel,fileInfo),
   el('div',{class:'card mt14'},el('h3',{},'2. المناقصة'),picked,
    (tenderBox.append(el('label',{class:'search'},icon('search',24,'c-ink3'),q),results),tenderBox)),
   el('div',{class:'card mt14'},el('h3',{},'3. التقدير'),est,el('p',{class:'meta mt8'},'الدراسة تنصرف من سقف الذكاء الشهري.'),go,prog));

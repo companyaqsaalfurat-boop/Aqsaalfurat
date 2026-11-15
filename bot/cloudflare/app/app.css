@@ -247,3 +247,8 @@ ul.plain li{padding:4px 0}
 .progress{height:10px;border-radius:99px;background:#ece8df;overflow:hidden;margin-top:10px}
 .progress i{display:block;height:100%;width:40%;background:var(--brand);border-radius:99px;animation:slide 1.4s ease-in-out infinite alternate}
 @keyframes slide{from{margin-inline-start:0}to{margin-inline-start:60%}}
+
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+label.drop{display:block;cursor:pointer;margin-top:10px}
+input.visually-hidden:focus-visible + label.drop{outline:3px solid var(--info);outline-offset:3px}
+.list:empty{display:none}
