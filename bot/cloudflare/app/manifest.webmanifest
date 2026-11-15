@@ -1,16 +1,21 @@
 {
+  "id": "/app/",
   "name": "أقصى الفرات",
   "short_name": "أقصى الفرات",
-  "description": "المناقصات والقرارات والأرشيف بمكان واحد",
+  "description": "المناقصات والقرارات والأرشيف لشركة أقصى الفرات",
   "lang": "ar-IQ",
   "dir": "rtl",
   "start_url": "/app/",
   "scope": "/app/",
   "display": "standalone",
+  "display_override": ["standalone"],
+  "orientation": "portrait",
   "background_color": "#f5f3ee",
   "theme_color": "#0e1e2d",
+  "categories": ["business", "productivity"],
   "icons": [
     {"src": "/suhail-app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "/suhail-app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+    {"src": "/suhail-app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ]
 }

@@ -7,6 +7,7 @@ import {renderTenders} from './tenders.mjs';
 import {renderTender} from './tender.mjs';
 import {renderUpload} from './upload.mjs';
 import {renderTools,renderArchive,renderAccount} from './tools.mjs';
+import {registerServiceWorker} from './install.mjs';
 
 const state={session:null};
 export const ctx={
@@ -97,4 +98,5 @@ async function start(){
 addEventListener('hashchange',route);
 // رجوع للتطبيق بعد ساعات: نتأكد الجلسة بعدها صالحة (الجهاز المتذكَّر يرجع لحاله).
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.session)session().then(s=>{state.session=s;}).catch(e=>{if(e instanceof AuthRequired)ctx.onAuthLost();});});
+registerServiceWorker();
 start();
