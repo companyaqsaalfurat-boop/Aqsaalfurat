@@ -15,6 +15,9 @@ export function deduplicateTenders(items) {
   }
   return {records:result,duplicates};
 }
+// حقول عرض اختيارية من خزنة المنصة (شاشة المناقصات): تمر كما هي إذا موجودة، وما تتولّد من عندنا. التقييم والتحجيم بالخادم (shownTender).
+const EXTRA_KEYS=['number','subject','estimated_cost','currency','ministry','place','document_price','publish_date','pdf_url','rating'];
+const displayExtras=t=>Object.fromEntries(EXTRA_KEYS.filter(k=>t[k]!==undefined&&t[k]!==null&&t[k]!=='').map(k=>[k,t[k]]));
 export function searchTenders(items,{governorate=null,sector=null,query=null,include_expired=false,as_of}={}) {
   isoDate(as_of,'as_of');
   ensure(governorate===null || (typeof governorate==='string'&&governorate.trim().length>0&&governorate.length<=80&&!/[\u0000-\u001f]/u.test(governorate)),'invalid_governorate');
@@ -32,7 +35,7 @@ export function searchTenders(items,{governorate=null,sector=null,query=null,inc
     .sort((a,b)=>a.deadline.localeCompare(b.deadline)||a.id.localeCompare(b.id))
     .map(t=>({id:t.id,title:t.title,issuer:t.issuer,governorate:t.governorate,
       sector:t.sector,sub:t.sub??null,deadline:t.deadline,source:t.provenance.source,observed_at:t.provenance.observed_at,
-      validation_status:t.provenance.validation_status}));
+      validation_status:t.provenance.validation_status,...displayExtras(t)}));
   return {items:results,duplicate_warnings:duplicates, as_of, count:results.length};
 }
 export function documentRequirements(tender,company,asOf) {

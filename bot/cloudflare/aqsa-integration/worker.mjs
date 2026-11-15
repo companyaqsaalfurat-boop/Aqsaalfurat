@@ -465,7 +465,7 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
   appV3Factory:env.AQSA_APP_V3_ENABLED==='1'&&opts?.appV3?({auth})=>createAppV3Api({verifySession:auth.verify,policyEnv,kv,...opts.appV3}):null,
   // V3-5b: GET /api/aqsa/v1/app/home (read only), OFF unless AQSA_APP_V3_ENABLED=1.
   homeFactory:env.AQSA_APP_V3_ENABLED==='1'?({auth})=>createAppHomeApi({verifySession:auth.verify,kv,db,policyEnv,
-   flags:{AQSA_APP_V3_ENABLED:env.AQSA_APP_V3_ENABLED,ITP_RATING_ENABLED:env.ITP_RATING_ENABLED,TENDER_REGISTER_ENABLED:env.TENDER_REGISTER_ENABLED}}):null,
+   flags:{AQSA_APP_V3_ENABLED:env.AQSA_APP_V3_ENABLED,ITP_RATING_ENABLED:env.ITP_RATING_ENABLED,ITP_RATING_COMPUTE:env.ITP_RATING_COMPUTE,TENDER_REGISTER_ENABLED:env.TENDER_REGISTER_ENABLED}}):null,
   pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,policyEnv,
    searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null,
    webPriceFinder:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?createWebPriceFinder({apiKey:env.ANTHROPIC_API_KEY,store}):null}),

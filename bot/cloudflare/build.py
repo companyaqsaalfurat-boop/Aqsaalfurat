@@ -33,7 +33,8 @@ types = {
 # V3 (2026-11-12): التطبيق الجديد بـ bot/cloudflare/app ينخدم على /app/ (ورا AQSA_APP_V3_ENABLED).
 for app_folder in ('aqsa-live', 'suhail-app', 'app'):
     for f in sorted((here / app_folder).rglob('*')):
-        if not f.is_file() or f.suffix not in types or (f.suffix == '.mjs' and f.parent.name != 'src'):
+        # app/sw.mjs (عامل الخدمة) لازم بجذر /app/ حتى يغطي التطبيق كله.
+        if not f.is_file() or f.suffix not in types or (f.suffix == '.mjs' and f.parent.name != 'src' and not (app_folder == 'app' and f.name == 'sw.mjs' and f.parent.name == 'app')):
             continue
         relative = f.relative_to(here / app_folder).as_posix()
         key = '/' + app_folder + '/' + ('' if relative == 'index.html' else relative)

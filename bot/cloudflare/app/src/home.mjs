@@ -1,6 +1,7 @@
 // الرئيسية: «شنو لازم أسوي هسة». كل قسم يگول الحقيقة: فيه شي، ماكو، أو مطفي وليش.
 import {get,errorText,AuthRequired,HttpError} from './http.mjs';
 import {createApi} from '/aqsa-live/src/api.mjs';
+import {installCard} from './install.mjs';
 import {el,icon,section,offNote,loading,errorBox,longDate,greeting,num,money,whenText,daysUntil,dateBox} from './ui.mjs';
 
 const VERDICT={enter:{cls:'ok',icon:'check',text:'الدراسة تگول: ندخل'},skip:{cls:'bad',icon:'x',text:'الدراسة تگول: ما ندخل'},
@@ -69,7 +70,7 @@ function askBox(ctx){
 }
 
 export async function renderHome(ctx){
- const app=el('div',{class:'app'},header(ctx));
+ const app=el('div',{class:'app'},header(ctx),installCard());
  let data;
  try{data=await get('/api/aqsa/v1/app/home');}
  catch(e){

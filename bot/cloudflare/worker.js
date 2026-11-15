@@ -1124,7 +1124,8 @@ async function syncItp(env, force) {
     if (x.status !== 'Published') continue;
     items.push(slimItp(x, govOf(x)));
   }
-  if(env.ITP_RATING_ENABLED==='1'){const cfg=ratingConfig(env);for(const t of items)t.rating=rateTender(t,RATING_FACTS,cfg);}
+  // ITP_RATING_COMPUTE (V3، 2026-11-15): التقييم ينحسب ويبين بالتطبيق بس، والتنبيهات والنشرة تبقى مثل ما هي (ما تتصفى على 🟢 إلا بـ ITP_RATING_ENABLED).
+  if(env.ITP_RATING_ENABLED==='1'||env.ITP_RATING_COMPUTE==='1'){const cfg=ratingConfig(env);for(const t of items)t.rating=rateTender(t,RATING_FACTS,cfg);}
   items.sort((a, b) => a.close < b.close ? -1 : a.close > b.close ? 1 : 0);
   const data = { at: Date.now(), open: all.filter(x => x.status === 'Published').length, items };
   await kv.put('itp', JSON.stringify(data));

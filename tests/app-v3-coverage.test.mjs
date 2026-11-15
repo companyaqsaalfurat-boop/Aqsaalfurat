@@ -13,6 +13,8 @@ const app=[read('bot/cloudflare/app/index.html'),...readdirSync(new URL(appDir,r
 
 // كل شاشة من التطبيق الحالي: يا إما صارت بالتطبيق الجديد (native)، يا إما رابط لها من التطبيق الجديد.
 const NATIVE_SCREENS={
+ // شاشة المناقصات القديمة (tenders.html) منقولة كاملة: القائمة بـ tenders.mjs (محافظات ويه عدد، تقييم، جديد، فرز، تحديث تلقائي)
+ // والتفاصيل و«ادرسها الليلة» بـ tender.mjs؛ جرد ميزاتها بأول tenders.mjs. ممنوع أي رابط منها لـ /suhail-app/tenders.html.
  'tenders.html':['#/tenders'],'tender.html':['#/tender/'],'login.html':['/api/aqsa/v1/session/login'],
  // الشاشة الرئيسية القديمة: كل أوامرها تمر بنفس محلل الخادم من «اطلب أي شي» وأزرار المناقصة واللابتوب.
  'index.html':['/api/aqsa/v1/app/home',"'تريد شي ثاني؟'",'#/tenders','تقرير حالة اللابتوب','#/account']

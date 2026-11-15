@@ -91,14 +91,16 @@ export function buildNewGreen({itp,skipped,now}){
 
 export function buildUpcoming({itp,skipped,register,expiries,now}){
  const out=[],seen=new Set();
- const push=(kind,date,title,detail,key)=>{
+ // ours=true: شي يخص الشركة فعلاً (مناقصة بسجلنا أو كفالة). بس هذني ينحسبون بـ «شغلات تنتظرك».
+ const push=(kind,date,title,detail,key,ours)=>{
   const d=daysLeft(date,now);if(d===null||d<0||d>WINDOW_DAYS||seen.has(key))return;
-  seen.add(key);out.push({kind,date:String(date).slice(0,10),days_left:d,title:txt(title,200),detail:txt(detail,200)});
+  seen.add(key);out.push({kind,date:String(date).slice(0,10),days_left:d,title:txt(title,200),detail:txt(detail,200),ours:ours===true});
  };
  for(const t of register??[])if(!['won','lost','cancelled','submitted','opened'].includes(t.stage)&&!skipped.has(String(t.tender_id)))
-  push('closing',t.closing_date,t.title,t.entity,'c:'+t.tender_id);
- for(const x of itp??[])if(x.rating?.color!=='red'&&!skipped.has(String(x.id)))push('closing',closeOf(x),x.title,x.entity,'c:'+x.id);
- for(const e of expiries??[])if(e.kind==='guarantee')push('guarantee_expiry',e.expiry_date,'كفالة '+e.ref,'تنتهي الكفالة','g:'+e.ref);
+  push('closing',t.closing_date,t.title,t.entity,'c:'+t.tender_id,true);
+ // من المنصة: بس اللي تقييمها 🟢 (تناسبنا)؛ مو كل مناقصات العراق (كانت تطلع «20 شغلة» غلط).
+ for(const x of itp??[])if(x.rating?.color==='green'&&!skipped.has(String(x.id)))push('closing',closeOf(x),x.title,x.entity,'c:'+x.id,false);
+ for(const e of expiries??[])if(e.kind==='guarantee')push('guarantee_expiry',e.expiry_date,'كفالة '+e.ref,'تنتهي الكفالة','g:'+e.ref,true);
  return out.sort((a,b)=>a.days_left-b.days_left||a.kind.localeCompare(b.kind)).slice(0,UPCOMING_MAX);
 }
 
@@ -145,7 +147,7 @@ export function createAppHomeApi({verifySession,kv,db,flags={},policyEnv={},now=
    sections.print_waiting={available:false,reason:'telegram_only',items:[]};
 
    if(!readOk)sections.new_green={...unavailable('not_permitted'),total:0};
-   else if(!on('ITP_RATING_ENABLED'))sections.new_green={...unavailable('flag_off'),total:0};
+   else if(!on('ITP_RATING_ENABLED')&&!on('ITP_RATING_COMPUTE'))sections.new_green={...unavailable('flag_off'),total:0};
    else if(!itpR.ok||!decR.ok)sections.new_green={...unavailable('source_unavailable'),total:0};
    else sections.new_green={available:true,...buildNewGreen({itp:itpR.v,skipped,now:t})};
 
@@ -161,7 +163,7 @@ export function createAppHomeApi({verifySession,kv,db,flags={},policyEnv={},now=
    }
 
    const todo=(sections.decisions_waiting.items?.length??0)+(sections.print_waiting.items?.length??0)
-    +(sections.upcoming.items?.filter(x=>x.days_left<=7).length??0);
+    +(sections.upcoming.items?.filter(x=>x.ours&&x.days_left<=7).length??0);
    return json({ok:true,role:who.role,now:new Date(t*1000).toISOString(),sections,counts:{todo}});
   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
  }};
