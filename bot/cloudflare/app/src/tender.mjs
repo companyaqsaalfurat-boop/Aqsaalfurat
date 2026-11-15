@@ -190,7 +190,8 @@ export async function renderTender(ctx,id){
  const d=s.decision?.state==='ok'?s.decision:null;
  if(d&&DECIDED[d.decision])app.append(el('div',{class:'decided'},el('span',{class:'chip '+DECIDED[d.decision].cls},icon(DECIDED[d.decision].icon,16),DECIDED[d.decision].text)));
  if(ws?.next_step?.text_ar)app.append(el('div',{class:'note'},icon('info',20),ws.next_step.text_ar));
- if(!ws&&!stored?.study)app.append(offNote(why==='TENDER_NOT_FOUND'?'هالمناقصة بعدها مو بسجل الشركة، فالدراسة والقرار ما يبينون هنا.':'تفاصيل المناقصة الإضافية مطفية هسة.'));
+ // مناقصة من المنصة بدون سجل ولا دراسة: هذا الطبيعي، فما نطلّع ملاحظة تحيّر. بس الخطأ الحقيقي يبين.
+ if(!ws&&!stored?.study&&why==='ERROR')app.append(offNote('ما گدرنا نجيب تفاصيل السجل هسة.'));
  app.append(stored?.study?verdictCard(stored):studyCard(ctx,s.study,id));
  app.append(actionsBlock(ctx,{id,title:h.title,issuer:h.entity}));
  let analysis=null;
