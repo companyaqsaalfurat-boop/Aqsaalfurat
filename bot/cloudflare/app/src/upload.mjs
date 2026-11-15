@@ -30,6 +30,14 @@ export async function renderUpload(ctx,presetId=''){
  const picked=el('div',{class:'mt8'});
  const q=el('input',{type:'search',placeholder:'دوّر بعنوان المناقصة أو جهتها','aria-label':'دوّر بالمناقصات',maxlength:200});
  const results=el('div',{class:'list mt8',hidden:true});
+ // مناقصة أو دعوة مو بالمنصة (وصلت بالإيميل مثلاً): نعطيها رقم داخلي m-<تاريخ>-<عشوائي> حتى تنحفظ دراستها ويقرر بيها المدير.
+ const manualTitle=el('input',{type:'text',placeholder:'اسم المناقصة والجهة (مثلاً: دعوة كهرباء كركوك 3/2026)','aria-label':'اسم المناقصة',maxlength:200});
+ const manual=el('details',{class:'mt8'},el('summary',{},'مو بالمنصة؟ اكتب اسمها'),
+  el('div',{class:'body'},manualTitle,el('button',{type:'button',class:'btn ghost mt8',on:{click:()=>{
+   const title=manualTitle.value.trim();if(title.length<4){manualTitle.focus();return;}
+   const day=new Date().toISOString().slice(0,10).replace(/-/g,'');
+   const rnd=[...crypto.getRandomValues(new Uint8Array(3))].map(b=>b.toString(16).padStart(2,'0')).join('');
+   st.tender={id:'m-'+day+'-'+rnd,title};manualTitle.value='';refresh();if(st.file)estimate();}}},'اعتمد هالاسم')));
  const est=el('div',{class:'note',role:'status','aria-live':'polite',hidden:true});
  const go=el('button',{type:'button',class:'btn primary big mt14',disabled:true},icon('tenders',24),' ابدي الدراسة');
  const prog=el('div',{class:'note',role:'status','aria-live':'polite',hidden:true});
@@ -101,7 +109,7 @@ export async function renderUpload(ctx,presetId=''){
   el('div',{class:'title'},el('h1',{},'ارفع مناقصة وادرسها'),el('p',{},'Opus يقرا الوثيقة كاملة ويطلع حكم ويه أرقام الصفحات')),
   el('div',{class:'card mt14'},el('h3',{},'1. ملف المناقصة'),fileInput,fileLabel,fileInfo),
   el('div',{class:'card mt14'},el('h3',{},'2. المناقصة'),picked,
-   (tenderBox.append(el('label',{class:'search'},icon('search',24,'c-ink3'),q),results),tenderBox)),
+   (tenderBox.append(el('label',{class:'search'},icon('search',24,'c-ink3'),q),results,manual),tenderBox)),
   el('div',{class:'card mt14'},el('h3',{},'3. التقدير'),est,el('p',{class:'meta mt8'},'الدراسة تنصرف من سقف الذكاء الشهري.'),go,prog));
  refresh();
  return app;
