@@ -252,3 +252,4 @@ ul.plain li{padding:4px 0}
 label.drop{display:block;cursor:pointer;margin-top:10px}
 input.visually-hidden:focus-visible + label.drop{outline:3px solid var(--info);outline-offset:3px}
 .list:empty{display:none}
+details .body input[type=text]{width:100%;min-height:52px;border:2px solid var(--line);border-radius:14px;padding:0 12px;font-size:17px;background:#fff}

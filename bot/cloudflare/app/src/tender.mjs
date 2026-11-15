@@ -131,22 +131,25 @@ function decisionBar(ctx,id,title,current,analysis,onDone){
 
 export async function renderTender(ctx,id){
  const app=el('div',{class:'app'},backBar('#/tenders'),loading(2));
- const {ws,why,error}=await workspace(id);
- const base=seen.get(id);
+ // الدراسة المحفوظة تكفي لحالها: مناقصة من «ينتظر قرارك» ممكن ما تكون بالسجل ولا بقائمة الشاشة.
+ const [{ws,why,error},stored]=await Promise.all([workspace(id),storedStudy(id)]);
+ const base=seen.get(id),st=stored?.study?.tender||null;
  app.lastChild.remove();
- if(!ws&&!base){
+ if(!ws&&!base&&!st){
   app.append(el('div',{class:'state'+(why==='ERROR'?' err':'')},el('b',{},'ما لگينا المناقصة'),why==='ERROR'?errorText(error):'افتحها من قائمة المناقصات.'));
   return app;
  }
- const h=ws?.header?.state==='ok'?ws.header:{title:base?.title,entity:base?.issuer,closing_date:base?.closing_date,
+ const isoDay=v=>/^\d{4}-\d{2}-\d{2}/.test(String(v??''))?String(v).slice(0,10):null;
+ const iqd=v=>{const n=Number(String(v??'').replace(/[^\d]/g,''));return Number.isSafeInteger(n)&&n>0?n:null;};
+ const h=ws?.header?.state==='ok'?ws.header:{title:base?.title||st?.title,entity:base?.issuer||st?.entity,number:st?.number||null,
+  closing_date:base?.closing_date||isoDay(st?.closing),estimated_cost_iqd:iqd(st?.estimated_cost),
   itp_url:/^\d{1,20}$/.test(id)?'https://itp.iq/BUSINESS/tenders/'+id:null};
  app.append(headCard(h));
  const s=ws?.sections||{};
  const d=s.decision?.state==='ok'?s.decision:null;
  if(d&&DECIDED[d.decision])app.append(el('div',{class:'decided'},el('span',{class:'chip '+DECIDED[d.decision].cls},icon(DECIDED[d.decision].icon,16),DECIDED[d.decision].text)));
  if(ws?.next_step?.text_ar)app.append(el('div',{class:'note'},icon('info',20),ws.next_step.text_ar));
- if(!ws)app.append(offNote(why==='TENDER_NOT_FOUND'?'هالمناقصة بعدها مو بسجل الشركة، فالدراسة والقرار ما يبينون هنا.':'تفاصيل المناقصة الإضافية مطفية هسة.'));
- const stored=await storedStudy(id);
+ if(!ws&&!stored?.study)app.append(offNote(why==='TENDER_NOT_FOUND'?'هالمناقصة بعدها مو بسجل الشركة، فالدراسة والقرار ما يبينون هنا.':'تفاصيل المناقصة الإضافية مطفية هسة.'));
  app.append(stored?.study?verdictCard(stored):studyCard(ctx,s.study,id));
  app.append(actionsBlock(ctx,{id,title:h.title,issuer:h.entity}));
  let analysis=null;
