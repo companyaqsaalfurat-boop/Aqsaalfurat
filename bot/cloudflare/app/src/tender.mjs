@@ -5,7 +5,7 @@ import {searchPhrase} from '/suhail-app/src/board.mjs';
 import {findTender,ratingInfo} from './tenders.mjs';
 import {detailRows,docLinks,itpUrl} from './tender-model.mjs';
 import {batchStateText,batchReplyText} from '/suhail-app/src/tender-screen-core.mjs';
-import {el,icon,backBar,loading,offNote,toast,confirmSheet,money,whenText,daysUntil} from './ui.mjs';
+import {el,icon,appBar,loading,offNote,toast,confirmSheet,money,daysUntil,tone,countdown} from './ui.mjs';
 
 const DECIDED={enter:{cls:'ok',icon:'check',text:'قرار المدير: ندخل'},skip:{cls:'bad',icon:'x',text:'قرار المدير: ما ندخل'}};
 // نفس جمل أزرار التطبيق القديم (commands.mjs)، تمر بنفس محلل الخادم وصلاحياته.
@@ -26,14 +26,15 @@ async function workspace(id){
 }
 
 function headCard(h){
- const days=daysUntil(h.closing_date);
- return el('div',{class:'card mt8'},
-  h.entity?el('p',{class:'entity'},h.entity):null,
-  el('h3',{},h.title||'مناقصة'),
-  h.number?el('p',{class:'meta'},'مناقصة ',h.number):null,
-  el('div',{class:'chips'},
-   days!==null?el('span',{class:'chip '+(days<=7?'warn':'plain')},icon('clock',16),days<0?'انغلقت':'تنغلق '+whenText(days)):null,
-   Number.isFinite(h.estimated_cost_iqd)?el('span',{class:'chip plain'},'التخميني ',money(h.estimated_cost_iqd)):null));
+ const days=daysUntil(h.closing_date),c=countdown(days),tn=tone(days);
+ return el('div',{class:'thead'},
+  el('div',{class:'tx'},
+   h.entity?el('p',{class:'entity'},h.entity):null,
+   el('h2',{},h.title||'مناقصة'),
+   h.number?el('span',{class:'num'},'رقم '+h.number):null,
+   Number.isFinite(h.estimated_cost_iqd)?el('p',{class:'cost'},'التخميني ',el('b',{},money(h.estimated_cost_iqd))):null),
+  days!==null?el('div',{class:'bigcd '+(tn==='ok'?'':tn),role:'text','aria-label':days<0?'انتهت':'باقي '+days+' يوم'},
+   el('b',{},c.n),c.u?el('span',{class:'u'},c.u):null):null);
 }
 
 // «ادرسها الليلة»: الخادم يقرر. أي رد غير ناجح (مطفية، ما عندك صلاحية) = الزر ما يبين. 404 = مطفية: ما نعيد السؤال بهالجلسة.
@@ -111,8 +112,8 @@ function studyCard(ctx,study,id){
    el('div',{class:'by'},'هذا ملخص. الدراسة كاملة وصلت بالتلغرام، وتكدر تطلب «حللها» من تحت.'));
  }
  return el('div',{class:'card mt14'},el('h3',{},'ماكو دراسة بعد'),
-  el('p',{class:'meta'},ctx.role==='owner'?'ارفع وثائق المناقصة حتى تندرس.':'حارث يرفع الوثائق ويدرسها، وتوصلك هنا.'),
-  ctx.role==='owner'?el('div',{class:'actions'},el('a',{class:'btn primary',href:'#/upload/'+encodeURIComponent(id)},icon('up',22),' ارفع وادرس')):null);
+  el('p',{class:'meta'},ctx.full?'ارفع وثائق المناقصة حتى تندرس.':'حارث يرفع الوثائق ويدرسها، وتوصلك هنا.'),
+  ctx.full?el('div',{class:'actions'},el('a',{class:'btn primary',href:'#/upload/'+encodeURIComponent(id)},icon('up',22),' ارفع وادرس')):null);
 }
 
 /** تحديد المناقصة بالخادم مثل التطبيق القديم: بحث بعنوانها ثم «افتح المناقصة المحددة». */
@@ -169,7 +170,8 @@ function decisionBar(ctx,id,title,current,analysis,onDone){
 }
 
 export async function renderTender(ctx,id){
- const app=el('div',{class:'app'},backBar('#/tenders'),loading(2));
+ const bar=appBar({title:'تفاصيل المناقصة',back:'#/tenders'});
+ const app=el('div',{class:'app'},bar,loading(2));
  // الدراسة المحفوظة تكفي لحالها: مناقصة من «ينتظر قرارك» ممكن ما تكون بالسجل ولا بقائمة الشاشة.
  const [{ws,why,error},stored]=await Promise.all([workspace(id),storedStudy(id)]);
  const base=await findTender(id),st=stored?.study?.tender||null;
@@ -202,7 +204,7 @@ export async function renderTender(ctx,id){
   catch(e){if(e instanceof AuthRequired)throw e;}
  }
  if(stored?.study&&stored.job_id)analysis=String(stored.job_id); // نفس الدراسة اللي انعرضت
- const bar=decisionBar(ctx,id,h.title,d?.decision,analysis,()=>ctx.rerender());
- if(bar){app.classList.add('has-decision');app.append(bar);}
+ const dbar=decisionBar(ctx,id,h.title,d?.decision,analysis,()=>ctx.rerender());
+ if(dbar){app.classList.add('has-decision');app.append(dbar);}
  return app;
 }

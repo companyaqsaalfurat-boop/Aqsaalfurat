@@ -27,7 +27,7 @@ const V2_WIRED=true;
 const COMPANY='company-a';
 const who=role=>({verified:true,userId:role==='owner'?'harith':'hussein',role,companyId:COMPANY,csrfVerified:true});
 const PEOPLE=['owner','director'];
-const MODES=[['legacy',{}],['v2',{SUHAIL_RBAC_V2:'1'}]];
+const MODES=[['legacy',{}],['v2',{SUHAIL_RBAC_V2:'1'}],['full-legacy',{SUHAIL_DIRECTOR_FULL:'1'}],['full-v2',{SUHAIL_RBAC_V2:'1',SUHAIL_DIRECTOR_FULL:'1'}]];
 
 /** كل صف: الاسم، القدرة المطلوبة، ودالة probe(identity, policyEnv) ترجع true إذا مرّت من بوابة الصلاحية. */
 const cases=[];
@@ -177,6 +177,7 @@ add('r20 api: POST source','op.knowledge.approve',async(id,penv)=>{
 // المتوقع من الجدول نفسه: legacy = الواقع (المالك يمر، المدير لا)، v2 = can(role,capability) حسب policy.mjs
 const expectedAllow=(role,capability,mode)=>{
  if(mode==='legacy')return role==='owner'; // كل المواقع كانت owner-only
+ if(mode.startsWith('full'))return true; // SUHAIL_DIRECTOR_FULL=1: المدير = المالك
  return can(who(role),capability,{SUHAIL_RBAC_V2:'1'});
 };
 for(const c of cases){

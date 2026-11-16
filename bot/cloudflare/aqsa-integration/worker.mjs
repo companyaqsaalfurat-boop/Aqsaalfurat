@@ -343,7 +343,7 @@ async function liveWorkerFetchInner(request,env,assets,ctx=null,opts={}){
  const currentFp=async role=>{const pin=role==='owner'?env.OFFICE_PIN:env.MANAGER_PIN;return pin?pinFp(role,pin):null;};
  const db=env.AQSA_LIVE_DB,kv=env.OFFICE_KV,now=()=>Math.floor(Date.now()/1000);
  // جدول الصلاحيات الموحّد (policy.mjs): نفس القيم لكل المصانع. العلمان مطفيان = السلوك القديم حرفياً.
- const policyEnv=Object.freeze({SUHAIL_RBAC_V2:env.SUHAIL_RBAC_V2,AQSA_STEP_UP_ENABLED:env.AQSA_STEP_UP_ENABLED});
+ const policyEnv=Object.freeze({SUHAIL_RBAC_V2:env.SUHAIL_RBAC_V2,AQSA_STEP_UP_ENABLED:env.AQSA_STEP_UP_ENABLED,SUHAIL_DIRECTOR_FULL:env.SUHAIL_DIRECTOR_FULL});
  // Emergency suspension of package authorization during a management decision incident.
  const verify=ids=>env.AQSA_DECISIONS_FROZEN==='1'
   ?Promise.resolve({authorized:false,reason:'management_decisions_frozen',...ids})

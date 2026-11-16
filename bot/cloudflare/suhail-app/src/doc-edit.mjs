@@ -33,7 +33,7 @@ async function sessionCheck(){
   if(!hasCap(d,'op.documents.edit')||!d?.company_id)throw Error('SESSION_REQUIRED');
   authenticated=true;$('sessionNotice').textContent='✓ جلسة موثقة. تعديل الكتب يحتاج رمز المكتب أيضاً.';
  }catch{
-  authenticated=false;$('sessionNotice').replaceChildren(el('span',{text:'تعديل الكتب لحارث بس: سجّل الدخول. '}),el('a',{href:'/suhail-app/login.html',class:'tap-link',text:'تسجيل الدخول'}));
+  authenticated=false;$('sessionNotice').replaceChildren(el('span',{text:'تعديل الكتب يحتاج صلاحية: سجّل الدخول. '}),el('a',{href:'/suhail-app/login.html',class:'tap-link',text:'تسجيل الدخول'}));
  }
 }
 

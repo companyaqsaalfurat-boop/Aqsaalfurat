@@ -26,7 +26,7 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],d
  }
  const clarification=(body,speech,data={kind:'clarification'})=>response(body,'clarification',speech,'assistant',data);
  async function makeJob(body,identity,action,type,params,title,summary=null){
-   if(summary!==null && !canRequest(identity,action))throw new ApiError('NOT_AUTHORIZED',403);
+   if(summary!==null && !canRequest(identity,action,policyEnv))throw new ApiError('NOT_AUTHORIZED',403);
    const {job,approval}=await store.newJob({userId:identity.userId,requestId:body.request_id,action,type,params,title,approvalRequired:summary!==null,summary:summary??'',now:now()});
    const r=response(body,approval?'approval_required':'ok',approval?'هذا الإجراء يحتاج موافقة موثقة.':'سجلت المهمة بالطابور التجريبي.', 'work',{kind:'job'});
    r.job=shownJob(job);r.approval=approval?shownApproval(approval):null;
@@ -243,7 +243,7 @@ export function createExecutor({store,ports={},enabledOperations=['mock_noop'],d
    await store.expireApprovals(now());
    const a=await store.readApproval(approvalId);
    if(!a)throw new ApiError('NOT_FOUND',404);
-   requireApprovalAuthority(identity,a,now());
+   requireApprovalAuthority(identity,a,now(),policyEnv);
    const updated=await store.decideApproval(approvalId,choice,identity.userId,now(),[...canExecute]);
    return {approval_id:approvalId,status:updated.approval.state,job:shownJob(updated.job)};
  }

@@ -20,7 +20,7 @@ async function load(){
  $('status').textContent='جارٍ التحميل…';
  try{
   const session=await get('/api/aqsa/v1/session');
-  if(session.role!=='owner')throw Error('الصفحة لصاحب المنظومة فقط');
+  if(!(session.role==='owner'||(Array.isArray(session.capabilities)&&session.capabilities.includes('admin.ai.budget'))))throw Error('الصفحة لصاحب المنظومة فقط');
   const [budget,report]=await Promise.all([
    get('/api/aqsa/v1/suhail/ai/budget'),
    get('/api/aqsa/v1/suhail/ai/tender-costs?month='+encodeURIComponent(month)).catch(()=>null)]);
