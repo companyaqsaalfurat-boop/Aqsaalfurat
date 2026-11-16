@@ -12,13 +12,14 @@ const MATRIX=Object.freeze({
   modify_company_records: ['owner'],
   sensitive_laptop_operation: ['owner']
 });
+const OWNER_ONLY=new Set(['sensitive_laptop_operation']);
 export function requireUser(identity) {
  if(!identity || identity.verified!==true || typeof identity.userId!=='string' || !identity.userId || !['owner','director','staff'].includes(identity.role))throw new ApiError('UNAUTHENTICATED',401);
  return identity;
 }
 export function canRequest(identity,action,env={}) {
- // حارث 2026-11-16: SUHAIL_DIRECTOR_FULL=1 → المدير كالمالك بكل الإجراءات.
- if(env?.SUHAIL_DIRECTOR_FULL==='1'&&identity?.role==='director'&&MATRIX[action]?.includes('owner'))return true;
+ // حارث 2026-11-16: SUHAIL_DIRECTOR_FULL=1 → المدير كالمالك بالإجراءات التشغيلية؛ الحساسة والإدارية (الموافقات) للمالك بس.
+ if(env?.SUHAIL_DIRECTOR_FULL==='1'&&identity?.role==='director'&&MATRIX[action]?.includes('owner')&&!OWNER_ONLY.has(action))return true;
  return Boolean(MATRIX[action]?.includes(identity.role));
 }
 export function requireApprovalAuthority(identity,approval,now,env={}) {

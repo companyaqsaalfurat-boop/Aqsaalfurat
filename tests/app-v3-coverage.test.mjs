@@ -64,11 +64,11 @@ test('ماكو تغيير بالصلاحيات: جدول الأدوار نفسه
  }
 });
 
-test('SUHAIL_DIRECTOR_FULL=1: المدير نفس قدرات المالك بالنمطين',()=>{
+test('SUHAIL_DIRECTOR_FULL=1: المدير = كل op.* للمالك بالنمطين، وبدون أي admin.*',()=>{
  for(const base of [{},{SUHAIL_RBAC_V2:'1'}]){
   const env={...base,SUHAIL_DIRECTOR_FULL:'1'};
-  assert.deepEqual(capabilitiesFor('director',env),capabilitiesFor('owner',env));
-  assert.ok(capabilitiesFor('director',env).includes('admin.health'));
+  assert.deepEqual(capabilitiesFor('director',env),capabilitiesFor('owner',env).filter(c=>c.startsWith('op.')));
+  assert.equal(capabilitiesFor('director',env).some(c=>c.startsWith('admin.')),false);
  }
 });
 

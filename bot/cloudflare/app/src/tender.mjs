@@ -112,8 +112,8 @@ function studyCard(ctx,study,id){
    el('div',{class:'by'},'هذا ملخص. الدراسة كاملة وصلت بالتلغرام، وتكدر تطلب «حللها» من تحت.'));
  }
  return el('div',{class:'card mt14'},el('h3',{},'ماكو دراسة بعد'),
-  el('p',{class:'meta'},ctx.full?'ارفع وثائق المناقصة حتى تندرس.':'حارث يرفع الوثائق ويدرسها، وتوصلك هنا.'),
-  ctx.full?el('div',{class:'actions'},el('a',{class:'btn primary',href:'#/upload/'+encodeURIComponent(id)},icon('up',22),' ارفع وادرس')):null);
+  el('p',{class:'meta'},ctx.can('op.tenders.study')?'ارفع وثائق المناقصة حتى تندرس.':'حارث يرفع الوثائق ويدرسها، وتوصلك هنا.'),
+  ctx.can('op.tenders.study')?el('div',{class:'actions'},el('a',{class:'btn primary',href:'#/upload/'+encodeURIComponent(id)},icon('up',22),' ارفع وادرس')):null);
 }
 
 /** تحديد المناقصة بالخادم مثل التطبيق القديم: بحث بعنوانها ثم «افتح المناقصة المحددة». */

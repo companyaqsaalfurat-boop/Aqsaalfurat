@@ -39,6 +39,7 @@ async function initialize(){
    jsonRequest('/api/aqsa/v1/session'),
    jsonRequest('/api/aqsa/v1/suhail/ai/providers')
   ]);
+  if(session.role!=='owner')throw Error('الصفحة لصاحب المنظومة فقط');
   if(!session.csrf_token)throw Error('SESSION_CSRF_REQUIRED');
   csrf=session.csrf_token;renderFeatures(data);
  }catch(e){text('serviceStatus','ما گدرت أتحقق من صلاحية الدخول أو إعدادات الذكاء: '+e.message);}
