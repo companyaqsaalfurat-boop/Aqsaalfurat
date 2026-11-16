@@ -1,6 +1,6 @@
 // رفع مناقصة ودراستها (Opus): اختار PDF، اختار المناقصة، شوف التقدير، ابدي. النتيجة تنحفظ وتبين بصفحة المناقصة.
 import {get,post,errorText,AuthRequired,HttpError} from './http.mjs';
-import {el,icon,toast,loading} from './ui.mjs';
+import {el,icon,toast,loading,appBar} from './ui.mjs';
 
 const MAX_BYTES=20*1024*1024; // نفس DOCUMENT_LANE_LIMITS.maxPdfBytes بالخادم
 const TOO_BIG='الملف أكبر من 20 ميغا. صغّره أو قسّمه، والرفع الكبير يشتغل بعد تفعيل R2';
@@ -21,7 +21,7 @@ const studyError=e=>e instanceof HttpError?({
 }[e.code]||errorText(e)):errorText(e);
 
 export async function renderUpload(ctx,presetId=''){
- if(!ctx.can('op.tenders.study'))return el('div',{class:'app'},el('div',{class:'state'},el('b',{},'الدراسة لحارث بس'),'هالشاشة مو من صلاحيتك.'));
+ if(!ctx.can('op.tenders.study'))return el('div',{class:'app'},appBar({title:'ارفع مناقصة وادرسها',back:'#/'}),el('div',{class:'state'},el('b',{},'الدراسة لحارث بس'),'هالشاشة مو من صلاحيتك.'));
  const st={file:null,tender:presetId?{id:presetId,title:''}:null,estimate:null,busy:false};
  const fileInput=el('input',{type:'file',accept:'application/pdf,.pdf',id:'upFile',class:'visually-hidden'});
  // زر كبير بالعربي بدل زر المتصفح الإنگليزي «Choose File».
@@ -106,10 +106,11 @@ export async function renderUpload(ctx,presetId=''){
   }
  });
  const app=el('div',{class:'app'},
-  el('div',{class:'title'},el('h1',{},'ارفع مناقصة وادرسها'),el('p',{},'Opus يقرا الوثيقة كاملة ويطلع حكم ويه أرقام الصفحات')),
+  appBar({title:'ارفع مناقصة وادرسها',sub:'الدراسة بـ Opus',back:presetId?'#/tender/'+encodeURIComponent(presetId):'#/tools'}),
+  el('p',{class:'pagehint'},'Opus يقرا الوثيقة كاملة ويطلع حكم ويه أرقام الصفحات'),
   el('div',{class:'card mt14'},el('h3',{},'1. ملف المناقصة'),fileInput,fileLabel,fileInfo),
   el('div',{class:'card mt14'},el('h3',{},'2. المناقصة'),picked,
-   (tenderBox.append(el('label',{class:'search'},icon('search',24,'c-ink3'),q),results,manual),tenderBox)),
+   (tenderBox.append(el('label',{class:'search'},icon('search',22),q),results,manual),tenderBox)),
   el('div',{class:'card mt14'},el('h3',{},'3. التقدير'),est,el('p',{class:'meta mt8'},'الدراسة تنصرف من سقف الذكاء الشهري.'),go,prog));
  refresh();
  return app;

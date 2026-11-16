@@ -13,8 +13,8 @@
 //  - «جديد» (منشورة خلال يومين) ........................................... isNew() شارة بالصف
 //  - غير منقولة عمداً: شاشة العرض الكبيرة (ساعة، تمرير تلقائي، شريط أخبار، ملء الشاشة، مظهر غامق، تنصيب) لأنها لشاشة معلقة بالمكتب مو للموبايل؛ وساعة الغلق لأن الخادم يرجّع التاريخ بدون وقت.
 import {get,errorText,AuthRequired} from './http.mjs';
-import {el,icon,loading,errorBox,num,money,whenText} from './ui.mjs';
-import {toListItems,toListItem,openOnly,view,counts,closingStats,isNew,daysTo,SORTS} from './tender-model.mjs';
+import {el,icon,loading,errorBox,num,money,appBar,tenderRow} from './ui.mjs';
+import {toListItems,toListItem,openOnly,view,counts,closingStats,isNew,SORTS} from './tender-model.mjs';
 
 const PAGE=100,MAX_PAGES=10,REFRESH_MS=5*60000;
 /** آخر مناقصات انشافت، حتى صفحة المناقصة تعرض الأساس حتى لو ما بالسجل بعد. */
@@ -48,36 +48,26 @@ export async function findTender(id){
 }
 const clock=at=>at?new Intl.DateTimeFormat('ar-IQ',{timeZone:'Asia/Baghdad',hour:'2-digit',minute:'2-digit',hour12:false}).format(at):'';
 
-function row(t){
- const r=RATING[t.rating?.color]||null,d=daysTo(t.closing_date);
- const closing=d===null?'':d<0?'انغلقت':'تنغلق '+whenText(d);
- const tone=d!==null&&d<=3?'bad':d!==null&&d<=7?'warn':'';
- return el('a',{class:'row',href:'#/tender/'+encodeURIComponent(t.id)},
-  el('span',{class:'dot '+(r?.cls||''),'aria-label':r?.label||'بدون تقييم'}),
-  el('div',{class:'txt'},
-   el('div',{class:'t'},isNew(t)?el('span',{class:'newb'},'جديد'):null,t.title),
-   el('div',{class:'s'},[t.issuer,t.sub||t.governorate,t.number?'رقم '+t.number:''].filter(Boolean).join(' · ')),
-   el('div',{class:'s'},[r?el('b',{class:'rt '+r.cls},r.label):null,t.cost?'التخميني '+money(t.cost):null,
-    closing?el('span',{class:'cl '+tone},closing):null].filter(Boolean).flatMap((x,i)=>i?[' · ',x]:[x]))),
-  icon('go',22,'go'));
+function row(t,i){
+ return tenderRow({id:t.id,idx:i+1,gov:t.sub||t.governorate,title:t.title,issuer:t.issuer,closing:t.closing_date,fresh:isNew(t),
+  rating:RATING[t.rating?.color]||null,meta:[t.number?'رقم '+t.number:'',t.cost?'التخميني '+money(t.cost):''].filter(Boolean)});
 }
 
 export async function renderTenders(){
- const list=el('div',{class:'list'});
- const info=el('p',{class:'meta mt8',role:'status'}),stats=el('div',{class:'status four'});
+ const list=el('div',{class:'tlist'});
+ const info=el('p',{class:'meta mt8',role:'status'}),stats=el('div',{class:'stats',role:'group','aria-label':'ملخص المناقصات'});
  const filters=el('div',{class:'filters',role:'group','aria-label':'المحافظة'});
  const toggles=el('div',{class:'filters',role:'group','aria-label':'فرز'});
  const input=el('input',{type:'search',placeholder:'دوّر… مثلاً: كهرباء، كركوك، صيانة','aria-label':'دوّر بالمناقصات',value:state.query,maxlength:200});
- const refreshBtn=el('button',{class:'btn ghost',type:'button'},'حدّث الآن');
- const app=el('div',{class:'app'},el('div',{class:'title'},el('h1',{},'المناقصات'),el('p',{},'من منصة المناقصات، تتحدث كل نص ساعة')),
-  el('label',{class:'search'},icon('search',24,'c-ink3'),input),stats,filters,toggles,
-  el('section',{class:'section'},el('div',{class:'updbar'},info,refreshBtn),list));
+ const refreshBtn=el('button',{class:'ab-btn',type:'button','aria-label':'حدّث الآن'},icon('refresh',22));
+ const app=el('div',{class:'app'},appBar({title:'مناقصات اليوم',sub:'تتحدث كل نص ساعة',clock:true,actions:[refreshBtn]}),
+  stats,el('label',{class:'search'},icon('search',22),input),filters,toggles,
+  el('section',{class:'section'},el('div',{class:'updbar'},info),list));
 
  const paint=()=>{
   const c=counts(state.items),cs=closingStats(state.items);
   stats.replaceChildren(
-   el('div',{},el('b',{},num(c.all)),'مفتوحة'),el('div',{},el('b',{},num(c.by['كركوك']||0)),'كركوك'),
-   el('div',{},el('b',{},num(cs.week)),'تنغلق بأسبوع'),el('div',{},el('b',{},num(cs.urgent)),'تنغلق بـ٣ أيام'));
+   ...[['blue',c.all,'مفتوحة'],['orange',c.by['كركوك']||0,'كركوك'],['amber',cs.week,'تنغلق بأسبوع'],['red',cs.urgent,'تنغلق بـ٣ أيام']].map(([k,n,l])=>el('div',{class:'stat '+k},el('b',{},num(n)),el('span',{},l))));
   stats.hidden=!state.items.length;
   filters.replaceChildren(...[['',c.all],...Object.entries(c.by).filter(([,n])=>n>0)].map(([g,n])=>
    el('button',{type:'button',class:state.group===g?'on':'','aria-pressed':String(state.group===g),

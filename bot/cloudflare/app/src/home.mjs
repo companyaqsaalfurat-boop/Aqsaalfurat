@@ -2,7 +2,7 @@
 import {get,errorText,AuthRequired,HttpError} from './http.mjs';
 import {createApi} from '/aqsa-live/src/api.mjs';
 import {installCard} from './install.mjs';
-import {el,icon,section,offNote,loading,errorBox,longDate,greeting,num,money,whenText,daysUntil,dateBox} from './ui.mjs';
+import {el,icon,section,offNote,loading,errorBox,longDate,greeting,num,money,whenText,daysUntil,dateBox,themeButton,clockEl,tenderRow,tone} from './ui.mjs';
 
 const VERDICT={enter:{cls:'ok',icon:'check',text:'الدراسة تگول: ندخل'},skip:{cls:'bad',icon:'x',text:'الدراسة تگول: ما ندخل'},
  unclear:{cls:'warn',icon:'warn',text:'الدراسة: مو واضح'}};
@@ -11,25 +11,34 @@ const REASON={flag_off:'هالقسم مطفي حالياً.',source_unavailable:
 
 function header(ctx){
  const who=ctx.role==='owner'?'حارث':'أستاذ حسين';
- return el('div',{},
-  el('header',{class:'topbar'},el('div',{class:'logo'},el('img',{src:'/suhail-app/icon-192.png',alt:''})),
-   el('div',{class:'brandname'},'أقصى الفرات'),
-   el('a',{class:'me',href:'#/account','aria-label':'حسابي'},ctx.role==='owner'?'ح':'م')),
-  el('div',{class:'hello'},el('h1',{},greeting()+'، '+who),el('div',{class:'date'},longDate())));
+ return el('header',{class:'appbar home'},
+  el('div',{class:'appbar-in'},el('div',{class:'brand'},el('div',{class:'logo'},el('img',{src:'/suhail-app/icon-192.png',alt:''})),'أقصى الفرات'),
+   themeButton(),el('a',{class:'ab-btn',href:'#/account','aria-label':'حسابي'},ctx.role==='owner'?'ح':'م')),
+  el('div',{class:'hello'},el('div',{},el('h1',{},greeting()+'، '+who),el('div',{class:'date'},longDate())),clockEl()));
+}
+/** أربع بطاقات: شنو ينتظرني، قرارات، تنغلق بأسبوع، جديد يناسبنا. «—» إذا القسم مطفي. */
+function stats(data,s){
+ const av=x=>x&&x.available!==false;
+ const week=av(s.upcoming)?(s.upcoming.items||[]).filter(u=>{const d=Number.isFinite(u.days_left)?u.days_left:daysUntil(u.date);return d!==null&&d>=0&&d<=7;}).length:null;
+ const tile=(cls,n,label)=>el('div',{class:'stat '+cls},el('b',{},n===null?'—':num(n)),el('span',{},label));
+ return el('div',{class:'stats',role:'group','aria-label':'ملخص'},
+  tile('blue',Number(data.counts?.todo)||0,'ينتظرني'),
+  tile('orange',av(s.decisions_waiting)?(s.decisions_waiting.items||[]).length:null,'قرارات'),
+  tile('amber',week,'تنغلق بأسبوع'),
+  tile('green',av(s.new_green)?Number(s.new_green.total)||0:null,'🟢 جديد'));
 }
 function summary(todo){
- if(!todo)return el('div',{class:'allgood mt14'},icon('check',26),'ماكو شي ينتظرك هسة. كلشي تمام.');
- return el('div',{class:'summary'},el('div',{class:'n'},num(todo)),el('p',{},todo===1?'شغلة وحدة تنتظرك.':'شغلات تنتظرك.'));
+ return todo?null:el('div',{class:'allgood'},icon('check',26),'ماكو شي ينتظرك هسة. كلشي تمام.');
 }
 const off=s=>s&&s.available===false?(REASON[s.reason]===null?null:offNote(REASON[s.reason]||REASON.source_unavailable)):null;
 
 function decisionCard(d){
  const v=d.study?.ready?VERDICT[d.study.verdict]:null;
  const days=daysUntil(d.closing);
- return el('article',{class:'card'},
+ return el('article',{class:'card dcard '+(v?v.cls:'')},
   v?el('span',{class:'chip '+v.cls},icon(v.icon,16),v.text):el('span',{class:'chip plain'},d.study?.ready?'الدراسة جاهزة':'بدون دراسة بعد'),
   el('h3',{},d.title||'مناقصة'),
-  el('p',{class:'meta'},d.entity||'',d.entity&&days!==null?' · ':'',days!==null?el('span',{},'تنغلق ',el('b',{},whenText(days))):''),
+  el('p',{class:'meta'},d.entity||'',d.entity&&days!==null?' · ':'',days!==null?el('span',{},'تنغلق ',el('b',{class:'c-'+(tone(days)||'ink3')},whenText(days))):''),
   d.study?.headline?el('p',{class:'meta mt8'},d.study.headline):null,
   el('div',{class:'actions'},el('a',{class:'btn primary',href:'#/tender/'+encodeURIComponent(d.tender_id)},'شوف الدراسة وقرّر')));
 }
@@ -39,10 +48,7 @@ function printCard(p){
   offNote('الموافقة على الطباعة من التلغرام («✅ اطبعه» أو «↩️ رجّعه»).'));
 }
 function greenRow(t){
- const days=daysUntil(t.closing);
- return el('a',{class:'row',href:'#/tender/'+encodeURIComponent(t.id)},el('span',{class:'dot ok','aria-label':'تناسبنا'}),
-  el('div',{class:'txt'},el('div',{class:'t'},t.title||'مناقصة'),el('div',{class:'s'},[t.entity||t.governorate,days!==null?'تنغلق '+whenText(days):''].filter(Boolean).join(' · '))),
-  icon('go',22,'go'));
+ return tenderRow({id:t.id,gov:t.governorate,title:t.title,issuer:t.entity,closing:t.closing,rating:{cls:'ok',label:'تناسبنا'}});
 }
 function upcomingRow(u){
  const days=Number.isFinite(u.days_left)?u.days_left:daysUntil(u.date);
@@ -70,24 +76,24 @@ function askBox(ctx){
 }
 
 export async function renderHome(ctx){
- const app=el('div',{class:'app'},header(ctx),installCard());
+ const inst=installCard()||[],app=el('div',{class:'app'},header(ctx));
  let data;
  try{data=await get('/api/aqsa/v1/app/home');}
  catch(e){
   if(e instanceof AuthRequired)throw e;
   if(e instanceof HttpError&&e.status===404){
-   app.append(el('div',{class:'state'},el('b',{},'الرئيسية بعدها تنجهّز'),'افتح المناقصات من الشريط تحت.'),askBox(ctx));return app;
+   app.append(...[inst].flat(),el('div',{class:'state'},el('b',{},'الرئيسية بعدها تنجهّز'),'افتح المناقصات من الشريط تحت.'),askBox(ctx));return app;
   }
-  app.append(errorBox(errorText(e),()=>renderHome(ctx).then(v=>{v.classList.add('view');app.replaceWith(v);})));return app;
+  app.append(...[inst].flat(),errorBox(errorText(e),()=>renderHome(ctx).then(v=>{v.classList.add('view');app.replaceWith(v);})));return app;
  }
  const s=data.sections||{};
- app.append(summary(Number(data.counts?.todo)||0));
+ app.append(stats(data,s),...[inst].flat());const sm=summary(Number(data.counts?.todo)||0);if(sm)app.append(sm);
  const dec=s.decisions_waiting,pr=s.print_waiting,gr=s.new_green,up=s.upcoming;
  if(dec?.items?.length||off(dec))app.append(section('ينتظر قرارك',dec?.items?.length,...(dec?.items||[]).map(decisionCard),off(dec)));
  if(pr?.items?.length)app.append(section('جاهز للطباعة',pr.items.length,...pr.items.map(printCard)));
  else if(pr?.available===false&&pr.reason==='telegram_only'&&ctx.role==='director')app.append(offNote(REASON.telegram_only));
  const greenHead=el('div',{class:'section-head'},el('h2',{},'مناقصات جديدة تناسبنا',gr?.total?el('span',{class:'count'},num(gr.total)):null),el('a',{href:'#/tenders'},'شوف الكل'));
- if(gr?.items?.length)app.append(el('section',{class:'section'},greenHead,el('div',{class:'list'},...gr.items.map(greenRow))));
+ if(gr?.items?.length)app.append(el('section',{class:'section'},greenHead,el('div',{class:'tlist'},...gr.items.map(greenRow))));
  else if(off(gr))app.append(el('section',{class:'section'},greenHead,off(gr)));
  if(up?.items?.length)app.append(section('مواعيد قريبة',0,el('div',{class:'list'},...up.items.map(upcomingRow))));
  else if(off(up))app.append(section('مواعيد قريبة',0,off(up)));
