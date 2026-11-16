@@ -1,7 +1,7 @@
 import {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
 import {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests} from './aqsa-bot/index.mjs';
 import {recordCronTick,healthAlerts} from './aqsa-integration/health.mjs';
-import {isFullAdmin,directorFull} from './aqsa-integration/policy.mjs';
+import {isAdmin,isFullOperator,directorFull} from './aqsa-integration/policy.mjs';
 import {rateTender,ratingConfig} from './itp-rating/rate.mjs';
 import {RATING_FACTS} from './itp-rating/facts.mjs';
 import {filesR2Enabled,createR2FilesStore} from './aqsa-integration/files-store.mjs';
@@ -191,7 +191,7 @@ export default {
       const session = await liveWorkerFetch(new Request(new URL('/api/aqsa/v1/session', request.url), request), env, LIVE_ASSETS);
       if (!session.ok) return session;
       const identity = await session.json();
-      if (!isFullAdmin(identity, env)) return json({error:'NOT_AUTHORIZED'}, 403);
+      if (!isAdmin(identity)) return json({error:'NOT_AUTHORIZED'}, 403);
       return new Response(HQ_HTML, {headers:{
         'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store, private',
         'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY', 'Referrer-Policy':'no-referrer',
@@ -917,7 +917,7 @@ async function siteOwner(request, env) {
     const session = await liveWorkerFetch(new Request(new URL('/api/aqsa/v1/session', request.url), { headers: request.headers }), env, LIVE_ASSETS);
     if (!session.ok) return false;
     const identity = await session.json();
-    return isFullAdmin(identity, env) && !!identity.csrf_token && request.headers.get('x-aqsa-csrf') === identity.csrf_token;
+    return isFullOperator(identity, env) && !!identity.csrf_token && request.headers.get('x-aqsa-csrf') === identity.csrf_token;
   } catch (e) { return false; }
 }
 

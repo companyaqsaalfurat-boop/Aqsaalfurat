@@ -58,14 +58,17 @@ export const V2_POLICY=freeze({
 });
 
 export const policyName=(env={})=>env.SUHAIL_RBAC_V2==='1'?'v2':'legacy';
-/** حارث 2026-11-16: حسين (director) ياخذ كل صلاحيات المالك. مطفي افتراضياً (SUHAIL_DIRECTOR_FULL='1' يفعّله). */
+/** حارث 2026-11-16: حسين (director) ياخذ كل صلاحيات المالك التشغيلية (op.*)؛ الإدارية (admin.*) لحارث بس. مطفي افتراضياً (SUHAIL_DIRECTOR_FULL='1' يفعّله). */
 export const directorFull=(env={})=>env?.SUHAIL_DIRECTOR_FULL==='1';
 const table=(env={})=>{
  const t=policyName(env)==='v2'?V2_POLICY:LEGACY_POLICY;
- return directorFull(env)?{...t,director:t.owner}:t;
+ return directorFull(env)?{...t,director:new Set([...t.owner].filter(c=>c.startsWith('op.')))}:t;
 };
-/** مالك، أو مدير بصلاحيات كاملة (العلم). للأماكن اللي كانت تفحص role==='owner' بس. نفس الهوية الموثّقة من الخادم فقط. */
-export const isFullAdmin=(identity,env={})=>!!identity&&typeof identity==='object'&&(identity.role==='owner'||(identity.role==='director'&&directorFull(env)));
+const isObj=i=>!!i&&typeof i==='object';
+/** مالك، أو مدير + العلم: للمسارات التشغيلية اللي كانت تفحص role==='owner' بس (رفع، لابتوب عادي، أرشيف...). */
+export const isFullOperator=(identity,env={})=>isObj(identity)&&(identity.role==='owner'||(identity.role==='director'&&directorFull(env)));
+/** المالك بس: للمسارات الإدارية (/admin، الأجهزة كلها، السجل، الفحص، كلفة الذكاء، الموافقات الحساسة). العلم ما يغيّرها. */
+export const isAdmin=identity=>isObj(identity)&&identity.role==='owner';
 
 /** True only for a server-verified identity whose role grants the capability. Unknown capability = false. */
 export function can(identity,capability,env={}){

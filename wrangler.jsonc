@@ -49,7 +49,7 @@
     "AQSA_TRUSTED_DEVICES_ENABLED": "1",
     "AQSA_STEP_UP_ENABLED": "1",
     "SUHAIL_RBAC_V2": "1",
-    // حارث 2026-11-16: كل صلاحياتي لحسين. الرجوع: "0"
+    // حارث 2026-11-16: حسين ياخذ كل الشغل اليومي؛ الإدارة (الأجهزة، السجل، الفحص، كلفة الذكاء، الإعدادات، الموافقات الحساسة) لحارث بس. الرجوع: "0"
     "SUHAIL_DIRECTOR_FULL": "1",
     "SUHAIL_OBS_ENABLED": "1",
     "TENDER_REGISTER_ENABLED": "1",

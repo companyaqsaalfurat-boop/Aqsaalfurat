@@ -6,7 +6,7 @@ import {renderHome} from './home.mjs';
 import {renderTenders} from './tenders.mjs';
 import {renderTender} from './tender.mjs';
 import {renderUpload} from './upload.mjs';
-import {renderTools,renderArchive,renderAccount} from './tools.mjs';
+import {renderTools,renderArchive,renderAccount,toolsFor} from './tools.mjs';
 import {registerServiceWorker} from './install.mjs';
 
 initTheme();
@@ -14,7 +14,7 @@ const state={session:null};
 export const ctx={
  get session(){return state.session;},
  get role(){return state.session?.role??'';},
- get full(){return state.session?.role==='owner'||(Array.isArray(state.session?.capabilities)&&state.session.capabilities.includes('admin.health'));},
+ get admin(){return state.session?.role==='owner';},
  can(cap){const c=state.session?.capabilities;return Array.isArray(c)?c.includes(cap):state.session?.role==='owner';},
  onAuthLost(){state.session=null;showLogin();},
  rerender(){return route();}
@@ -24,10 +24,10 @@ const TABS=[
  {id:'home',label:'الرئيسية',icon:'home',href:'#/'},
  {id:'tenders',label:'المناقصات',icon:'tenders',href:'#/tenders'},
  {id:'archive',label:'الأرشيف',icon:'folder',href:'#/archive',cap:'op.archive'},
- {id:'tools',label:'أدواتي',icon:'tools',href:'#/tools',owner:true}
+ {id:'tools',label:'أدواتي',icon:'tools',href:'#/tools',tools:true}
 ];
 function paintTabs(active){
- const shown=TABS.filter(t=>(!t.owner||ctx.full)&&(!t.cap||ctx.can(t.cap)));
+ const shown=TABS.filter(t=>(!t.tools||toolsFor(ctx).length>0)&&(!t.cap||ctx.can(t.cap)));
  const nav=$('tabs');nav.style.setProperty('--n',String(shown.length));
  nav.replaceChildren(...shown.map(t=>el('a',{class:'tab'+(t.id===active?' on':''),href:t.href,'aria-current':t.id===active?'page':null},el('span',{class:'ti'},icon(t.icon,24)),t.label)));
  $('tabbar').hidden=false;

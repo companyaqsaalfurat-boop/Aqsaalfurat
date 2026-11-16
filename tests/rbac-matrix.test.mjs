@@ -177,7 +177,7 @@ add('r20 api: POST source','op.knowledge.approve',async(id,penv)=>{
 // المتوقع من الجدول نفسه: legacy = الواقع (المالك يمر، المدير لا)، v2 = can(role,capability) حسب policy.mjs
 const expectedAllow=(role,capability,mode)=>{
  if(mode==='legacy')return role==='owner'; // كل المواقع كانت owner-only
- if(mode.startsWith('full'))return true; // SUHAIL_DIRECTOR_FULL=1: المدير = المالك
+ if(mode.startsWith('full'))return role==='owner'||capability.startsWith('op.'); // SUHAIL_DIRECTOR_FULL=1: المدير = كل op.* بس، الإدارة (admin.*) للمالك
  return can(who(role),capability,{SUHAIL_RBAC_V2:'1'});
 };
 for(const c of cases){

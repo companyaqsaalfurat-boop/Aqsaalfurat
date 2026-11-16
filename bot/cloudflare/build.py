@@ -61,7 +61,7 @@ src = src.replace(bot_import, 'const {' + bot_names + '} = ' + bot_module + ';')
 extra=[]
 for exported, file_name, tag in (
  ('recordCronTick,healthAlerts','aqsa-integration/health.mjs','health_'),
- ('isFullAdmin,directorFull','aqsa-integration/policy.mjs','policy_'),
+ ('isAdmin,isFullOperator,directorFull','aqsa-integration/policy.mjs','policy_'),
  ('rateTender,ratingConfig','itp-rating/rate.mjs','rating_'),
  ('RATING_FACTS','itp-rating/facts.mjs','facts_'),
  ('createTenderRegister','aqsa-executor/tender-register.mjs','tregister_'),

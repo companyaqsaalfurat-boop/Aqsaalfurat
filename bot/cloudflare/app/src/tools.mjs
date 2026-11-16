@@ -12,12 +12,12 @@ const TOOLS=[
  {label:'التسعير',note:'دفتر التسعير',href:'/suhail-app/pricing.html',icon:'calc',cap:'op.pricing'},
  {label:'الملفات والمراجعة',note:'رفع وتسليم الملفات',href:'/suhail-app/files.html',icon:'folder',cap:'op.files'},
  {label:'تعديل الكتب',note:'Word على اللابتوب',href:'/suhail-app/edit.html',icon:'pen',cap:'op.documents.edit'},
- {label:'كلفة الذكاء',note:'الصرف والسقف',href:'/suhail-app/costs.html',icon:'coin',cap:'admin.ai.budget'},
- {label:'الأجهزة والدخول',note:'الأجهزة المتذكَّرة والسجل',href:'/suhail-app/devices.html',icon:'phone'},
- {label:'فحص المنظومة',note:'الخدمات والأخطاء',href:'/suhail-app/health.html',icon:'pulse',cap:'admin.health'},
+ {label:'كلفة الذكاء',note:'الصرف والسقف',href:'/suhail-app/costs.html',icon:'coin',cap:'admin.ai.budget',admin:true},
+ {label:'الأجهزة والدخول',note:'الأجهزة المتذكَّرة والسجل',href:'/suhail-app/devices.html',icon:'phone',cap:'op.devices.self'},
+ {label:'فحص المنظومة',note:'الخدمات والأخطاء',href:'/suhail-app/health.html',icon:'pulse',cap:'admin.health',admin:true},
  {label:'تكملة ملف وتسليمه',note:'ملف من الأرشيف للمراجعة',href:'/suhail-app/finish.html',icon:'check',cap:'op.files'},
- {label:'خدمات الذكاء',note:'الخدمة المفعّلة وتجربتها',href:'/suhail-app/ai-providers.html',icon:'gear',cap:'admin.integrations'},
- {label:'الصفحات القديمة',note:'شغلات بعدها ما انتقلت (لابتوب، طلبات البوت، تقارير)',href:'/hq',icon:'tools'}
+ {label:'خدمات الذكاء',note:'الخدمة المفعّلة وتجربتها',href:'/suhail-app/ai-providers.html',icon:'gear',cap:'admin.integrations',admin:true},
+ {label:'الصفحات القديمة',note:'شغلات بعدها ما انتقلت (لابتوب، طلبات البوت، تقارير)',href:'/hq',icon:'tools',admin:true}
 ];
 const LAPTOP=[
  {label:'حالة اللابتوب',say:'تقرير حالة اللابتوب'},{label:'متصل لو لا؟',say:'وين اللابتوب'},
@@ -40,17 +40,20 @@ function laptopBlock(ctx){
   offNote('الطباعة نفسها تبقى بموافقة المدير («✅ اطبعه»)، واللابتوب يگول «انطبع» بس إذا الطابعة أكّدت.'));
 }
 
+/** بلاطات أدواتي المسموحة: الإدارية (admin) للمالك بس، والتشغيلية بحسب القدرة. */
+export const toolsFor=ctx=>TOOLS.filter(t=>(!t.admin||ctx.admin)&&(!t.cap||ctx.can(t.cap)));
+
 export async function renderTools(ctx){
- if(!ctx.full)return el('div',{class:'app'},appBar({title:'أدواتي',back:'#/'}),el('div',{class:'state'},el('b',{},'هاي الشاشة لصاحب الصلاحيات الكاملة'),''));
- const tools=TOOLS.filter(t=>!t.cap||ctx.can(t.cap));
+ const tools=toolsFor(ctx),laptop=ctx.can('op.laptop.basic');
+ if(!tools.length&&!laptop)return el('div',{class:'app'},appBar({title:'أدواتي',back:'#/'}),el('div',{class:'state'},el('b',{},'ماكو أدوات متاحة لحسابك'),''));
  return el('div',{class:'app'},
   appBar({title:'أدواتي',sub:'كل الأدوات بمكان واحد'}),
   el('div',{class:'tiles'},...tools.map(t=>el('a',{class:'tile',href:t.href},el('span',{class:'ic'},icon(t.icon,26)),el('b',{},t.label),el('span',{},t.note)))),
-  ctx.can('op.laptop.basic')?laptopBlock(ctx):null);
+  laptop?laptopBlock(ctx):null);
 }
 
 export async function renderAccount(ctx,{logout}){
- const owner=ctx.role==='owner',who=owner?'حارث (المالك)':ctx.full?'المدير (كل الصلاحيات)':'المدير';
+ const owner=ctx.role==='owner',who=owner?'حارث (المالك)':'المدير';
  return el('div',{class:'app'},
   appBar({title:'حسابي',back:'#/'}),
   el('div',{class:'card mt14'},el('div',{class:'who'},el('span',{class:'avatar'},owner?'ح':'م'),
