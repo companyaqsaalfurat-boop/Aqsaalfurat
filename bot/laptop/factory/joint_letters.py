@@ -10,7 +10,8 @@
 الاستعمال:
     python joint_letters.py letters.json --out <مجلد>
 letters.json: {"year": 2026, "to": "...", "letters": [{"file": "...", "subject": "...",
-               "paragraphs": ["..."], "closing": "...", "fs": 16}]}
+               "paragraphs": ["..."], "closing": "...", "fs": 16, "sign_extra": 0}]}
+sign_extra: نقاط زايدة فوك الأسماء حتى تنزل يم الخط الأخضر.
 """
 import argparse
 import json
@@ -49,8 +50,8 @@ SIGNATURES = (
 # كتاب أقصى الفرات لحالها: نفس الترتيب بترويسة أقصى وتوقيع واحد
 AQSA_HEADER = HERE / 'data' / 'letterheads' / 'aqsa_letterhead.png'
 SIGN_DROP_PT = 50   # فراغ للختم والتوقيع بين الختام والأسماء، والأسماء نازلة قرب خط التذييل
-# المواد القانونية تطلع غامق لحالها؛ وأي نص بين **...** بالفقرة يطلع غامق.
-BOLD_RE = re.compile(r'\*\*(.+?)\*\*|(الماد(?:ة|تين)\s*\([^)]*\)(?:\s*و\s*\([^)]*\))?)')
+# المواد القانونية (المادة/للمادة/بالمادة) تطلع غامق لحالها؛ وأي نص بين **...** بالفقرة يطلع غامق.
+BOLD_RE = re.compile(r'\*\*(.+?)\*\*|((?:بال|ال|لل)ماد(?:ة|تين)\s*\([^)]*\)(?:\s*و\s*\([^)]*\))?)')
 
 
 def _rich(p, text, size):
@@ -175,7 +176,8 @@ def _fix_bidi_alignment(doc):
 
 
 def build_letter(path, to, subject, paragraphs, closing='مع الشكر والتقدير ...', year=2026, fs=BODY_PT,
-                 company='joint'):
+                 company='joint', sign_extra=0):
+    # sign_extra (نقاط): فراغ زايد فوك الأسماء حتى تنزل يم الخط الأخضر بنفس المسافة مهما چان طول النص
     # «المرفقات» (آخر فقرة) تنكتب تحت «مع الشكر والتقدير» وبخط أصغر
     paragraphs = list(paragraphs)
     attachments = paragraphs.pop() if paragraphs and paragraphs[-1].strip().startswith('المرفقات') else None
@@ -195,9 +197,9 @@ def build_letter(path, to, subject, paragraphs, closing='مع الشكر وال�
         q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=6, line=line)
         q.paragraph_format.first_line_indent = Cm(1)
         _rich(q, text, fs)
-    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=2 if attachments else SIGN_DROP_PT), closing, BODY_PT)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=2 if attachments else SIGN_DROP_PT + sign_extra), closing, BODY_PT)
     if attachments:
-        _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT, after=SIGN_DROP_PT), attachments.strip(), min(SMALL_PT, fs) - 2, bold=False)
+        _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT, after=SIGN_DROP_PT + sign_extra), attachments.strip(), min(SMALL_PT, fs) - 2, bold=False)
     # أقصى لحالها: التوقيع يسار الصفحة (مكانه بكتب الائتلاف)، واليمين فارغ
     signers = (None, SIGNATURES[1]) if company == 'aqsa' else SIGNATURES
     t = _table(doc, 2, (Cm(8.5), Cm(8.5)))
@@ -222,7 +224,7 @@ def build_all(cfg, out):
         made.append(build_letter(os.path.join(out, L['file']), L.get('to', cfg['to']), L['subject'],
                                  L['paragraphs'], L.get('closing', 'مع الشكر والتقدير ...'),
                                  cfg.get('year', 2026), L.get('fs', BODY_PT),
-                                 L.get('company', cfg.get('company', 'joint'))))
+                                 L.get('company', cfg.get('company', 'joint')), L.get('sign_extra', 0)))
     return made
 
 

@@ -142,3 +142,22 @@ class PreviewFontTest(unittest.TestCase):
             path = jl.build_letter(d + '/x.docx', 'إلى/ جهة', 'تجربة', ['نص الكتاب.'])
             pdf = preview_pdf.preview(path, d)
             self.assertIn(b'NotoNaskhArabic', pdf.read_bytes())
+
+
+class LamMaddaBoldTest(unittest.TestCase):
+    """«للمادة (..)» و«بالمادة (..)» تطلع غامق مثل «المادة (..)»."""
+    def test_prefixed_articles_bold(self):
+        for t in ('وفقاً للمادة (23/رابعاً) من', 'عملاً بالمادة (22) من', 'استناداً إلى المادة (23/أولاً)'):
+            self.assertEqual(len(list(jl.BOLD_RE.finditer(t))), 1, t)
+
+
+class SignExtraTest(unittest.TestCase):
+    """sign_extra يزيد الفراغ فوك الأسماء (حتى تنزل يم الخط الأخضر)."""
+    def test_sign_extra_adds_space(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = Document(jl.build_letter(d + '/a.docx', 'إلى/ جهة', 'تجربة', ['نص.', 'المرفقات: كتاب.'], fs=14))
+            b = Document(jl.build_letter(d + '/b.docx', 'إلى/ جهة', 'تجربة', ['نص.', 'المرفقات: كتاب.'], fs=14,
+                                         sign_extra=20))
+            pa = next(p for p in a.paragraphs if p.text.startswith('المرفقات'))
+            pb = next(p for p in b.paragraphs if p.text.startswith('المرفقات'))
+            self.assertEqual(pb.paragraph_format.space_after.pt - pa.paragraph_format.space_after.pt, 20)
