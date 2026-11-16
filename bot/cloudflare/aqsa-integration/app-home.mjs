@@ -108,7 +108,7 @@ export function buildUpcoming({itp,skipped,register,expiries,now}){
  * @param verifySession async (req)=>identity (throws ApiError 401 when invalid; read mode, no CSRF)
  * @param kv OFFICE_KV   @param db AQSA_LIVE_DB (may be null)   @param flags {AQSA_APP_V3_ENABLED,ITP_RATING_ENABLED,TENDER_REGISTER_ENABLED}
  */
-export function createAppHomeApi({verifySession,kv,db,flags={},policyEnv={},now=()=>Math.floor(Date.now()/1000)}){
+export function createAppHomeApi({verifySession,kv,db,flags={},policyEnv={},printReady=null,now=()=>Math.floor(Date.now()/1000)}){
  if(typeof verifySession!=='function')throw Error('APP_HOME_PORTS_REQUIRED');
  const on=k=>flags[k]==='1';
  const safely=async fn=>{try{return {ok:true,v:await fn()};}catch{return {ok:false};}};
@@ -144,7 +144,13 @@ export function createAppHomeApi({verifySession,kv,db,flags={},policyEnv={},now=
     sections.decisions_waiting={available:true,items,...(d1R&&!d1R.ok?{partial:['decisions_db_unavailable']}:{})};
    }
 
-   sections.print_waiting={available:false,reason:'telegram_only',items:[]};
+   // TG-2: with AQSA_APP_NOTIFY the packages waiting for «اطبعه» show here (shared print core); otherwise they stay Telegram-only.
+   if(typeof printReady!=='function')sections.print_waiting={available:false,reason:'telegram_only',items:[]};
+   else if(!cap('op.print'))sections.print_waiting=unavailable('not_permitted');
+   else{
+    const pr=await safely(()=>printReady(who));
+    sections.print_waiting=pr.ok?{available:true,items:pr.v.map(x=>({token:x.token,title:x.title,at:x.at}))}:unavailable('source_unavailable');
+   }
 
    if(!readOk)sections.new_green={...unavailable('not_permitted'),total:0};
    else if(!on('ITP_RATING_ENABLED')&&!on('ITP_RATING_COMPUTE'))sections.new_green={...unavailable('flag_off'),total:0};

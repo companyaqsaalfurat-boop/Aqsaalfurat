@@ -1,4 +1,4 @@
-import {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
+import {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner,notifyEvent,notifyEnabled,addNotifySink,registerPackage,printReadyPackage} from './aqsa-integration/worker.mjs';
 import {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests} from './aqsa-bot/index.mjs';
 import {recordCronTick,healthAlerts} from './aqsa-integration/health.mjs';
 import {isAdmin,isFullOperator,directorFull} from './aqsa-integration/policy.mjs';
@@ -176,7 +176,8 @@ export default {
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302);
     if(env.LEGACY_UI_REDIRECT==='1'&&request.method==='GET'&&['/office','/office/','/nexus','/nexus/','/hq','/hq/'].includes(url.pathname))
       return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
-    if(url.pathname==='/app'||(url.pathname.startsWith('/app/')&&url.pathname!=='/app/office3d.js')||url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg),appV3:{decide:d=>recordManagerDecision(env,d),read:()=>readDecisionsData(env),jobs:{get:()=>aiJobs(env),save:l=>aiSave(env,l)},notifyManager:t=>tellManagerViaBot(env,t)}});
+    if(url.pathname==='/app'||(url.pathname.startsWith('/app/')&&url.pathname!=='/app/office3d.js')||url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg),appV3:{decide:d=>recordManagerDecision(env,d),read:()=>readDecisionsData(env),jobs:{get:()=>aiJobs(env),save:l=>aiSave(env,l)},notifyManager:(t,ev)=>notifyEvent(env,{kind:'study_ready',audience:'manager',key:ev&&ev.key,title:'الدراسة جاهزة',body:ev&&ev.title?ev.title:t,link:ev&&ev.tenderId?'#/tender/'+encodeURIComponent(ev.tenderId):'#/'},{telegram:()=>tellManagerViaBot(env,t)})},
+      appNotify:{sendPrint:(rec,actor)=>sendPackagePrint(env,rec,actor),managerChat:async()=>botInWorker(env)?String(await botManagerId(env).catch(()=>'')||''):'',tellOwner:t=>tellOwner(env,t)}});
     // بطلب حارث (2026-10-23): الرابط الرئيسي يفتح سُهيل وهو يحچي، ومن زر «☰ كلشي» يطلع لباقي التطبيق (/hq).
     // الصفحة نفسها عامة؛ كل البيانات تحتاج جلسة.
     if (request.method === 'GET' && url.pathname === '/') {
@@ -311,19 +312,22 @@ export default {
   // Cron Trigger (Settings → Triggers → Cron: */5 * * * *): ينبّه صاحب البوت إذا اللابتوب انقطع
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async()=>{if(env.OFFICE_KV){
-      await healthAlerts({env,db:env.AQSA_LIVE_DB,kv:env.OFFICE_KV,notify:msg=>tellOwner(env,msg)}).catch(()=>{});
+      await healthAlerts({env,db:env.AQSA_LIVE_DB,kv:env.OFFICE_KV,notify:msg=>notifyEvent(env,{kind:'health',audience:'owner',title:'فحص المنظومة',body:String(msg).slice(0,300),link:'#/tools'},{telegram:()=>tellOwner(env,msg)}).then(r=>r.telegram)}).catch(()=>{});
       await recordCronTick(env.OFFICE_KV);
     }})());
     ctx.waitUntil(checkLaptop(env));
     // «ادرسها الليلة»: مطفي إلا SUHAIL_BATCH_ENABLED=1؛ أي خطأ يتسجل ويتجاهل
     if(env.SUHAIL_BATCH_ENABLED==='1')ctx.waitUntil(runBatchCron(env).catch(()=>{}));
+    if(notifyEnabled(env))ctx.waitUntil(inAppMorningBrief(env).catch(e=>console.log('app brief',e&&e.message)));
     ctx.waitUntil(syncItp(env, false).catch(e => console.log('itp sync failed', e)));
     // بطاقة D: النشرة الصباحية 7:50 للمدير من الوسيط (بس إذا BOT_IN_WORKER=1)
     ctx.waitUntil(botCron(env, botDeps()).catch(e => console.log('bot cron', e)));
-    if(env.TENDER_REGISTER_ENABLED==='1'&&env.TENDER_REGISTER_REMINDERS==='1'&&env.AQSA_LIVE_DB&&env.AQSA_COMPANY_ID&&env.TG_TOKEN&&env.OWNER_ID){
+    if(env.TENDER_REGISTER_ENABLED==='1'&&env.TENDER_REGISTER_REMINDERS==='1'&&env.AQSA_LIVE_DB&&env.AQSA_COMPANY_ID&&((env.TG_TOKEN&&env.OWNER_ID)||notifyEnabled(env))){
       ctx.waitUntil((async()=>{
         const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baghdad',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-        await createTenderRegister(env.AQSA_LIVE_DB).remindOwner(env.AQSA_COMPANY_ID,today,msg=>tellOwner(env,msg));
+        await createTenderRegister(env.AQSA_LIVE_DB).remindOwner(env.AQSA_COMPANY_ID,today,msg=>notifyEvent(env,{kind:/^📋/.test(msg)?'outcome_question':'guarantee_due',audience:/^📋/.test(msg)?'owner':'both',key:'reg:'+today+':'+msg.slice(0,60),
+          title:/^📋/.test(msg)?'شنو نتيجة المناقصة؟':'كفالة أو مستمسك قريب الانتهاء',body:msg,link:'#/'},
+          {telegram:()=>env.TG_TOKEN&&env.OWNER_ID?tellOwner(env,msg):true}).then(r=>r.telegram));
       })().catch(()=>{}));
     }
   }
@@ -357,7 +361,7 @@ async function checkLaptop(env) {
   if (await env.OFFICE_KV.get('offline')) return;
   await env.OFFICE_KV.put('offline', String(seen));
   const when = new Date(seen).toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric' });
-  await tellOwner(env, '🔴 اللابتوب انقطع (آخر اتصال ' + when + ').\nيا مطفي، يا نايم، يا الإنترنت مقطوع، يا الشاحن مفصول.\nالأوامر تنتظر وتتنفذ أول ما يرجع.');
+  await notifyEvent(env, { kind: 'laptop_offline', audience: 'owner', key: 'lap-off:' + seen, title: 'اللابتوب انقطع', body: 'آخر اتصال ' + when, link: '#/tools' }, { telegram: () => tellOwner(env, '🔴 اللابتوب انقطع (آخر اتصال ' + when + ').\nيا مطفي، يا نايم، يا الإنترنت مقطوع، يا الشاحن مفصول.\nالأوامر تنتظر وتتنفذ أول ما يرجع.') });
 }
 
 async function officeCommand(request, env) {
@@ -529,6 +533,17 @@ function tellOwner(env, text, markup) {
   return tellChat(env, env.OWNER_ID, text, markup);
 }
 
+/** إرسال أمر طباعة الحزمة للابتوب (نفس ما كان يسويه زر التلغرام). actor.kind 'app' = من التطبيق (نتيجة الطباعة ترجع لصاحب البوت). */
+async function sendPackagePrint(env, rec, actor) {
+  if (!legacyKvQueueEnabled(env)) {
+    if (!liveOn(env)) return { ok: false };
+    const args = actor.kind === 'tg' && !actor.owner ? { path: rec.path, chat: actor.id } : { path: rec.path };
+    return liveLaptop(env, 'printpath', args, actor.kind === 'app' ? 'site' : 'tg', actor.kind === 'app' ? 'التطبيق' : 'تلغرام');
+  }
+  await enqueue(env, { cmd: 'printpath', path: rec.path, chat: actor.kind === 'tg' ? actor.id : String(env.OWNER_ID) });
+  return { ok: true };
+}
+
 /** ضغطة «🖨️ اطبع»: صاحب البوت أو اللي وصلته الرسالة. */
 async function printButton(env, body) {
   let u;
@@ -541,13 +556,11 @@ async function printButton(env, body) {
     await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: 'الزر انتهى أو مو إلك' });
     return true;
   }
-  if (!legacyKvQueueEnabled(env)) {
-    const sent = liveOn(env) ? await liveLaptop(env, 'printpath', who === String(env.OWNER_ID) ? { path: rec.path } : { path: rec.path, chat: who }, 'tg', 'تلغرام') : { ok: false };
-    await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: sent.ok ? '🖨️ انرسل للطابعة' : '⚠️ ما انرسل: ' + (sent.error || 'AQSA LIVE مو جاهز') });
-    return true;
-  }
-  await enqueue(env, { cmd: 'printpath', path: rec.path, chat: who });
-  await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id, text: '🖨️ انرسل للطابعة' });
+  // TG-2: ONE print core shared with the app (print-ready.mjs). With AQSA_APP_NOTIFY off it is the old behaviour exactly.
+  const actor = { kind: 'tg', id: who, label: who === String(env.OWNER_ID) ? 'حارث' : 'مقدم الطلب', owner: who === String(env.OWNER_ID) };
+  const r = await printReadyPackage(env, { token: cb.data.slice(5), actor, sendPrint: (rec, a) => sendPackagePrint(env, rec, a) });
+  await tg(env, 'answerCallbackQuery', { callback_query_id: cb.id,
+    text: r.ok ? '🖨️ انرسل للطابعة' : r.code === 'ALREADY' ? 'انعالجت قبل' : '⚠️ ما انرسل: ' + (r.error || 'AQSA LIVE مو جاهز') });
   return true;
 }
 
@@ -749,7 +762,8 @@ async function officePoll(request, env, url) {
     if (off) {
       await env.OFFICE_KV.delete('offline');
       const mins = Math.round((Date.now() - Number(off)) / 60000);
-      await tellOwner(env, '🟢 اللابتوب رجع متصل بعد انقطاع ' + mins + ' دقيقة.');
+      await notifyEvent(env, { kind: 'laptop_online', audience: 'owner', key: 'lap-on:' + off, title: 'اللابتوب رجع', body: 'رجع متصل بعد انقطاع ' + mins + ' دقيقة', link: '#/tools' },
+        { telegram: () => tellOwner(env, '🟢 اللابتوب رجع متصل بعد انقطاع ' + mins + ' دقيقة.') });
     }
   }
   return json(legacy ? { cmds } : { cmds: [], legacy: false });
@@ -768,12 +782,16 @@ async function officeDone(request, env) {
   if (data && typeof data.print === 'string' && data.print && env.OFFICE_KV) {
     const tk = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const chats = [String(env.OWNER_ID)].concat(toChat ? [chat] : []);
-    await env.OFFICE_KV.put('pp:' + tk, JSON.stringify({ path: data.print.slice(0, 500), chats }), { expirationTtl: 14 * DAY });
+    await registerPackage(env, { token: tk, path: data.print.slice(0, 500), chats });
     markup = { inline_keyboard: [[{ text: '🖨️ اطبع الحزمة', callback_data: 'pcpr:' + tk }]] };
   }
   if (env.OFFICE_KV) await addFeed(env, 'done', text);
-  if (toChat) await tellChat(env, chat, '💻 ' + text, markup);
-  const ok = await tellOwner(env, '💻 اللابتوب\n' + text, markup);
+  const { telegram: ok } = await notifyEvent(env, { kind: markup ? 'print_ready' : 'laptop_result', audience: 'both', key: markup ? 'pp:' + markup.inline_keyboard[0][0].callback_data.slice(5) : undefined,
+    title: markup ? 'حزمة جاهزة للطباعة' : 'اللابتوب خلّص', body: text.slice(0, 300), link: '#/' }, {
+    telegram: async () => {
+      if (toChat) await tellChat(env, chat, '💻 ' + text, markup);
+      return tellOwner(env, '💻 اللابتوب\n' + text, markup);
+    } });
   return new Response(ok ? 'ok' : 'telegram error', { status: ok ? 200 : 502 });
 }
 
@@ -808,7 +826,8 @@ async function pinGate(request, env, pin) {
   if (bad >= BAD_PIN_LIMIT) return new Response('locked', { status: 429 });
   if (pinRole(env, pin)) return null;
   if (kv) await kv.put('bad:' + ip, String(bad + 1), { expirationTtl: 900 });
-  if (bad + 1 === BAD_PIN_LIMIT) await tellOwner(env, '⚠️ أحد كتب رمز المكتب غلط ' + BAD_PIN_LIMIT + ' مرات (IP ' + ip + '). انقفل الدخول ربع ساعة.');
+  if (bad + 1 === BAD_PIN_LIMIT) await notifyEvent(env, { kind: 'security', audience: 'owner', title: 'رمز المكتب انكتب غلط', body: BAD_PIN_LIMIT + ' مرات. انقفل الدخول ربع ساعة.', link: '#/tools' },
+    { telegram: () => tellOwner(env, '⚠️ أحد كتب رمز المكتب غلط ' + BAD_PIN_LIMIT + ' مرات (IP ' + ip + '). انقفل الدخول ربع ساعة.') });
   return new Response('forbidden', { status: 403 });
 }
 
@@ -1161,6 +1180,14 @@ async function alertNewItp(env, items) {
     const kirkuk = eligible.filter(t => t.gov === 'كركوك').length;
     await addFeed(env, 'itp', '📢 ' + (rated?eligible.length:fresh.length) + (rated?' مناقصة جديدة مناسبة للفتح':' مناقصة جديدة بالمنصة') + (rated?' (🟡 ناقصة '+yellow+')':'') + (kirkuk ? ' (كركوك ' + kirkuk + ')' : '') + ': ' + (eligible[0]?.title.slice(0,80)||'راجع لوحة سُهيل'));
   }
+  // TG-5: the same new-tender alert in the app bell (once per batch; Telegram below is unchanged).
+  if (prevRaw && eligible.length && notifyEnabled(env)) {
+    const ids = eligible.map(t => String(t.id)).sort();
+    const first = eligible.slice().sort((a, b) => (a.gov === 'كركوك' ? 0 : 1) - (b.gov === 'كركوك' ? 0 : 1))[0];
+    await notifyEvent(env, { kind: 'tender_new', audience: 'both', key: 'itp:' + ids.slice(0, 3).join('-') + ':' + ids.length,
+      title: eligible.length === 1 ? 'مناقصة جديدة تناسبنا' : eligible.length + ' مناقصات جديدة تناسبنا',
+      body: String(first.title || '').slice(0, 120) + (first.gov ? ' — ' + first.gov : ''), link: eligible.length === 1 ? '#/tender/' + encodeURIComponent(first.id) : '#/tenders' });
+  }
   if (!prevRaw || env.ITP_ALERTS === '0' || !env.TG_TOKEN || !env.OWNER_ID || (rated&&!eligible.length)) return;
   const order = t => (t.gov === 'كركوك' ? 0 : 1);
   eligible.sort((a, b) => order(a) - order(b));
@@ -1468,6 +1495,8 @@ async function recordManagerDecision(env, d) {
     warnings.push('activity_feed_notification_failed');
     console.warn('decision activity feed notification failed',e?.message||'unknown');
   }
+  await notifyEvent(env, { kind: 'decision_made', audience: 'owner', key: 'dec:' + tender + ':' + rec.at, title: 'المدير قرر: ' + DECISIONS[rec.decision],
+    body: (rec.title || tender) + (rec.note ? ' — ' + rec.note.slice(0, 120) : ''), link: '#/tender/' + encodeURIComponent(tender) });
   if (env.TG_TOKEN && env.OWNER_ID) {
     try {
       await tellOwner(env, '⚖️ المدير قرر: ' + DECISIONS[rec.decision] + '\n' + (rec.title || tender) + (rec.note ? '\n' + rec.note : '') +
@@ -1715,4 +1744,24 @@ async function nexusMcp(request, env, url, {r0Only=false}={}) {
     })) }));
   }
   return rpcErr(id, -32601, 'Tool not implemented');
+}
+
+/** النشرة الصباحية بالتطبيق (بطاقة بالجرس بس؛ رسالة التلغرام تبقى من Apps Script أو من البوت بالوسيط). مرة باليوم 7:50–8:20 بغداد. */
+async function inAppMorningBrief(env) {
+  const kv = env.OFFICE_KV;
+  const bg = new Date(Date.now() + 3 * 3600 * 1000);
+  const mins = bg.getUTCHours() * 60 + bg.getUTCMinutes();
+  if (mins < 7 * 60 + 50 || mins > 8 * 60 + 20) return;
+  const day = bg.toISOString().slice(0, 10);
+  if (await kv.get('appn:brief_day') === day) return;
+  await kv.put('appn:brief_day', day, { expirationTtl: 3 * DAY });
+  const raw = JSON.parse((await kv.get('itp')) || 'null');
+  const decs = JSON.parse((await kv.get('dec:list')) || '[]');
+  const skip = new Set(decs.filter(d => d && d.decision === 'skip').map(d => String(d.tender)));
+  const items = (raw && raw.items || []).filter(t => ITP_GOVS.indexOf(t.gov) >= 0 && !skip.has(String(t.id)));
+  const green = env.ITP_RATING_ENABLED === '1' ? items.filter(t => t.rating && t.rating.color === 'green') : items;
+  const today = Date.parse(day + 'T00:00:00Z');
+  const closing = green.filter(t => { const d = Date.parse(String(t.close || '').slice(0, 10) + 'T00:00:00Z'); return d >= today && d - today <= 3 * 86400000; }).length;
+  await notifyEvent(env, { kind: 'daily_brief', audience: 'manager', key: 'brief:' + day, title: 'نشرة الصباح',
+    body: (env.ITP_RATING_ENABLED === '1' ? 'مناقصات تناسبنا مفتوحة: ' : 'مناقصات مفتوحة بالمنصة: ') + green.length + ' · تغلق خلال 3 أيام: ' + closing, link: '#/tenders' });
 }

@@ -57,7 +57,7 @@ const TEXT=Object.freeze({
  LOGIN_LOCKED:'الدخول مقفول ربع ساعة بسبب محاولات غلط.',LOGIN_FAILED:'الرمز مو صحيح.',
  NOT_FOUND:'هالشي مو موجود أو مطفي.',FORBIDDEN:'هالشي مو من صلاحيتك.',
  CSRF_VERIFICATION_REQUIRED:'انتهت صلاحية الصفحة. حدّثها.',ORIGIN_REQUIRED:'الطلب مو من صفحة التطبيق.',
- TENDER_NOT_FOUND:'المناقصة مو بالسجل بعد.',LIVE_DISABLED:'الخدمة مطفية حالياً.'
+ TENDER_NOT_FOUND:'المناقصة مو بالسجل بعد.',ALREADY:'انعالجت قبل (من التلغرام أو من التطبيق).',SEND_FAILED:'ما انرسل للطابعة. تأكد اللابتوب شغّال.',LIVE_DISABLED:'الخدمة مطفية حالياً.'
 });
 /** نص عربي مفهوم لأي خطأ؛ ما نعرض رموز تقنية للمستخدم. */
 export function errorText(e){
