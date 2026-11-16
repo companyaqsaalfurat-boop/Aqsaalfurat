@@ -68,7 +68,7 @@ export function makeStudyPersister({kv,jobs,notifyManager=null,now=()=>Date.now(
    }
    await kv.put(studyKey(companyId,tenderId),value,{expirationTtl:365*DAY});
    if(created&&typeof notifyManager==='function'){
-    try{await notifyManager('دراسة مناقصة جاهزة: '+title+'. افتح التطبيق وقرّر.');}catch(e){console.warn('STUDY_NOTIFY_FAILED',e?.message);}
+    try{await notifyManager('دراسة مناقصة جاهزة: '+title+'. افتح التطبيق وقرّر.',{key:'study:'+companyId+':'+tenderId+':'+id,tenderId:String(tenderId),title});}catch(e){console.warn('STUDY_NOTIFY_FAILED',e?.message);}
    }
    return {persisted:true,job_id:id};
   }catch(e){console.warn('STUDY_PERSIST_FAILED',e?.message);return {persisted:false};}

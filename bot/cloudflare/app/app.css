@@ -73,6 +73,12 @@ a{color:inherit}
 .ab-title b{display:block;font-size:20px;font-weight:700;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ab-title span{display:block;font-size:13px;line-height:1.3;color:var(--on-blue-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ab-btn{width:44px;height:44px;flex:none;border:0;border-radius:12px;background:var(--glass);color:var(--on-blue);display:grid;place-items:center;cursor:pointer;text-decoration:none;font-weight:700;font-size:18px}
+.ab-btn[hidden],.ab-badge[hidden]{display:none}
+.ab-bell{position:relative}
+.ab-badge{position:absolute;top:3px;inset-inline-start:3px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--bad-solid);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.row.unread{background:var(--blue-soft)}
+.row.unread .t::before{content:'';display:inline-block;width:8px;height:8px;margin-inline-end:6px;border-radius:50%;background:var(--blue)}
+.notif-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 4px}
 .ab-btn:active{background:rgba(255,255,255,.28)}
 .ab-theme .sun{display:none}
 :root[data-theme="dark"] .ab-theme .moon{display:none}

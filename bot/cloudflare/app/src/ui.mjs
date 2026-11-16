@@ -129,11 +129,27 @@ export function section(title,count,...kids){
  return el('section',{class:'section'},el('div',{class:'section-head'},el('h2',{},title,count?el('span',{class:'count'},num(count)):null)),...kids);
 }
 /** شريط التطبيق العلوي: زر رجوع اختياري، عنوان، ساعة اختيارية، وأزرار + زر المظهر. */
+// ---------- جرس الإشعارات (يظهر بس إذا الخادم شغّال الإشعارات؛ مطفي = مخفي) ----------
+const bell={on:false,n:0,els:new Set()};
+function paintBell(b){
+ b.hidden=!bell.on;
+ const c=b.querySelector('.ab-badge');c.hidden=bell.n<1;c.textContent=bell.n>99?'99+':nf.format(bell.n);
+ b.setAttribute('aria-label',bell.n>0?'الإشعارات، '+nf.format(bell.n)+' غير مقروء':'الإشعارات');
+}
+export function setBell({enabled,unread}={}){
+ if(enabled!==undefined)bell.on=enabled;
+ if(unread!==undefined)bell.n=Math.max(0,Number(unread)||0);
+ for(const b of bell.els){if(!b.isConnected&&b.dataset.seen){bell.els.delete(b);continue;}b.dataset.seen='1';paintBell(b);}
+}
+export function bellButton(){
+ const b=el('a',{class:'ab-btn ab-bell',href:'#/notifications'},icon('bell',22),el('span',{class:'ab-badge',hidden:true}));
+ bell.els.add(b);paintBell(b);return b;
+}
 export function appBar({title,sub,back,clock=false,actions=[]}={}){
  return el('header',{class:'appbar'},el('div',{class:'appbar-in'},
   back?el('a',{class:'ab-btn',href:back,'aria-label':'رجوع'},icon('back',24)):null,
   el('div',{class:'ab-title'},el('b',{},title),sub?el('span',{},sub):null),
-  clock?clockEl():null,...actions,themeButton()));
+  clock?clockEl():null,...actions,bellButton(),themeButton()));
 }
 export function dateBox(iso,warn=false){
  const dm=dayMonth(iso);
