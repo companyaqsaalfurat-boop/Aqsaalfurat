@@ -449,7 +449,7 @@ function closeModal(){$('modal-bg').hidden=true}
 $('modal-close').onclick=closeModal;$('modal-bg').onclick=e=>{if(e.target===$('modal-bg'))closeModal()};
 function auth(){return {'X-Office-Pin':S.pin}}
 async function api(path,opts={}){const headers={...auth(),...(opts.body?{'Content-Type':'application/json'}:{}),...(opts.headers||{})};const res=await fetch(path,{...opts,headers,cache:'no-store',credentials:'same-origin'});let body=null;try{body=await res.json()}catch{}if(!res.ok||body?.ok===false)throw new Error(body?.error||(res.status===429?'محاولات كثيرة، حاول بعد 15 دقيقة':res.status===403?'الرمز غير صحيح أو الصلاحيات غير كافية':'فشل الاتصال '+res.status));return body??{}}
-function roleOwner(){return S.role==='owner'}
+function roleOwner(){return S.role==='owner'||S.status?.full===true}
 // سُهيل يستعمل جلسة الخادم (كوكي) بنفس رمز المكتب؛ ندخلها مرة وحدة وياه، ونطلع منها ويا الخروج.
 const SUHAIL={ok:null,why:'',frame:null};
 async function suhailLogin(pin){try{const r=await fetch('/api/aqsa/v1/session/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({pin})});SUHAIL.ok=r.ok;SUHAIL.why=r.ok?'':((await r.json().catch(()=>({}))).error||('HTTP '+r.status))}catch(e){SUHAIL.ok=false;SUHAIL.why='offline'}}

@@ -16,12 +16,14 @@ export function requireUser(identity) {
  if(!identity || identity.verified!==true || typeof identity.userId!=='string' || !identity.userId || !['owner','director','staff'].includes(identity.role))throw new ApiError('UNAUTHENTICATED',401);
  return identity;
 }
-export function canRequest(identity,action) {
+export function canRequest(identity,action,env={}) {
+ // حارث 2026-11-16: SUHAIL_DIRECTOR_FULL=1 → المدير كالمالك بكل الإجراءات.
+ if(env?.SUHAIL_DIRECTOR_FULL==='1'&&identity?.role==='director'&&MATRIX[action]?.includes('owner'))return true;
  return Boolean(MATRIX[action]?.includes(identity.role));
 }
-export function requireApprovalAuthority(identity,approval,now) {
+export function requireApprovalAuthority(identity,approval,now,env={}) {
  requireUser(identity);
- if(!canRequest(identity,approval.action))throw new ApiError('FORBIDDEN_APPROVAL',403);
+ if(!canRequest(identity,approval.action,env))throw new ApiError('FORBIDDEN_APPROVAL',403);
  if(identity.stepUpVerified!==true || typeof identity.stepUpAt!=='number'||identity.stepUpAt>now+5||now-identity.stepUpAt>300)throw new ApiError('FRESH_STEP_UP_REQUIRED',403);
  if(approval.expiresAt<=now)throw new ApiError('APPROVAL_EXPIRED',409);
 }

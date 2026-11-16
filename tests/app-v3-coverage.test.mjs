@@ -64,6 +64,14 @@ test('ماكو تغيير بالصلاحيات: جدول الأدوار نفسه
  }
 });
 
+test('SUHAIL_DIRECTOR_FULL=1: المدير نفس قدرات المالك بالنمطين',()=>{
+ for(const base of [{},{SUHAIL_RBAC_V2:'1'}]){
+  const env={...base,SUHAIL_DIRECTOR_FULL:'1'};
+  assert.deepEqual(capabilitiesFor('director',env),capabilitiesFor('owner',env));
+  assert.ok(capabilitiesFor('director',env).includes('admin.health'));
+ }
+});
+
 test('التطبيق الجديد ما يقرر الصلاحيات: القرار للمدير بالخادم، والواجهة ما بيها innerHTML',()=>{
  assert.equal(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(app),false);
  const api=read('bot/cloudflare/aqsa-integration/app-v3.mjs');

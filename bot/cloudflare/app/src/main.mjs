@@ -13,6 +13,7 @@ const state={session:null};
 export const ctx={
  get session(){return state.session;},
  get role(){return state.session?.role??'';},
+ get full(){return state.session?.role==='owner'||(Array.isArray(state.session?.capabilities)&&state.session.capabilities.includes('admin.health'));},
  can(cap){const c=state.session?.capabilities;return Array.isArray(c)?c.includes(cap):state.session?.role==='owner';},
  onAuthLost(){state.session=null;showLogin();},
  rerender(){return route();}
@@ -25,7 +26,7 @@ const TABS=[
  {id:'tools',label:'أدواتي',icon:'tools',href:'#/tools',owner:true}
 ];
 function paintTabs(active){
- const shown=TABS.filter(t=>(!t.owner||ctx.role==='owner')&&(!t.cap||ctx.can(t.cap)));
+ const shown=TABS.filter(t=>(!t.owner||ctx.full)&&(!t.cap||ctx.can(t.cap)));
  const nav=$('tabs');nav.style.setProperty('--n',String(shown.length));
  nav.replaceChildren(...shown.map(t=>el('a',{class:'tab'+(t.id===active?' on':''),href:t.href,'aria-current':t.id===active?'page':null},icon(t.icon,26),t.label)));
  $('tabbar').hidden=false;

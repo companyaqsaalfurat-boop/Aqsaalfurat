@@ -14,7 +14,7 @@ async function sessionCheck(){
   if(!hasCap(d,'op.tenders.study'))throw Error('SESSION_REQUIRED');
   authenticated=true;csrf=d.csrf_token||'';$('sessionNotice').textContent='✓ جلسة موثقة. الدراسة تحتاج رمز المكتب أيضاً.';
  }catch{
-  $('sessionNotice').textContent='دراسة المناقصات لحارث بس: سجّل الدخول أول.';
+  $('sessionNotice').textContent='دراسة المناقصات تحتاج صلاحية: سجّل الدخول أول.';
  }
 }
 async function api(path,options={}){

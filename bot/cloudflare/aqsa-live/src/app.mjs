@@ -57,7 +57,7 @@ async function checkSession(){
   UI.lastSessionCheck=Date.now();
   try{
     const s=await UI.api.session();armLock(s.expires_in);UI.company=s.company_id;UI.companies=s.companies;
-    document.documentElement.classList.toggle('director',s.role==='director');
+    document.documentElement.classList.toggle('director',s.role==='director'&&!(Array.isArray(s.capabilities)&&s.capabilities.includes('admin.health')));
     $('logoutButton').classList.remove('hidden');
     const pick=$('companySelect');pick.replaceChildren();
     for(const c of UI.companies){const o=el('option','',c);o.value=c;o.selected=c===UI.company;pick.append(o);}

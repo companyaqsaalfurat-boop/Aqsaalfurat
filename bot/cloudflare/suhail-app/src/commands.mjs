@@ -48,7 +48,7 @@ export const QUICK=Object.freeze([
 
 // تلميح عرض فقط (الخادم يرفض أصلاً). capabilities (من الجلسة) تحكم الأزرار اللي لها cap؛ بدونها: حارث بس مثل قبل.
 export function commandGroups(role,capabilities){
- const owner=role==='owner',caps=Array.isArray(capabilities)?new Set(capabilities):null;
+ const caps=Array.isArray(capabilities)?new Set(capabilities):null,owner=role==='owner'||!!caps?.has('admin.health');
  const shown=x=>x.cap&&caps?caps.has(x.cap):owner||!x.owner;
  return COMMAND_GROUPS.filter(shown).map(g=>({...g,items:g.items.filter(shown)}));
 }
@@ -70,6 +70,7 @@ export const APP_PAGES=Object.freeze([
  {label:'📈 التقارير',page:'reports',owner:true},
  {label:'⚙️ حالة النظام',page:'settings',owner:true}
 ]);
-export function appPages(role){
- return APP_PAGES.filter(p=>role==='owner'||!p.owner).map(p=>({label:p.label,href:'/hq#'+p.page}));
+export function appPages(role,capabilities){
+ const full=role==='owner'||(Array.isArray(capabilities)&&capabilities.includes('admin.health'));
+ return APP_PAGES.filter(p=>full||!p.owner).map(p=>({label:p.label,href:'/hq#'+p.page}));
 }

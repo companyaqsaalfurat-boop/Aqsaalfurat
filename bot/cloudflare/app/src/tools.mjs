@@ -41,16 +41,16 @@ function laptopBlock(ctx){
 }
 
 export async function renderTools(ctx){
- if(ctx.role!=='owner')return el('div',{class:'app'},el('div',{class:'state'},el('b',{},'هاي الشاشة لحارث بس'),''));
+ if(!ctx.full)return el('div',{class:'app'},el('div',{class:'state'},el('b',{},'هاي الشاشة لحارث بس'),''));
  const tools=TOOLS.filter(t=>!t.cap||ctx.can(t.cap));
  return el('div',{class:'app'},
-  el('div',{class:'title'},el('h1',{},'أدواتي'),el('p',{},'هاي الشاشة إلك بس، المدير ما يشوفها')),
+  el('div',{class:'title'},el('h1',{},'أدواتي'),el('p',{},'هاي الشاشة لصاحب الصلاحيات الكاملة')),
   el('div',{class:'tiles'},...tools.map(t=>el('a',{class:'tile',href:t.href},el('span',{class:'ic'},icon(t.icon,26)),el('b',{},t.label),el('span',{},t.note)))),
   ctx.can('op.laptop.basic')?laptopBlock(ctx):null);
 }
 
 export async function renderAccount(ctx,{logout}){
- const who=ctx.role==='owner'?'حارث (المالك)':'المدير';
+ const who=ctx.role==='owner'?'حارث (المالك)':ctx.full?'المدير (كل الصلاحيات)':'المدير';
  return el('div',{class:'app'},
   el('div',{class:'backbar'},el('a',{class:'back',href:'#/'},icon('back',20),' رجوع')),
   el('div',{class:'title'},el('h1',{},'حسابي'),el('p',{},'داخل باسم: '+who)),

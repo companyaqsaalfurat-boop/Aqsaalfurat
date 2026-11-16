@@ -58,7 +58,14 @@ export const V2_POLICY=freeze({
 });
 
 export const policyName=(env={})=>env.SUHAIL_RBAC_V2==='1'?'v2':'legacy';
-const table=(env={})=>policyName(env)==='v2'?V2_POLICY:LEGACY_POLICY;
+/** حارث 2026-11-16: حسين (director) ياخذ كل صلاحيات المالك. مطفي افتراضياً (SUHAIL_DIRECTOR_FULL='1' يفعّله). */
+export const directorFull=(env={})=>env?.SUHAIL_DIRECTOR_FULL==='1';
+const table=(env={})=>{
+ const t=policyName(env)==='v2'?V2_POLICY:LEGACY_POLICY;
+ return directorFull(env)?{...t,director:t.owner}:t;
+};
+/** مالك، أو مدير بصلاحيات كاملة (العلم). للأماكن اللي كانت تفحص role==='owner' بس. نفس الهوية الموثّقة من الخادم فقط. */
+export const isFullAdmin=(identity,env={})=>!!identity&&typeof identity==='object'&&(identity.role==='owner'||(identity.role==='director'&&directorFull(env)));
 
 /** True only for a server-verified identity whose role grants the capability. Unknown capability = false. */
 export function can(identity,capability,env={}){

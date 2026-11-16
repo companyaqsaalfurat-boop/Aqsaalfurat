@@ -16,8 +16,8 @@ async function sessionCheck(){
   if(!response.ok)throw Error('SESSION_REQUIRED');
   const data=await response.json();
   if(!['owner','director'].includes(data?.role)||!data?.company_id)throw Error('SESSION_REQUIRED');
-  authenticated=true;csrf=data.csrf_token||'';state.textContent=data.role==='owner'?'✓ جلسة الشركة موثقة. تگدر ترفع وتطبع بدون رمز.':'✓ جلسة الشركة موثقة. إرسال الملفات يحتاج رمز المكتب.';
-  ownerSession=data.role==='owner'; // مو صلاحية: يعني «بدون رمز المكتب» حسب قاعدة الخادم القديمة، فيبقى حسب الدور
+  authenticated=true;csrf=data.csrf_token||'';state.textContent=(data.role==='owner'||data.capabilities?.includes?.('admin.integrations'))?'✓ جلسة الشركة موثقة. تگدر ترفع وتطبع بدون رمز.':'✓ جلسة الشركة موثقة. إرسال الملفات يحتاج رمز المكتب.';
+  ownerSession=data.role==='owner'||(Array.isArray(data.capabilities)&&data.capabilities.includes('admin.integrations')); // مو صلاحية: يعني «بدون رمز المكتب» حسب قاعدة الخادم القديمة، فيبقى حسب الدور
  }catch{
   authenticated=false;state.replaceChildren();
   const message=document.createElement('span');message.textContent='يلزم تسجيل الدخول للتطبيق قبل إرسال ملفات الشركة. ';

@@ -1,6 +1,7 @@
 import {liveWorkerFetch,runBatchCron,bindManagerDecision,queueOwnerDeviceJob,queueLaptopCommand,laptopJobView,decideLaptopApproval,laptopLiveError,outgoingForOwner} from './aqsa-integration/worker.mjs';
 import {botInWorker,handleBotUpdate,botApiRoute,botCron,botManagerId,botRecentRequests} from './aqsa-bot/index.mjs';
 import {recordCronTick,healthAlerts} from './aqsa-integration/health.mjs';
+import {isFullAdmin,directorFull} from './aqsa-integration/policy.mjs';
 import {rateTender,ratingConfig} from './itp-rating/rate.mjs';
 import {RATING_FACTS} from './itp-rating/facts.mjs';
 import {filesR2Enabled,createR2FilesStore} from './aqsa-integration/files-store.mjs';
@@ -190,7 +191,7 @@ export default {
       const session = await liveWorkerFetch(new Request(new URL('/api/aqsa/v1/session', request.url), request), env, LIVE_ASSETS);
       if (!session.ok) return session;
       const identity = await session.json();
-      if (identity.role !== 'owner') return json({error:'NOT_AUTHORIZED'}, 403);
+      if (!isFullAdmin(identity, env)) return json({error:'NOT_AUTHORIZED'}, 403);
       return new Response(HQ_HTML, {headers:{
         'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store, private',
         'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY', 'Referrer-Policy':'no-referrer',
@@ -794,7 +795,8 @@ function pinRole(env, pin) {
 
 /** اللابتوب (أوامر وطباعة ومصنع) لحارث بس: رمز المدير ينرفض. */
 function laptopDenied(env, pin) {
-  return pinRole(env, pin) === 'owner' ? null : json({ ok: false, error: 'owner only' }, 403);
+  const r = pinRole(env, pin); // حارث 2026-11-16: رمز المدير يمر إذا SUHAIL_DIRECTOR_FULL=1 (الرموز نفسها ما تتغير)
+  return r === 'owner' || (r === 'manager' && directorFull(env)) ? null : json({ ok: false, error: 'owner only' }, 403);
 }
 
 /** يتأكد من رمز المكتب. 10 محاولات غلط من نفس الـ IP خلال ربع ساعة تقفل الدخول. يرجّع null إذا تمام. */
@@ -828,7 +830,7 @@ async function officeApi(request, env) {
   const [seen, queue, feed, approvals] = kv
     ? await Promise.all([kv.get('seen'), kv.get('queue'), kv.get('feed'), pendingApprovals(env)])
     : [0, '[]', '[]', []];
-  return json({ ok: true, now: Date.now(), kv: !!kv, data: !!(env.API_KEY && env.GAS_URL), role: pinRole(env, request.headers.get('X-Office-Pin')),
+  return json({ ok: true, now: Date.now(), kv: !!kv, data: !!(env.API_KEY && env.GAS_URL), role: pinRole(env, request.headers.get('X-Office-Pin')), full: pinRole(env, request.headers.get('X-Office-Pin')) === 'manager' && directorFull(env),
     seen: Number(seen || 0), queued: JSON.parse(queue || '[]').length, feed: JSON.parse(feed || '[]'), approvals, read });
 }
 
@@ -915,7 +917,7 @@ async function siteOwner(request, env) {
     const session = await liveWorkerFetch(new Request(new URL('/api/aqsa/v1/session', request.url), { headers: request.headers }), env, LIVE_ASSETS);
     if (!session.ok) return false;
     const identity = await session.json();
-    return identity.role === 'owner' && !!identity.csrf_token && request.headers.get('x-aqsa-csrf') === identity.csrf_token;
+    return isFullAdmin(identity, env) && !!identity.csrf_token && request.headers.get('x-aqsa-csrf') === identity.csrf_token;
   } catch (e) { return false; }
 }
 
@@ -1211,7 +1213,7 @@ async function officeData(request, env, url) {
   const what = url.searchParams.get('what');
   if (what === 'itp') return itpData(env, url.searchParams.get('fresh') === '1');
   if (what !== 'tenders' && what !== 'requests') return json({ ok: false, error: 'bad what' }, 400);
-  if (what === 'requests' && pinRole(env, request.headers.get('X-Office-Pin')) !== 'owner') return json({ ok: false, error: 'owner only' }, 403);
+  if (what === 'requests' && !['owner', ...(directorFull(env) ? ['manager'] : [])].includes(pinRole(env, request.headers.get('X-Office-Pin')))) return json({ ok: false, error: 'owner only' }, 403);
   // بطاقة D: القائمة المنتقاة (tenders_sync) من KV إذا البوت بالوسيط
   if (what === 'tenders' && botInWorker(env)) {
     const list = JSON.parse((await env.OFFICE_KV.get('bot:tenders')) || '[]');
