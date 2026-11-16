@@ -11,7 +11,7 @@ import {AQSA_REFERENCE} from '../../aqsa-core/reference/aqsa-reference.mjs';
 import {createLiveService} from './service.mjs';
 import {json} from './session.mjs';
 import {createAppHomeApi} from './app-home.mjs';
-import {notifyEvent as notifyCore,createAppNotifyApi} from './app-notify.mjs';
+import {notifyEvent as notifyCore,createAppNotifyApi,addNotifySink as addPushSink} from './app-notify.mjs';
 import {createAppPrintApi,listPrintReady} from './print-ready.mjs';
 // One module instance for worker.js too (notify sinks, e.g. Web Push, are registered on this same list).
 export {registerPackage,printReadyPackage} from './print-ready.mjs';
@@ -35,6 +35,11 @@ import {filesR2Enabled,createR2FilesStore} from './files-store.mjs';
 import {createEvidenceApi} from './evidence-api.mjs';
 import {createTenderWorkspaceApi} from './tender-workspace.mjs';
 import {createAppV3Api,makeStudyPersister} from './app-v3.mjs';
+import {createAppPushApi,sendPushTickle} from './app-push.mjs';
+// V3 (حارث 2026-11-16 «كل وظائف التلغرام تروح للتطبيق»): أي إشعار ينكتب بالجرس يوصل للموبايل كمان «تكّة» بدون محتوى
+// (الموبايل يجيب النص بجلسته). يشتغل بس إذا AQSA_APP_PUSH=1؛ sendPushTickle ما يرمي أبداً. الإداري يروح لحارث بس (scopes=['owner']).
+addPushSink((env,item,{scopes})=>sendPushTickle(env,{audience:scopes.length===1?'owner':(item.audience==='both'?'both':'manager'),
+ latest:{title:item.title,body:item.body,link:item.link}}));
 import {createD1EvidenceStore} from '../suhail-memory/evidence.mjs';
 // إعداد مسار الوثائق الغلط (مفتاح ناقص أو إعداد خربان) يطفي المسار بس، ما يوكّف بقية سُهيل
 function safeDocumentLane(env,store,resultCache=null){
@@ -473,7 +478,9 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
     SUHAIL_ARCHIVE_ENABLED:env.SUHAIL_ARCHIVE_ENABLED,SUHAIL_BATCH_ENABLED:env.SUHAIL_BATCH_ENABLED,AQSA_LIVE_ENABLED:env.AQSA_LIVE_ENABLED,
     AQSA_DECISIONS_FROZEN:env.AQSA_DECISIONS_FROZEN}}):null,
   // V3 app: manager decision with a normal director session. OFF unless AQSA_APP_V3_ENABLED=1 (and worker.js supplies the shared core).
-  appV3Factory:env.AQSA_APP_V3_ENABLED==='1'&&opts?.appV3?({auth})=>createAppV3Api({verifySession:auth.verify,policyEnv,kv,...opts.appV3}):null,
+  appV3Factory:env.AQSA_APP_V3_ENABLED==='1'&&opts?.appV3?({auth})=>createAppV3Api({verifySession:auth.verify,policyEnv,kv,...opts.appV3,
+   // TG-3/TG-4: push tickle + laptop approvals (each behind its own flag; null = routes 404). Approvals use the SAME core as Telegram lvok:/lvno:.
+   extra:createAppPushApi({verifySession:auth.verify,policyEnv,kv,env:{AQSA_APP_PUSH:env.AQSA_APP_PUSH,AQSA_APP_LAPTOP_APPROVALS:env.AQSA_APP_LAPTOP_APPROVALS,VAPID_PRIVATE_JWK:env.VAPID_PRIVATE_JWK},decideApproval:(id,d)=>decideLaptopApproval(env,id,d)})}):null,
   // V3-5b: GET /api/aqsa/v1/app/home (read only), OFF unless AQSA_APP_V3_ENABLED=1.
   homeFactory:env.AQSA_APP_V3_ENABLED==='1'?({auth})=>createAppHomeApi({verifySession:auth.verify,kv,db,policyEnv,
    printReady:env.AQSA_APP_NOTIFY==='1'&&opts?.appNotify?async who=>listPrintReady(env,{who,managerChat:await opts.appNotify.managerChat()}):null,

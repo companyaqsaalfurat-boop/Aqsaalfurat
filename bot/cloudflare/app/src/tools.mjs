@@ -4,6 +4,7 @@ import {createApi} from '/aqsa-live/src/api.mjs';
 import {errorText,AuthRequired} from './http.mjs';
 import {el,icon,offNote,appBar} from './ui.mjs';
 export {renderArchive} from './archive.mjs';
+import {pushCard,pushTestButton,approvalsBlock} from './push.mjs';
 
 const TOOLS=[
  {label:'ارفع مناقصة وادرسها',note:'الدراسة بـ Opus',href:'#/upload',icon:'up',cap:'op.tenders.study'},
@@ -49,7 +50,9 @@ export async function renderTools(ctx){
  return el('div',{class:'app'},
   appBar({title:'أدواتي',sub:'كل الأدوات بمكان واحد'}),
   el('div',{class:'tiles'},...tools.map(t=>el('a',{class:'tile',href:t.href},el('span',{class:'ic'},icon(t.icon,26)),el('b',{},t.label),el('span',{},t.note)))),
-  laptop?laptopBlock(ctx):null);
+  laptop?laptopBlock(ctx):null,
+  await approvalsBlock(ctx),
+  ctx.admin?el('div',{class:'actions mt14'},pushTestButton(ctx)):null);
 }
 
 export async function renderAccount(ctx,{logout}){
@@ -58,6 +61,7 @@ export async function renderAccount(ctx,{logout}){
   appBar({title:'حسابي',back:'#/'}),
   el('div',{class:'card mt14'},el('div',{class:'who'},el('span',{class:'avatar'},owner?'ح':'م'),
    el('div',{},el('h3',{},who),el('p',{class:'meta'},'داخل على أقصى الفرات')))),
+  await pushCard(ctx),
   el('div',{class:'list mt14'},
    el('a',{class:'row',href:'/suhail-app/devices.html'},icon('phone',24),el('div',{class:'txt'},el('div',{class:'t'},'أجهزتي'),el('div',{class:'s'},'الموبايلات المتذكَّرة، وتكدر تطلّع أي واحد')),icon('go',22,'go'))),
   el('div',{class:'actions mt14'},el('button',{class:'btn bad big',type:'button',on:{click:logout}},'اطلع من الحساب')));
