@@ -11,6 +11,11 @@ import {AQSA_REFERENCE} from '../../aqsa-core/reference/aqsa-reference.mjs';
 import {createLiveService} from './service.mjs';
 import {json} from './session.mjs';
 import {createAppHomeApi} from './app-home.mjs';
+import {notifyEvent as notifyCore,createAppNotifyApi,addNotifySink as addPushSink} from './app-notify.mjs';
+import {createAppPrintApi,listPrintReady} from './print-ready.mjs';
+// One module instance for worker.js too (notify sinks, e.g. Web Push, are registered on this same list).
+export {registerPackage,printReadyPackage} from './print-ready.mjs';
+export {notifyEvent,notifyEnabled,addNotifySink} from './app-notify.mjs';
 import {verifyPackageAuthorization,cachedTender} from './decisions.mjs';
 export {SuhailDecisionGate} from './decision-gate.mjs';
 import {gateStub,readGateState} from './decision-gate.mjs';
@@ -30,6 +35,11 @@ import {filesR2Enabled,createR2FilesStore} from './files-store.mjs';
 import {createEvidenceApi} from './evidence-api.mjs';
 import {createTenderWorkspaceApi} from './tender-workspace.mjs';
 import {createAppV3Api,makeStudyPersister} from './app-v3.mjs';
+import {createAppPushApi,sendPushTickle} from './app-push.mjs';
+// V3 (حارث 2026-11-16 «كل وظائف التلغرام تروح للتطبيق»): أي إشعار ينكتب بالجرس يوصل للموبايل كمان «تكّة» بدون محتوى
+// (الموبايل يجيب النص بجلسته). يشتغل بس إذا AQSA_APP_PUSH=1؛ sendPushTickle ما يرمي أبداً. الإداري يروح لحارث بس (scopes=['owner']).
+addPushSink((env,item,{scopes})=>sendPushTickle(env,{audience:scopes.length===1?'owner':(item.audience==='both'?'both':'manager'),
+ latest:{title:item.title,body:item.body,link:item.link}}));
 import {createD1EvidenceStore} from '../suhail-memory/evidence.mjs';
 // إعداد مسار الوثائق الغلط (مفتاح ناقص أو إعداد خربان) يطفي المسار بس، ما يوكّف بقية سُهيل
 function safeDocumentLane(env,store,resultCache=null){
@@ -260,9 +270,15 @@ export function telegramJobText(job){
 }
 async function telegramJobResult(env,job){
  const text=telegramJobText(job);
- if(!text||!env.TG_TOKEN||!env.OWNER_ID)return;
- await fetch('https://api.telegram.org/bot'+env.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({chat_id:env.OWNER_ID,text:text.slice(0,4000)})});
+ if(!text)return;
+ // TG-0: same Telegram message as before, plus an in-app bell event (failures are owner-only: they can carry device details).
+ await notifyCore(env,{kind:'laptop_result',audience:job.state==='failed'?'owner':'both',key:'job-'+(job.jobId||job.id||job.requestId)+'-'+job.state,
+   title:job.state==='failed'?'اللابتوب ما نفّذ أمر':'اللابتوب خلّص أمر',body:text.slice(0,300),link:'#/'},
+  {telegram:async()=>{
+   if(!env.TG_TOKEN||!env.OWNER_ID)return;
+   await fetch('https://api.telegram.org/bot'+env.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({chat_id:env.OWNER_ID,text:text.slice(0,4000)})});
+  }});
 }
 /** Shared by /office/decide: copies the manager's accepted decision into the bound D1 record (no-op if LIVE is off). */
 export async function bindManagerDecision(env,{tenderId,decision,companyId,analysisJobId,analysisReviewed}){
@@ -462,10 +478,19 @@ draftRequestParams:async({identity,tenderId,authorization})=>{
     SUHAIL_ARCHIVE_ENABLED:env.SUHAIL_ARCHIVE_ENABLED,SUHAIL_BATCH_ENABLED:env.SUHAIL_BATCH_ENABLED,AQSA_LIVE_ENABLED:env.AQSA_LIVE_ENABLED,
     AQSA_DECISIONS_FROZEN:env.AQSA_DECISIONS_FROZEN}}):null,
   // V3 app: manager decision with a normal director session. OFF unless AQSA_APP_V3_ENABLED=1 (and worker.js supplies the shared core).
-  appV3Factory:env.AQSA_APP_V3_ENABLED==='1'&&opts?.appV3?({auth})=>createAppV3Api({verifySession:auth.verify,policyEnv,kv,...opts.appV3}):null,
+  appV3Factory:env.AQSA_APP_V3_ENABLED==='1'&&opts?.appV3?({auth})=>createAppV3Api({verifySession:auth.verify,policyEnv,kv,...opts.appV3,
+   // TG-3/TG-4: push tickle + laptop approvals (each behind its own flag; null = routes 404). Approvals use the SAME core as Telegram lvok:/lvno:.
+   extra:createAppPushApi({verifySession:auth.verify,policyEnv,kv,env:{AQSA_APP_PUSH:env.AQSA_APP_PUSH,AQSA_APP_LAPTOP_APPROVALS:env.AQSA_APP_LAPTOP_APPROVALS,VAPID_PRIVATE_JWK:env.VAPID_PRIVATE_JWK},decideApproval:(id,d)=>decideLaptopApproval(env,id,d)})}):null,
   // V3-5b: GET /api/aqsa/v1/app/home (read only), OFF unless AQSA_APP_V3_ENABLED=1.
   homeFactory:env.AQSA_APP_V3_ENABLED==='1'?({auth})=>createAppHomeApi({verifySession:auth.verify,kv,db,policyEnv,
+   printReady:env.AQSA_APP_NOTIFY==='1'&&opts?.appNotify?async who=>listPrintReady(env,{who,managerChat:await opts.appNotify.managerChat()}):null,
    flags:{AQSA_APP_V3_ENABLED:env.AQSA_APP_V3_ENABLED,ITP_RATING_ENABLED:env.ITP_RATING_ENABLED,ITP_RATING_COMPUTE:env.ITP_RATING_COMPUTE,TENDER_REGISTER_ENABLED:env.TENDER_REGISTER_ENABLED}}):null,
+  // TG-1/TG-2: bell + «جاهز للطباعة». OFF unless AQSA_APP_NOTIFY=1 (and worker.js supplies the print core ports).
+  appNotifyFactory:env.AQSA_APP_NOTIFY==='1'&&opts?.appNotify?({auth})=>{
+   const bell=createAppNotifyApi({verifySession:auth.verify,kv});
+   const print=createAppPrintApi({env,verifySession:auth.verify,policyEnv,sendPrint:opts.appNotify.sendPrint,managerChat:opts.appNotify.managerChat,tellOwner:opts.appNotify.tellOwner});
+   return {async fetch(req){return (await bell.fetch(req))??(await print.fetch(req));}};
+  }:null,
   pricingFactory:({auth,store})=>createPricingApi({db,enabled:env.SUHAIL_PRICE_ENGINE_ENABLED==='1',verifySession:auth.verify,policyEnv,
    searchPricesFactory:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?()=>createIraqiCatalogueSearch():null,
    webPriceFinder:env.SUHAIL_PRICING_SOURCES_ENABLED==='1'?createWebPriceFinder({apiKey:env.ANTHROPIC_API_KEY,store}):null}),

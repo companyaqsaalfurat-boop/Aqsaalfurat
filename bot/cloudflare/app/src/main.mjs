@@ -8,6 +8,7 @@ import {renderTender} from './tender.mjs';
 import {renderUpload} from './upload.mjs';
 import {renderTools,renderArchive,renderAccount,toolsFor} from './tools.mjs';
 import {registerServiceWorker} from './install.mjs';
+import {renderNotifications,startBellPolling} from './notifications.mjs';
 
 initTheme();
 const state={session:null};
@@ -40,6 +41,7 @@ const ROUTES=[
  [/^#\/upload(?:\/([^/]+))?$/,'tools',m=>renderUpload(ctx,m[1]?decodeURIComponent(m[1]):'')],
  [/^#\/archive$/,'archive',()=>renderArchive(ctx)],
  [/^#\/tools$/,'tools',()=>renderTools(ctx)],
+ [/^#\/notifications$/,'home',()=>renderNotifications(ctx)],
  [/^#\/account$/,'home',()=>renderAccount(ctx,{logout:doLogout})]
 ];
 let renderSeq=0;
@@ -98,6 +100,7 @@ async function start(){
    el('div',{class:'actions'},el('button',{class:'btn ghost',type:'button',on:{click:start}},'جرّب مرة ثانية')))));
   return;
  }
+ startBellPolling();
  await route();
 }
 addEventListener('hashchange',route);

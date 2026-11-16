@@ -28,3 +28,28 @@ self.addEventListener('fetch',e=>{
   e.respondWith(fetch(req).catch(()=>new Response(OFFLINE_HTML,{headers:{'content-type':'text/html; charset=utf-8'}})));
  }
 });
+
+// ---------- الإشعارات (TG-4): «تكّة» فاضية من الخادم؛ النص نجيبه بكوكي الجلسة. بدون جلسة يطلع نص عام. ----------
+const GENERIC_PUSH={title:'أقصى الفرات',body:'عندك إشعار جديد',link:'#/'};
+self.addEventListener('push',e=>{
+ e.waitUntil((async()=>{
+  let n=GENERIC_PUSH;
+  try{
+   const r=await fetch('/api/aqsa/v1/app/push/latest',{credentials:'same-origin',cache:'no-store'});
+   if(r.ok){const d=await r.json();if(d&&typeof d.title==='string')n={title:d.title,body:String(d.body||GENERIC_PUSH.body),link:typeof d.link==='string'?d.link:'#/'};}
+  }catch{/* نص عام */}
+  // userVisibleOnly: لازم نعرض إشعار دائماً حتى لو فشل الجلب.
+  await self.registration.showNotification(n.title,{body:n.body,icon:'/suhail-app/icon-192.png',tag:'aqsa-push',renotify:true,dir:'rtl',lang:'ar',data:{link:n.link}});
+ })());
+});
+self.addEventListener('notificationclick',e=>{
+ e.notification.close();
+ const link=e.notification.data&&typeof e.notification.data.link==='string'&&/^#\//.test(e.notification.data.link)?e.notification.data.link:'#/';
+ const url='/app/'+link;
+ e.waitUntil((async()=>{
+  const all=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  const open=all.find(c=>new URL(c.url).pathname.startsWith('/app/'));
+  if(open){try{await open.focus();if('navigate' in open)await open.navigate(url);}catch{/* نفتح نافذة جديدة */}return;}
+  await self.clients.openWindow(url);
+ })());
+});

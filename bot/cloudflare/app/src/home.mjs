@@ -2,7 +2,8 @@
 import {get,errorText,AuthRequired,HttpError} from './http.mjs';
 import {createApi} from '/aqsa-live/src/api.mjs';
 import {installCard} from './install.mjs';
-import {el,icon,section,offNote,loading,errorBox,longDate,greeting,num,money,whenText,daysUntil,dateBox,themeButton,clockEl,tenderRow,tone} from './ui.mjs';
+import {el,icon,section,offNote,loading,errorBox,longDate,greeting,num,money,whenText,daysUntil,dateBox,themeButton,bellButton,clockEl,tenderRow,tone,confirmSheet,toast} from './ui.mjs';
+import {post} from './http.mjs';
 
 const VERDICT={enter:{cls:'ok',icon:'check',text:'الدراسة تگول: ندخل'},skip:{cls:'bad',icon:'x',text:'الدراسة تگول: ما ندخل'},
  unclear:{cls:'warn',icon:'warn',text:'الدراسة: مو واضح'}};
@@ -13,7 +14,7 @@ function header(ctx){
  const who=ctx.role==='owner'?'حارث':'أستاذ حسين';
  return el('header',{class:'appbar home'},
   el('div',{class:'appbar-in'},el('div',{class:'brand'},el('div',{class:'logo'},el('img',{src:'/suhail-app/icon-192.png',alt:''})),'أقصى الفرات'),
-   themeButton(),el('a',{class:'ab-btn',href:'#/account','aria-label':'حسابي'},ctx.role==='owner'?'ح':'م')),
+   bellButton(),themeButton(),el('a',{class:'ab-btn',href:'#/account','aria-label':'حسابي'},ctx.role==='owner'?'ح':'م')),
   el('div',{class:'hello'},el('div',{},el('h1',{},greeting()+'، '+who),el('div',{class:'date'},longDate())),clockEl()));
 }
 /** أربع بطاقات: شنو ينتظرني، قرارات، تنغلق بأسبوع، جديد يناسبنا. «—» إذا القسم مطفي. */
@@ -42,10 +43,26 @@ function decisionCard(d){
   d.study?.headline?el('p',{class:'meta mt8'},d.study.headline):null,
   el('div',{class:'actions'},el('a',{class:'btn primary',href:'#/tender/'+encodeURIComponent(d.tender_id)},'شوف الدراسة وقرّر')));
 }
-function printCard(p){
+/** «✅ اطبعه / ↩️ رجّعه للتعديل»: نفس قلب التلغرام. الطباعة ما تصير إلا بعد «اطبعه»، و«انطبع» يطلع بس لمّا ويندوز يؤكد. */
+function printCard(p,ctx){
+ const base='/api/aqsa/v1/app/print-ready/'+encodeURIComponent(p.token);
+ const run=async(path,body,okText)=>{
+  try{const r=await post(base+path,body);toast(r?.message||okText);}
+  catch(e){if(e instanceof AuthRequired)return ctx.onAuthLost();toast(errorText(e),{bad:true});}
+  ctx.rerender();
+ };
+ const print=async()=>{
+  const a=await confirmSheet({title:'نطبع هاي الحزمة؟',text:'«'+(p.title||'حزمة')+'» راح تنرسل للطابعة بلابتوب المكتب هسة.',okLabel:'✅ اطبعه'});
+  if(a.ok)await run('/print',{},'انرسل للطابعة.');
+ };
+ const back=async()=>{
+  const a=await confirmSheet({title:'نرجّعها للتعديل؟',text:'ما راح تنطبع. اكتب شنو يتعدّل (اختياري).',okLabel:'↩️ رجّعه للتعديل',okClass:'ghost',note:true,notePlaceholder:'مثلاً: غيّر التاريخ'});
+  if(a.ok)await run('/return',{note:a.note},'انرجّعت للتعديل.');
+ };
  return el('article',{class:'card'},el('span',{class:'chip info'},icon('print',16),'حزمة جاهزة للطباعة'),
-  el('h3',{},p.title||'حزمة'),p.detail?el('p',{class:'meta'},p.detail):null,
-  offNote('الموافقة على الطباعة من التلغرام («✅ اطبعه» أو «↩️ رجّعه»).'));
+  el('h3',{},p.title||'حزمة'),
+  el('div',{class:'actions two'},el('button',{class:'btn primary',type:'button',on:{click:print}},'✅ اطبعه'),
+   el('button',{class:'btn ghost',type:'button',on:{click:back}},'↩️ رجّعه للتعديل')));
 }
 function greenRow(t){
  return tenderRow({id:t.id,gov:t.governorate,title:t.title,issuer:t.entity,closing:t.closing,rating:{cls:'ok',label:'تناسبنا'}});
@@ -90,7 +107,7 @@ export async function renderHome(ctx){
  app.append(stats(data,s),...[inst].flat());const sm=summary(Number(data.counts?.todo)||0);if(sm)app.append(sm);
  const dec=s.decisions_waiting,pr=s.print_waiting,gr=s.new_green,up=s.upcoming;
  if(dec?.items?.length||off(dec))app.append(section('ينتظر قرارك',dec?.items?.length,...(dec?.items||[]).map(decisionCard),off(dec)));
- if(pr?.items?.length)app.append(section('جاهز للطباعة',pr.items.length,...pr.items.map(printCard)));
+ if(pr?.items?.length)app.append(section('جاهز للطباعة',pr.items.length,...pr.items.map(p=>printCard(p,ctx))));
  else if(pr?.available===false&&pr.reason==='telegram_only'&&ctx.role==='director')app.append(offNote(REASON.telegram_only));
  const greenHead=el('div',{class:'section-head'},el('h2',{},'مناقصات جديدة تناسبنا',gr?.total?el('span',{class:'count'},num(gr.total)):null),el('a',{href:'#/tenders'},'شوف الكل'));
  if(gr?.items?.length)app.append(el('section',{class:'section'},greenHead,el('div',{class:'tlist'},...gr.items.map(greenRow))));
