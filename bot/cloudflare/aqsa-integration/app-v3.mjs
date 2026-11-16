@@ -74,7 +74,7 @@ export function makeStudyPersister({kv,jobs,notifyManager=null,now=()=>Date.now(
   }catch(e){console.warn('STUDY_PERSIST_FAILED',e?.message);return {persisted:false};}
  };
 }
-export function createAppV3Api({verifySession,policyEnv={},decide,read,kv=null}){
+export function createAppV3Api({verifySession,policyEnv={},decide,read,kv=null,extra=null}){
  if(typeof verifySession!=='function'||typeof decide!=='function'||typeof read!=='function')throw new Error('APP_V3_DEPENDENCIES_REQUIRED');
  return {async fetch(req){
   const path=new URL(req.url).pathname;
@@ -109,6 +109,7 @@ export function createAppV3Api({verifySession,policyEnv={},decide,read,kv=null})
     if(!rec||typeof rec!=='object'||!rec.study)return json({error:'STUDY_NOT_FOUND'},404);
     return json({ok:true,tender_id:sm[1],job_id:rec.job_id??null,at:rec.at??null,study:safeStudy(rec.study)});
    }
+   if(extra)return await extra.fetch(req,path);
    return null;
   }catch(e){const {code,status}=safeError(e);return json({error:code},status);}
  }};
