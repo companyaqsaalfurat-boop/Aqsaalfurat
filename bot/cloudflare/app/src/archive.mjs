@@ -2,14 +2,14 @@
 // (suhail-app/archive.html تبقى مربوطة بالأسفل). كل النص textContent، ماكو HTML من الخادم.
 import {driveLink,shareText,whatsappUrl,telegramUrl,printStateText,printJobState} from '/suhail-app/src/archive-core.mjs';
 import {get,post,AuthRequired} from './http.mjs';
-import {el,icon,loading,errorBox,offNote,confirmSheet,backBar} from './ui.mjs';
+import {el,icon,loading,errorBox,offNote,confirmSheet,appBar} from './ui.mjs';
 import {rowModel,canPrint,applyFilter,FILTER_LABELS,printBody,sentText,NO_ANSWER,failedText,errText} from './archive-model.mjs';
 
 const API='/api/aqsa/v1/archive/';
 const codeOf=e=>e?.code||e?.message||'';
 
 export async function renderArchive(ctx){
- if(!ctx.can('op.archive'))return el('div',{class:'app'},el('div',{class:'title'},el('h1',{},'الأرشيف')),offNote('الأرشيف مو من صلاحية حسابك.'));
+ if(!ctx.can('op.archive'))return el('div',{class:'app'},appBar({title:'الأرشيف',back:'#/'}),offNote('الأرشيف مو من صلاحية حسابك.'));
  let seq=0,rows=[],filter='all',folderId='',trail=[],note='';
  const input=el('input',{type:'search',inputmode:'search',enterkeyhint:'search',autocomplete:'off',placeholder:'دوّر… مثلاً: المرمر، كفالة، 2026','aria-label':'دوّر بالأرشيف'});
  const chips=el('div',{class:'filters',role:'group','aria-label':'نوع الملف'});
@@ -106,9 +106,8 @@ export async function renderArchive(ctx){
  }
 
  paintChips();void browse();
- return el('div',{class:'app'},backBar(),
-  el('div',{class:'title'},el('h1',{},'الأرشيف'),el('p',{},'كل ملفات الشركة بالدرايف')),
-  el('div',{class:'search'},icon('search',24),input),chips,crumbs,list,status,
+ return el('div',{class:'app'},appBar({title:'الأرشيف',sub:'كل ملفات الشركة بالدرايف',back:'#/'}),
+  el('div',{class:'search'},icon('search',22),input),chips,crumbs,list,status,
   offNote('الطباعة تروح للابتوب المكتب، وتگلك «انطبع» بس إذا ويندوز أكّد.'),
   el('p',{class:'mt14'},el('a',{class:'tap-link',href:'/suhail-app/archive.html'},'الأرشيف بالشاشة القديمة')));
 }
