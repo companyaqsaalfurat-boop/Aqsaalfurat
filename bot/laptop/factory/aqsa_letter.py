@@ -1,13 +1,12 @@
 """كتاب أقصى الفرات لحالها على الفورمة الرسمية (النموذج المعتمد من حارث، 2026-11-23).
 
 النموذج: `data/letterheads/aqsa_form.docx` (فورم اقصى الفرات: الترويسة العربية/الإنكليزية واللوغو
-والعلامة المائية والتذييل، والإيميل info@aqsaalfurat.com).
-الخط المعتمد (حارث، 2026-12-03، من كتاب «عدم ممانعة» للهيئة العامة للضرائب؛ يغلب تنسيق 2026-11-23):
-- العدد فوق التاريخ: Times New Roman غامق 14، يسار، و«العدد» فوق كلمة «التاريخ» بالضبط.
-- «الى / ...» يمين، و«م/ ...» بالنص، و«تحية طيبة :» يمين: كلها PT Bold Heading 14.
-- النص: Arial غامق 16، مضبوط على الجهتين (كله غامق مثل الكتاب المعتمد).
-- الختام بالنص PT Bold Heading 14، وفراغ للختم، و«المدير المفوض / حسين حمود عبد» يسار
-  PT Bold Heading 14 وتحت بعض بالضبط.
+والعلامة المائية والتذييل، والإيميل info@aqsaalfurat.com). التنسيق مأخوذ من كتاب وزارة العدل (245):
+- العدد فوق التاريخ، غامقين 14، يسار، و«العدد» فوق كلمة «التاريخ» بالضبط.
+- «الى / ...» يمين 18 عادي، و«م/ ...» بالنص 18 عادي.
+- «تحية طيبة...» غامق 16 داخلة شوية من اليمين، والنص 16 عادي مضبوط على الجهتين.
+  المهم بس غامق: اكتبه بين **...** (مثل اسم المخوَّل أو الأرقام).
+- الختام بالنص، وفراغ للختم، و«المدير المفوض / حسين حمود عبد» يسار وتحت بعض بالضبط.
 - الكتاب صفحة وحدة: إذا LibreOffice موجود، يصغّر فراغ الختم والمسافات لحاله لحد ما يصير صفحة وحدة.
 
 الاستعمال:
@@ -34,9 +33,7 @@ from docx.shared import Pt
 
 HERE = Path(__file__).resolve().parent
 FORM = HERE / 'data' / 'letterheads' / 'aqsa_form.docx'
-FONT_NUM = 'Times New Roman'     # العدد والتاريخ
-FONT_HEAD = 'PT Bold Heading'    # الى، م/، التحية، الختام، التوقيع
-FONT_BODY = 'Arial'              # النص (غامق)
+FONT = 'Simplified Arabic'
 # الفقرات اتجاهها يمين لليسار (bidi)، فبالـ Word: LEFT يطلع يمين وRIGHT يطلع يسار،
 # وw:left (left_indent) هو فراغ الجهة اليمنى وw:right هو فراغ الجهة اليسرى.
 RIGHT, LEFT = WD_ALIGN_PARAGRAPH.LEFT, WD_ALIGN_PARAGRAPH.RIGHT
@@ -61,8 +58,7 @@ def _parts(text):
     return out
 
 
-def _para(d, parts, size, align, after=0, before=0, spacing=1.15, right_ind=None, font=FONT_BODY,
-          all_bold=False):
+def _para(d, parts, size, align, after=0, before=0, spacing=1.15, right_ind=None):
     p = d.add_paragraph()
     p.alignment = align
     pf = p.paragraph_format
@@ -73,14 +69,13 @@ def _para(d, parts, size, align, after=0, before=0, spacing=1.15, right_ind=None
     pPr.insert(0, pPr.makeelement(qn('w:bidi'), {}))   # bidi لازم أول عنصر حتى الـ Word يقراه
     for text, bold in parts:
         r = p.add_run(text)
-        bold = bold or all_bold
         r.bold = bold
         r.font.size = Pt(size)
-        r.font.name = font
+        r.font.name = FONT
         rPr = r._r.get_or_add_rPr()
         rf = rPr.find(qn('w:rFonts'))
         for a in ('w:ascii', 'w:hAnsi', 'w:cs'):
-            rf.set(qn(a), font)
+            rf.set(qn(a), FONT)
         rPr.append(rPr.makeelement(qn('w:rtl'), {}))
         rPr.append(rPr.makeelement(qn('w:szCs'), {qn('w:val'): str(size * 2)}))
         if bold:
@@ -98,19 +93,17 @@ def build(cfg, out_path, layout=LAYOUTS[0]):
     number = cfg.get('number', '')
     date = cfg.get('date', '    /    / 2026')
     _para(d, [(f'العدد: {number}'.rstrip() if number else 'العدد:', True)], 14, RIGHT,
-          spacing=1.0, right_ind=DATE_BLOCK_INDENT, font=FONT_NUM)
+          spacing=1.0, right_ind=DATE_BLOCK_INDENT)
     _para(d, [(f'التاريخ: {date}', True)], 14, RIGHT, after=after_date, spacing=1.0,
-          right_ind=DATE_BLOCK_INDENT, font=FONT_NUM)
-    head = dict(font=FONT_HEAD, all_bold=True)
-    _para(d, _parts(cfg['to']), 14, RIGHT, after=after_head, **head)
-    _para(d, _parts(cfg['subject']), 14, CENTER, after=after_head, **head)
-    _para(d, [(cfg.get('greeting', 'تحية طيبة :'), True)], 14, RIGHT, **head)
+          right_ind=DATE_BLOCK_INDENT)
+    _para(d, _parts(cfg['to']), 18, RIGHT, after=after_head)
+    _para(d, _parts(cfg['subject']), 18, CENTER, after=after_head)
+    _para(d, [(cfg.get('greeting', 'تحية طيبة...'), True)], 16, RIGHT, right_ind=22)
     for t in cfg['paragraphs']:
-        _para(d, _parts(t), 16, JUSTIFY, after=6, spacing=spacing, font=FONT_BODY, all_bold=True)
-    _para(d, _parts(cfg.get('closing', 'مع فائق الاحترام والتقدير ...')), 14, CENTER, before=12, after=stamp,
-          **head)
+        _para(d, _parts(t), 16, JUSTIFY, after=6, spacing=spacing)
+    _para(d, _parts(cfg.get('closing', 'مع التقدير والاحترام ...')), 16, CENTER, before=12, after=stamp)
     for t in cfg.get('signer', SIGNER):
-        _para(d, [(t, True)], 14, CENTER, spacing=1.0, right_ind=SIGN_BLOCK_INDENT, **head)
+        _para(d, [(t, False)], 16, CENTER, spacing=1.0, right_ind=SIGN_BLOCK_INDENT)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     d.save(str(out_path))

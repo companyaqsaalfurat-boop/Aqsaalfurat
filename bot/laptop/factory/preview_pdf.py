@@ -22,11 +22,6 @@ CONF = """<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">
   <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
   <dir>{fonts}</dir>
   <alias binding="same"><family>Simplified Arabic</family><prefer><family>Noto Naskh Arabic</family></prefer></alias>
-  <match target="pattern"><test name="family"><string>PT Bold Heading</string></test>
-    <edit name="weight" mode="assign"><const>bold</const></edit></match>
-  <alias binding="same"><family>PT Bold Heading</family><prefer><family>Noto Naskh Arabic</family></prefer></alias>
-  <alias binding="same"><family>Arial</family><prefer><family>Noto Naskh Arabic</family></prefer></alias>
-  <alias binding="same"><family>Times New Roman</family><prefer><family>Noto Naskh Arabic</family></prefer></alias>
 </fontconfig>
 """
 
