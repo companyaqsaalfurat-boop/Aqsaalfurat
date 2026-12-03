@@ -21,5 +21,8 @@
 - **Claude Code:** حط المجلدات بـ `~/.claude/skills/` أو بـ `.claude/skills/` بمشروعك.
 - المتطلبات للسكربتات: `pip install python-docx pymupdf pillow` و LibreOffice (للمعاينة PDF)، و Chromium/Playwright للمعنونة.
 
+## الذاكرة
+ملخص كل الشغل والأشخاص والأرقام: `MEMORY_AQSA_AR.md`.
+
 ## تنبيه أمني
-`aqsa-official-letter/scripts/data/stamp.png` = صورة ختم وتوقيع المدير المفوض. خلي الـ zip خاص، لا تنشره ولا ترفعه لمستودع عام.
+`aqsa-official-letter/scripts/data/stamp.png` = صورة ختم وتوقيع المدير المفوض. صارت بالمستودع الخاص بطلب حارث (03/12/2026)؛ لا تنشره بمكان عام.
