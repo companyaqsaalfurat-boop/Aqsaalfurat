@@ -3,54 +3,279 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>شركة أقصى الفرات</title>
-<meta name="description" content="شركة أقصى الفرات للمقاولات والتجارة العامة وتجهيز وتنصيب الطاقة المتجددة وخدمات التنظيف الموقعي والنقل العام محدودة المسؤولية">
+<title>شركة أقصى الفرات | مقاولات عامة وتجارة وطاقة متجددة</title>
+<meta name="description" content="شركة أقصى الفرات للمقاولات والتجارة العامة وتجهيز وتنصيب الطاقة المتجددة وخدمات التنظيف الموقعي والنقل العام محدودة المسؤولية. بغداد – كركوك.">
 <meta name="robots" content="index, follow">
+<meta name="theme-color" content="#0b1a27">
+<meta property="og:title" content="شركة أقصى الفرات">
+<meta property="og:description" content="مقاولات عامة، تجارة وتجهيز، طاقة متجددة، تنظيف موقعي، ونقل عام.">
+<meta property="og:locale" content="ar_IQ">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
-  :root { --ink:#0c1b28; --soft:#4a5a68; --line:#dfe5ea; --bg:#f6f8fa; --accent:#0f8a75; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); line-height:1.8;
-         font-family:"Segoe UI", Tahoma, "Noto Naskh Arabic", "Geeza Pro", Arial, sans-serif; }
-  header { background:var(--ink); color:#fff; padding:56px 20px 48px; text-align:center; }
-  .mark { width:72px; height:72px; margin:0 auto 18px; display:block; }
-  h1 { margin:0; font-size:2rem; font-weight:700; }
-  .legal { margin:12px auto 0; max-width:640px; color:#c9d6df; font-size:1rem; }
-  main { max-width:720px; margin:-28px auto 40px; padding:0 16px; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:8px 24px; }
-  dl { margin:0; }
-  .row { display:flex; gap:16px; padding:16px 0; border-bottom:1px solid var(--line); }
-  .row:last-child { border-bottom:0; }
-  dt { flex:0 0 130px; color:var(--soft); font-weight:600; }
-  dd { margin:0; flex:1; }
-  a { color:var(--accent); text-decoration:none; }
-  a:hover { text-decoration:underline; }
-  .ltr { direction:ltr; unicode-bidi:isolate; display:inline-block; }
-  footer { text-align:center; color:var(--soft); font-size:.85rem; padding:0 16px 32px; }
-  @media (max-width:520px) {
-    h1 { font-size:1.6rem; }
-    .row { flex-direction:column; gap:2px; }
-    dt { flex:none; }
+  @font-face { font-family:"Plex Arabic"; font-weight:400; font-display:swap; src:url(/fonts/plex-arabic-arabic-400.woff2) format("woff2"); unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F; }
+  @font-face { font-family:"Plex Arabic"; font-weight:600; font-display:swap; src:url(/fonts/plex-arabic-arabic-600.woff2) format("woff2"); unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F; }
+  @font-face { font-family:"Plex Arabic"; font-weight:700; font-display:swap; src:url(/fonts/plex-arabic-arabic-700.woff2) format("woff2"); unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F; }
+  @font-face { font-family:"Plex Arabic"; font-weight:400; font-display:swap; src:url(/fonts/plex-arabic-latin-400.woff2) format("woff2"); unicode-range:U+0000-00FF,U+2013-2014,U+2018-201D,U+2026,U+20AC; }
+  @font-face { font-family:"Plex Arabic"; font-weight:700; font-display:swap; src:url(/fonts/plex-arabic-latin-700.woff2) format("woff2"); unicode-range:U+0000-00FF,U+2013-2014,U+2018-201D,U+2026,U+20AC; }
+
+  :root {
+    --navy:#0b1a27; --navy-2:#13293b; --ink:#152331; --soft:#5a6b79; --line:#e3e8ed;
+    --bg:#ffffff; --bg-2:#f4f7f9; --teal:#0f8a75; --teal-2:#76ebd4; --gold:#d9a04a;
+    --max:1140px; --r:16px;
   }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--ink); line-height:1.85; font-size:17px;
+         font-family:"Plex Arabic","Segoe UI",Tahoma,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:inherit; text-decoration:none; }
+  img { display:block; }
+  .wrap { max-width:var(--max); margin:0 auto; padding:0 20px; }
+  .ltr { direction:ltr; unicode-bidi:isolate; display:inline-block; }
+
+  /* شريط التنقل */
+  .top { position:sticky; top:0; z-index:10; background:rgba(11,26,39,.96); backdrop-filter:blur(8px); border-bottom:1px solid rgba(255,255,255,.08); }
+  .top .wrap { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:68px; }
+  .brand { display:flex; align-items:center; gap:12px; color:#fff; font-weight:700; font-size:1.15rem; white-space:nowrap; }
+  .brand img { width:38px; height:38px; }
+  .nav { display:flex; gap:4px; }
+  .nav a { color:#c9d6df; padding:8px 14px; border-radius:10px; font-size:.95rem; }
+  .nav a:hover { color:#fff; background:rgba(255,255,255,.07); }
+  .nav a.cta { background:var(--teal); color:#fff; font-weight:600; }
+  .nav a.cta:hover { background:#11a089; }
+
+  /* الواجهة */
+  .hero { position:relative; overflow:hidden; color:#fff;
+          background:radial-gradient(1200px 500px at 85% -10%, rgba(118,235,212,.16), transparent 60%),
+                     radial-gradient(900px 500px at 0% 110%, rgba(217,160,74,.14), transparent 60%),
+                     linear-gradient(160deg, var(--navy) 0%, var(--navy-2) 100%); }
+  .hero::before { content:""; position:absolute; inset:0; opacity:.07;
+          background-image:linear-gradient(rgba(255,255,255,.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.6) 1px, transparent 1px);
+          background-size:56px 56px; mask-image:linear-gradient(180deg, #000 30%, transparent 100%); -webkit-mask-image:linear-gradient(180deg, #000 30%, transparent 100%); }
+  .hero .wrap { position:relative; padding-top:110px; padding-bottom:120px; display:grid; grid-template-columns:1.25fr .75fr; gap:48px; align-items:center; }
+  .eyebrow { display:inline-flex; align-items:center; gap:8px; color:var(--teal-2); font-weight:600; font-size:.95rem; letter-spacing:.2px;
+             border:1px solid rgba(118,235,212,.35); border-radius:999px; padding:4px 14px; }
+  .eyebrow::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--gold); }
+  .hero h1 { margin:22px 0 16px; font-size:clamp(2.2rem, 5vw, 3.6rem); line-height:1.3; font-weight:700; }
+  .hero h1 span { color:var(--teal-2); }
+  .hero p.lead { margin:0 0 34px; max-width:600px; color:#c9d6df; font-size:1.15rem; }
+  .btns { display:flex; flex-wrap:wrap; gap:12px; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; min-height:50px; padding:0 26px; border-radius:12px; font-weight:600; }
+  .btn-main { background:var(--teal); color:#fff; }
+  .btn-main:hover { background:#11a089; }
+  .btn-ghost { border:1px solid rgba(255,255,255,.28); color:#fff; }
+  .btn-ghost:hover { background:rgba(255,255,255,.08); }
+  .hero-card { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:22px; padding:30px; }
+  .hero-card img { width:96px; height:96px; margin-bottom:18px; }
+  .hero-card dl { margin:0; display:grid; gap:14px; }
+  .hero-card dt { color:#8fa3b3; font-size:.85rem; }
+  .hero-card dd { margin:0; font-weight:600; font-size:1.05rem; }
+
+  /* الأقسام */
+  section.block { padding:96px 0; }
+  section.alt { background:var(--bg-2); }
+  .head { max-width:680px; margin-bottom:48px; }
+  .kicker { color:var(--teal); font-weight:700; font-size:.95rem; }
+  .head h2 { margin:6px 0 12px; font-size:clamp(1.7rem, 3.4vw, 2.4rem); line-height:1.35; }
+  .head p { margin:0; color:var(--soft); }
+
+  .about { display:grid; grid-template-columns:1.1fr .9fr; gap:56px; align-items:start; }
+  .about p { margin:0 0 18px; color:#33475a; }
+  .facts { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .fact { background:#fff; border:1px solid var(--line); border-radius:var(--r); padding:22px; }
+  .fact b { display:block; font-size:1.5rem; color:var(--navy); line-height:1.4; }
+  .fact span { color:var(--soft); font-size:.92rem; }
+
+  .services { display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; }
+  .svc { background:#fff; border:1px solid var(--line); border-radius:var(--r); padding:30px 26px; transition:transform .2s, box-shadow .2s, border-color .2s; }
+  .svc:hover { transform:translateY(-4px); box-shadow:0 18px 40px -20px rgba(11,26,39,.35); border-color:#cfe9e3; }
+  .ico { width:56px; height:56px; border-radius:14px; display:grid; place-items:center; background:#e8f6f3; color:var(--teal); margin-bottom:18px; }
+  .ico svg { width:28px; height:28px; }
+  .svc h3 { margin:0 0 8px; font-size:1.2rem; }
+  .svc p { margin:0; color:var(--soft); font-size:.97rem; }
+
+  .info { display:grid; grid-template-columns:repeat(4, 1fr); gap:20px; }
+  .info div { border-top:3px solid var(--teal); background:#fff; border-radius:0 0 var(--r) var(--r); padding:24px 22px; box-shadow:0 1px 0 var(--line); }
+  .info span { color:var(--soft); font-size:.9rem; }
+  .info b { display:block; margin-top:4px; font-size:1.1rem; }
+
+  .contact { display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; }
+  .c-card { display:flex; gap:16px; align-items:flex-start; background:#fff; border:1px solid var(--line); border-radius:var(--r); padding:26px; }
+  .c-card .ico { margin:0; flex:none; }
+  .c-card span { color:var(--soft); font-size:.9rem; display:block; }
+  .c-card a, .c-card b { font-weight:600; font-size:1.05rem; color:var(--navy); }
+  .c-card a:hover { color:var(--teal); }
+
+  footer { background:var(--navy); color:#9fb1bf; padding:48px 0 28px; font-size:.95rem; }
+  footer .wrap { display:grid; gap:20px; }
+  footer .row { display:flex; flex-wrap:wrap; justify-content:space-between; gap:20px; align-items:center; }
+  footer .brand { font-size:1.05rem; }
+  footer small { display:block; color:#7f94a4; max-width:720px; line-height:1.8; }
+  footer .copy { border-top:1px solid rgba(255,255,255,.08); padding-top:20px; color:#7f94a4; font-size:.88rem; }
+
+  @media (max-width:960px) {
+    .hero .wrap, .about { grid-template-columns:1fr; }
+    .hero .wrap { padding-top:72px; padding-bottom:88px; }
+    .services { grid-template-columns:1fr 1fr; }
+    .info { grid-template-columns:1fr 1fr; }
+    .contact { grid-template-columns:1fr; }
+  }
+  @media (max-width:640px) {
+    body { font-size:16px; }
+    .nav a:not(.cta) { display:none; }
+    .brand span { font-size:1rem; }
+    section.block { padding:68px 0; }
+    .services, .info, .facts { grid-template-columns:1fr; }
+    .hero-card { padding:24px; }
+  }
+  @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } .svc { transition:none; } }
 </style>
 </head>
 <body>
-<header>
-  <img class="mark" src="/icon.svg" alt="">
-  <h1>شركة أقصى الفرات</h1>
-  <p class="legal">للمقاولات والتجارة العامة وتجهيز وتنصيب الطاقة المتجددة وخدمات التنظيف الموقعي والنقل العام محدودة المسؤولية</p>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="/icon.svg" alt=""><span>أقصى الفرات</span></a>
+    <nav class="nav" aria-label="القائمة الرئيسية">
+      <a href="#about">من نحن</a>
+      <a href="#services">خدماتنا</a>
+      <a href="#company">معلومات الشركة</a>
+      <a class="cta" href="#contact">تواصل معنا</a>
+    </nav>
+  </div>
 </header>
-<main>
-  <section class="card" aria-label="معلومات الشركة">
-    <dl>
-      <div class="row"><dt>المدير المفوض</dt><dd>حسين حمود عبد</dd></div>
-      <div class="row"><dt>سنة التأسيس</dt><dd>2026</dd></div>
-      <div class="row"><dt>الموقع</dt><dd>العراق – بغداد<br>مكتب العمل: كركوك</dd></div>
-      <div class="row"><dt>البريد الإلكتروني</dt><dd><a class="ltr" href="mailto:info@aqsaalfurat.com">info@aqsaalfurat.com</a></dd></div>
-      <div class="row"><dt>الهاتف</dt><dd><a class="ltr" href="tel:+9647716428069">07716428069</a> &nbsp;–&nbsp; <a class="ltr" href="tel:+9647832220332">07832220332</a></dd></div>
-    </dl>
-  </section>
-</main>
-<footer>© 2026 شركة أقصى الفرات</footer>
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">شركة عراقية محدودة المسؤولية</span>
+      <h1>شركة <span>أقصى الفرات</span><br>للمقاولات والتجارة العامة</h1>
+      <p class="lead">مقاولات عامة، تجارة وتجهيز، تجهيز وتنصيب منظومات الطاقة المتجددة، خدمات التنظيف الموقعي، والنقل العام. نخدم الجهات الحكومية والقطاع الخاص من بغداد وكركوك.</p>
+      <div class="btns">
+        <a class="btn btn-main" href="#contact">تواصل معنا</a>
+        <a class="btn btn-ghost" href="#services">خدماتنا</a>
+      </div>
+    </div>
+    <aside class="hero-card" aria-label="بطاقة الشركة">
+      <img src="/icon.svg" alt="شعار أقصى الفرات">
+      <dl>
+        <div><dt>المدير المفوض</dt><dd>حسين حمود عبد</dd></div>
+        <div><dt>سنة التأسيس</dt><dd>2026</dd></div>
+        <div><dt>المقر</dt><dd>بغداد – ومكتب العمل في كركوك</dd></div>
+      </dl>
+    </aside>
+  </div>
+</section>
+
+<section class="block" id="about">
+  <div class="wrap about">
+    <div>
+      <div class="head" style="margin-bottom:24px">
+        <div class="kicker">من نحن</div>
+        <h2>شريك تنفيذ موثوق للمشاريع والتجهيز</h2>
+      </div>
+      <p>شركة أقصى الفرات للمقاولات والتجارة العامة وتجهيز وتنصيب الطاقة المتجددة وخدمات التنظيف الموقعي والنقل العام، شركة عراقية محدودة المسؤولية تأسست عام 2026، مقرها القانوني في بغداد ومكتب عملها في كركوك.</p>
+      <p>نشارك في المناقصات والدعوات الحكومية وننفذ أعمال المقاولات والتجهيز وفق الشروط والمواصفات المعتمدة، مع التزام بالمواعيد والوثائق الرسمية وتعليمات تنفيذ العقود العامة النافذة.</p>
+    </div>
+    <div class="facts">
+      <div class="fact"><b>2026</b><span>سنة التأسيس</span></div>
+      <div class="fact"><b>5</b><span>مجالات عمل</span></div>
+      <div class="fact"><b>بغداد</b><span>المقر القانوني</span></div>
+      <div class="fact"><b>كركوك</b><span>مكتب العمل</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="block alt" id="services">
+  <div class="wrap">
+    <div class="head">
+      <div class="kicker">خدماتنا</div>
+      <h2>مجالات عمل الشركة</h2>
+      <p>ننفذ أعمالنا للجهات الحكومية والقطاع الخاص وفق الشروط والمواصفات المعتمدة.</p>
+    </div>
+    <div class="services">
+      <article class="svc">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/></svg></div>
+        <h3>المقاولات العامة</h3>
+        <p>تنفيذ أعمال المقاولات المدنية والإنشائية والخدمية وفق جداول الكميات والمواصفات الفنية.</p>
+      </article>
+      <article class="svc">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div>
+        <h3>التجارة العامة والتجهيز</h3>
+        <p>تجهيز المواد والمعدات للدوائر والشركات حسب المواصفات المطلوبة ومواعيد التسليم.</p>
+      </article>
+      <article class="svc">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></div>
+        <h3>الطاقة المتجددة</h3>
+        <p>تجهيز وتنصيب منظومات الطاقة الشمسية والطاقة المتجددة.</p>
+      </article>
+      <article class="svc">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3 4 6 7 6 10.5A6 6 0 0 1 6 13.5C6 10 9 7 12 3z"/></svg></div>
+        <h3>خدمات التنظيف الموقعي</h3>
+        <p>خدمات التنظيف والإدامة في مواقع العمل والمنشآت.</p>
+      </article>
+      <article class="svc">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></div>
+        <h3>النقل العام</h3>
+        <p>نقل المواد والمعدات إلى مواقع العمل والجهات المستفيدة.</p>
+      </article>
+      <article class="svc">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></div>
+        <h3>المناقصات والعقود</h3>
+        <p>إعداد العطاءات والمشاركة في المناقصات الحكومية وتنفيذ العقود حسب شروطها.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="company">
+  <div class="wrap">
+    <div class="head">
+      <div class="kicker">معلومات الشركة</div>
+      <h2>بيانات الشركة الرسمية</h2>
+    </div>
+    <div class="info">
+      <div><span>الاسم</span><b>شركة أقصى الفرات</b></div>
+      <div><span>المدير المفوض</span><b>حسين حمود عبد</b></div>
+      <div><span>سنة التأسيس</span><b>2026</b></div>
+      <div><span>العنوان</span><b>العراق – بغداد</b></div>
+    </div>
+  </div>
+</section>
+
+<section class="block alt" id="contact">
+  <div class="wrap">
+    <div class="head">
+      <div class="kicker">تواصل معنا</div>
+      <h2>يسعدنا تواصلكم</h2>
+      <p>للاستفسارات والدعوات والعروض، تواصلوا معنا عبر الهاتف أو البريد الإلكتروني.</p>
+    </div>
+    <div class="contact">
+      <div class="c-card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></div>
+        <div><span>الهاتف</span><a class="ltr" href="tel:+9647716428069">07716428069</a><br><a class="ltr" href="tel:+9647832220332">07832220332</a></div>
+      </div>
+      <div class="c-card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></svg></div>
+        <div><span>البريد الإلكتروني</span><a class="ltr" href="mailto:info@aqsaalfurat.com">info@aqsaalfurat.com</a></div>
+      </div>
+      <div class="c-card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
+        <div><span>العنوان</span><b>العراق – بغداد</b><br><b>مكتب العمل: كركوك</b></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="row">
+      <a class="brand" href="#"><img src="/icon.svg" alt="" width="34" height="34"><span>أقصى الفرات</span></a>
+      <span class="ltr">info@aqsaalfurat.com</span>
+    </div>
+    <small>شركة أقصى الفرات للمقاولات والتجارة العامة وتجهيز وتنصيب الطاقة المتجددة وخدمات التنظيف الموقعي والنقل العام محدودة المسؤولية.</small>
+    <div class="copy">© 2026 شركة أقصى الفرات. جميع الحقوق محفوظة.</div>
+  </div>
+</footer>
+
 </body>
 </html>
