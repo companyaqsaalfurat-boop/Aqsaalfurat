@@ -85,14 +85,12 @@ const OFFICE_HTML = '/*OFFICE_HTML*/';
 const NEXUS_HTML = '/*NEXUS_HTML*/';
 const HQ_HTML = '/*HQ_HTML*/';
 const OFFICE3D_JS = '/*OFFICE3D_JS*/';
-// صفحة الشركة العامة على الرابط الرئيسي (حارث، 2026-12-13): معلومات بس، مفصولة تماماً عن التطبيق (ماكو روابط ولا سكربت).
-const COMPANY_HTML = '/*COMPANY_HTML*/';
 
 const APP_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0c1b28"/>' +
   '<path d="M128 344 256 120l128 224M168 280h176" fill="none" stroke="#76ebd4" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>' +
   '<circle cx="256" cy="392" r="22" fill="#f0bf76"/></svg>';
 const APP_MANIFEST = {
-  name: 'أقصى الفرات', short_name: 'أقصى الفرات', lang: 'ar', dir: 'rtl', start_url: '/app/', scope: '/', display: 'standalone',
+  name: 'أقصى الفرات', short_name: 'أقصى الفرات', lang: 'ar', dir: 'rtl', start_url: '/', scope: '/', display: 'standalone',
   background_color: '#07111a', theme_color: '#08121c',
   icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }]
 };
@@ -170,25 +168,24 @@ export default {
     if (env.CANONICAL_ORIGIN && request.method === 'GET' && url.origin !== env.CANONICAL_ORIGIN && PAGE_PATHS.has(url.pathname)) {
       return Response.redirect(env.CANONICAL_ORIGIN + url.pathname + url.search, 301);
     }
-    // الرابط الرئيسي / صار صفحة الشركة العامة (2026-12-13)، ما يتحول للتطبيق.
-    // V3-8 «حوّل» (2026-11-15): AQSA_APP_V3_HOME=1 يخلي سُهيل القديمة (الصفحة الرئيسية ودخولها بس) تفتح التطبيق الجديد.
+    // V3-8 «حوّل» (2026-11-15): AQSA_APP_V3_HOME=1 يخلي / وواجهة سُهيل القديمة (الصفحة الرئيسية ودخولها بس) تفتح التطبيق الجديد.
     // الشاشات الفرعية (/suhail-app/study.html وغيرها) تبقى شغالة لأن «أدواتي» يربطها. الرجوع: "0".
     if (request.method === 'GET' && env.AQSA_APP_V3_ENABLED === '1' && env.AQSA_APP_V3_HOME === '1' &&
-        ['/suhail-app', '/suhail-app/', '/suhail-app/index.html', '/suhail-app/login.html', '/suhail', '/suhail/'].includes(url.pathname))
+        ['/', '/suhail-app', '/suhail-app/', '/suhail-app/index.html', '/suhail-app/login.html', '/suhail', '/suhail/'].includes(url.pathname))
       return Response.redirect(new URL('/app/', request.url), 302);
     if(url.pathname==='/suhail'||url.pathname==='/suhail/') return Response.redirect(new URL('/suhail-app/',request.url),302);
     if(env.LEGACY_UI_REDIRECT==='1'&&request.method==='GET'&&['/office','/office/','/nexus','/nexus/','/hq','/hq/'].includes(url.pathname))
       return Response.redirect(new URL('/suhail-app/',request.url),302); // «سُهيل»: رابط قصير لنفس الواجهة
     if(url.pathname==='/app'||(url.pathname.startsWith('/app/')&&url.pathname!=='/app/office3d.js')||url.pathname.startsWith('/api/aqsa/v1/')||url.pathname==='/aqsa-live'||url.pathname.startsWith('/aqsa-live/')||url.pathname==='/suhail-app'||url.pathname.startsWith('/suhail-app/')) return liveWorkerFetch(request,env,LIVE_ASSETS,ctx,{notify:msg=>tellOwner(env,msg),appV3:{decide:d=>recordManagerDecision(env,d),read:()=>readDecisionsData(env),jobs:{get:()=>aiJobs(env),save:l=>aiSave(env,l)},notifyManager:(t,ev)=>notifyEvent(env,{kind:'study_ready',audience:'manager',key:ev&&ev.key,title:'الدراسة جاهزة',body:ev&&ev.title?ev.title:t,link:ev&&ev.tenderId?'#/tender/'+encodeURIComponent(ev.tenderId):'#/'},{telegram:()=>tellManagerViaBot(env,t)})},
       appNotify:{sendPrint:(rec,actor)=>sendPackagePrint(env,rec,actor),managerChat:async()=>botInWorker(env)?String(await botManagerId(env).catch(()=>'')||''):'',tellOwner:t=>tellOwner(env,t)}});
-    // صفحة الشركة العامة (حارث، 2026-12-13): أي زائر يشوف معلومات الشركة بس. التطبيق على /app/ بدخول.
-    if ((request.method === 'GET' || request.method === 'HEAD') && (url.pathname === '/' || url.pathname === '/index.html')) {
-      return new Response(request.method === 'HEAD' ? null : COMPANY_HTML, {headers:{
-        'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'public, max-age=300',
-        'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY', 'Referrer-Policy':'no-referrer',
-        'Permissions-Policy':'camera=(), microphone=(), geolocation=()',
-        'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
-      }});
+    // بطلب حارث (2026-10-23): الرابط الرئيسي يفتح سُهيل وهو يحچي، ومن زر «☰ كلشي» يطلع لباقي التطبيق (/hq).
+    // الصفحة نفسها عامة؛ كل البيانات تحتاج جلسة.
+    if (request.method === 'GET' && url.pathname === '/') {
+      const shell = await liveWorkerFetch(new Request(new URL('/suhail-app/', request.url), request), env, LIVE_ASSETS);
+      const headers = new Headers(shell.headers);
+      headers.set('X-Frame-Options','DENY');
+      if(headers.has('Content-Security-Policy'))headers.set('Content-Security-Policy',headers.get('Content-Security-Policy').replace("frame-ancestors 'self'","frame-ancestors 'none'"));
+      return new Response(shell.body,{status:shell.status,headers});
     }
     // Deliberately accessed owner-only route. Legacy /hq is retained for compatibility, not navigation.
     if (request.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
