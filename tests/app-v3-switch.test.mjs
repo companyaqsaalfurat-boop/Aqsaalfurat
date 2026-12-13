@@ -13,8 +13,13 @@ test('مطفي: / وواجهة سُهيل مثل قبل (ماكو تحويل)',a
   assert.notEqual(r.headers.get('location'),'https://office.test/app/');
  }
 });
-test('شغال: / و/suhail-app/ ودخولها يروحون للتطبيق الجديد',async()=>{
- for(const p of ['/','/suhail-app','/suhail-app/','/suhail-app/index.html','/suhail-app/login.html','/suhail','/suhail/']){
+test('/ صار صفحة الشركة وما يتحول للتطبيق حتى والعلمين شغالين',async()=>{
+ const r=await get('/',ON);
+ assert.equal(r.status,200);assert.equal(r.headers.get('location'),null);
+ assert.match(await r.text(),/المدير المفوض/);
+});
+test('شغال: /suhail-app/ ودخولها يروحون للتطبيق الجديد',async()=>{
+ for(const p of ['/suhail-app','/suhail-app/','/suhail-app/index.html','/suhail-app/login.html','/suhail','/suhail/']){
   const r=await get(p,ON);
   assert.equal(r.status,302,p);assert.equal(r.headers.get('location'),'https://office.test/app/',p);
  }

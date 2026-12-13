@@ -25,10 +25,13 @@ function setup() {
 async function req(path,{method='GET',pin,body,headers={}}={}) {
   return new Request('https://nexus.example'+path,{method,headers:{...(pin?{'X-Office-Pin':pin}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
 }
-test('root serves Suhail directly with security headers',async()=>{
-  const {env}=setup();env.AQSA_LIVE_ENABLED='1';const r=await worker.fetch(await req('/'),env,context());const html=await r.text();
-  assert.equal(r.status,200);assert.doesNotMatch(html,/id="deviceMicStatus"/);assert.match(html,/id="suhail"/);assert.match(html,/id="board"/);assert.doesNotMatch(html,/page-assistants/);
-  assert.equal(r.headers.get('X-Frame-Options'),'DENY');assert.match(r.headers.get('Content-Security-Policy'),/frame-ancestors/);
+test('root serves the public company page, fully separate from the app',async()=>{
+  for(const flags of [{},{AQSA_LIVE_ENABLED:'1',AQSA_APP_V3_ENABLED:'1',AQSA_APP_V3_HOME:'1'}]){
+    const {env}=setup();Object.assign(env,flags);const r=await worker.fetch(await req('/'),env,context());const html=await r.text();
+    assert.equal(r.status,200);assert.match(html,/شركة أقصى الفرات/);assert.match(html,/حسين حمود عبد/);assert.match(html,/href="mailto:/);
+    assert.doesNotMatch(html,/<script/i);assert.doesNotMatch(html,/href="\/(app|suhail|hq|office|nexus|admin)/);assert.doesNotMatch(html,/manifest/);
+    assert.equal(r.headers.get('X-Frame-Options'),'DENY');assert.match(r.headers.get('Content-Security-Policy'),/default-src 'none'/);assert.doesNotMatch(r.headers.get('Content-Security-Policy'),/script-src/);
+  }
 });
 test('new HQ route exists, legacy routes remain unchanged',async()=>{
   const {env}=setup();const h=await worker.fetch(await req('/hq'),env,context());assert.match(await h.text(),/page-decisions/);
@@ -187,9 +190,8 @@ test('new platform tenders are marked for the app bell without flagging the firs
 test('app manifest and icon are served for add-to-home-screen',async()=>{
   const {env}=setup();
   const m=await worker.fetch(await req('/manifest.webmanifest'),env,context());assert.equal(m.status,200);
-  const j=await m.json();assert.equal(j.start_url,'/');assert.equal(j.dir,'rtl');
+  const j=await m.json();assert.equal(j.start_url,'/app/');assert.equal(j.dir,'rtl');
   const i=await worker.fetch(await req('/icon.svg'),env,context());assert.match(i.headers.get('Content-Type'),/svg/);
-  env.AQSA_LIVE_ENABLED='1';const h=await worker.fetch(await req('/'),env,context());assert.match(h.headers.get('Content-Security-Policy'),/manifest-src 'self'/);
 });
 
 // ---- أقصى ون: قرار المدير، المقروء، وملف المكتب 3D ----

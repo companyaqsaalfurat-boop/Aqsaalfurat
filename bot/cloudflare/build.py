@@ -10,7 +10,7 @@ here = Path(__file__).resolve().parent
 # بيانات CORE الحقيقية (الشركات وأسعار حارث) تتولّد من مصادرها قبل التجميع
 subprocess.run([sys.executable, str(here.parents[1] / 'scripts' / 'build_core_reference.py')], check=True)
 src = (here / 'worker.js').read_text(encoding='utf-8')
-for name, marker in (('office.html', "'/*OFFICE_HTML*/'"), ('nexus.html', "'/*NEXUS_HTML*/'"), ('hq.html', "'/*HQ_HTML*/'")):
+for name, marker in (('company.html', "'/*COMPANY_HTML*/'"), ('office.html', "'/*OFFICE_HTML*/'"), ('nexus.html', "'/*NEXUS_HTML*/'"), ('hq.html', "'/*HQ_HTML*/'")):
     html = (here / name).read_text(encoding='utf-8')
     assert src.count(marker) == 1, 'marker missing: ' + marker
     # json.dumps يعطي نص JavaScript صالح؛ نكسر </script حتى ما يتأثر شي لو انعرض
