@@ -28,7 +28,7 @@ async function req(path,{method='GET',pin,body,headers={}}={}) {
 test('root serves the public company page, fully separate from the app',async()=>{
   for(const flags of [{},{AQSA_LIVE_ENABLED:'1',AQSA_APP_V3_ENABLED:'1',AQSA_APP_V3_HOME:'1'}]){
     const {env}=setup();Object.assign(env,flags);const r=await worker.fetch(await req('/'),env,context());const html=await r.text();
-    assert.equal(r.status,200);assert.match(html,/شركة أقصى الفرات/);assert.match(html,/حسين حمود عبد/);
+    assert.equal(r.status,200);assert.match(html,/شركة أقصى الفرات/);assert.match(html,/حسين حمود عبد/);assert.match(html,/href="mailto:/);
     assert.doesNotMatch(html,/<script/i);assert.doesNotMatch(html,/href="\/(app|suhail|hq|office|nexus|admin)/);assert.doesNotMatch(html,/manifest/);
     assert.equal(r.headers.get('X-Frame-Options'),'DENY');assert.match(r.headers.get('Content-Security-Policy'),/default-src 'none'/);assert.doesNotMatch(r.headers.get('Content-Security-Policy'),/script-src/);
   }
