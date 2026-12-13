@@ -1,0 +1,11 @@
+// موقع الشركة العام (حارث، 2026-12-13): صفحة معلومات بس، مفصولة تماماً عن الوسيط aqsa-bot والتطبيق.
+// ماكو كود ولا قواعد بيانات ولا أسرار؛ ملفات ثابتة من site/public بس. الخطوات: site/README_AR.md
+{
+  "name": "aqsa-site",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "404-page"
+  }
+}
