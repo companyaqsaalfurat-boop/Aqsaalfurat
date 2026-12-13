@@ -20,7 +20,7 @@ test('الصفحة بيها معلومات الشركة وماكو أي سكرب
 test('الموقع ملفات ثابتة بس: ماكو كود ولا ربط بيانات ولا أسرار', () => {
   const cfg = read('wrangler.jsonc').replace(/^\s*\/\/.*$/gm, '');
   const json = JSON.parse(cfg);
-  assert.equal(json.name, 'aqsa-site');
+  assert.equal(json.name, 'aqsasite');
   assert.notEqual(json.name, 'aqsa-bot');
   assert.equal(json.main, undefined);
   for (const k of ['kv_namespaces', 'd1_databases', 'r2_buckets', 'vars', 'services', 'triggers', 'routes'])

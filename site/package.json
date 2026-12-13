@@ -1,0 +1,8 @@
+{
+  "name": "aqsasite",
+  "private": true,
+  "description": "موقع الشركة العام: ملفات ثابتة بس، ماكو بناء.",
+  "scripts": {
+    "build": "echo static site, nothing to build"
+  }
+}
