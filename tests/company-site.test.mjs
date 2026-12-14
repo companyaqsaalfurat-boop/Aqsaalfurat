@@ -26,7 +26,7 @@ test('الموقع ملفات ثابتة بس: ماكو كود ولا ربط ب�
   for (const k of ['kv_namespaces', 'd1_databases', 'r2_buckets', 'vars', 'services', 'triggers', 'routes'])
     assert.equal(json[k], undefined, k);
   assert.equal(json.assets.directory, './public');
-  assert.deepEqual(readdirSync(new URL('public/', dir)).sort(), ['404.html', '_headers', 'fonts', 'icon.png', 'index.html', 'logo.webp']);
+  assert.deepEqual(readdirSync(new URL('public/', dir)).sort(), ['404.html', '_headers', 'fonts', 'icon.png', 'index.html', 'logo.webp', 'og.jpg', 'robots.txt', 'sitemap.xml']);
   for (const f of readdirSync(new URL('public/fonts/', dir))) assert.match(f, /\.woff2$|^OFL\.txt$/, f);
 });
 
