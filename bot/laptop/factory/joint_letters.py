@@ -11,6 +11,8 @@
     python joint_letters.py letters.json --out <مجلد>
 letters.json: {"year": 2026, "to": "...", "letters": [{"file": "...", "subject": "...",
                "paragraphs": ["..."], "closing": "...", "fs": 16, "sign_extra": 0}]}
+اختياري بكل كتاب: number (العدد)، date (مثل 27/12/2026)، compact (كتاب طويل)، وto كقائمة أسطر: الجهة تنكتب يمين مقابل العدد والتاريخ.
+الفقرة اللي تبدي بـ "> " تنكتب كبند مزاح لليسار (أ، ب، أولاً، ثانياً).
 sign_extra: نقاط زايدة فوك الأسماء حتى تنزل يم الخط الأخضر.
 """
 import argparse
@@ -176,7 +178,10 @@ def _fix_bidi_alignment(doc):
 
 
 def build_letter(path, to, subject, paragraphs, closing='مع الشكر والتقدير ...', year=2026, fs=BODY_PT,
-                 company='joint', sign_extra=0):
+                 company='joint', sign_extra=0, number='', date='', compact=False):
+    # compact: كتاب طويل؛ عناوين أصغر ومسافات أضيق حتى يبقى صفحة وحدة
+    title_pt, greet_pt, small_pt, gap = (15, 12, 12, 2) if compact else (TITLE_PT, BODY_PT, SMALL_PT, 6)
+    head_line = Pt(21) if compact else None
     # sign_extra (نقاط): فراغ زايد فوك الأسماء حتى تنزل يم الخط الأخضر بنفس المسافة مهما چان طول النص
     # «المرفقات» (آخر فقرة) تنكتب تحت «مع الشكر والتقدير» وبخط أصغر
     paragraphs = list(paragraphs)
@@ -186,20 +191,34 @@ def build_letter(path, to, subject, paragraphs, closing='مع الشكر وال�
     _letterhead(doc, company)
     t = _table(doc, 2, (Cm(11.4), Cm(6)))
     c = t.rows[0].cells[1]
-    _run(_cell_para(c, WD_ALIGN_PARAGRAPH.RIGHT), 'العدد:', SMALL_PT)
-    _run(_para(c, WD_ALIGN_PARAGRAPH.RIGHT), f'التاريخ:   /   / {year}', SMALL_PT)
-    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=2), to, TITLE_PT)
-    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=4, after=2), 'م / ' + subject, TITLE_PT, underline=True)
-    _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT), 'تحية طيبة ...', BODY_PT)
-    line = Pt(fs * (1.65 if fs >= 16 else 1.5))
+    _run(_cell_para(c, WD_ALIGN_PARAGRAPH.RIGHT), f'العدد: {number}'.strip(), small_pt)
+    _run(_para(c, WD_ALIGN_PARAGRAPH.RIGHT, line=head_line), f'التاريخ: {date}' if date else f'التاريخ:   /   / {year}', small_pt)
+    if isinstance(to, str):
+        _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=2), to, title_pt)
+    else:
+        side = t.rows[0].cells[0]
+        for i, text in enumerate(to):
+            q = _cell_para(side, WD_ALIGN_PARAGRAPH.RIGHT) if i == 0 else _para(side, WD_ALIGN_PARAGRAPH.RIGHT, line=head_line)
+            _run(q, text, title_pt if i == 0 else small_pt)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=4, after=2, line=head_line), 'م / ' + subject, title_pt, underline=True)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT, line=head_line), 'تحية طيبة ...', greet_pt)
+    if compact:
+        for cell in t.rows[0].cells:
+            cell.paragraphs[0].paragraph_format.line_spacing = head_line
+    line = Pt(fs * (1.65 if fs >= 16 else 1.36 if compact else 1.5))
     for text in paragraphs:
         # مضبوط على الجهتين ويه مسافة أول السطر، مثل كتب الدوائر الرسمية
-        q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=6, line=line)
-        q.paragraph_format.first_line_indent = Cm(1)
+        q = _para(doc, WD_ALIGN_PARAGRAPH.JUSTIFY, after=gap, line=line)
+        if text.startswith('> '):
+            text = text[2:]
+            q.paragraph_format.left_indent = Cm(1)   # بالفقرة العربية left = جهة البداية (اليمين)
+            q.paragraph_format.space_after = Pt(min(3, gap))
+        else:
+            q.paragraph_format.first_line_indent = Cm(1)
         _rich(q, text, fs)
-    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=2 if attachments else SIGN_DROP_PT + sign_extra), closing, BODY_PT)
+    _run(_para(doc, WD_ALIGN_PARAGRAPH.CENTER, before=0, after=2 if attachments else SIGN_DROP_PT + sign_extra, line=head_line), closing, greet_pt)
     if attachments:
-        _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT, after=SIGN_DROP_PT + sign_extra), attachments.strip(), min(SMALL_PT, fs) - 2, bold=False)
+        _run(_para(doc, WD_ALIGN_PARAGRAPH.RIGHT, after=SIGN_DROP_PT + sign_extra, line=Pt(15) if compact else None), attachments.strip(), min(SMALL_PT, fs) - 2, bold=False)
     # أقصى لحالها: التوقيع يسار الصفحة (مكانه بكتب الائتلاف)، واليمين فارغ
     signers = (None, SIGNATURES[1]) if company == 'aqsa' else SIGNATURES
     t = _table(doc, 2, (Cm(8.5), Cm(8.5)))
@@ -212,6 +231,8 @@ def build_letter(path, to, subject, paragraphs, closing='مع الشكر وال�
             q = _cell_para(c, WD_ALIGN_PARAGRAPH.CENTER) if i == 0 else _para(c, WD_ALIGN_PARAGRAPH.CENTER)
             q.paragraph_format.line_spacing = Pt(21)
             _run(q, text, SMALL_PT)
+    if compact:   # Word يحتاج سطر بعد آخر جدول؛ نخليه نقطة وحدة حتى ما يفتح صفحة ثانية
+        _para(doc, WD_ALIGN_PARAGRAPH.RIGHT, line=Pt(1))
     _fix_bidi_alignment(doc)
     doc.save(path)
     return path
@@ -224,7 +245,8 @@ def build_all(cfg, out):
         made.append(build_letter(os.path.join(out, L['file']), L.get('to', cfg['to']), L['subject'],
                                  L['paragraphs'], L.get('closing', 'مع الشكر والتقدير ...'),
                                  cfg.get('year', 2026), L.get('fs', BODY_PT),
-                                 L.get('company', cfg.get('company', 'joint')), L.get('sign_extra', 0)))
+                                 L.get('company', cfg.get('company', 'joint')), L.get('sign_extra', 0),
+                                 L.get('number', ''), L.get('date', ''), L.get('compact', False)))
     return made
 
 
