@@ -1,4 +1,5 @@
 """كتاب أقصى لحالها على الفورمة الرسمية (aqsa_letter.py): الترتيب، الاتجاه، الغامق، والتذييل."""
+import hashlib
 import json
 import sys
 import tempfile
@@ -10,6 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'bot' / 'laptop' / 'factory'))
 import aqsa_letter as al  # noqa: E402
 from docx import Document  # noqa: E402
+
+
+FOOTER_SHA256 = 'c4c2ae2370633d4686dd74bb50fd2c17d636c7532b7d9822c31e83a71cd08e1b'
 
 
 class AqsaLetterTest(unittest.TestCase):
@@ -37,9 +41,10 @@ class AqsaLetterTest(unittest.TestCase):
         with zipfile.ZipFile(path) as z:
             doc = z.read('word/document.xml').decode('utf-8')
             footers = ''.join(z.read(n).decode('utf-8') for n in z.namelist() if n.startswith('word/footer'))
+            media = {hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.startswith('word/media/')}
         self.assertIn('<w:pPr><w:bidi/>', doc)          # الـ Word يقرا الاتجاه
-        self.assertIn('info@aqsaalfurat.com', footers)
-        self.assertNotIn('gmail', footers)
+        # التذييل المعتمد (2026-12-29): الأرقام الثلاثة والإيميلين داخل صورة، فنتأكد إنها هي نفسها
+        self.assertIn(FOOTER_SHA256, media)
         self.assertNotIn('حسين حمود', footers)          # التوقيع بالكتاب مو بالتذييل
 
 
