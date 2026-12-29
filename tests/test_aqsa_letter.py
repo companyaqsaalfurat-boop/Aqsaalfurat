@@ -17,6 +17,15 @@ FOOTER_SHA256 = 'c4c2ae2370633d4686dd74bb50fd2c17d636c7532b7d9822c31e83a71cd08e1
 
 
 class AqsaLetterTest(unittest.TestCase):
+    def test_year_follows_baghdad_clock(self):
+        from datetime import datetime, timezone
+        from unittest import mock
+        for utc, year in ((datetime(2026, 12, 31, 20, 59, tzinfo=timezone.utc), '2026'),
+                          (datetime(2026, 12, 31, 21, 0, tzinfo=timezone.utc), '2027')):
+            with mock.patch.object(al, 'datetime') as clock:
+                clock.now.side_effect = lambda tz, utc=utc: utc.astimezone(tz)
+                self.assertTrue(al.blank_date().endswith(year))
+
     def build(self, name):
         cfg = json.loads((ROOT / 'examples' / name).read_text(encoding='utf-8'))
         tmp = Path(tempfile.mkdtemp())

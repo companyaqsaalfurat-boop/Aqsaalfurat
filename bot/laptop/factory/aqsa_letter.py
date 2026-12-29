@@ -14,7 +14,8 @@
 letter.json:
     {"file": "اسم الملف.docx", "to": "الى / ...", "subject": "م/ ...",
      "paragraphs": ["نص فيه **غامق**", "..."],
-     "closing": "مع التقدير والاحترام ...", "number": "", "date": "    /    / 2026"}
+     "closing": "مع التقدير والاحترام ...", "number": "", "date": "29/12/2026"}
+    إذا ما انكتب date يطلع فارغ بالسنة الحالية
 أمثلة: examples/aqsa_letter_*.json
 """
 import argparse
@@ -24,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import docx
@@ -44,6 +46,11 @@ SIGNER = ('المدير المفوض', 'حسين حمود عبد')
 LAYOUTS = ((115, 40, 16, 1.25), (90, 30, 12, 1.2), (60, 24, 8, 1.15), (40, 18, 6, 1.1), (24, 12, 4, 1.0))
 DATE_BLOCK_INDENT = 354   # «العدد» و«التاريخ» يبدن من نفس المكان، والتاريخ ينتهي على حافة التوقيع
 SIGN_BLOCK_INDENT = 320   # التوقيع بمربع يسار والسطرين بالنص داخله
+
+
+def blank_date():
+    """تاريخ فارغ بسنة اليوم بتوقيت بغداد (يصير 2027 لحاله يوم 1/1/2027)."""
+    return f'    /    / {datetime.now(timezone(timedelta(hours=3))).year}'
 
 
 def _parts(text):
@@ -91,11 +98,13 @@ def build(cfg, out_path, layout=LAYOUTS[0]):
         if el.tag != qn('w:sectPr'):
             body.remove(el)
     number = cfg.get('number', '')
-    date = cfg.get('date', '    /    / 2026')
+    date = cfg.get('date') or blank_date()
+    # تاريخ مكتوب كامل أطول من الفارغ، فنوسّع المربع حتى ما ينكسر لسطرين
+    date_ind = DATE_BLOCK_INDENT - (40 if re.search(r'\d+\s*/\s*\d+\s*/', date) else 0)
     _para(d, [(f'العدد: {number}'.rstrip() if number else 'العدد:', True)], 14, RIGHT,
-          spacing=1.0, right_ind=DATE_BLOCK_INDENT)
+          spacing=1.0, right_ind=date_ind)
     _para(d, [(f'التاريخ: {date}', True)], 14, RIGHT, after=after_date, spacing=1.0,
-          right_ind=DATE_BLOCK_INDENT)
+          right_ind=date_ind)
     _para(d, _parts(cfg['to']), 18, RIGHT, after=after_head)
     _para(d, _parts(cfg['subject']), 18, CENTER, after=after_head)
     _para(d, [(cfg.get('greeting', 'تحية طيبة...'), True)], 16, RIGHT, right_ind=22)
